@@ -26,6 +26,39 @@ const toolItems = [
     summary: 'Wallet examples for signing in, signing messages, and sending transactions.',
     title: 'Wallet actions',
   },
+  {
+    description: 'Send a message through our messaging server, then sign the reply with the wallet.',
+    href: '/tools/messaging',
+    icon: 'chatbubbles-outline',
+    id: 'messaging',
+    summary: 'Messages and a wallet signature in one app.',
+    title: 'Messaging',
+  },
+  {
+    description:
+      'Download Ukrainian, English and Japanese, then measure how fast 200 characters translate on the phone.',
+    href: '/tools/translate',
+    icon: 'language-outline',
+    id: 'translate',
+    summary: 'On-device translation models and speed.',
+    title: 'Translation',
+  },
+  {
+    description: 'Share a link, text or picture from Telegram, X or the gallery and see what arrives.',
+    href: '/tools/share',
+    icon: 'share-outline',
+    id: 'share',
+    summary: 'Sharing from other apps.',
+    title: 'Share',
+  },
+  {
+    description: 'Record a short Ukrainian voice message, recognize it on the phone and translate it.',
+    href: '/tools/voice',
+    icon: 'mic-outline',
+    id: 'voice',
+    summary: 'Voice message to translated text, on the phone.',
+    title: 'Voice',
+  },
 ] as const satisfies readonly ToolItem[]
 
 export function ToolsFeatureEntry() {

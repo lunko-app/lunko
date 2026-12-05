@@ -40,6 +40,8 @@ Build-time values, read from the environment or a local `.env` file (see `.env.e
 | `LUNKO_IDENTITY_URI`    | `https://lunko.app`     | The app identity wallets show. It must be an https origin: wallets end the session when it is a custom scheme. Wallets check the app against `/.well-known/assetlinks.json` on this origin. |
 | `LUNKO_EDGE_URL`        | `http://localhost:8787` | Lunko Edge base URL. From an emulator or a phone on USB, forward the port with `adb reverse tcp:8787 tcp:8787`.                                                                             |
 | `LUNKO_ANDROID_PACKAGE` | `app.lunko.dev`         | Android application id of the development build.                                                                                                                                            |
+| `LUNKO_XMTP_URL`        | `http://127.0.0.1:5050` | Messaging server URL. From an emulator or a phone on USB, forward the port with `adb reverse tcp:5050 tcp:5050`.                                                                            |
+| `LUNKO_XMTP_TEST_BOT`   | none                    | Inbox id of the development test bot (`npm run bot` in `server/xmtp`). The messaging screen offers it as the default peer.                                                                  |
 
 Sign In With Solana always names `solana:mainnet` as the chain and uses the host of `LUNKO_IDENTITY_URI` as the domain,
 whichever cluster the app is set to.
@@ -77,7 +79,12 @@ npm run setup                    # writes .local/ (never committed): server conf
 docker compose up -d --wait      # http://127.0.0.1:5050
 cd ../edge && npm run dev:messaging   # Lunko Edge with the dev token key and the dev token route
 cd ../xmtp && npm run smoke      # token checks, then a DM both ways between two new clients
+npm run bot                      # test bot: answers every text with an echo, prints its inbox id
 ```
+
+The app's Tools tab has a Messaging screen: it connects to this server, writes to the test bot and asks the wallet to
+sign the latest reply. Its identity key and database key stay in the phone's secure store, and the SDK keeps its
+database encrypted.
 
 From an emulator or a phone on USB, forward both ports: `adb reverse tcp:5050 tcp:5050` and `adb reverse tcp:8787 tcp:8787`.
 The server identifier `app.lunko.xmtp.local` binds every client database; a hosted server gets its own identifier and

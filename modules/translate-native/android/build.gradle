@@ -1,0 +1,22 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'app.lunko.translate'
+version = '0.1.0'
+
+android {
+  namespace "app.lunko.translate"
+  defaultConfig {
+    versionCode 1
+    versionName "0.1.0"
+  }
+}
+
+dependencies {
+  // On-device translation; models (about 30 MB per language) are downloaded on request.
+  implementation 'com.google.mlkit:translate:17.0.3'
+  // Language identification; its model ships inside the app.
+  implementation 'com.google.mlkit:language-id:17.0.6'
+}

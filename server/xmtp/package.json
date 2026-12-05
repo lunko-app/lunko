@@ -10,6 +10,7 @@
   "scripts": {
     "setup": "node setup.ts",
     "smoke": "node smoke.ts",
+    "bot": "node bot.ts",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {

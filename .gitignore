@@ -47,3 +47,7 @@ app-example
 .data/
 .local/
 osv-report.json
+
+# Gradle output of the app's own native modules
+modules/*/android/build/
+modules/*/android/.cxx/

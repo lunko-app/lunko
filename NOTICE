@@ -5,3 +5,7 @@ This product is based on the expo-kit-wallet template from Solana Mobile
 (https://github.com/solana-mobile/templates), which is licensed under the
 Apache License, Version 2.0. The LUNKO source code is distributed under the
 same licence; see the LICENSE file.
+
+The on-device translation module in modules/translate-native is a reworked fork of
+the npm package @bsky.app/expo-translate-text 0.2.9 by Tom Atterton, licensed under
+the MIT License; its licence text is in modules/translate-native/LICENSE.

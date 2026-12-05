@@ -31,4 +31,33 @@ describe('app.config', () => {
 
     expect(() => appConfig(base)).toThrow(/https/)
   })
+
+  it('points at the local messaging server and names no test bot by default', () => {
+    delete process.env.LUNKO_XMTP_URL
+    delete process.env.LUNKO_XMTP_TEST_BOT
+    const config = appConfig(base)
+
+    expect(config.extra?.xmtpUrl).toBe('http://127.0.0.1:5050')
+    expect(config.extra?.xmtpTestBot).toBeUndefined()
+  })
+
+  it('accepts a test bot inbox id and refuses anything else', () => {
+    process.env.LUNKO_XMTP_TEST_BOT = 'AB'.repeat(32)
+    expect(appConfig(base).extra?.xmtpTestBot).toBe('ab'.repeat(32))
+
+    process.env.LUNKO_XMTP_TEST_BOT = '@lunko'
+    expect(() => appConfig(base)).toThrow(/inbox id/)
+  })
+
+  it('bundles the secure store for the messaging keys and keeps app data out of backups', () => {
+    const config = appConfig(base)
+
+    expect(config.plugins).toContainEqual(['expo-secure-store', { configureAndroidBackup: false }])
+    expect(config.plugins).toContain('./plugins/with-no-backup.js')
+    expect(config.android?.allowBackup).toBe(false)
+  })
+
+  it('shrinks release builds with keep rules for the wallet adapter', () => {
+    expect(appConfig(base).plugins).toContain('./plugins/with-release-rules.js')
+  })
 })

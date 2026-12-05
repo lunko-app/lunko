@@ -6,6 +6,7 @@ import { ToolsFeatureSignAndSendTransaction } from '@/features/tools/tools-featu
 import { ToolsFeatureSignIn } from '@/features/tools/tools-feature-sign-in'
 import { ToolsFeatureSignMessage } from '@/features/tools/tools-feature-sign-message'
 import { ToolsFeatureSignTransaction } from '@/features/tools/tools-feature-sign-transaction'
+import { ToolsFeatureWalletCapabilities } from '@/features/tools/tools-feature-wallet-capabilities'
 import { WalletUiConnectButton } from '@/features/wallet/ui/wallet-ui-connect-button'
 
 export function ToolsFeatureWalletActions() {
@@ -15,6 +16,7 @@ export function ToolsFeatureWalletActions() {
 
   return (
     <ShellUiPage>
+      <ToolsFeatureWalletCapabilities />
       {account ? (
         <>
           <ToolsFeatureSignAndSendTransaction
