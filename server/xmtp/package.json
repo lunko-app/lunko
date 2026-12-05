@@ -1,0 +1,20 @@
+{
+  "name": "@lunko/xmtp-local",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Local messaging server (XMTP backend 8.0.0 and PostgreSQL 17) and an end-to-end check of it.",
+  "type": "module",
+  "engines": {
+    "node": ">=24.3.0"
+  },
+  "scripts": {
+    "setup": "node setup.ts",
+    "smoke": "node smoke.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.4",
+    "@xmtp/node-sdk": "8.0.0",
+    "typescript": "6.0.3"
+  }
+}

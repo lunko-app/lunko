@@ -54,6 +54,27 @@ jobs:
       - run: npm run typecheck
       - run: npm test
 
+  xmtp:
+    name: Messaging server · types
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            server/edge/package-lock.json
+            server/xmtp/package-lock.json
+      # setup.ts imports Lunko Edge's token code, so both packages are installed.
+      - run: npm ci
+        working-directory: server/edge
+      - run: npm ci
+        working-directory: server/xmtp
+      - run: npm run typecheck
+        working-directory: server/xmtp
+
   gitleaks:
     name: Secrets · gitleaks
     runs-on: ubuntu-24.04
@@ -91,7 +112,8 @@ jobs:
           set +e
           ./osv-scanner scan source --format json \
             --lockfile package-lock.json \
-            --lockfile server/edge/package-lock.json > osv-report.json
+            --lockfile server/edge/package-lock.json \
+            --lockfile server/xmtp/package-lock.json > osv-report.json
           code=$?
           set -e
           # 0 = clean, 1 = findings (the gate below decides); anything else is a scanner error.

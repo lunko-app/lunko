@@ -1,0 +1,44 @@
+# Local messaging server: XMTP backend 8.0.0 and PostgreSQL 17, both pinned by digest.
+# Run `npm run setup` here first: it writes .local/ (never committed) with the server
+# configuration, the database password and the development token key for Lunko Edge.
+#
+#   docker compose up -d --wait   start, and wait until both services are healthy
+#   docker compose logs backend   show the backend logs
+#   docker compose down           stop, and keep the data
+#   docker compose down -v        stop, and delete the data
+#
+# Clients connect to http://127.0.0.1:5050 with a bearer token from Lunko Edge.
+name: lunko-xmtp
+
+services:
+  db:
+    image: postgres:17@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9
+    env_file: .local/postgres.env
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U xmtp -d xmtp']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  backend:
+    image: ghcr.io/xmtp/backend:8.0.0@sha256:4da46b2982c4553513ba1bdb5e02b8fa5d99cf2b7a35c241a14745302b8950f4
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file: .local/backend.env
+    command: ['--config-file', '/etc/xmtp/backend.toml']
+    volumes:
+      - ./.local/backend.toml:/etc/xmtp/backend.toml:ro
+    ports:
+      # gRPC and gRPC-Web, loopback only. The metrics port (9464) is not published.
+      - '127.0.0.1:5050:5050'
+    healthcheck:
+      test: ['CMD', '/bin/grpc-health-probe', '-addr=127.0.0.1:5050']
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  db-data:

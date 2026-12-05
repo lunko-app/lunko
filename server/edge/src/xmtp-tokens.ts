@@ -10,6 +10,9 @@ import { exportJWK, SignJWT, type JWK } from 'jose'
 
 import type { EdgeConfig } from './config.ts'
 
+/** The scope the messaging server requires on every token (its `required_scopes`). */
+export const MESSAGING_SCOPE = 'xmtp:access'
+
 export interface TokenIssuer {
   kid: string
   publicKeyPem: string
@@ -43,7 +46,7 @@ export function createTokenIssuer(config: EdgeConfig['xmtpTokens'], now: () => n
     async issue(subject: string) {
       const issuedAt = Math.floor(now() / 1000)
       const expiresAt = issuedAt + config.ttlSeconds
-      const token = await new SignJWT({ scope: 'xmtp:access' })
+      const token = await new SignJWT({ scope: MESSAGING_SCOPE })
         .setProtectedHeader({ alg: 'EdDSA', kid, typ: 'JWT' })
         .setIssuer(config.issuer)
         .setAudience(config.audience)

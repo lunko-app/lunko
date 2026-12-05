@@ -12,7 +12,9 @@ import { join } from 'node:path'
 
 const gitleaks = process.env.GITLEAKS_BIN || 'gitleaks'
 const osvScanner = process.env.OSV_SCANNER_BIN || 'osv-scanner'
-const lockfiles = ['package-lock.json', 'server/edge/package-lock.json'].filter((file) => existsSync(file))
+const lockfiles = ['package-lock.json', 'server/edge/package-lock.json', 'server/xmtp/package-lock.json'].filter(
+  (file) => existsSync(file),
+)
 const report = join(mkdtempSync(join(tmpdir(), 'lunko-ci-')), 'osv-report.json')
 
 // On Windows, npm and npx are .cmd shims that only a shell can start. The shell gets one
@@ -49,6 +51,9 @@ run('App · unit tests', 'npm', ['test', '--', '--ci'])
 if (existsSync('server/edge/package.json')) {
   run('Lunko Edge · types', 'npm', ['run', 'typecheck'], { cwd: 'server/edge' })
   run('Lunko Edge · tests', 'npm', ['test'], { cwd: 'server/edge' })
+}
+if (existsSync('server/xmtp/package.json')) {
+  run('Messaging server · types', 'npm', ['run', 'typecheck'], { cwd: 'server/xmtp' })
 }
 run('Secrets · gitleaks (full history)', gitleaks, ['git', '--redact', '--exit-code', '1', '.'])
 run(
