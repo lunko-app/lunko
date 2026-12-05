@@ -16,21 +16,27 @@ const lockfiles = ['package-lock.json', 'server/edge/package-lock.json'].filter(
 const report = join(mkdtempSync(join(tmpdir(), 'lunko-ci-')), 'osv-report.json')
 
 // On Windows, npm and npx are .cmd shims that only a shell can start. The shell gets one
-// quoted command line: Node warns when arguments are passed to a shell unescaped.
+// quoted command line: Node warns when arguments are passed to a shell unescaped. Every
+// other tool starts directly, so a missing binary fails with ENOENT. Through cmd.exe it
+// would exit with 1, which the osv-scanner step accepts as "findings".
+const needsShell = (command) => process.platform === 'win32' && (command === 'npm' || command === 'npx')
 const quote = (arg) => (/^[\w./:=@-]+$/.test(arg) ? arg : `"${arg.replaceAll('"', '\\"')}"`)
 
 function run(label, command, args, { cwd, okCodes = [0], captureTo } = {}) {
   const started = Date.now()
   process.stdout.write(`\n▶ ${label}\n  $ ${[command, ...args].join(' ')}${cwd ? `   (in ${cwd})` : ''}\n`)
   const options = { cwd, encoding: 'utf8', stdio: captureTo ? ['ignore', 'pipe', 'inherit'] : 'inherit' }
-  const result =
-    process.platform === 'win32'
-      ? spawnSync([command, ...args].map(quote).join(' '), { ...options, shell: true })
-      : spawnSync(command, args, options)
+  const result = needsShell(command)
+    ? spawnSync([command, ...args].map(quote).join(' '), { ...options, shell: true })
+    : spawnSync(command, args, options)
   if (captureTo) writeFileSync(captureTo, result.stdout ?? '')
   const seconds = ((Date.now() - started) / 1000).toFixed(1)
   if (result.error || !okCodes.includes(result.status)) {
-    console.error(`✖ ${label} failed (exit ${result.status ?? result.error?.message}) after ${seconds}s`)
+    const reason =
+      result.error?.code === 'ENOENT'
+        ? `${command} not found; put it on PATH or set GITLEAKS_BIN / OSV_SCANNER_BIN`
+        : `exit ${result.status ?? result.error?.message}`
+    console.error(`✖ ${label} failed (${reason}) after ${seconds}s`)
     process.exit(1)
   }
   console.log(`✔ ${label} (${seconds}s)`)

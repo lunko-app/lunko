@@ -5,6 +5,8 @@
 // HIGH/CRITICAL advisory rating), and on any finding whose severity is unknown,
 // unless the advisory is listed in osv-exceptions.json with a written reason and an
 // expiry date. Medium and low findings are printed so that a person reads them.
+// A missing, empty or malformed report fails too (exit 2): it means the scan did not
+// run, not that it found nothing.
 //
 // Usage: node scripts/osv-gate.mjs <osv-report.json> [--exceptions <file>]
 
@@ -24,7 +26,22 @@ const exceptionsPath =
     ? args[exceptionsFlag + 1]
     : join(dirname(fileURLToPath(import.meta.url)), '..', 'osv-exceptions.json')
 
-const report = JSON.parse(readFileSync(reportPath, 'utf8') || '{}')
+function readReport(path) {
+  const text = existsSync(path) ? readFileSync(path, 'utf8') : ''
+  let parsed
+  try {
+    parsed = text.trim() ? JSON.parse(text) : undefined
+  } catch {
+    parsed = undefined
+  }
+  if (!parsed || typeof parsed !== 'object' || !('results' in parsed)) {
+    console.error(`osv gate: ${path} is not an osv-scanner JSON report; the scan did not run`)
+    process.exit(2)
+  }
+  return parsed
+}
+
+const report = readReport(reportPath)
 const exceptions = existsSync(exceptionsPath) ? JSON.parse(readFileSync(exceptionsPath, 'utf8')) : []
 const today = new Date().toISOString().slice(0, 10)
 
