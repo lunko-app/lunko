@@ -94,7 +94,7 @@ jobs:
             --lockfile server/edge/package-lock.json > osv-report.json
           code=$?
           set -e
-          # 0 = clean, 1 = findings (judged by the gate below); anything else is a scanner error.
+          # 0 = clean, 1 = findings (the gate below decides); anything else is a scanner error.
           if [ "$code" -gt 1 ]; then echo "osv-scanner failed with exit code $code"; exit "$code"; fi
       - name: Gate (fails on high or critical findings)
         run: node scripts/osv-gate.mjs osv-report.json
