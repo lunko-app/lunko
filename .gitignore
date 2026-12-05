@@ -12,6 +12,7 @@ expo-env.d.ts
 # Native
 *.orig.*
 *.jks
+*.keystore
 *.p8
 *.p12
 *.key
@@ -41,3 +42,7 @@ app-example
 # generated native folders
 /ios
 /android
+
+# local services and reports
+.data/
+osv-report.json
