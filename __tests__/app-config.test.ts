@@ -11,13 +11,13 @@ describe('app.config', () => {
     process.env = { ...saved }
   })
 
-  it('builds the development app id with an https identity by default', () => {
+  it('builds the development app id with our https site as the identity by default', () => {
     delete process.env.LUNKO_IDENTITY_URI
     delete process.env.LUNKO_ANDROID_PACKAGE
     const config: ExpoConfig = appConfig(base)
 
     expect(config.android?.package).toBe('app.lunko.dev')
-    expect(String(config.extra?.identityUri)).toMatch(/^https:\/\//)
+    expect(config.extra?.identityUri).toBe('https://lunko.app')
   })
 
   it('keeps only the origin of the identity uri', () => {

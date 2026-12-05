@@ -33,11 +33,11 @@ For a test wallet on an emulator, `npx solana-mobile@latest device install fakew
 
 Build-time values, read from the environment or a local `.env` file (see `.env.example`). None of them is a secret.
 
-| Variable                | Default                 | Meaning                                                                                                         |
-| ----------------------- | ----------------------- | --------------------------------------------------------------------------------------------------------------- |
-| `LUNKO_IDENTITY_URI`    | `https://lunko.invalid` | The app identity wallets show. It must be an https origin: wallets end the session when it is a custom scheme.  |
-| `LUNKO_EDGE_URL`        | `http://localhost:8787` | Lunko Edge base URL. From an emulator or a phone on USB, forward the port with `adb reverse tcp:8787 tcp:8787`. |
-| `LUNKO_ANDROID_PACKAGE` | `app.lunko.dev`         | Android application id of the development build.                                                                |
+| Variable                | Default                 | Meaning                                                                                                                                                                                     |
+| ----------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `LUNKO_IDENTITY_URI`    | `https://lunko.app`     | The app identity wallets show. It must be an https origin: wallets end the session when it is a custom scheme. Wallets check the app against `/.well-known/assetlinks.json` on this origin. |
+| `LUNKO_EDGE_URL`        | `http://localhost:8787` | Lunko Edge base URL. From an emulator or a phone on USB, forward the port with `adb reverse tcp:8787 tcp:8787`.                                                                             |
+| `LUNKO_ANDROID_PACKAGE` | `app.lunko.dev`         | Android application id of the development build.                                                                                                                                            |
 
 Sign In With Solana always names `solana:mainnet` as the chain and uses the host of `LUNKO_IDENTITY_URI` as the domain,
 whichever cluster the app is set to.
