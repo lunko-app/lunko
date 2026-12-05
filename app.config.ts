@@ -40,4 +40,5 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     edgeUrl: readEdgeUrl(),
     identityUri: readIdentityUri(),
   },
+  plugins: [...(config.plugins ?? []), './plugins/with-cmake-object-path-max.js'],
 })
