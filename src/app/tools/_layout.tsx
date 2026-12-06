@@ -88,6 +88,20 @@ export default function ToolsLayout() {
         }}
       />
       <Stack.Screen
+        name="hidden"
+        options={{
+          headerTitle: () => (
+            <ShellUiHeaderTitle
+              foregroundColor={foregroundColor}
+              icon="eye-off-outline"
+              tintColor={tintColor}
+              title="Hidden amounts"
+            />
+          ),
+          title: 'Hidden amounts',
+        }}
+      />
+      <Stack.Screen
         name="wallet-actions"
         options={{
           headerTitle: () => (

@@ -1,0 +1,26 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'app.lunko.rings'
+version = '0.1.0'
+
+// The native library (src/main/jniLibs/<abi>/liblunko_rings.so) is built from ../rust by
+// ../rust/build-android.sh and is not committed.
+android {
+  namespace "app.lunko.rings"
+  defaultConfig {
+    versionCode 1
+    versionName "0.1.0"
+  }
+  // LUNKO_PRIVATE_RINGS=0 builds without hidden amounts: the native library stays out of the
+  // APK, isAvailable() answers false and the screen says that this build has no such wallet.
+  if (System.getenv("LUNKO_PRIVATE_RINGS") == "0") {
+    sourceSets {
+      main {
+        jniLibs.srcDirs = []
+      }
+    }
+  }
+}

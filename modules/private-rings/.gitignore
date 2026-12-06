@@ -1,0 +1,3 @@
+# Built by rust/build-android.sh; never committed.
+android/src/main/jniLibs/
+rust/target/

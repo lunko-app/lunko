@@ -52,6 +52,14 @@ const toolItems = [
     title: 'Share',
   },
   {
+    description: 'Practice money on devnet: pay another LUNKO user with the amount hidden, proved on this phone.',
+    href: '/tools/hidden',
+    icon: 'eye-off-outline',
+    id: 'hidden',
+    summary: 'Hidden amounts with practice money.',
+    title: 'Hidden amounts',
+  },
+  {
     description: 'Record a short Ukrainian voice message, recognize it on the phone and translate it.',
     href: '/tools/voice',
     icon: 'mic-outline',
