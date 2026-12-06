@@ -101,6 +101,16 @@ describe('Lunko Edge', () => {
       byAddress.attribution.map((line: { text: string }) => line.text),
       ['Data provided by CoinGecko', 'On-chain data provided by GeckoTerminal'],
     )
+    const tokenCall = edge.upstream.calls.find((call) => call.url.includes(`/onchain/networks/solana/tokens/${MINT}?`))
+    assert.ok(tokenCall?.url.endsWith('include=top_pools'), 'the token comes with its largest pools')
+  })
+
+  it('serves holders and issuer rights by address, with both attributions', async () => {
+    assert.equal((await fetch(`${edge.base}/market/token/solana/BONK/info`)).status, 400)
+    const info = await json(await fetch(`${edge.base}/market/token/solana/${MINT}/info`))
+    assert.ok(edge.upstream.calls.some((call) => call.url.endsWith(`/onchain/networks/solana/tokens/${MINT}/info`)))
+    assert.equal(info.attribution.length, 2)
+    assert.ok(typeof info.asOf === 'string')
   })
 
   it('keeps wallet addresses out of the logs', () => {

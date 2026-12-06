@@ -36,7 +36,24 @@ export function sendJson(
   res.end(payload)
 }
 
+/**
+ * Sends a JSON body as bytes, unchanged. For upstream answers that a JavaScript round trip
+ * would alter: JSON numbers above 2^53 (such as a u64 `rentEpoch`) lose their exact value.
+ */
+export function sendJsonBytes(res: ServerResponse, status: number, body: Buffer): void {
+  res.writeHead(status, { ...SECURITY_HEADERS, 'content-length': body.length.toString() })
+  res.end(body)
+}
+
 export async function readJsonBody(req: IncomingMessage, maxBytes = 64 * 1024): Promise<unknown> {
+  return (await readJsonBodyWithRaw(req, maxBytes)).json
+}
+
+/** The parsed body and its exact bytes, for a proxy that validates and forwards it unchanged. */
+export async function readJsonBodyWithRaw(
+  req: IncomingMessage,
+  maxBytes = 64 * 1024,
+): Promise<{ json: unknown; raw: Buffer }> {
   const type = req.headers['content-type'] ?? ''
   if (!type.toLowerCase().startsWith('application/json')) {
     throw new HttpError(415, 'unsupported_media_type', 'expected application/json')
@@ -49,8 +66,9 @@ export async function readJsonBody(req: IncomingMessage, maxBytes = 64 * 1024): 
     if (size > maxBytes) throw new HttpError(413, 'payload_too_large', `body over ${maxBytes} bytes`)
     chunks.push(buffer)
   }
+  const raw = Buffer.concat(chunks)
   try {
-    return JSON.parse(Buffer.concat(chunks).toString('utf8'))
+    return { json: JSON.parse(raw.toString('utf8')), raw }
   } catch {
     throw new HttpError(400, 'invalid_json', 'body is not valid JSON')
   }

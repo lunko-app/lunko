@@ -1,0 +1,229 @@
+// Private rings (a shielded pool) for practice money on devnet. The app's native wallet sends
+// every request here: Solana RPC and indexer calls get the provider key, which only this
+// process knows, and proving keys come from the pinned public key set. Amounts never pass
+// through in the clear: the wallet proves on the device and the indexer holds encrypted notes.
+//
+// Requests and answers pass through byte for byte. The wallet's Rust clients read u64 values
+// (such as `rentEpoch` = 2^64 - 1) that a JavaScript JSON round trip would corrupt.
+
+import type { ServerResponse } from 'node:http'
+import { Readable } from 'node:stream'
+import { pipeline } from 'node:stream/promises'
+import type { ReadableStream as NodeReadableStream } from 'node:stream/web'
+
+import type { Fetch } from './coingecko.ts'
+import type { EdgeConfig } from './config.ts'
+import { HttpError, UpstreamError } from './http.ts'
+import { validateJsonRpcBody, type JsonRpcRequest } from './rpc.ts'
+
+export type SprCluster = 'devnet'
+
+/** Solana RPC methods the shielded-pool wallet calls. Airdrops exist only on devnet. */
+export const SPR_RPC_METHODS: ReadonlySet<string> = new Set([
+  'getAccountInfo',
+  'getBalance',
+  'getBlockHeight',
+  'getBlockTime',
+  'getEpochInfo',
+  'getFeeForMessage',
+  'getGenesisHash',
+  'getHealth',
+  'getLatestBlockhash',
+  'getMinimumBalanceForRentExemption',
+  'getMultipleAccounts',
+  'getProgramAccounts',
+  'getSignatureStatuses',
+  'getSignaturesForAddress',
+  'getSlot',
+  'getTransaction',
+  'getVersion',
+  'isBlockhashValid',
+  'requestAirdrop',
+  'sendTransaction',
+  'simulateTransaction',
+])
+
+/** Methods of the pool's indexer API. The wallet posts each to `<indexer>/<method>`. */
+export const SPR_INDEXER_METHODS: ReadonlySet<string> = new Set([
+  'getEncryptedUtxosByTags',
+  'getMerkleProofs',
+  'getNonInclusionProofs',
+  'getNullifierQueueElements',
+  'getShieldedTransactionsByNullifiers',
+  'getShieldedTransactionsBySignature',
+  'getShieldedTransactionsByTags',
+  'getUserRecords',
+])
+
+const RPC_TIMEOUT_MS = 15_000
+/** Under the wallet's own 30 s bound on an indexer call, so the wallet sees our answer. */
+const INDEXER_TIMEOUT_MS = 25_000
+/** One ranged part of a proving key (the wallet asks for 8 MiB at a time). */
+const KEY_PART_TIMEOUT_MS = 120_000
+const MAX_ANSWER_BYTES = 32 * 1024 * 1024
+const KEY_FILE = /^[a-z0-9_]{1,64}\.zopro$/
+const RANGE = /^bytes=(\d{1,12})-(\d{1,12})$/
+
+type Kind = 'rpc' | 'indexer' | 'keys'
+
+export interface SprAnswer {
+  status: number
+  body: Buffer
+}
+
+export function parseSprCluster(value: string | undefined): SprCluster {
+  if (value === 'devnet') return value
+  throw new HttpError(404, 'unknown_cluster', 'private rings run on devnet only')
+}
+
+/** `url` with the provider key as its `api-key` parameter. */
+function keyed(url: string, key: string): string {
+  const target = new URL(url)
+  target.searchParams.set('api-key', key)
+  return target.toString()
+}
+
+function methodsOf(request: JsonRpcRequest | JsonRpcRequest[]): string[] {
+  return (Array.isArray(request) ? request : [request]).map((item) => item.method)
+}
+
+export class SprProxy {
+  readonly calls: Record<Kind, number> = { rpc: 0, indexer: 0, keys: 0 }
+  readonly failures: Record<Kind, number> = { rpc: 0, indexer: 0, keys: 0 }
+  private readonly config: EdgeConfig['spr']
+  private readonly fetchImpl: Fetch
+  private readonly log: (line: string) => void
+
+  constructor(config: EdgeConfig['spr'], fetchImpl: Fetch = fetch, log: (line: string) => void = () => {}) {
+    this.config = config
+    this.fetchImpl = fetchImpl
+    this.log = log
+  }
+
+  get configured(): boolean {
+    return Boolean(this.config.heliusApiKey)
+  }
+
+  /** Forwards a Solana JSON-RPC request (single or batch) to the pool's RPC. */
+  async rpc(cluster: SprCluster, body: unknown, raw: Buffer): Promise<SprAnswer> {
+    const request = validateJsonRpcBody(body, SPR_RPC_METHODS, `${cluster} private rings`)
+    const key = this.apiKey()
+    this.log(`spr ${cluster} rpc ${methodsOf(request).join(',')}`)
+    return this.post('rpc', keyed(this.config[cluster].rpcUrl, key), raw, key, RPC_TIMEOUT_MS)
+  }
+
+  /** Forwards one indexer request; the body's method must be the path's. */
+  async indexer(cluster: SprCluster, method: string, body: unknown, raw: Buffer): Promise<SprAnswer> {
+    if (!SPR_INDEXER_METHODS.has(method)) throw new HttpError(404, 'not_found', 'no such indexer method')
+    const request = validateJsonRpcBody(body, SPR_INDEXER_METHODS, `${cluster} private-ring indexer`)
+    if (Array.isArray(request) || request.method !== method) {
+      throw new HttpError(400, 'method_mismatch', 'the body must hold one request for the method in the path')
+    }
+    const key = this.apiKey()
+    this.log(`spr ${cluster} indexer ${method}`)
+    const base = this.config[cluster].indexerUrl.replace(/\/+$/, '')
+    return this.post('indexer', keyed(`${base}/${method}`, key), raw, key, INDEXER_TIMEOUT_MS)
+  }
+
+  /**
+   * Streams a proving key, or one ranged part of it, from the pinned key set. The keys are
+   * public; the wallet checks each against its own pinned digest.
+   */
+  async provingKey(set: string, file: string, range: string | undefined, res: ServerResponse): Promise<void> {
+    if (set !== this.config.provingKeys.set || !KEY_FILE.test(file)) {
+      throw new HttpError(404, 'not_found', 'no such proving key')
+    }
+    const headers: Record<string, string> = { accept: 'application/octet-stream' }
+    if (range !== undefined) {
+      const match = RANGE.exec(range)
+      if (!match || Number(match[1]) > Number(match[2])) {
+        throw new HttpError(400, 'invalid_range', 'one range only: bytes=<first>-<last>')
+      }
+      headers.range = range
+    }
+    this.calls.keys += 1
+    let response: Response
+    try {
+      response = await this.fetchImpl(`${this.config.provingKeys.origin}/proving-keys/${set}/${file}`, {
+        headers,
+        signal: AbortSignal.timeout(KEY_PART_TIMEOUT_MS),
+      })
+    } catch {
+      this.failures.keys += 1
+      throw new HttpError(504, 'upstream_timeout', 'the proving-key host did not answer')
+    }
+    if (response.status !== 200 && response.status !== 206) {
+      this.failures.keys += 1
+      if (response.status === 403 || response.status === 404) {
+        throw new HttpError(404, 'not_found', 'no such proving key')
+      }
+      if (response.status === 416) throw new HttpError(416, 'range_not_satisfiable', 'range outside the key')
+      throw new UpstreamError('proving-key host', response.status)
+    }
+    const out: Record<string, string> = {
+      'accept-ranges': 'bytes',
+      'cache-control': 'no-store',
+      'content-type': 'application/octet-stream',
+      'referrer-policy': 'no-referrer',
+      'x-content-type-options': 'nosniff',
+    }
+    const length = response.headers.get('content-length')
+    if (length) out['content-length'] = length
+    const contentRange = response.headers.get('content-range')
+    if (contentRange) out['content-range'] = contentRange
+    res.writeHead(response.status, out)
+    if (!response.body) {
+      res.end()
+      return
+    }
+    try {
+      await pipeline(Readable.fromWeb(response.body as unknown as NodeReadableStream<Uint8Array>), res)
+    } catch {
+      this.failures.keys += 1
+      throw new HttpError(502, 'upstream_unavailable', 'the proving-key download broke off')
+    }
+  }
+
+  private apiKey(): string {
+    const key = this.config.heliusApiKey
+    if (!key) throw new HttpError(503, 'spr_not_configured', 'private rings are not configured on this Edge')
+    return key
+  }
+
+  private async post(kind: Kind, url: string, raw: Buffer, key: string, timeoutMs: number): Promise<SprAnswer> {
+    this.calls[kind] += 1
+    let response: Response
+    try {
+      response = await this.fetchImpl(url, {
+        body: new Uint8Array(raw),
+        headers: { accept: 'application/json', 'content-type': 'application/json' },
+        method: 'POST',
+        signal: AbortSignal.timeout(timeoutMs),
+      })
+    } catch {
+      this.failures[kind] += 1
+      throw new HttpError(504, 'upstream_timeout', `the private-ring ${kind} did not answer`)
+    }
+    if (response.status === 401 || response.status === 403) {
+      this.failures[kind] += 1
+      throw new HttpError(502, 'upstream_refused', `the private-ring ${kind} refused the Edge key`)
+    }
+    if (response.status === 429 || response.status >= 500) {
+      this.failures[kind] += 1
+      throw new UpstreamError(`private-ring ${kind}`, response.status)
+    }
+    const declared = Number(response.headers.get('content-length') ?? '0')
+    const type = response.headers.get('content-type') ?? ''
+    if (declared > MAX_ANSWER_BYTES || !type.toLowerCase().includes('json')) {
+      this.failures[kind] += 1
+      throw new UpstreamError(`private-ring ${kind}`, response.status)
+    }
+    const body = Buffer.from(await response.arrayBuffer())
+    // An answer must never carry the key back to the phone, even in an echoed error.
+    if (body.length > MAX_ANSWER_BYTES || body.includes(key)) {
+      this.failures[kind] += 1
+      throw new UpstreamError(`private-ring ${kind}`, response.status)
+    }
+    return { status: response.status, body }
+  }
+}

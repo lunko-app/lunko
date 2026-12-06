@@ -38,7 +38,7 @@ export const ALLOWED_METHODS: Record<Cluster, ReadonlySet<string>> = {
 
 const MAX_BATCH = 20
 
-interface JsonRpcRequest {
+export interface JsonRpcRequest {
   jsonrpc: '2.0'
   id?: string | number | null
   method: string
@@ -56,19 +56,28 @@ export function parseCluster(value: string | undefined): Cluster {
   throw new HttpError(404, 'unknown_cluster', 'cluster must be devnet or mainnet')
 }
 
-/** Validates a JSON-RPC body (single or batch) against the cluster's allowlist. */
-export function validateRpcBody(body: unknown, cluster: Cluster): JsonRpcRequest | JsonRpcRequest[] {
+/** Validates a JSON-RPC body (single or batch) against an allowlist of methods. */
+export function validateJsonRpcBody(
+  body: unknown,
+  allowed: ReadonlySet<string>,
+  where: string,
+): JsonRpcRequest | JsonRpcRequest[] {
   const items = Array.isArray(body) ? body : [body]
   if (items.length === 0 || items.length > MAX_BATCH) {
     throw new HttpError(400, 'invalid_batch', `batch must hold 1–${MAX_BATCH} requests`)
   }
   for (const item of items) {
     if (!isRequest(item)) throw new HttpError(400, 'invalid_request', 'not a JSON-RPC 2.0 request')
-    if (!ALLOWED_METHODS[cluster].has(item.method)) {
-      throw new HttpError(403, 'method_not_allowed', `method ${item.method} is not allowed on ${cluster}`)
+    if (!allowed.has(item.method)) {
+      throw new HttpError(403, 'method_not_allowed', `method ${item.method} is not allowed on ${where}`)
     }
   }
   return body as JsonRpcRequest | JsonRpcRequest[]
+}
+
+/** Validates a JSON-RPC body (single or batch) against the cluster's allowlist. */
+export function validateRpcBody(body: unknown, cluster: Cluster): JsonRpcRequest | JsonRpcRequest[] {
+  return validateJsonRpcBody(body, ALLOWED_METHODS[cluster], cluster)
 }
 
 export class RpcProxy {

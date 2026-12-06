@@ -2,9 +2,10 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 
 import { CoinGeckoClient, isSolanaAddress, parseList, PATTERNS, type Fetch } from './coingecko.ts'
 import type { EdgeConfig } from './config.ts'
-import { clientIp, HttpError, readJsonBody, sendJson } from './http.ts'
+import { clientIp, HttpError, readJsonBody, readJsonBodyWithRaw, sendJson, sendJsonBytes } from './http.ts'
 import { RateLimiter } from './rate-limit.ts'
 import { parseCluster, RpcProxy } from './rpc.ts'
+import { parseSprCluster, SprProxy } from './spr.ts'
 import { createTokenIssuer } from './xmtp-tokens.ts'
 
 export const VERSION = '0.1.0'
@@ -31,6 +32,7 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
   const startedAt = now()
   const market = new CoinGeckoClient(config.coingecko, deps.fetchImpl)
   const rpc = new RpcProxy(config.rpc, deps.fetchImpl)
+  const spr = new SprProxy(config.spr, deps.fetchImpl, log)
   const tokens = createTokenIssuer(config.xmtpTokens, now)
   const limiter = new RateLimiter(config.rateLimitPerMinute, 60_000, now)
 
@@ -46,6 +48,7 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
           uptimeSeconds: Math.round((now() - startedAt) / 1000),
           marketData: { plan: config.coingecko.plan, cacheEntries: market.cache.size, cacheHits: market.cache.hits },
           rpc: { calls: rpc.calls, failures: rpc.failures },
+          privateRings: { configured: spr.configured, calls: spr.calls, failures: spr.failures },
           messagingTokens: { kid: tokens.kid, devIssuance: config.xmtpTokens.devIssuance },
         }),
     },
@@ -78,6 +81,16 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
       },
     },
     {
+      method: 'GET',
+      name: '/market/token/solana/:address/info',
+      pattern: /^\/market\/token\/solana\/([^/]+)\/info$/,
+      handler: async ({ res, params }) => {
+        const address = params[0] ?? ''
+        if (!isSolanaAddress(address)) throw new HttpError(400, 'invalid_address', 'not a Solana address')
+        sendJson(res, 200, await market.solanaTokenInfo(address))
+      },
+    },
+    {
       method: 'POST',
       name: '/rpc/:cluster',
       pattern: /^\/rpc\/([a-z]+)$/,
@@ -85,6 +98,34 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
         const cluster = parseCluster(params[0])
         sendJson(res, 200, await rpc.forward(cluster, await readJsonBody(req)))
       },
+    },
+    {
+      method: 'POST',
+      name: '/spr/:cluster/rpc',
+      pattern: /^\/spr\/([a-z]+)\/rpc$/,
+      handler: async ({ req, res, params }) => {
+        const cluster = parseSprCluster(params[0])
+        const { json, raw } = await readJsonBodyWithRaw(req)
+        const answer = await spr.rpc(cluster, json, raw)
+        sendJsonBytes(res, answer.status, answer.body)
+      },
+    },
+    {
+      method: 'POST',
+      name: '/spr/:cluster/indexer/:method',
+      pattern: /^\/spr\/([a-z]+)\/indexer\/([A-Za-z]{1,64})$/,
+      handler: async ({ req, res, params }) => {
+        const cluster = parseSprCluster(params[0])
+        const { json, raw } = await readJsonBodyWithRaw(req)
+        const answer = await spr.indexer(cluster, params[1] ?? '', json, raw)
+        sendJsonBytes(res, answer.status, answer.body)
+      },
+    },
+    {
+      method: 'GET',
+      name: '/spr/keys/proving-keys/:set/:file',
+      pattern: /^\/spr\/keys\/proving-keys\/([0-9a-f]{16})\/([a-z0-9_]{1,64}\.zopro)$/,
+      handler: async ({ req, res, params }) => spr.provingKey(params[0] ?? '', params[1] ?? '', req.headers.range, res),
     },
     {
       method: 'GET',
@@ -133,5 +174,5 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
     }
   }
 
-  return { handle, tokens, market, rpc }
+  return { handle, tokens, market, rpc, spr }
 }

@@ -63,9 +63,20 @@ export class CoinGeckoClient {
     )
   }
 
-  /** On-chain token data on Solana, identified by mint address (never by ticker). */
+  /**
+   * On-chain token data on Solana, identified by mint address (never by ticker): price, supply,
+   * total liquidity and 24-hour volume, with its largest pools (P-17).
+   */
   solanaToken(address: string): Promise<MarketResult<unknown>> {
-    return this.request(`/onchain/networks/solana/tokens/${address}`, {}, TTL_MS.tokenInfo, [
+    return this.request(`/onchain/networks/solana/tokens/${address}`, { include: 'top_pools' }, TTL_MS.tokenInfo, [
+      ATTRIBUTION.coingecko,
+      ATTRIBUTION.geckoterminal,
+    ])
+  }
+
+  /** Holders (count and distribution), issuer rights and GT Score of a Solana token (P-17, A-11). */
+  solanaTokenInfo(address: string): Promise<MarketResult<unknown>> {
+    return this.request(`/onchain/networks/solana/tokens/${address}/info`, {}, TTL_MS.tokenInfo, [
       ATTRIBUTION.coingecko,
       ATTRIBUTION.geckoterminal,
     ])

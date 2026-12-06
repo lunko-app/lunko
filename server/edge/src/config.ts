@@ -14,6 +14,22 @@ export interface EdgeConfig {
     devnet: string
     mainnet: string
   }
+  /** Private rings (a shielded pool) for practice money on devnet. */
+  spr: {
+    /** Provider key for the pool's RPC and indexer. Absent: the /spr routes answer 503. */
+    heliusApiKey: string | undefined
+    devnet: {
+      rpcUrl: string
+      /** Base of the indexer API; each method is posted to `<indexerUrl>/<method>`. */
+      indexerUrl: string
+    }
+    provingKeys: {
+      /** Public host of the pool's proving keys. */
+      origin: string
+      /** The pinned key set (`proving-keys/<set>/`); only its files are served. */
+      set: string
+    }
+  }
   xmtpTokens: {
     /** Issue messaging tokens without a device signature. Local development only. */
     devIssuance: boolean
@@ -29,6 +45,27 @@ export interface EdgeConfig {
 function readPlan(value: string | undefined, apiKey: string | undefined): EdgeConfig['coingecko']['plan'] {
   if (value === 'pro' || value === 'demo' || value === 'public') return value
   return apiKey ? 'pro' : 'public'
+}
+
+function readUpstream(name: string, value: string | undefined, fallback: string): string {
+  const raw = value?.trim() || fallback
+  let url: URL
+  try {
+    url = new URL(raw)
+  } catch {
+    throw new Error(`${name} must be a URL`)
+  }
+  const loopback = url.hostname === '127.0.0.1' || url.hostname === 'localhost'
+  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && loopback)) {
+    throw new Error(`${name} must use https`)
+  }
+  return raw
+}
+
+function readKeySet(value: string | undefined): string {
+  const set = value?.trim() || '78751f5d1c591777'
+  if (!/^[0-9a-f]{16}$/.test(set)) throw new Error('SPR_PROVING_KEY_SET must be 16 lowercase hex digits')
+  return set
 }
 
 function readPort(value: string | undefined): number {
@@ -55,6 +92,25 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): EdgeConfig {
     rpc: {
       devnet: env.RPC_DEVNET_URL?.trim() || 'https://api.devnet.solana.com',
       mainnet: env.RPC_MAINNET_URL?.trim() || 'https://api.mainnet-beta.solana.com',
+    },
+    spr: {
+      heliusApiKey: env.HELIUS_API_KEY?.trim() || undefined,
+      devnet: {
+        rpcUrl: readUpstream('SPR_DEVNET_RPC_URL', env.SPR_DEVNET_RPC_URL, 'https://beta-devnet.helius-rpc.com/'),
+        indexerUrl: readUpstream(
+          'SPR_DEVNET_INDEXER_URL',
+          env.SPR_DEVNET_INDEXER_URL,
+          'https://devnet.helius-rpc.com/v1/spr',
+        ),
+      },
+      provingKeys: {
+        origin: readUpstream(
+          'SPR_PROVING_KEYS_ORIGIN',
+          env.SPR_PROVING_KEYS_ORIGIN,
+          'https://d3gbdb0egjwcw9.cloudfront.net',
+        ).replace(/\/+$/, ''),
+        set: readKeySet(env.SPR_PROVING_KEY_SET),
+      },
     },
     xmtpTokens: {
       devIssuance,
