@@ -1,0 +1,6 @@
+# Build context for Mia's image (deploy/mia.Dockerfile): only what the image needs.
+# Keys and databases in .local/ never leave this machine.
+*
+!package.json
+!package-lock.json
+!mia.ts

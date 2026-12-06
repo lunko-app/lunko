@@ -1,0 +1,49 @@
+# Messaging server on Fly.io: XMTP backend 8.0.0 pinned by digest, gRPC over TLS (HTTP/2) on 443.
+# Fly's HTTP proxy terminates TLS and speaks HTTP/2 cleartext to the backend (h2_backend), which
+# also works on Fly's shared IPv4. The metrics port is not exposed.
+# Deploy from this folder:  fly deploy --config backend.fly.toml --ha=false
+# Secret: XMTP_DATABASE_URL (the private Postgres app lunko-xmtp-db).
+app = "lunko-xmtp"
+primary_region = "fra"
+swap_size_mb = 512
+
+[build]
+  # ghcr.io/xmtp/backend:8.0.0, pinned by digest (Fly resolves a digest-only reference)
+  image = "ghcr.io/xmtp/backend@sha256:4da46b2982c4553513ba1bdb5e02b8fa5d99cf2b7a35c241a14745302b8950f4"
+
+[experimental]
+  cmd = ["--config-file", "/etc/xmtp/backend.toml"]
+
+[[files]]
+  guest_path = "/etc/xmtp/backend.toml"
+  local_path = "backend.toml"
+
+[http_service]
+  internal_port = 5050
+  force_https = true
+  auto_stop_machines = "off"
+  auto_start_machines = true
+  min_machines_running = 1
+
+  [http_service.http_options]
+    # gRPC needs HTTP/2 to the app; message streams stay open, so the idle timeout is long (seconds).
+    h2_backend = true
+    idle_timeout = 3600
+
+  [http_service.tls_options]
+    alpn = ["h2", "http/1.1"]
+
+[checks]
+  [checks.backend_tcp]
+    type = "tcp"
+    port = 5050
+    interval = "15s"
+    timeout = "2s"
+    grace_period = "20s"
+
+[[restart]]
+  policy = "always"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"

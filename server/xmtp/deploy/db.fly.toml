@@ -1,0 +1,29 @@
+# The messaging server's database on Fly.io: PostgreSQL 17 pinned by digest, one machine with a
+# volume. No public service: only apps in our Fly organisation reach it, over the private network
+# (lunko-xmtp-db.internal:5432).
+# Deploy from this folder:  fly deploy --config db.fly.toml --ha=false
+# Secret: POSTGRES_PASSWORD.
+app = "lunko-xmtp-db"
+primary_region = "fra"
+swap_size_mb = 512
+
+[build]
+  # postgres:17, pinned by digest (Fly resolves a digest-only reference)
+  image = "docker.io/library/postgres@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9"
+
+[env]
+  # A subfolder: the volume's root holds lost+found, which initdb refuses.
+  PGDATA = "/var/lib/postgresql/data/pgdata"
+  POSTGRES_DB = "xmtp"
+  POSTGRES_USER = "xmtp"
+
+[mounts]
+  source = "pgdata"
+  destination = "/var/lib/postgresql/data"
+
+[[restart]]
+  policy = "always"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"

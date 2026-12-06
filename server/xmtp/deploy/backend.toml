@@ -1,0 +1,31 @@
+# Hosted messaging server configuration (Fly.io app lunko-xmtp). No secrets here: the database
+# URL is the Fly secret XMTP_DATABASE_URL, and the key below is the public half of Lunko Edge's
+# token key (https://lunko-edge.vercel.app/.well-known/jwks.json). The identifier never changes
+# once clients have connected.
+
+[server]
+identifier = "app.lunko.xmtp"
+
+[database]
+url = "env:XMTP_DATABASE_URL"
+
+[telemetry]
+# Metrics stay inside the machine: no Fly service exposes this port.
+metrics_listen = "127.0.0.1:9464"
+
+# Only tokens that Lunko Edge signs with the key below, for this audience and issuer, carrying
+# the messaging scope. Edge issues them to a device key with a @name or to our own services.
+[auth]
+enabled = true
+audiences = ["xmtp"]
+issuers = ["lunko-edge"]
+required_scopes = ["xmtp:access"]
+
+[[auth.keys]]
+kid = "edge-aa06f05a90716ead"
+alg = "EdDSA"
+public_key = """
+-----BEGIN PUBLIC KEY-----
+MCowBQYDK2VwAyEAt+v2v1MvVTG5u6MQEVWNRX+vhfzR3O/RqgbwWpBxbq0=
+-----END PUBLIC KEY-----
+"""

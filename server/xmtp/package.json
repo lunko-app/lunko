@@ -14,9 +14,11 @@
     "typecheck": "tsc --noEmit",
     "mia": "node mia.ts"
   },
+  "dependencies": {
+    "@xmtp/node-sdk": "8.0.0"
+  },
   "devDependencies": {
     "@types/node": "24.19.4",
-    "@xmtp/node-sdk": "8.0.0",
     "typescript": "6.0.3"
   }
 }

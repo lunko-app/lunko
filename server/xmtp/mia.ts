@@ -5,12 +5,16 @@
 // LUNKO server, because the server reads it.
 //
 // Her messaging keys, her devnet wallet key and her encrypted database live in .local/ (never
-// committed). The log holds times, sizes and step names, never message text.
+// committed); hosted (deploy/mia.fly.toml), the keys are Fly secrets and the database is on the
+// volume at MIA_DATA_DIR. The log holds times, sizes and step names, never message text.
+//
+// She signs in like any account: a challenge from Lunko Edge, signed with her own key, which Edge
+// lists as a service key (SERVICE_KEYS). Without that key she uses a local Edge's development route.
 //
 // Usage (where the messaging server runs): npm run mia, after npm run setup, docker compose up
 // and Lunko Edge with npm run dev:messaging. Put the inbox id it prints into the app's LUNKO_MIA_INBOX.
 
-import { generateKeyPairSync, randomBytes, randomUUID } from 'node:crypto'
+import { createPrivateKey, createPublicKey, generateKeyPairSync, randomBytes, randomUUID, sign } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parseEnv } from 'node:util'
@@ -46,7 +50,7 @@ const SCRIPT = {
   offScript: 'ごめんなさい、私は自由に会話できません。',
 } as const
 
-const localDir = join(import.meta.dirname, '.local')
+const localDir = process.env.MIA_DATA_DIR ?? join(import.meta.dirname, '.local')
 const envPath = join(localDir, 'mia.env')
 mkdirSync(join(localDir, 'mia-db'), { recursive: true })
 
@@ -67,7 +71,13 @@ function base58(bytes: Uint8Array): string {
 }
 
 // Keys: created once, then reused, so that the inbox id and the wallet address stay the same.
-const saved = existsSync(envPath) ? parseEnv(readFileSync(envPath, 'utf8')) : {}
+// Hosted, they come from the environment and are never written to the volume.
+const keysFromEnv = Boolean(process.env.MIA_IDENTITY_KEY)
+const saved: Record<string, string | undefined> = keysFromEnv
+  ? process.env
+  : existsSync(envPath)
+    ? parseEnv(readFileSync(envPath, 'utf8'))
+    : {}
 const signer = saved.MIA_IDENTITY_KEY
   ? await LocalSigningKey.fromHex(saved.MIA_IDENTITY_KEY)
   : await Client.generateKeys()
@@ -82,27 +92,56 @@ if (!walletPkcs8 || !walletAddress) {
   const spki = pair.publicKey.export({ format: 'der', type: 'spki' })
   walletAddress = base58(new Uint8Array(spki.subarray(spki.length - 32)))
 }
-writeFileSync(
-  envPath,
-  [
-    '# Mia demo bot keys, written by server/xmtp/mia.ts. Never commit them.',
-    `MIA_IDENTITY_KEY=${await signer.toHex()}`,
-    `MIA_DATABASE_KEY=${databaseKey}`,
-    `MIA_TOKEN_SUBJECT=${subject}`,
-    `MIA_WALLET_PKCS8=${walletPkcs8}`,
-    `MIA_WALLET_ADDRESS=${walletAddress}`,
-    '',
-  ].join('\n'),
-  { mode: 0o600 },
-)
+if (!keysFromEnv) {
+  writeFileSync(
+    envPath,
+    [
+      '# Mia demo bot keys, written by server/xmtp/mia.ts. Never commit them.',
+      `MIA_IDENTITY_KEY=${await signer.toHex()}`,
+      `MIA_DATABASE_KEY=${databaseKey}`,
+      `MIA_TOKEN_SUBJECT=${subject}`,
+      `MIA_WALLET_PKCS8=${walletPkcs8}`,
+      `MIA_WALLET_ADDRESS=${walletAddress}`,
+      '',
+    ].join('\n'),
+    { mode: 0o600 },
+  )
+}
 const REQUEST_LINK = `lunko://request/solana-devnet/${walletAddress}?amount=${REQUEST_SOL}&token=SOL`
 
-async function credential(): Promise<Credential> {
-  const response = await fetch(`${EDGE_URL}/dev/xmtp-token`, {
+// Mia's sign-in key for Lunko Edge (Ed25519, PKCS#8 PEM): MIA_EDGE_KEY, or .local/mia-edge-key.pem.
+const edgeKeyFile = join(localDir, 'mia-edge-key.pem')
+const edgeKeyPem =
+  process.env.MIA_EDGE_KEY?.replace(/\\n/g, '\n') ??
+  (existsSync(edgeKeyFile) ? readFileSync(edgeKeyFile, 'utf8') : undefined)
+const edgeKey = edgeKeyPem ? createPrivateKey(edgeKeyPem) : undefined
+const edgePublicKey = edgeKey
+  ? createPublicKey(edgeKey).export({ format: 'der', type: 'spki' }).subarray(-32).toString('hex')
+  : undefined
+
+const postJson = (path: string, body: unknown) =>
+  fetch(`${EDGE_URL}${path}`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ subject }),
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(15_000),
   })
+
+async function credential(): Promise<Credential> {
+  let response: Response
+  if (edgeKey && edgePublicKey) {
+    const challenge = await postJson('/auth/challenge', {})
+    if (!challenge.ok) throw new Error(`Lunko Edge did not issue a challenge: HTTP ${challenge.status}`)
+    const { nonce } = (await challenge.json()) as { nonce: string }
+    const signature = sign(null, Buffer.from(`LUNKO messaging token v1\nnonce: ${nonce}`, 'utf8'), edgeKey)
+    response = await postJson('/auth/messaging-token', {
+      nonce,
+      publicKey: edgePublicKey,
+      signature: signature.toString('hex'),
+    })
+  } else {
+    response = await postJson('/dev/xmtp-token', { subject })
+  }
   if (!response.ok) throw new Error(`Lunko Edge did not issue a token: HTTP ${response.status}`)
   const { token, expiresAt } = (await response.json()) as { token: string; expiresAt: string }
   return { value: `Bearer ${token}`, expiresAtSeconds: BigInt(Math.floor(Date.parse(expiresAt) / 1000)) }
@@ -115,7 +154,9 @@ const client = await Client.create(signer, {
 writeFileSync(join(localDir, 'mia-inbox.txt'), `${client.inboxId}\n`)
 console.log(`Mia inbox: ${client.inboxId}`)
 console.log(`Mia practice wallet (devnet): ${walletAddress}`)
-console.log(`Server ${BACKEND_URL} · Edge ${EDGE_URL} · asset ${ASSET_MINT}. Ctrl+C stops.`)
+console.log(
+  `Server ${BACKEND_URL} · Edge ${EDGE_URL} (${edgeKey ? 'service key' : 'development route'}) · asset ${ASSET_MINT}. Ctrl+C stops.`,
+)
 
 type Conversation = NonNullable<Awaited<ReturnType<typeof client.conversations.getById>>>
 
