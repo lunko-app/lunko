@@ -1,14 +1,20 @@
+import { type PayCluster, parsePayRequest, type PayRequest } from '@/features/pay/util/pay-request'
+
 // Links inside chat texts that the app shows as cards. A message carries only an identifier:
 // a Living Card names the asset by its contract address and every reader fetches fresh data
 // (A-10); a payment request names the recipient and the amount; a payment notice names the
 // transaction. Other messengers show the plain link.
 
 const LAMPORTS_PER_SOL = 1_000_000_000n
+const REQUEST_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 export type ChatLink =
   | { kind: 'asset'; network: 'solana'; mint: string }
+  /** The older practice request without a signature: SOL on the practice network only. */
   | { kind: 'request'; cluster: 'devnet'; recipient: string; amountSol: string; lamports: bigint }
-  | { kind: 'paid'; cluster: 'devnet'; signature: string }
+  /** A Verified Request: the recipient's wallet signed every field (FINANCE «Перевірений запит»). */
+  | { kind: 'verified-request'; request: PayRequest }
+  | { kind: 'paid'; cluster: PayCluster; signature: string; requestId?: string }
 
 /** The link pattern already allows only the base58 alphabet; an address is 32 to 44 of them. */
 function isAddress(value: string): boolean {
@@ -45,6 +51,10 @@ export function parseChatLink(text: string): ChatLink | null {
   if (kind === 'asset' && network === 'solana' && isAddress(id) && !search) {
     return { kind: 'asset', mint: id, network: 'solana' }
   }
+  if (kind === 'request' && (network === 'solana' || network === 'solana-devnet') && queryOf(search).has('proof')) {
+    const request = parsePayRequest(network, id, queryOf(search))
+    return request ? { kind: 'verified-request', request } : null
+  }
   if (kind === 'request' && network === 'solana-devnet' && isAddress(id)) {
     const query = queryOf(search)
     const amountSol = query.get('amount') ?? ''
@@ -52,14 +62,27 @@ export function parseChatLink(text: string): ChatLink | null {
     if (!lamports || (query.get('token') ?? 'SOL') !== 'SOL') return null
     return { amountSol, cluster: 'devnet', kind: 'request', lamports, recipient: id }
   }
-  if (kind === 'paid' && network === 'solana-devnet' && id.length >= 64 && id.length <= 90 && !search) {
-    return { cluster: 'devnet', kind: 'paid', signature: id }
+  if (kind === 'paid' && id.length >= 64 && id.length <= 90) {
+    const query = queryOf(search)
+    const requestId = query.get('id')
+    if ([...query.keys()].some((key) => key !== 'id') || (requestId !== undefined && !REQUEST_ID.test(requestId))) {
+      return null
+    }
+    const cluster: PayCluster = network === 'solana' ? 'mainnet-beta' : 'devnet'
+    return requestId ? { cluster, kind: 'paid', requestId, signature: id } : { cluster, kind: 'paid', signature: id }
   }
   return null
 }
 
-export function paidLink(signature: string): string {
-  return `lunko://paid/solana-devnet/${signature}`
+/** A Living Card in a message: only the asset's contract address; every reader fetches fresh data (A-10). */
+export function assetLink(mint: string): string {
+  return `lunko://asset/solana/${mint}`
+}
+
+/** The payment notice the payer sends back after the network confirmed the payment. */
+export function paidLink(signature: string, cluster: PayCluster = 'devnet', requestId?: string): string {
+  const network = cluster === 'mainnet-beta' ? 'solana' : 'solana-devnet'
+  return `lunko://paid/${network}/${signature}${requestId ? `?id=${requestId}` : ''}`
 }
 
 export function shortAddress(value: string): string {

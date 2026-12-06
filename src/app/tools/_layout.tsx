@@ -3,8 +3,7 @@ import { Stack } from 'expo-router/stack'
 import { useTheme } from '@/features/shell/data-access/use-theme'
 import { ShellUiHeaderTitle } from '@/features/shell/ui/shell-ui-page-header'
 
-// A share from another app opens /tools/share directly; the Tools list stays underneath so
-// that back leads to it.
+// A tool opened directly keeps the Tools list underneath, so that back leads to it.
 export const unstable_settings = { anchor: 'index' }
 
 export default function ToolsLayout() {
@@ -57,20 +56,6 @@ export default function ToolsLayout() {
             />
           ),
           title: 'Translation',
-        }}
-      />
-      <Stack.Screen
-        name="share"
-        options={{
-          headerTitle: () => (
-            <ShellUiHeaderTitle
-              foregroundColor={foregroundColor}
-              icon="share-outline"
-              tintColor={tintColor}
-              title="Share"
-            />
-          ),
-          title: 'Share',
         }}
       />
       <Stack.Screen

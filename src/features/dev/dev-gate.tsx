@@ -5,4 +5,3 @@
 export { ClusterUiSelect as DevNetworkSelect } from '@/features/cluster/ui/cluster-ui-select'
 export { devSettingsScreens, devTabScreens } from '@/features/dev/dev-screens'
 export { DevSecretTaps, DevSettingsLinks } from '@/features/dev/dev-settings'
-export { ShareFeatureListener as DevShareListener } from '@/features/share/share-feature-listener'

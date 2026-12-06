@@ -1,6 +1,9 @@
 // Mia, the demo contact of the app. A scripted bot, without AI, with a real encrypted messaging
 // client on our messaging server: she answers in Japanese, shares one asset by its contract
-// address, asks for a practice payment on devnet and checks it on the chain through Lunko Edge.
+// address, asks for a payment with a Verified Request and checks it on the chain through Lunko Edge.
+// With her service key she holds the reserved name @mia_demo and binds her wallet to it with a
+// wallet sign-in, so the app can check that the request's address is hers. Without the key she
+// falls back to the older practice link.
 // The app labels her "Demo bot" and says that a conversation with her is a conversation with the
 // LUNKO server, because the server reads it.
 //
@@ -21,18 +24,44 @@ import { parseEnv } from 'node:util'
 
 import { Client, LocalSigningKey, type Credential } from '@xmtp/node-sdk'
 
+import {
+  base58,
+  newRequest,
+  type ParsedPayment,
+  type PayCluster,
+  type PayCurrency,
+  type PayRequestFields,
+  paysRequest,
+  requestLink,
+  toBaseUnits,
+  type WalletChallenge,
+  walletSignInText,
+} from './pay-request.ts'
+
 const BACKEND_URL = process.env.XMTP_BACKEND_URL ?? 'http://127.0.0.1:5050'
 const EDGE_URL = process.env.EDGE_URL ?? 'http://127.0.0.1:8787'
 /** The asset Mia shares, by mint address (never by ticker). Default: Bonk on Solana. */
 const ASSET_MINT = process.env.MIA_ASSET_MINT ?? 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263'
-/** The practice payment Mia asks for, in SOL on devnet. */
+/** The practice payment Mia asks for without a name on Edge, in SOL on devnet. */
 const REQUEST_SOL = '0.001'
 const REQUEST_LAMPORTS = 1_000_000
 const REQUEST_DELAY_MS = 6_000
+/** Her reserved name on Lunko Edge (DECISIONS H-03): a demo bot, never a Seeker badge or a `.skr` name. */
+const MIA_HANDLE = 'mia_demo'
+/** The Verified Request: practice money on devnet unless MIA_PAY_NETWORK=mainnet (H-04 branch). */
+const PAY_CLUSTER: PayCluster = process.env.MIA_PAY_NETWORK === 'mainnet' ? 'mainnet-beta' : 'devnet'
+const PAY_CURRENCY: PayCurrency = process.env.MIA_PAY_CURRENCY === 'USDC' ? 'USDC' : 'SOL'
+const PAY_AMOUNT = process.env.MIA_PAY_AMOUNT ?? (PAY_CURRENCY === 'SOL' ? REQUEST_SOL : '0.1')
+if (!/^\d{1,6}(\.\d{1,9})?$/.test(PAY_AMOUNT)) throw new Error('MIA_PAY_AMOUNT must be a plain decimal amount')
+const PAY_UNITS = toBaseUnits(PAY_AMOUNT, PAY_CURRENCY === 'SOL' ? 9 : 6)
+/** A request is valid for a day; the app shows an expired one quietly and locks it. */
+const REQUEST_LIFETIME_MS = 24 * 60 * 60 * 1000
 
 // Message links the app turns into cards. A message carries only the identifier (A-10).
 const ASSET_LINK = `lunko://asset/solana/${ASSET_MINT}`
-const PAID_PREFIX = 'lunko://paid/solana-devnet/'
+const PAID_LINK = /^lunko:\/\/paid\/(solana|solana-devnet)\/([1-9A-HJ-NP-Za-km-z]{64,90})(?:\?id=([0-9a-f-]{36}))?$/
+/** A Living Card a person sends from the Lens: the token's address only. */
+const SHARED_CARD = /^lunko:\/\/asset\/solana\/[1-9A-HJ-NP-Za-km-z]{32,44}$/
 
 // The script, in Japanese: Mia always answers in another language than the reader's.
 const SCRIPT = {
@@ -43,7 +72,16 @@ const SCRIPT = {
   hello:
     'こんにちは、ミアです。私はLUNKOの Demo bot です。このチャットはLUNKOのサーバーとの会話です。私の返事は、前もって書かれています。',
   asset: 'このコインについて、どう思いますか？最近、このコインについてよく聞きます。',
+  // The answer to a card a person sends from the Lens: thanks, never a view on the coin.
+  // Not yet checked through on-device translation (see the note above).
+  card: 'このコインのカードをありがとうございます。シグナルを一緒に見ましょう。',
   request: `${REQUEST_SOL} SOL を送ってください。このお金は本物ではありません。お金が届いたら、すぐに返事をします。`,
+  // The Verified Request line names the amount from the request; "not real money" only on devnet.
+  // Not yet checked through on-device translation (see the note above).
+  verifiedRequest:
+    PAY_CLUSTER === 'devnet'
+      ? `${PAY_AMOUNT} ${PAY_CURRENCY} を送ってください。このお金は本物ではありません。お金が届いたら、すぐに返事をします。`
+      : `${PAY_AMOUNT} ${PAY_CURRENCY} を送ってください。お金が届いたら、すぐに返事をします。`,
   thanks: 'お支払いが完了しました。ありがとうございます！',
   notYet: 'まだお金が見えません。ネットワークが混んでいるかもしれません。',
   notToMe: 'この支払いは、私宛てではありませんでした。',
@@ -53,22 +91,6 @@ const SCRIPT = {
 const localDir = process.env.MIA_DATA_DIR ?? join(import.meta.dirname, '.local')
 const envPath = join(localDir, 'mia.env')
 mkdirSync(join(localDir, 'mia-db'), { recursive: true })
-
-const BASE58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz'
-function base58(bytes: Uint8Array): string {
-  let value = 0n
-  for (const byte of bytes) value = (value << 8n) | BigInt(byte)
-  let out = ''
-  while (value > 0n) {
-    out = BASE58[Number(value % 58n)] + out
-    value /= 58n
-  }
-  for (const byte of bytes) {
-    if (byte !== 0) break
-    out = `1${out}`
-  }
-  return out
-}
 
 // Keys: created once, then reused, so that the inbox id and the wallet address stay the same.
 // Hosted, they come from the environment and are never written to the volume.
@@ -83,7 +105,8 @@ const signer = saved.MIA_IDENTITY_KEY
   : await Client.generateKeys()
 const databaseKey = saved.MIA_DATABASE_KEY ?? randomBytes(32).toString('hex')
 const subject = saved.MIA_TOKEN_SUBJECT ?? randomUUID()
-// Mia's practice wallet (A-08: our own service wallet). She only receives with it for now.
+// Mia's wallet (A-08: our own service wallet). She receives with it and signs her requests and
+// her wallet sign-in; she never signs for anyone else.
 let walletPkcs8 = saved.MIA_WALLET_PKCS8
 let walletAddress = saved.MIA_WALLET_ADDRESS
 if (!walletPkcs8 || !walletAddress) {
@@ -108,6 +131,7 @@ if (!keysFromEnv) {
   )
 }
 const REQUEST_LINK = `lunko://request/solana-devnet/${walletAddress}?amount=${REQUEST_SOL}&token=SOL`
+const walletKey = createPrivateKey({ format: 'der', key: Buffer.from(walletPkcs8, 'hex'), type: 'pkcs8' })
 
 // Mia's sign-in key for Lunko Edge (Ed25519, PKCS#8 PEM): MIA_EDGE_KEY, or .local/mia-edge-key.pem.
 const edgeKeyFile = join(localDir, 'mia-edge-key.pem')
@@ -158,6 +182,68 @@ console.log(
   `Server ${BACKEND_URL} · Edge ${EDGE_URL} (${edgeKey ? 'service key' : 'development route'}) · asset ${ASSET_MINT}. Ctrl+C stops.`,
 )
 
+/** A signed body for Edge: a fresh device challenge, signed with Mia's service key over `text`. */
+async function edgeProof(text: (nonce: string) => string) {
+  if (!edgeKey || !edgePublicKey) throw new Error('no service key')
+  const challenge = await postJson('/auth/challenge', {})
+  if (!challenge.ok) throw new Error(`Lunko Edge did not issue a challenge: HTTP ${challenge.status}`)
+  const { nonce } = (await challenge.json()) as { nonce: string }
+  return {
+    nonce,
+    publicKey: edgePublicKey,
+    signature: sign(null, Buffer.from(text(nonce), 'utf8'), edgeKey).toString('hex'),
+  }
+}
+
+/**
+ * Holds @mia_demo and binds Mia's wallet to it with a wallet sign-in, like any account does, so the
+ * app's check "this address belongs to @mia_demo" passes for her requests. False without a service key.
+ */
+async function registerIdentity(): Promise<boolean> {
+  if (!edgeKey || !edgePublicKey) return false
+  const claim = await postJson('/names', {
+    handle: MIA_HANDLE,
+    ...(await edgeProof((nonce) => `LUNKO name claim v1\nhandle: ${MIA_HANDLE}\nnonce: ${nonce}`)),
+  })
+  if (claim.status !== 200 && claim.status !== 201) throw new Error(`name @${MIA_HANDLE}: HTTP ${claim.status}`)
+  const check = await fetch(`${EDGE_URL}/names/${MIA_HANDLE}/wallet?address=${walletAddress}`, {
+    signal: AbortSignal.timeout(15_000),
+  })
+  if (check.ok && ((await check.json()) as { bound?: unknown }).bound === true) return true
+  const issued = await postJson('/wallet/challenge', {})
+  if (!issued.ok) throw new Error(`wallet sign-in challenge: HTTP ${issued.status}`)
+  const challenge = (await issued.json()) as WalletChallenge
+  const message = Buffer.from(walletSignInText(challenge, walletAddress as string), 'utf8')
+  const bind = await postJson('/wallet/bind', {
+    publicKey: edgePublicKey,
+    signature: sign(
+      null,
+      Buffer.from(`LUNKO wallet bind v1\naddress: ${walletAddress}\nnonce: ${challenge.nonce}`, 'utf8'),
+      edgeKey,
+    ).toString('hex'),
+    wallet: {
+      address: walletAddress,
+      message: message.toString('base64'),
+      signature: sign(null, message, walletKey).toString('base64'),
+    },
+  })
+  if (!bind.ok) throw new Error(`wallet binding: HTTP ${bind.status}`)
+  return true
+}
+
+const verified = await registerIdentity().catch((error: unknown) => {
+  console.log(`Verified Requests are off: ${error instanceof Error ? error.message : String(error)}`)
+  return false
+})
+console.log(
+  verified
+    ? `@${MIA_HANDLE} holds the wallet; requests: ${PAY_AMOUNT} ${PAY_CURRENCY} on ${PAY_CLUSTER}`
+    : 'Requests use the older practice link',
+)
+
+/** Requests Mia sent, by id, so a payment notice is checked against exactly what she asked for. */
+const requests = new Map<string, PayRequestFields>()
+
 type Conversation = NonNullable<Awaited<ReturnType<typeof client.conversations.getById>>>
 
 const log = (conversationId: string, step: string, detail = '') =>
@@ -180,8 +266,8 @@ async function greeted(conversation: Conversation): Promise<boolean> {
   )
 }
 
-async function rpc(method: string, params: unknown[]): Promise<unknown> {
-  const response = await fetch(`${EDGE_URL}/rpc/devnet`, {
+async function rpc(method: string, params: unknown[], network: 'devnet' | 'mainnet' = 'devnet'): Promise<unknown> {
+  const response = await fetch(`${EDGE_URL}/rpc/${network}`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
@@ -189,7 +275,7 @@ async function rpc(method: string, params: unknown[]): Promise<unknown> {
   })
   if (!response.ok) throw new Error(`Lunko Edge RPC: HTTP ${response.status}`)
   const body = (await response.json()) as { result?: unknown; error?: { message?: string } }
-  if (body.error) throw new Error(`devnet RPC: ${body.error.message ?? 'error'}`)
+  if (body.error) throw new Error(`${network} RPC: ${body.error.message ?? 'error'}`)
   return body.result
 }
 
@@ -218,28 +304,83 @@ async function checkPayment(signature: string): Promise<'paid' | 'notYet' | 'not
   return 'notYet'
 }
 
+/** Waits up to 40 s for the transaction, then checks that it pays the Verified Request exactly. */
+async function checkRequestPayment(
+  signature: string,
+  request: PayRequestFields,
+): Promise<'paid' | 'notYet' | 'notToMe'> {
+  const network = request.cluster === 'mainnet-beta' ? 'mainnet' : 'devnet'
+  const deadline = Date.now() + 40_000
+  while (Date.now() < deadline) {
+    const found = (await rpc(
+      'getTransaction',
+      [signature, { encoding: 'jsonParsed', commitment: 'confirmed', maxSupportedTransactionVersion: 1 }],
+      network,
+    )) as ParsedPayment | null
+    if (found?.meta) return paysRequest(found, request, PAY_UNITS) ? 'paid' : 'notToMe'
+    await new Promise((resolve) => setTimeout(resolve, 2_000))
+  }
+  return 'notYet'
+}
+
 async function answer(conversation: Conversation, text: string): Promise<void> {
-  if (text.startsWith(PAID_PREFIX)) {
-    const signature = text.slice(PAID_PREFIX.length).trim()
-    if (!/^[1-9A-HJ-NP-Za-km-z]{64,90}$/.test(signature)) {
-      await conversation.sendText(SCRIPT.notToMe)
-      return log(conversation.id, 'payment link malformed')
-    }
+  const paid = PAID_LINK.exec(text.trim())
+  if (text.startsWith('lunko://paid/') && !paid) {
+    await conversation.sendText(SCRIPT.notToMe)
+    return log(conversation.id, 'payment link malformed')
+  }
+  if (paid) {
+    const [, network, signature = '', requestId] = paid
+    const request = requestId ? requests.get(requestId) : undefined
     const startedAt = Date.now()
-    const result = await checkPayment(signature)
+    let result: 'paid' | 'notYet' | 'notToMe'
+    if (requestId) {
+      // A notice for a request Mia did not send (or sent before a restart) is not hers to confirm.
+      result =
+        request && (network === 'solana') === (request.cluster === 'mainnet-beta')
+          ? await checkRequestPayment(signature, request)
+          : 'notToMe'
+    } else {
+      result = network === 'solana-devnet' ? await checkPayment(signature) : 'notToMe'
+    }
     await conversation.sendText(SCRIPT[result === 'paid' ? 'thanks' : result])
     return log(conversation.id, `payment ${result}`, `${Date.now() - startedAt} ms`)
   }
+  // A card the person sent from the Lens takes the place of Mia's own card in the script.
+  const sharedCard = SHARED_CARD.test(text.trim())
   // A greeting always starts the script again, so a person can run through it more than once.
   if (isGreeting(text) || !(await greeted(conversation))) {
     await conversation.sendText(SCRIPT.hello)
-    await conversation.sendText(SCRIPT.asset)
-    await conversation.sendText(ASSET_LINK)
-    log(conversation.id, 'greeted and shared the asset')
+    if (sharedCard) {
+      await conversation.sendText(SCRIPT.card)
+      log(conversation.id, 'greeted and answered the shared card')
+    } else {
+      await conversation.sendText(SCRIPT.asset)
+      await conversation.sendText(ASSET_LINK)
+      log(conversation.id, 'greeted and shared the asset')
+    }
     await new Promise((resolve) => setTimeout(resolve, REQUEST_DELAY_MS))
+    if (verified) {
+      const request = newRequest({
+        amount: PAY_AMOUNT,
+        cluster: PAY_CLUSTER,
+        currency: PAY_CURRENCY,
+        expiresAt: new Date(Date.now() + REQUEST_LIFETIME_MS).toISOString(),
+        handle: MIA_HANDLE,
+        recipient: walletAddress as string,
+      })
+      requests.set(request.requestId, request)
+      await conversation.sendText(SCRIPT.verifiedRequest)
+      await conversation.sendText(requestLink(request, walletKey))
+      return log(conversation.id, 'sent a Verified Request', `${PAY_CURRENCY} on ${PAY_CLUSTER}`)
+    }
     await conversation.sendText(SCRIPT.request)
     await conversation.sendText(REQUEST_LINK)
     return log(conversation.id, 'asked for the practice payment')
+  }
+  if (sharedCard) {
+    await conversation.sendText(SCRIPT.card)
+    return log(conversation.id, 'answered a shared card')
   }
   await conversation.sendText(SCRIPT.offScript)
   log(conversation.id, 'off script')

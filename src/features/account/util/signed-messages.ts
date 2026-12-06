@@ -5,4 +5,8 @@
 export const SIGNED_MESSAGE = {
   nameClaim: (handle: string, nonce: string) => `LUNKO name claim v1\nhandle: ${handle}\nnonce: ${nonce}`,
   messagingToken: (nonce: string) => `LUNKO messaging token v1\nnonce: ${nonce}`,
+  /** Signed over the wallet sign-in nonce, so that the wallet and the device agree on one binding. */
+  walletBind: (address: string, nonce: string) => `LUNKO wallet bind v1\naddress: ${address}\nnonce: ${nonce}`,
+  walletUnbind: (nonce: string) => `LUNKO wallet unbind v1\nnonce: ${nonce}`,
+  seekerBadge: (show: boolean, nonce: string) => `LUNKO seeker badge v1\nshow: ${show ? 'yes' : 'no'}\nnonce: ${nonce}`,
 } as const

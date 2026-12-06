@@ -52,12 +52,16 @@ function clock(iso: string) {
   return new Date(iso).toLocaleTimeString([], { hour: '2-digit', hour12: false, minute: '2-digit' })
 }
 
-export function ChatUiLivingCard({ mint }: { mint: string }) {
+/** In a chat the card sits on one side like a message; on the Lens screen it takes the full width. */
+const WIDTH = { chat: 'w-[92%] self-start', screen: 'w-full' } as const
+
+export function ChatUiLivingCard({ layout = 'chat', mint }: { layout?: keyof typeof WIDTH; mint: string }) {
   const query = useTokenCard(mint)
+  const width = WIDTH[layout]
 
   if (query.isPending) {
     return (
-      <View className="w-[92%] gap-2 self-start rounded-2xl border border-neutral-200 p-4 dark:border-neutral-700">
+      <View className={`${width} gap-2 rounded-2xl border border-neutral-200 p-4 dark:border-neutral-700`}>
         <View className="flex-row items-center gap-2">
           <Ionicons color="#0EA5E9" name="sparkles-outline" size={16} />
           <Text className="text-sm text-sky-700 dark:text-sky-300">Lunko is thinking… reading market data</Text>
@@ -67,7 +71,7 @@ export function ChatUiLivingCard({ mint }: { mint: string }) {
   }
   if (query.isError) {
     return (
-      <View className="w-[92%] gap-2 self-start rounded-2xl border border-neutral-200 p-4 dark:border-neutral-700">
+      <View className={`${width} gap-2 rounded-2xl border border-neutral-200 p-4 dark:border-neutral-700`}>
         <Text className="text-sm text-neutral-700 dark:text-neutral-300">Market data is not available right now.</Text>
         <Button size="sm" variant="outline" onPress={() => void query.refetch()}>
           Try again
@@ -75,10 +79,10 @@ export function ChatUiLivingCard({ mint }: { mint: string }) {
       </View>
     )
   }
-  return <LoadedCard card={query.data} />
+  return <LoadedCard card={query.data} width={width} />
 }
 
-function LoadedCard({ card }: { card: TokenCardData }) {
+function LoadedCard({ card, width }: { card: TokenCardData; width: string }) {
   const [details, setDetails] = useState(false)
   const signals = riskSignals(card)
   const state = cardState(signals)
@@ -87,7 +91,9 @@ function LoadedCard({ card }: { card: TokenCardData }) {
   const change = card.change24hPercent
 
   return (
-    <View className="w-[92%] gap-3 self-start rounded-2xl border border-neutral-200 bg-white p-4 dark:border-neutral-700 dark:bg-neutral-900">
+    <View
+      className={`${width} gap-3 rounded-2xl border border-neutral-200 bg-white p-4 dark:border-neutral-700 dark:bg-neutral-900`}
+    >
       <View className="flex-row items-start justify-between gap-2">
         <View className="flex-1">
           <Text className="text-lg font-bold text-neutral-900 dark:text-white">{card.name}</Text>

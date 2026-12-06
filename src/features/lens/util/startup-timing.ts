@@ -1,8 +1,3 @@
-import { atom } from 'nanostores'
-
-/** When the latest share reached the app, as performance.now(). */
-export const $shareReceivedAt = atom<number | null>(null)
-
 type PerformanceWithStartup = Performance & { rnStartupTiming?: { startTime?: number | null } }
 
 /**

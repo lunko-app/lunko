@@ -1,5 +1,9 @@
 import { describe, expect, it } from '@jest/globals'
-import { paidLink, parseChatLink, solToLamports } from './chat-links'
+import type { Address } from '@solana/kit'
+
+import { payRequestLink, type PayRequest } from '@/features/pay/util/pay-request'
+
+import { assetLink, paidLink, parseChatLink, solToLamports } from './chat-links'
 
 const MINT = 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263'
 const WALLET = 'J9X2VCoCdxtF19mMvD6DDyUBd4e451dHCD97VFSSFeCh'
@@ -10,6 +14,11 @@ describe('chat links', () => {
     expect(parseChatLink(`lunko://asset/solana/${MINT}`)).toEqual({ kind: 'asset', mint: MINT, network: 'solana' })
     expect(parseChatLink('lunko://asset/solana/BONK')).toBeNull()
     expect(parseChatLink(`lunko://asset/ethereum/${MINT}`)).toBeNull()
+  })
+
+  it('sends a card from the Lens as the address alone, the same link Mia sends', () => {
+    expect(assetLink(MINT)).toBe(`lunko://asset/solana/${MINT}`)
+    expect(parseChatLink(assetLink(MINT))).toEqual({ kind: 'asset', mint: MINT, network: 'solana' })
   })
 
   it('reads a practice payment request with an exact amount', () => {
@@ -28,6 +37,37 @@ describe('chat links', () => {
 
   it('round-trips a payment notice', () => {
     expect(parseChatLink(paidLink(SIGNATURE))).toEqual({ cluster: 'devnet', kind: 'paid', signature: SIGNATURE })
+  })
+
+  it('reads a Verified Request with its signature, on either network', () => {
+    const request: PayRequest = {
+      amount: '5',
+      cluster: 'mainnet-beta',
+      currency: 'USDC',
+      handle: 'mia_demo',
+      mint: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v' as Address,
+      proof: SIGNATURE,
+      recipient: WALLET as Address,
+      reference: MINT as Address,
+      requestId: '0f8fad5b-d9cb-469f-a165-70867728950e',
+    }
+    expect(parseChatLink(payRequestLink(request))).toEqual({ kind: 'verified-request', request })
+    const practice = { ...request, cluster: 'devnet' as const, currency: 'SOL' as const, mint: null }
+    expect(parseChatLink(payRequestLink(practice))).toEqual({ kind: 'verified-request', request: practice })
+    // A signed request that fails any field check is not shown as a request at all.
+    expect(parseChatLink(payRequestLink(request).replace('amount=5', 'amount=five'))).toBeNull()
+  })
+
+  it('reads a payment notice for a request on the real network', () => {
+    const id = '0f8fad5b-d9cb-469f-a165-70867728950e'
+    expect(parseChatLink(paidLink(SIGNATURE, 'mainnet-beta', id))).toEqual({
+      cluster: 'mainnet-beta',
+      kind: 'paid',
+      requestId: id,
+      signature: SIGNATURE,
+    })
+    expect(parseChatLink(`lunko://paid/solana/${SIGNATURE}?id=nope`)).toBeNull()
+    expect(parseChatLink(`lunko://paid/solana/${SIGNATURE}?memo=hi`)).toBeNull()
   })
 
   it('leaves ordinary texts alone', () => {

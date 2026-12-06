@@ -54,6 +54,10 @@ export interface EdgeConfig {
     /** Postgres URL of the @name registry. Absent: names live in memory (development). */
     databaseUrl: string | undefined
   }
+  wallet: {
+    /** Wallet sign-in (SIWS): the app's identity URI and its host, the same values the app sends (A-06). */
+    signIn: { domain: string; uri: string }
+  }
 }
 
 function readChallengeSecret(value: string | undefined, production: boolean): Buffer {
@@ -96,6 +100,21 @@ function readUpstream(name: string, value: string | undefined, fallback: string)
     throw new Error(`${name} must use https`)
   }
   return raw
+}
+
+/** The app's identity URI: an https origin, the same one the wallet shows during authorization. */
+function readSignInSite(value: string | undefined): EdgeConfig['wallet']['signIn'] {
+  const raw = value?.trim() || 'https://lunko.app'
+  let url: URL
+  try {
+    url = new URL(raw)
+  } catch {
+    throw new Error('WALLET_SIGN_IN_URI must be a URL')
+  }
+  if (url.protocol !== 'https:' || url.pathname !== '/' || url.search || url.hash) {
+    throw new Error('WALLET_SIGN_IN_URI must be an https origin, e.g. https://lunko.app')
+  }
+  return { domain: url.host, uri: url.origin }
 }
 
 function readKeySet(value: string | undefined): string {
@@ -166,5 +185,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): EdgeConfig {
       serviceKeys: readServiceKeys(env.SERVICE_KEYS),
     },
     names: { databaseUrl },
+    wallet: { signIn: readSignInSite(env.WALLET_SIGN_IN_URI) },
   }
 }

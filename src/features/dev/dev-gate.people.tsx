@@ -9,10 +9,6 @@ export function DevNetworkSelect(_props: ComponentProps<typeof ClusterUiSelect>)
   return null
 }
 
-export function DevShareListener() {
-  return null
-}
-
 export function DevSecretTaps({ children }: PropsWithChildren) {
   return <>{children}</>
 }

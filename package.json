@@ -46,6 +46,7 @@
     "@wallet-ui/react-native-kit": "^4.4.1",
     "@xmtp/react-native-sdk": "8.0.0",
     "expo": "~58.0.20",
+    "expo-camera": "~58.0.14",
     "expo-constants": "~58.0.13",
     "expo-dev-client": "~58.0.16",
     "expo-font": "~58.0.10",

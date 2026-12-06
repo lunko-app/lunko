@@ -7,6 +7,7 @@ import { Alert, Pressable, ScrollView, type ScrollViewInstance, Text, View } fro
 
 import type { MessagingText } from '@/adapters/messaging/xmtp'
 import { MIA_INBOX } from '@/core/config'
+import { $cardForMia } from '@/features/chats/data-access/card-for-mia'
 import { useConversation } from '@/features/chats/data-access/use-conversation'
 import { useKeyboardOverlap } from '@/features/chats/data-access/use-keyboard-overlap'
 import { ChatUiLivingCard } from '@/features/chats/ui/chat-ui-living-card'
@@ -14,7 +15,10 @@ import { ChatUiPaymentRequest } from '@/features/chats/ui/chat-ui-payment-reques
 import { ChatUiReceipt } from '@/features/chats/ui/chat-ui-receipt'
 import { ChatUiTextBubble } from '@/features/chats/ui/chat-ui-text-bubble'
 import { BOT_LABEL, BOT_SERVER_LINE } from '@/features/chats/util/bot-lines'
-import { paidLink, parseChatLink } from '@/features/chats/util/chat-links'
+import { assetLink, paidLink, parseChatLink } from '@/features/chats/util/chat-links'
+import { PayUiReceipt } from '@/features/pay/ui/pay-ui-receipt'
+import { PayUiVerifiedRequest } from '@/features/pay/ui/pay-ui-verified-request'
+import type { PayRequest } from '@/features/pay/util/pay-request'
 import { ShellUiNotice } from '@/features/shell/ui/shell-ui-notice'
 import { ShellUiPage } from '@/features/shell/ui/shell-ui-page'
 import { formatError } from '@/features/wallet/util/format-error'
@@ -36,6 +40,8 @@ export function ChatsFeatureMia() {
 interface SentReceipt {
   at: number
   signature: string
+  /** Set when the receipt answers a Verified Request. */
+  requestId?: string
 }
 
 function MiaChat({ peer }: { peer: string }) {
@@ -43,6 +49,8 @@ function MiaChat({ peer }: { peer: string }) {
   const [draft, setDraft] = useState('')
   const [sending, setSending] = useState(false)
   const [sendError, setSendError] = useState<string | null>(null)
+  /** A card from the Lens that did not go out; "Try again" sends it again. */
+  const [unsentCard, setUnsentCard] = useState<string | null>(null)
   const scroll = useRef<ScrollViewInstance>(null)
   const { onLayout: onKeyboardLayout, overlap: keyboardOverlap, ref: keyboardRef } = useKeyboardOverlap()
 
@@ -51,9 +59,30 @@ function MiaChat({ peer }: { peer: string }) {
     scroll.current?.scrollToEnd({ animated: true })
   }, [keyboardOverlap])
 
+  // A card the person chose in the Lens goes out once, as soon as the chat is open (UX_FLOWS F-06).
+  // The message carries only the asset's address (A-10).
+  useEffect(() => {
+    if (state.status !== 'ready') return
+    return $cardForMia.subscribe((mint) => {
+      if (!mint) return
+      $cardForMia.set(null)
+      setUnsentCard(null)
+      setSending(true)
+      setSendError(null)
+      send(assetLink(mint))
+        .catch((error: unknown) => {
+          setSendError(formatError(error))
+          setUnsentCard(mint)
+        })
+        .finally(() => setSending(false))
+    })
+  }, [send, state.status])
+
   const receipts: SentReceipt[] = texts.flatMap((text) => {
     const link = text.fromMe ? parseChatLink(text.text) : null
-    return link?.kind === 'paid' ? [{ at: text.sentAt.getTime(), signature: link.signature }] : []
+    return link?.kind === 'paid'
+      ? [{ at: text.sentAt.getTime(), requestId: link.requestId, signature: link.signature }]
+      : []
   })
 
   async function submit(value: string) {
@@ -115,6 +144,7 @@ function MiaChat({ peer }: { peer: string }) {
           <ChatMessage
             key={text.id}
             onPaid={(signature) => send(paidLink(signature))}
+            onPaidRequest={(signature, request) => send(paidLink(signature, request.cluster, request.requestId))}
             receipts={receipts}
             text={text}
           />
@@ -122,8 +152,13 @@ function MiaChat({ peer }: { peer: string }) {
       </ScrollView>
 
       {sendError ? (
-        <View className="px-3">
+        <View className="gap-2 px-3">
           <ShellUiNotice description={CHECK_CONNECTION} detail={sendError} status="danger" title="Not sent" />
+          {unsentCard ? (
+            <Button variant="outline" onPress={() => $cardForMia.set(unsentCard)}>
+              Try again
+            </Button>
+          ) : null}
         </View>
       ) : null}
       <View className="flex-row items-center gap-2 border-t border-neutral-200 px-3 py-2 dark:border-neutral-800">
@@ -151,17 +186,25 @@ function MiaChat({ peer }: { peer: string }) {
 
 function ChatMessage({
   onPaid,
+  onPaidRequest,
   receipts,
   text,
 }: {
   onPaid: (signature: string) => Promise<void>
+  onPaidRequest: (signature: string, request: PayRequest) => Promise<void>
   receipts: SentReceipt[]
   text: MessagingText
 }) {
   const link = parseChatLink(text.text)
   if (link?.kind === 'asset') return <ChatUiLivingCard mint={link.mint} />
+  if (link?.kind === 'verified-request' && !text.fromMe) {
+    const paid = receipts.find((receipt) => receipt.requestId === link.request.requestId)
+    return (
+      <PayUiVerifiedRequest fromBot onPaid={onPaidRequest} paidSignature={paid?.signature} request={link.request} />
+    )
+  }
   if (link?.kind === 'request' && !text.fromMe) {
-    const paid = receipts.find((receipt) => receipt.at >= text.sentAt.getTime())
+    const paid = receipts.find((receipt) => !receipt.requestId && receipt.at >= text.sentAt.getTime())
     return (
       <ChatUiPaymentRequest
         amountSol={link.amountSol}
@@ -172,6 +215,9 @@ function ChatMessage({
         recipient={link.recipient}
       />
     )
+  }
+  if (link?.kind === 'paid' && link.requestId) {
+    return <PayUiReceipt cluster={link.cluster} fromMe={text.fromMe} peerName="Mia" signature={link.signature} />
   }
   if (link?.kind === 'paid') return <ChatUiReceipt fromMe={text.fromMe} peerName="Mia" signature={link.signature} />
   return <ChatUiTextBubble text={text} />

@@ -7,8 +7,9 @@ import { useEffect } from 'react'
 
 import { loadAccount, useAccount } from '@/features/account/data-access/account-store'
 import { AppProviders } from '@/features/core/data-access/app-providers'
-import { DevShareListener, devTabScreens } from '@/features/dev/dev-gate'
+import { devTabScreens } from '@/features/dev/dev-gate'
 import { useDeveloperMode } from '@/features/dev/dev-mode'
+import { LensShareListener } from '@/features/lens/lens-share-listener'
 import { useTheme } from '@/features/shell/data-access/use-theme'
 
 export default function Layout() {
@@ -36,9 +37,9 @@ function AppTabs() {
 
   return (
     <>
-      {/* Shared links open a device check screen for now, so they wait for sign-in and developer mode;
-          the share intent stays until it is handled. */}
-      {signedIn && developerMode ? <DevShareListener /> : null}
+      {/* A share from another app opens the Lens; before sign-in it waits, because the intent stays
+          until it is handled. */}
+      {signedIn ? <LensShareListener /> : null}
       <Tabs
         screenOptions={{
           headerShown: false,
@@ -70,6 +71,16 @@ function AppTabs() {
               ),
               // On screen the tab is "Money", never "Wallet".
               title: 'Money',
+            }}
+          />
+          {/* Four equal tabs, no button in the middle (P-03): the Lunko tab holds the Lens. */}
+          <Tabs.Screen
+            name="lunko"
+            options={{
+              tabBarIcon: ({ color, focused, size }) => (
+                <Ionicons color={color as string} name={focused ? 'aperture' : 'aperture-outline'} size={size} />
+              ),
+              title: 'Lunko',
             }}
           />
           <Tabs.Screen

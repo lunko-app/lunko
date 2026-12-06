@@ -89,11 +89,20 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     './plugins/with-no-backup.js',
     // Google ML Kit's usage metrics never leave the phone: see plugins/with-no-telemetry.js.
     './plugins/with-no-telemetry.js',
-    // "Share" from other apps: text, links and pictures open the share screen.
+    // "Share" from other apps opens the Lens: texts and links only. Reading a screenshot is P1 (UX_FLOWS
+    // F-04), so LUNKO does not offer itself for pictures yet.
+    ['expo-share-intent', { androidIntentFilters: ['text/*'], disableIOS: true }],
+    // The Lens camera reads QR codes in the app's own window; it never records sound.
     [
-      'expo-share-intent',
-      { androidIntentFilters: ['text/*', 'image/*'], androidMultiIntentFilters: ['image/*'], disableIOS: true },
+      'expo-camera',
+      {
+        barcodeScannerEnabled: true,
+        cameraPermission: 'LUNKO uses the camera to scan QR codes.',
+        microphonePermission: false,
+        recordAudioAndroid: false,
+      },
     ],
+    './plugins/with-camera-qr-only.js',
     // Speech recognition for the voice check; the app asks for on-device recognition only.
     [
       'expo-speech-recognition',

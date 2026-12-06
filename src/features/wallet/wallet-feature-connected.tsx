@@ -6,6 +6,7 @@ import { View } from 'react-native'
 
 import { useTheme } from '@/features/shell/data-access/use-theme'
 import { WalletFeatureAccount } from '@/features/wallet/wallet-feature-account'
+import { formatError } from '@/features/wallet/util/format-error'
 import { WalletFeatureBalance } from '@/features/wallet/wallet-feature-balance'
 
 export function WalletFeatureConnected({
@@ -17,9 +18,23 @@ export function WalletFeatureConnected({
 }) {
   const { tintColor } = useTheme()
 
+  // Disconnecting also revokes the app's access inside the wallet (F5). If the wallet cannot be
+  // reached or the person closes it, the app still forgets the connection on this phone.
+  async function disconnect() {
+    try {
+      await wallet.connectAnd(async (session) => {
+        // The session object is the whole wallet API; the library types it by the authorize half only.
+        await wallet.deauthorizeSession(session as unknown as Parameters<typeof wallet.deauthorizeSession>[0])
+      })
+    } catch (error) {
+      console.warn('Wallet did not revoke access:', formatError(error))
+    }
+    await wallet.disconnect()
+  }
+
   return (
     <View className="gap-6">
-      <WalletFeatureAccount account={account} disconnect={wallet.disconnect} />
+      <WalletFeatureAccount account={account} disconnect={disconnect} />
       <WalletFeatureBalance account={account} />
       <Link asChild href="./activity">
         <Button variant="outline">

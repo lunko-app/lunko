@@ -1,3 +1,5 @@
+import { getBase64Decoder } from '@solana/kit'
+
 import type { MessagingToken } from '@/adapters/messaging/xmtp'
 import { EDGE_URL } from '@/core/config'
 import { loadDeviceKey } from '@/features/account/data-access/device-key'
@@ -116,4 +118,114 @@ export async function requestMessagingToken(): Promise<MessagingToken> {
   const { expiresAt, token } = answer.body
   if (answer.status !== 200 || typeof token !== 'string' || typeof expiresAt !== 'string') throw refused(answer)
   return { expiresAt, token }
+}
+
+/** The fields of a wallet sign-in (SIWS), issued by Edge and passed to the wallet unchanged. */
+export interface WalletChallenge {
+  domain: string
+  statement: string
+  uri: string
+  version: string
+  chainId: string
+  nonce: string
+  issuedAt: string
+  expirationTime: string
+}
+
+const CHALLENGE_FIELDS = [
+  'domain',
+  'statement',
+  'uri',
+  'version',
+  'chainId',
+  'nonce',
+  'issuedAt',
+  'expirationTime',
+] as const
+
+export async function requestWalletChallenge(): Promise<WalletChallenge> {
+  const answer = await callEdge('/wallet/challenge', { method: 'POST' })
+  if (answer.status !== 200 || !CHALLENGE_FIELDS.every((field) => typeof answer.body[field] === 'string')) {
+    throw refused(answer)
+  }
+  return Object.fromEntries(CHALLENGE_FIELDS.map((field) => [field, answer.body[field]])) as unknown as WalletChallenge
+}
+
+export interface WalletBinding {
+  address: string
+  boundAt: string
+  seekerBadge: boolean
+}
+
+/**
+ * Binds the wallet that signed `challenge` to this account. The device key signs over the same
+ * nonce, so Edge knows that the wallet and the account both agreed (IDENTITY «Прив'язка гаманця»).
+ */
+export async function bindWallet(
+  challenge: WalletChallenge,
+  signIn: { address: string; signedMessage: Uint8Array; signature: Uint8Array },
+): Promise<WalletBinding> {
+  const key = await loadDeviceKey()
+  const base64 = getBase64Decoder()
+  const answer = await callEdge('/wallet/bind', {
+    body: {
+      publicKey: key.publicKeyHex,
+      signature: await key.sign(SIGNED_MESSAGE.walletBind(signIn.address, challenge.nonce)),
+      wallet: {
+        address: signIn.address,
+        message: base64.decode(signIn.signedMessage),
+        signature: base64.decode(signIn.signature),
+      },
+    },
+    method: 'POST',
+  })
+  const { address, boundAt, seekerBadge } = answer.body
+  if (answer.status !== 200 || typeof address !== 'string' || typeof boundAt !== 'string') throw refused(answer)
+  return { address, boundAt, seekerBadge: seekerBadge === true }
+}
+
+export async function unbindWallet(): Promise<void> {
+  const proof = await signedProof(SIGNED_MESSAGE.walletUnbind)
+  const answer = await callEdge('/wallet/unbind', { body: proof, method: 'POST' })
+  if (answer.status !== 200) throw refused(answer)
+}
+
+export type SeekerBadgeResult =
+  { status: 'shown'; skr: string | null } | { status: 'hidden' } | { status: 'no_token' } | { status: 'token_in_use' }
+
+/** The person's own tap: Edge checks the Genesis Token on mainnet and shows or hides the badge (H-07). */
+export async function setSeekerBadge(show: boolean): Promise<SeekerBadgeResult> {
+  const proof = await signedProof((nonce) => SIGNED_MESSAGE.seekerBadge(show, nonce))
+  const answer = await callEdge('/wallet/seeker-badge', { body: { ...proof, show }, method: 'POST' })
+  if (answer.status === 409 && answer.body.error === 'token_in_use') return { status: 'token_in_use' }
+  if (answer.status !== 200) throw refused(answer)
+  if (answer.body.seeker === true) {
+    return { skr: typeof answer.body.skr === 'string' ? answer.body.skr : null, status: 'shown' }
+  }
+  return answer.body.reason === 'no_token' ? { status: 'no_token' } : { status: 'hidden' }
+}
+
+export interface SeekerIdentity {
+  seeker: boolean
+  skr: string | null
+  checkedAt: string | null
+}
+
+/** The badge and `.skr` name of @handle as Edge sees them now, checked again on mainnet (H-07). */
+export async function fetchSeekerIdentity(handle: string, signal?: AbortSignal): Promise<SeekerIdentity> {
+  const answer = await callEdge(`/names/${encodeURIComponent(handle)}/seeker`, { method: 'GET', signal })
+  if (answer.status !== 200) throw refused(answer)
+  return {
+    checkedAt: typeof answer.body.checkedAt === 'string' ? answer.body.checkedAt : null,
+    seeker: answer.body.seeker === true,
+    skr: typeof answer.body.skr === 'string' ? answer.body.skr : null,
+  }
+}
+
+/** Whether `address` is the wallet @handle bound with a SIWS signature (FINANCE «Перевірений запит», check 1). */
+export async function isWalletBoundTo(handle: string, address: string, signal?: AbortSignal): Promise<boolean> {
+  const path = `/names/${encodeURIComponent(handle)}/wallet?address=${encodeURIComponent(address)}`
+  const answer = await callEdge(path, { method: 'GET', signal })
+  if (answer.status !== 200 || typeof answer.body.bound !== 'boolean') throw refused(answer)
+  return answer.body.bound
 }

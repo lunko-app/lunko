@@ -1,0 +1,234 @@
+import { describe, expect, it, jest } from '@jest/globals'
+import { type Address, address, getBase58Decoder, type TransactionSendingSigner } from '@solana/kit'
+import type { Account } from '@wallet-ui/react-native-kit'
+
+import type { SolanaClient } from '@/features/cluster/data-access/create-solana-client'
+
+import {
+  executePayment,
+  NotEnoughFunds,
+  type PendingPayment,
+  type PendingPayments,
+  quotePayment,
+  reconcilePendingPayment,
+} from './execute-payment'
+import type { PayRequest } from './pay-request'
+import { TOKEN_PROGRAM } from './payment-instructions'
+
+jest.mock('@/features/cluster/data-access/create-solana-client', () => ({}))
+
+const PAYER = '3U1ed44gPk8b3foSZhA83whtwmFThHYYii4BkLTw9x4d'
+const MIA = 'J9X2VCoCdxtF19mMvD6DDyUBd4e451dHCD97VFSSFeCh'
+const REFERENCE = '9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM'
+const USDC = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v'
+const FAST = { giveUpMs: 200, graceMs: 0, pollMs: 1 }
+const sig = (fill: number) => getBase58Decoder().decode(new Uint8Array(64).fill(fill))
+const LANDED = sig(1)
+const SHORT = sig(2)
+const STRANGER = sig(3)
+const REAL = sig(4)
+
+const request = (overrides: Partial<PayRequest> = {}): PayRequest => ({
+  amount: '5',
+  cluster: 'mainnet-beta',
+  currency: 'USDC',
+  handle: 'mia_demo',
+  mint: USDC as Address,
+  proof: '1'.repeat(64),
+  recipient: MIA as Address,
+  reference: REFERENCE as Address,
+  requestId: '11111111-1111-4111-8111-111111111111',
+  ...overrides,
+})
+
+/** A payment as `getTransaction` returns it with `jsonParsed`. */
+function tokenPayment(from = PAYER, amount = '5000000') {
+  return {
+    blockTime: 1_765_000_000n,
+    meta: { err: null, postTokenBalances: [{ accountIndex: 2, owner: MIA }] },
+    transaction: {
+      message: {
+        accountKeys: [
+          { pubkey: from },
+          { pubkey: 'SourceAta111111111111111111111111111111111' },
+          { pubkey: 'MiaAta11111111111111111111111111111111111' },
+        ],
+        instructions: [
+          {
+            parsed: {
+              type: 'transferChecked',
+              info: {
+                authority: from,
+                destination: 'MiaAta11111111111111111111111111111111111',
+                mint: USDC,
+                source: 'SourceAta111111111111111111111111111111111',
+                tokenAmount: { amount, decimals: 6 },
+              },
+            },
+            program: 'spl-token',
+          },
+        ],
+      },
+    },
+  }
+}
+
+function fakeNetwork({ usdc = 10_000_000n, simulationError = null as unknown } = {}) {
+  const network = {
+    byReference: [] as string[],
+    simulated: [] as { wire: string; config: unknown }[],
+    transactions: new Map<string, unknown>(),
+    landed(signature: string, transaction: unknown) {
+      network.byReference.unshift(signature)
+      network.transactions.set(signature, transaction)
+    },
+  }
+  const answer = (value: unknown) => ({ send: async () => value })
+  const client = {
+    rpc: {
+      getAccountInfo: (account: string) =>
+        answer(
+          account === USDC
+            ? { value: { data: { parsed: { info: { decimals: 6 }, type: 'mint' } }, owner: TOKEN_PROGRAM } }
+            : { value: { data: ['', 'base64'], owner: TOKEN_PROGRAM } },
+        ),
+      getBalance: () => answer({ value: 1_000_000_000n }),
+      getBlockHeight: () => answer(50n),
+      getFeeForMessage: () => answer({ value: 5_000n }),
+      getLatestBlockhash: () =>
+        answer({
+          context: { slot: 1n },
+          value: { blockhash: '11111111111111111111111111111111', lastValidBlockHeight: 100n },
+        }),
+      getMinimumBalanceForRentExemption: () => answer(2_039_280n),
+      getSignaturesForAddress: (account: string) =>
+        answer(account === REFERENCE ? network.byReference.map((signature) => ({ err: null, signature })) : []),
+      getTokenAccountBalance: () => answer({ value: { amount: usdc.toString(), decimals: 6 } }),
+      getTransaction: (signature: string) => answer(network.transactions.get(signature) ?? null),
+      simulateTransaction: jest.fn((wire: string, config: unknown) => {
+        network.simulated.push({ config, wire })
+        return answer({ value: { err: simulationError, logs: [] } })
+      }),
+    },
+  } as unknown as SolanaClient
+  return { client, network }
+}
+
+function memoryPending() {
+  const records = new Map<string, PendingPayment>()
+  const store: PendingPayments = {
+    clear: (id) => void records.delete(id),
+    get: (id) => records.get(id),
+    set: (pending) => void records.set(pending.requestId, pending),
+  }
+  return { records, store }
+}
+
+const wallet = (answer: () => Promise<Uint8Array[]>) => (signerAddress: string) =>
+  ({ address: signerAddress, signAndSendTransactions: answer }) as unknown as TransactionSendingSigner
+
+const account = { address: address(PAYER) } as unknown as Account
+
+describe('paying a Verified request', () => {
+  it('saves the pending record before the wallet opens and returns the wallet signature', async () => {
+    const { client } = fakeNetwork()
+    const { records, store } = memoryPending()
+    const signature = new Uint8Array(64).fill(7)
+    let recordWhenWalletOpened: PendingPayment | undefined
+    const result = await executePayment({
+      account,
+      client,
+      getTransactionSigner: wallet(async () => {
+        recordWhenWalletOpened = records.get(request().requestId)
+        return [signature]
+      }),
+      pending: store,
+      request: request(),
+      timing: FAST,
+    })
+    expect(result).toBe(getBase58Decoder().decode(signature))
+    expect(recordWhenWalletOpened).toMatchObject({ payer: PAYER, reference: REFERENCE, lastValidBlockHeight: '100' })
+  })
+
+  it('finds the payment by its reference when the wallet stops without an answer', async () => {
+    const { client, network } = fakeNetwork()
+    const { store } = memoryPending()
+    const onLookingOnNetwork = jest.fn()
+    const result = await executePayment({
+      account,
+      client,
+      getTransactionSigner: wallet(async () => {
+        network.landed(LANDED, tokenPayment())
+        throw Object.assign(new Error('Timed out waiting for response'), { code: 'Timed out waiting for response' })
+      }),
+      onLookingOnNetwork,
+      pending: store,
+      request: request(),
+      timing: FAST,
+    })
+    expect(result).toBe(LANDED)
+  })
+
+  it('ignores a transaction with the reference that pays less or comes from someone else', async () => {
+    const { client, network } = fakeNetwork()
+    const { store } = memoryPending()
+    network.landed(SHORT, tokenPayment(PAYER, '1'))
+    network.landed(STRANGER, tokenPayment('9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM'))
+    store.set({
+      createdAt: 0,
+      lastValidBlockHeight: '100',
+      payer: PAYER,
+      reference: REFERENCE,
+      requestId: request().requestId,
+    })
+    expect(await reconcilePendingPayment(client, request(), store)).toBe('waiting')
+    network.landed(REAL, tokenPayment())
+    expect(await reconcilePendingPayment(client, request(), store)).toBe(REAL)
+  })
+
+  it('refuses before the wallet opens when the payer lacks the token', async () => {
+    const { client } = fakeNetwork({ usdc: 1_000_000n })
+    const { records, store } = memoryPending()
+    const opened = jest.fn(async () => [] as Uint8Array[])
+    await expect(
+      executePayment({
+        account,
+        client,
+        getTransactionSigner: wallet(opened),
+        pending: store,
+        request: request(),
+        timing: FAST,
+      }),
+    ).rejects.toBeInstanceOf(NotEnoughFunds)
+    expect(opened).not.toHaveBeenCalled()
+    expect(records.size).toBe(0)
+  })
+})
+
+describe('quoting a Verified request before the wallet opens', () => {
+  it('names the fee and simulates the unsigned payment without asking the wallet', async () => {
+    const { client, network } = fakeNetwork()
+    const quote = await quotePayment(client, request(), address(PAYER))
+    expect(quote).toMatchObject({
+      accountLamports: 0n,
+      decimals: 6,
+      feeLamports: 5_000n,
+      notEnough: null,
+      units: 5_000_000n,
+    })
+    expect(quote.simulationError).toBeNull()
+    expect(network.simulated).toHaveLength(1)
+    expect(network.simulated[0]?.config).toMatchObject({ replaceRecentBlockhash: true, sigVerify: false })
+  })
+
+  it('reports a shortfall instead of simulating, and the network reason when the simulation fails', async () => {
+    const poor = fakeNetwork({ usdc: 1_000_000n })
+    const short = await quotePayment(poor.client, request(), address(PAYER))
+    expect(short.notEnough).toBeInstanceOf(NotEnoughFunds)
+    expect(poor.network.simulated).toHaveLength(0)
+
+    const failing = fakeNetwork({ simulationError: { InstructionError: [3, { Custom: 1 }] } })
+    const quote = await quotePayment(failing.client, request(), address(PAYER))
+    expect(quote.simulationError).toBe('{"InstructionError":[3,{"Custom":1}]}')
+  })
+})

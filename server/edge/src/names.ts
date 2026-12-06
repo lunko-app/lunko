@@ -57,6 +57,8 @@ export interface NameStore {
   claim(handle: string, subject: string): Promise<ClaimResult>
   isTaken(handle: string): Promise<boolean>
   nameOf(subject: string): Promise<string | null>
+  /** The subject that owns `handle`, or null. */
+  ownerOf(handle: string): Promise<string | null>
 }
 
 /** For tests and local development: names live as long as the process. */
@@ -80,6 +82,10 @@ export class MemoryNameStore implements NameStore {
 
   async nameOf(subject: string): Promise<string | null> {
     return this.bySubject.get(subject) ?? null
+  }
+
+  async ownerOf(handle: string): Promise<string | null> {
+    return this.owners.get(handle) ?? null
   }
 }
 
@@ -118,6 +124,11 @@ export function createPostgresNameStore(databaseUrl: string): NameStore {
     async nameOf(subject) {
       const rows = await sql<{ handle: string }[]>`select handle from edge.names where owner_subject = ${subject}`
       return rows[0]?.handle ?? null
+    },
+    async ownerOf(handle) {
+      const rows = await sql<{ owner_subject: string }[]>`
+        select owner_subject from edge.names where handle = ${handle}`
+      return rows[0]?.owner_subject ?? null
     },
   }
 }

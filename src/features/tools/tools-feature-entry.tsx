@@ -44,14 +44,6 @@ const toolItems = [
     title: 'Translation',
   },
   {
-    description: 'Share a link, text or picture from Telegram, X or the gallery and see what arrives.',
-    href: '/tools/share',
-    icon: 'share-outline',
-    id: 'share',
-    summary: 'Sharing from other apps.',
-    title: 'Share',
-  },
-  {
     description: 'Practice money on devnet: pay another LUNKO user with the amount hidden, proved on this phone.',
     href: '/tools/hidden',
     icon: 'eye-off-outline',
