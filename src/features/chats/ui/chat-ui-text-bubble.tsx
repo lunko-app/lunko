@@ -7,7 +7,9 @@ import type { MessagingText } from '@/adapters/messaging/xmtp'
 import { TRANSLATE_WITH_GOOGLE } from '@/adapters/translate/google-attribution'
 import { useTranslatedText } from '@/features/chats/data-access/use-translated-text'
 import { ChatUiGoogleBadge } from '@/features/chats/ui/chat-ui-google-badge'
-import { languageName, READER_LANGUAGE } from '@/features/chats/util/reader-language'
+import { useReaderLanguage } from '@/features/account/data-access/account-store'
+import { languageName } from '@/features/chats/util/reader-language'
+import { ShellUiInfo } from '@/features/shell/ui/shell-ui-info'
 
 function time(date: Date) {
   return date.toLocaleTimeString([], { hour: '2-digit', hour12: false, minute: '2-digit' })
@@ -27,6 +29,7 @@ export function ChatUiTextBubble({ text }: { text: MessagingText }) {
 
 function IncomingBubble({ text }: { text: MessagingText }) {
   const { download, translation } = useTranslatedText(text.text, true)
+  const readerLanguage = useReaderLanguage()
   const [showOriginal, setShowOriginal] = useState(false)
   const translated = translation.status === 'translated'
 
@@ -38,7 +41,7 @@ function IncomingBubble({ text }: { text: MessagingText }) {
         <View className="flex-row items-center gap-1">
           <Ionicons color="#7C3AED" name="language-outline" size={14} />
           <Text className="text-xs text-violet-700 dark:text-violet-300">
-            Translating on this phone into {languageName(READER_LANGUAGE)}…
+            Translating on this phone into {languageName(readerLanguage)}…
           </Text>
         </View>
       ) : null}
@@ -62,10 +65,17 @@ function IncomingBubble({ text }: { text: MessagingText }) {
 
       {translation.status === 'needs-model' || translation.status === 'downloading' ? (
         <View className="gap-2 pt-1">
-          <Text className="text-xs text-neutral-500 dark:text-neutral-400">
-            {languageName(translation.source)} → {languageName(READER_LANGUAGE)}. Each language downloads once, up to
-            about 60 MB. After that, translation happens on this phone, offline.
-          </Text>
+          {/* The language pair stays on the bubble; how the download works waits under (i) (B-09). */}
+          <View className="flex-row items-center gap-1.5">
+            <Text className="text-xs text-neutral-500 dark:text-neutral-400">
+              {languageName(translation.source)} → {languageName(readerLanguage)}
+            </Text>
+            <ShellUiInfo
+              accessibilityLabel="How translation works"
+              body="Each language downloads once, up to about 60 MB. After that, translation happens on this phone, offline."
+              title="Translation on this phone"
+            />
+          </View>
           <Button isDisabled={translation.status === 'downloading'} size="sm" variant="outline" onPress={download}>
             {translation.status === 'downloading' ? 'Downloading…' : TRANSLATE_WITH_GOOGLE}
           </Button>

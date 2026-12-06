@@ -9,12 +9,16 @@ import type { PropsWithChildren, ReactNode } from 'react'
 import { IDENTITY_URI } from '@/core/config'
 import { ClusterProvider, useAppCluster } from '@/features/cluster/data-access/cluster-provider'
 import { createClusterProps } from '@/features/cluster/data-access/create-cluster-props'
+import { $developerMode } from '@/features/dev/dev-mode'
 import { ShellUiThemeStatusBar } from '@/features/shell/ui/shell-ui-theme-status-bar'
 
 // Wallets end the session when the identity uri is a custom scheme, so it is always https.
 const identity: AppIdentity = { name: 'LUNKO', uri: IDENTITY_URI }
 const queryClient = new QueryClient()
 const clusterConfig = createClusterProps()
+// Outside developer mode the app always runs on its default network, practice money: a network chosen
+// in developer mode does not stay behind once it is turned off (B-09).
+if (!$developerMode.get()) clusterConfig.store.resetClusters()
 
 export function AppProviders({ children }: { children: ReactNode }) {
   return (

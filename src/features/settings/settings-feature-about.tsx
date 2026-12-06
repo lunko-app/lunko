@@ -3,11 +3,12 @@ import { Card } from 'heroui-native/card'
 import { Linking, Pressable, Text, View } from 'react-native'
 
 import { CLOUD_TRANSLATION_URL, GOOGLE_TRANSLATE_DISCLAIMER } from '@/adapters/translate/google-attribution'
-import { MIA_SERVER_LINE } from '@/features/chats/chats-feature-mia'
+import { BOT_LABEL, BOT_SERVER_LINE } from '@/features/chats/util/bot-lines'
+import { ShellUiInfo } from '@/features/shell/ui/shell-ui-info'
 import { ShellUiPage } from '@/features/shell/ui/shell-ui-page'
-import packageJson from '../../../package.json'
 
-// The attribution lines and Google's disclaimer are copied word for word from their sources.
+// The attribution lines and Google's disclaimer are copied word for word from their sources. The
+// disclaimer stays one tap away under (i), as B-09 asks for long text.
 const MARKET_LINKS = [
   { text: 'Data provided by CoinGecko', url: 'https://www.coingecko.com/en/api' },
   { text: 'On-chain data provided by GeckoTerminal', url: 'https://www.geckoterminal.com' },
@@ -19,17 +20,19 @@ export function SettingsFeatureAbout() {
   return (
     <ShellUiPage>
       <Card className="gap-3 p-5">
-        <Card.Title className="text-lg font-bold">Translation</Card.Title>
+        <View className="flex-row items-center justify-between">
+          <Card.Title className="text-lg font-bold">Translation</Card.Title>
+          <ShellUiInfo
+            accessibilityLabel="Google's notice"
+            body={GOOGLE_TRANSLATE_DISCLAIMER}
+            title="Google's notice"
+          />
+        </View>
         <Text className="text-sm leading-5 text-neutral-700 dark:text-neutral-300">
-          Messages in another language are translated on this phone with Google ML Kit. Google Translate powers the
-          translation. The original is always one tap away.
+          Messages in another language are translated on this phone. Google Translate powers the translation. The
+          original is always one tap away.
         </Text>
         <ExternalLink text="Cloud Translation by Google" url={CLOUD_TRANSLATION_URL} />
-        <View className="rounded-xl bg-neutral-100 p-3 dark:bg-neutral-900">
-          <Text className="text-[11px] leading-4 text-neutral-600 dark:text-neutral-400">
-            {GOOGLE_TRANSLATE_DISCLAIMER}
-          </Text>
-        </View>
       </Card>
 
       <Card className="gap-3 p-5">
@@ -45,11 +48,11 @@ export function SettingsFeatureAbout() {
       <Card className="gap-3 p-5">
         <Card.Title className="text-lg font-bold">Mia</Card.Title>
         <Text className="text-sm leading-5 text-neutral-700 dark:text-neutral-300">
-          {MIA_SERVER_LINE}. Mia answers from a fixed script, without AI.
+          {`${BOT_LABEL}. ${BOT_SERVER_LINE}. Mia answers from a fixed script, without AI.`}
         </Text>
       </Card>
 
-      <Text className="py-3 text-center text-muted">{`${appName} v${packageJson.version}`}</Text>
+      <Text className="py-3 text-center text-muted">{`${appName} ${Constants.expoConfig?.version ?? ''}`.trim()}</Text>
     </ShellUiPage>
   )
 }

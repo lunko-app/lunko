@@ -20,6 +20,15 @@ describe('core config', () => {
     expect(config.EDGE_URL).toBe('http://localhost:8787')
   })
 
+  it('sends Solana RPC through the Lunko Edge proxy', () => {
+    const config = loadConfigWith({ edgeUrl: 'https://edge.example.org/', identityUri: 'https://id.example.org' })
+
+    expect(config.EDGE_RPC_URL).toEqual({
+      devnet: 'https://edge.example.org/rpc/devnet',
+      mainnet: 'https://edge.example.org/rpc/mainnet',
+    })
+  })
+
   it('refuses a custom scheme as the wallet identity', () => {
     expect(() => loadConfigWith({ identityUri: 'lunko://app' })).toThrow(/https/)
   })

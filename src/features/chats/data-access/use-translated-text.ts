@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 
 import { onDeviceTranslation } from '@/adapters/translate/on-device'
-import { READER_LANGUAGE } from '@/features/chats/util/reader-language'
+import { useReaderLanguage } from '@/features/account/data-access/account-store'
 import { formatError } from '@/features/wallet/util/format-error'
 
 export type Translation =
@@ -36,6 +36,7 @@ function subscribeModels(listener: () => void) {
 export function useTranslatedText(text: string, enabled: boolean): { translation: Translation; download(): void } {
   const [translation, setTranslation] = useState<Translation>({ status: 'checking' })
   const models = useSyncExternalStore(subscribeModels, () => modelsVersion)
+  const readerLanguage = useReaderLanguage()
 
   useEffect(() => {
     if (!enabled) return
@@ -50,12 +51,12 @@ export function useTranslatedText(text: string, enabled: boolean): { translation
         }
         const { language: source } = await onDeviceTranslation.identifyLanguage(text)
         if (cancelled) return
-        if (source === 'und' || source === READER_LANGUAGE) return setTranslation({ status: 'same-language' })
+        if (source === 'und' || source === readerLanguage) return setTranslation({ status: 'same-language' })
         const downloaded = await onDeviceTranslation.downloadedModels()
-        const missing = [source, READER_LANGUAGE].filter((code) => !downloaded.includes(code))
+        const missing = [source, readerLanguage].filter((code) => !downloaded.includes(code))
         if (missing.length > 0) return setTranslation({ missing, source, status: 'needs-model' })
         setTranslation({ source, status: 'translating' })
-        const done = await onDeviceTranslation.translate(text, source, READER_LANGUAGE)
+        const done = await onDeviceTranslation.translate(text, source, readerLanguage)
         if (!cancelled) setTranslation({ ms: done.ms, source, status: 'translated', text: done.text })
       } catch (error) {
         // The bubble gets a plain sentence; the technical reason goes to the device log only.
@@ -67,7 +68,7 @@ export function useTranslatedText(text: string, enabled: boolean): { translation
     return () => {
       cancelled = true
     }
-  }, [enabled, models, text])
+  }, [enabled, models, readerLanguage, text])
 
   const download = useCallback(() => {
     if (translation.status !== 'needs-model') return

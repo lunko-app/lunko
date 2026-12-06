@@ -7,6 +7,7 @@ import {
 } from '@wallet-ui/react-native-kit'
 import type { SolanaClusterId } from '@wallet-ui/react-native-kit'
 
+import { DEFAULT_CLUSTERS, resolveClusterUrl, savedClusterUrl } from '@/features/cluster/data-access/cluster-defaults'
 import type { SyncCache } from '@/features/cluster/data-access/sync-cache'
 
 export interface AppCluster {
@@ -37,28 +38,7 @@ interface StoredClusterState {
 
 const DEFAULT_CLUSTER_ID = 'solana:devnet' as SolanaClusterId
 
-export const DEFAULT_CLUSTERS = [
-  {
-    id: 'solana:devnet' as SolanaClusterId,
-    label: 'Devnet',
-    url: 'https://api.devnet.solana.com',
-  },
-  {
-    id: 'solana:testnet' as SolanaClusterId,
-    label: 'Testnet',
-    url: 'https://api.testnet.solana.com',
-  },
-  {
-    id: 'solana:localnet' as SolanaClusterId,
-    label: 'Localhost',
-    url: '',
-  },
-  {
-    id: 'solana:mainnet' as SolanaClusterId,
-    label: 'Mainnet',
-    url: '',
-  },
-] as const satisfies readonly Omit<AppCluster, 'isEnabled'>[]
+export { DEFAULT_CLUSTERS }
 
 function createAppCluster(cluster: Omit<AppCluster, 'isEnabled'>): AppCluster {
   const url = cluster.url.trim()
@@ -134,11 +114,8 @@ function getStoredClusterState(value: unknown): StoredClusterState {
 function normalizeState(value: unknown) {
   const stored = getStoredClusterState(value)
   const clusters = DEFAULT_CLUSTERS.map((cluster) => {
-    const storedCluster = stored.clusters?.find((item) => item.id === cluster.id)
-    return createAppCluster({
-      ...cluster,
-      url: storedCluster?.url ?? cluster.url,
-    })
+    const storedUrl = stored.clusters?.find((item) => item.id === cluster.id)?.url
+    return createAppCluster({ ...cluster, url: resolveClusterUrl(cluster.id, storedUrl) })
   })
   const fallbackCluster = findFallbackCluster(clusters, stored.clusterId)
 
@@ -148,7 +125,11 @@ function normalizeState(value: unknown) {
 function serializeState(state: ClusterStoreState): StoredClusterState {
   return {
     clusterId: state.clusterId,
-    clusters: state.clusters.map(({ id, url }) => ({ id, url })),
+    // Only addresses typed in the device check screens are saved; the defaults follow the build.
+    clusters: state.clusters.map(({ id, url }) => {
+      const saved = savedClusterUrl(id, url)
+      return saved === undefined ? { id } : { id, url: saved }
+    }),
   }
 }
 

@@ -1,5 +1,6 @@
 import { Stack } from 'expo-router/stack'
 
+import { devSettingsScreens } from '@/features/dev/dev-gate'
 import { useTheme } from '@/features/shell/data-access/use-theme'
 import { ShellUiHeaderTitle } from '@/features/shell/ui/shell-ui-page-header'
 
@@ -41,20 +42,8 @@ export default function SettingsLayout() {
           title: 'About',
         }}
       />
-      <Stack.Screen
-        name="cluster"
-        options={{
-          headerTitle: () => (
-            <ShellUiHeaderTitle
-              foregroundColor={foregroundColor}
-              icon="server-outline"
-              tintColor={tintColor}
-              title="Network"
-            />
-          ),
-          title: 'Network',
-        }}
-      />
+      {/* The network screen is a device check tool: a build for people has no such route (B-09). */}
+      {devSettingsScreens(foregroundColor, tintColor)}
     </Stack>
   )
 }

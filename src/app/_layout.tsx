@@ -3,16 +3,22 @@ import '../global.css'
 import Ionicons from '@expo/vector-icons/Ionicons'
 import { Tabs } from 'expo-router/js-tabs'
 import { ShareIntentProvider } from 'expo-share-intent'
-import { DEVICE_TOOLS } from '@/core/config'
+import { useEffect } from 'react'
+
+import { loadAccount, useAccount } from '@/features/account/data-access/account-store'
 import { AppProviders } from '@/features/core/data-access/app-providers'
-import { ShareFeatureListener } from '@/features/share/share-feature-listener'
+import { DevShareListener, devTabScreens } from '@/features/dev/dev-gate'
+import { useDeveloperMode } from '@/features/dev/dev-mode'
 import { useTheme } from '@/features/shell/data-access/use-theme'
 
 export default function Layout() {
+  useEffect(() => {
+    void loadAccount()
+  }, [])
+
   return (
     <ShareIntentProvider>
       <AppProviders>
-        <ShareFeatureListener />
         <AppTabs />
       </AppProviders>
     </ShareIntentProvider>
@@ -21,60 +27,69 @@ export default function Layout() {
 
 function AppTabs() {
   const { backgroundColor, isDark, mutedColor, tintColor } = useTheme()
+  const account = useAccount()
+  const developerMode = useDeveloperMode()
+
+  // The splash screen stays until the account is read, so sign-in never flashes for a signed-in person.
+  if (account.status === 'loading') return null
+  const signedIn = account.status === 'ready'
 
   return (
-    <Tabs
-      screenOptions={{
-        headerShown: false,
-        sceneStyle: { backgroundColor },
-        tabBarActiveTintColor: tintColor,
-        tabBarHideOnKeyboard: true,
-        tabBarInactiveTintColor: mutedColor,
-        tabBarStyle: {
-          backgroundColor,
-          borderTopColor: isDark ? '#1F2937' : '#E5E7EB',
-        },
-      }}
-    >
-      <Tabs.Screen
-        name="chats"
-        options={{
-          tabBarIcon: ({ color, focused, size }) => (
-            <Ionicons color={color as string} name={focused ? 'chatbubbles' : 'chatbubbles-outline'} size={size} />
-          ),
-          title: 'Chats',
+    <>
+      {/* Shared links open a device check screen for now, so they wait for sign-in and developer mode;
+          the share intent stays until it is handled. */}
+      {signedIn && developerMode ? <DevShareListener /> : null}
+      <Tabs
+        screenOptions={{
+          headerShown: false,
+          sceneStyle: { backgroundColor },
+          tabBarActiveTintColor: tintColor,
+          tabBarHideOnKeyboard: true,
+          tabBarInactiveTintColor: mutedColor,
+          tabBarStyle: {
+            backgroundColor,
+            borderTopColor: isDark ? '#1F2937' : '#E5E7EB',
+          },
         }}
-      />
-      <Tabs.Screen
-        name="(wallet)"
-        options={{
-          tabBarIcon: ({ color, focused, size }) => (
-            <Ionicons color={color as string} name={focused ? 'wallet' : 'wallet-outline'} size={size} />
-          ),
-          // On screen the tab is "Money", never "Wallet".
-          title: 'Money',
-        }}
-      />
-      <Tabs.Screen
-        name="tools"
-        options={{
-          // Device check screens stay out of a build that other people use.
-          href: DEVICE_TOOLS ? undefined : null,
-          tabBarIcon: ({ color, focused, size }) => (
-            <Ionicons color={color as string} name={focused ? 'construct' : 'construct-outline'} size={size} />
-          ),
-          title: 'Tools',
-        }}
-      />
-      <Tabs.Screen
-        name="settings"
-        options={{
-          tabBarIcon: ({ color, focused, size }) => (
-            <Ionicons color={color as string} name={focused ? 'settings' : 'settings-outline'} size={size} />
-          ),
-          title: 'Settings',
-        }}
-      />
-    </Tabs>
+      >
+        <Tabs.Protected guard={signedIn}>
+          <Tabs.Screen
+            name="chats"
+            options={{
+              tabBarIcon: ({ color, focused, size }) => (
+                <Ionicons color={color as string} name={focused ? 'chatbubbles' : 'chatbubbles-outline'} size={size} />
+              ),
+              title: 'Chats',
+            }}
+          />
+          <Tabs.Screen
+            name="(wallet)"
+            options={{
+              tabBarIcon: ({ color, focused, size }) => (
+                <Ionicons color={color as string} name={focused ? 'wallet' : 'wallet-outline'} size={size} />
+              ),
+              // On screen the tab is "Money", never "Wallet".
+              title: 'Money',
+            }}
+          />
+          <Tabs.Screen
+            name="settings"
+            options={{
+              tabBarIcon: ({ color, focused, size }) => (
+                <Ionicons color={color as string} name={focused ? 'settings' : 'settings-outline'} size={size} />
+              ),
+              title: 'Settings',
+            }}
+          />
+        </Tabs.Protected>
+        {/* Device check screens: only in builds for our own testing, only in developer mode (B-09). */}
+        {devTabScreens(signedIn && developerMode)}
+        <Tabs.Protected guard={!signedIn}>
+          {/* The only screen before sign-in, so it must stay a visible tab: expo-router never shows a
+              hidden one (`href: null`), and with no visible tab the navigator renders nothing. */}
+          <Tabs.Screen name="welcome" options={{ tabBarStyle: { display: 'none' }, title: 'Welcome' }} />
+        </Tabs.Protected>
+      </Tabs>
+    </>
   )
 }

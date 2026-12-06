@@ -5,9 +5,9 @@ import { Card } from 'heroui-native/card'
 import { Pressable, Text, View } from 'react-native'
 
 import { useTheme } from '@/features/shell/data-access/use-theme'
+import { ShellUiNotice } from '@/features/shell/ui/shell-ui-notice'
 import { useGetBalance } from '@/features/wallet/data-access/use-get-balance'
-import { formatError } from './util/format-error'
-import { WalletUiStatusAlert } from './ui/wallet-ui-status-alert'
+import { formatError } from '@/features/wallet/util/format-error'
 
 export const LAMPORTS_PER_SOL = 1_000_000_000n
 function formatLamports(lamports: Lamports) {
@@ -26,7 +26,7 @@ export function WalletFeatureBalance({ account }: { account: Account }) {
   const balance = useGetBalance(account.address)
   const { tintColor } = useTheme()
   const value = balance.data?.value
-  const balanceText = value !== undefined ? formatLamports(value) : balance.isError ? 'Unable to load' : 'Loading...'
+  const balanceText = value !== undefined ? formatLamports(value) : balance.isError ? '—' : 'Loading…'
   // A failed refetch keeps the last value, so say so rather than passing it off as current.
   const isStale = value !== undefined && balance.isError
 
@@ -50,12 +50,17 @@ export function WalletFeatureBalance({ account }: { account: Account }) {
           <Text className="text-2xl font-bold text-neutral-900 text-right dark:text-white">{balanceText}</Text>
           {isStale ? (
             <Text className="text-right text-sm text-neutral-500 dark:text-neutral-400">
-              Last known value; refresh failed
+              Last known balance. Tap refresh to try again.
             </Text>
           ) : null}
         </View>
-        {balance.isError ? (
-          <WalletUiStatusAlert description={formatError(balance.error)} status="danger" title="Balance error" />
+        {balance.isError && value === undefined ? (
+          <ShellUiNotice
+            description="Check your internet connection and tap refresh."
+            detail={formatError(balance.error)}
+            status="warning"
+            title="The balance did not load"
+          />
         ) : null}
       </Card.Body>
     </Card>

@@ -1,7 +1,7 @@
 /**
- * The language a reader reads chats in: the language of their phone, when the on-device translator
- * supports it, otherwise English. Until sign-in asks for it (P-02), this is the one place that
- * decides it, so every reader sees incoming texts in their own language.
+ * The language a reader reads chats in. Sign-in asks for it (P-02) and offers the language of the
+ * phone first, when the on-device translator supports it, otherwise English. The account keeps the
+ * choice (`useReaderLanguage`); this file only knows which languages there are.
  */
 
 // Languages of Google ML Kit on-device translation (TranslateLanguage).
@@ -29,7 +29,12 @@ function phoneLocale(): string | undefined {
   }
 }
 
-export const READER_LANGUAGE = readerLanguageFrom(phoneLocale())
+/** The language of this phone, or English: the first choice sign-in offers. */
+export const PHONE_READER_LANGUAGE = readerLanguageFrom(phoneLocale())
+
+export function isReaderLanguage(code: string): boolean {
+  return SUPPORTED.has(code)
+}
 
 const NAMES: Record<string, string> = {
   ar: 'Arabic',
@@ -56,4 +61,38 @@ const NAMES: Record<string, string> = {
 
 export function languageName(code: string): string {
   return NAMES[code] ?? code.toUpperCase()
+}
+
+// Each language in its own name, for the sign-in list.
+const OWN_NAMES: Record<string, string> = {
+  ar: 'العربية',
+  cs: 'Čeština',
+  de: 'Deutsch',
+  en: 'English',
+  es: 'Español',
+  fr: 'Français',
+  hi: 'हिन्दी',
+  id: 'Bahasa Indonesia',
+  it: 'Italiano',
+  ja: '日本語',
+  ko: '한국어',
+  nl: 'Nederlands',
+  pl: 'Polski',
+  pt: 'Português',
+  sv: 'Svenska',
+  th: 'ไทย',
+  tr: 'Türkçe',
+  uk: 'Українська',
+  vi: 'Tiếng Việt',
+  zh: '中文',
+}
+
+export function languageOwnName(code: string): string {
+  return OWN_NAMES[code] ?? languageName(code)
+}
+
+/** The languages sign-in offers: the phone's language first, then English, Ukrainian and the rest. */
+export function signInLanguages(phone: string = PHONE_READER_LANGUAGE): string[] {
+  const order = ['en', 'uk', ...Object.keys(OWN_NAMES).filter((code) => code !== 'en' && code !== 'uk')]
+  return [phone, ...order.filter((code) => code !== phone)]
 }

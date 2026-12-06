@@ -1,0 +1,50 @@
+import { useStore } from '@nanostores/react'
+import * as SecureStore from 'expo-secure-store'
+import { atom, computed } from 'nanostores'
+
+import { type AccountProfile, cleanDisplayName, parseProfile } from '@/features/account/util/profile'
+import { PHONE_READER_LANGUAGE } from '@/features/chats/util/reader-language'
+
+// The account on this phone: the handle Lunko Edge registered for the device key, the display
+// name (any language; Edge never receives it) and the language the person reads chats in. It sits
+// in the secure store next to the device key.
+
+const STORE_KEY = 'account.profile'
+
+export type AccountState = { status: 'loading' } | { status: 'new' } | { status: 'ready'; profile: AccountProfile }
+
+export const $account = atom<AccountState>({ status: 'loading' })
+
+/** The language incoming texts are translated into: the account's choice, else the phone's. */
+export const $readerLanguage = computed($account, (account) =>
+  account.status === 'ready' ? account.profile.language : PHONE_READER_LANGUAGE,
+)
+
+let loading: Promise<void> | null = null
+
+/** Reads the account once at start-up; the app shows sign-in until there is one. */
+export function loadAccount(): Promise<void> {
+  if (!loading) {
+    loading = SecureStore.getItemAsync(STORE_KEY)
+      .then((value) => {
+        const profile = parseProfile(value)
+        $account.set(profile ? { profile, status: 'ready' } : { status: 'new' })
+      })
+      .catch(() => $account.set({ status: 'new' }))
+  }
+  return loading
+}
+
+export async function saveAccount(profile: AccountProfile): Promise<void> {
+  const clean = { ...profile, displayName: cleanDisplayName(profile.displayName, profile.handle) }
+  await SecureStore.setItemAsync(STORE_KEY, JSON.stringify({ v: 1, ...clean }))
+  $account.set({ profile: clean, status: 'ready' })
+}
+
+export function useAccount(): AccountState {
+  return useStore($account)
+}
+
+export function useReaderLanguage(): string {
+  return useStore($readerLanguage)
+}

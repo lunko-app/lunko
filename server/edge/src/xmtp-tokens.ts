@@ -1,9 +1,9 @@
 // Short-lived tokens for the self-hosted messaging server. The messaging server checks
 // them with our public key; it never sees the private key.
 //
-// Production issuance must follow a device-key signature; that flow is not built yet,
-// so tokens are issued only by the development route, which refuses to run in
-// production (see config.ts).
+// A token follows a device-key signature over a fresh challenge (`/auth/messaging-token`,
+// for a key with a @handle or one of our service keys). The development route that issues
+// a token for any subject refuses to run in production (see config.ts).
 
 import { createPrivateKey, createPublicKey, generateKeyPairSync, type KeyObject } from 'node:crypto'
 import { exportJWK, SignJWT, type JWK } from 'jose'

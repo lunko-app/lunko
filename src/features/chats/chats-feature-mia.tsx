@@ -13,23 +13,20 @@ import { ChatUiLivingCard } from '@/features/chats/ui/chat-ui-living-card'
 import { ChatUiPaymentRequest } from '@/features/chats/ui/chat-ui-payment-request'
 import { ChatUiReceipt } from '@/features/chats/ui/chat-ui-receipt'
 import { ChatUiTextBubble } from '@/features/chats/ui/chat-ui-text-bubble'
+import { BOT_LABEL, BOT_SERVER_LINE } from '@/features/chats/util/bot-lines'
 import { paidLink, parseChatLink } from '@/features/chats/util/chat-links'
+import { ShellUiNotice } from '@/features/shell/ui/shell-ui-notice'
 import { ShellUiPage } from '@/features/shell/ui/shell-ui-page'
-import { ToolsUiStatusAlert } from '@/features/tools/ui/tools-ui-status-alert'
 import { formatError } from '@/features/wallet/util/format-error'
 
-/** The line every chat with a bot carries (H-03, CLAIMS). */
-export const MIA_SERVER_LINE = 'Demo bot. This is a conversation with the LUNKO server'
+/** What to do when the chat cannot reach the network. */
+const CHECK_CONNECTION = 'Check your internet connection and try again.'
 
 export function ChatsFeatureMia() {
   if (!MIA_INBOX) {
     return (
       <ShellUiPage>
-        <ToolsUiStatusAlert
-          description="This build has no address for the demo bot."
-          status="danger"
-          title="Mia is not set up"
-        />
+        <ShellUiNotice description="Please try again later." status="warning" title="Mia is not available" />
       </ShellUiPage>
     )
   }
@@ -93,7 +90,12 @@ function MiaChat({ peer }: { peer: string }) {
         ) : null}
         {state.status === 'failed' ? (
           <View className="gap-2">
-            <ToolsUiStatusAlert description={state.error} status="danger" title="The chat did not open" />
+            <ShellUiNotice
+              description={CHECK_CONNECTION}
+              detail={state.error}
+              status="danger"
+              title="The chat did not open"
+            />
             <Button variant="outline" onPress={retry}>
               Try again
             </Button>
@@ -121,7 +123,7 @@ function MiaChat({ peer }: { peer: string }) {
 
       {sendError ? (
         <View className="px-3">
-          <ToolsUiStatusAlert description={sendError} status="danger" title="Not sent" />
+          <ShellUiNotice description={CHECK_CONNECTION} detail={sendError} status="danger" title="Not sent" />
         </View>
       ) : null}
       <View className="flex-row items-center gap-2 border-t border-neutral-200 px-3 py-2 dark:border-neutral-800">
@@ -171,7 +173,7 @@ function ChatMessage({
       />
     )
   }
-  if (link?.kind === 'paid') return <ChatUiReceipt fromMe={text.fromMe} signature={link.signature} />
+  if (link?.kind === 'paid') return <ChatUiReceipt fromMe={text.fromMe} peerName="Mia" signature={link.signature} />
   return <ChatUiTextBubble text={text} />
 }
 
@@ -203,10 +205,10 @@ function MiaBanner({ onClear }: { onClear?: () => void }) {
         <View className="flex-row items-center gap-2">
           <Text className="text-base font-semibold text-neutral-900 dark:text-white">Mia</Text>
           <Chip color="accent" size="sm" variant="soft">
-            Demo bot
+            {BOT_LABEL}
           </Chip>
         </View>
-        <Text className="text-xs text-neutral-600 dark:text-neutral-400">{MIA_SERVER_LINE}</Text>
+        <Text className="text-xs text-neutral-600 dark:text-neutral-400">{BOT_SERVER_LINE}</Text>
       </View>
       {onClear ? (
         <Pressable

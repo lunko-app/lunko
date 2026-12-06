@@ -5,11 +5,13 @@ import { Chip } from 'heroui-native/chip'
 import { useState } from 'react'
 import { Text, View } from 'react-native'
 
-import { shortAddress } from '@/features/chats/util/chat-links'
+import { BOT_LABEL } from '@/features/chats/util/bot-lines'
 import { executePracticePayment } from '@/features/chats/util/execute-practice-payment'
 import { practiceCheckProblem, practicePaymentProblem } from '@/features/chats/util/practice-payment-problem'
 import { waitForConfirmation } from '@/features/chats/util/practice-receipt'
 import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
+import { ShellUiInfo } from '@/features/shell/ui/shell-ui-info'
+import type { ShellUiInfoRow } from '@/features/shell/ui/shell-ui-info'
 import { WalletUiConnectButton } from '@/features/wallet/ui/wallet-ui-connect-button'
 
 type Stage = 'idle' | 'signing' | 'checking' | 'confirming' | 'sending-receipt'
@@ -49,6 +51,14 @@ export function ChatUiPaymentRequest({
   const [signature, setSignature] = useState<string | null>(null)
   const onPracticeNetwork = cluster.id === 'solana:devnet'
   const busy = stage !== 'idle'
+  // Addresses wait under (i), ready to check and copy; the card names the person (B-09).
+  const details: ShellUiInfoRow[] = [
+    { label: 'To', value: fromName },
+    { label: `${fromName}'s address`, value: recipient },
+    ...(wallet.account ? [{ label: 'Your address', value: wallet.account.address }] : []),
+    { label: 'Money', value: 'Practice money, no real value' },
+    { label: 'Network fee', value: 'Your wallet shows it before you approve' },
+  ]
 
   async function finish(sent: string) {
     setStage('confirming')
@@ -113,14 +123,15 @@ export function ChatUiPaymentRequest({
         <Ionicons color="#0EA5E9" name="cash-outline" size={20} />
         <Text className="flex-1 text-base font-semibold text-neutral-900 dark:text-white">Payment request</Text>
         <Chip color="accent" size="sm" variant="soft">
-          Demo bot
+          {BOT_LABEL}
         </Chip>
+        <ShellUiInfo accessibilityLabel="Payment details" rows={details} title="Payment request" />
       </View>
 
       <View className="gap-1">
         <Text className="text-3xl font-bold text-neutral-900 dark:text-white">{amountSol} SOL</Text>
         <Text className="text-sm text-neutral-600 dark:text-neutral-400">
-          Practice money · no real value · to {fromName} ({shortAddress(recipient)})
+          Practice money · no real value · to {fromName}
         </Text>
       </View>
 
@@ -167,7 +178,7 @@ export function ChatUiPaymentRequest({
           )}
           <Text className="text-xs text-neutral-500 dark:text-neutral-400">
             {wallet.account
-              ? `From wallet ${shortAddress(wallet.account.address)}. Your wallet shows the payment for you to approve.`
+              ? 'Your wallet shows the payment for you to approve.'
               : 'Connect a wallet to pay. Your wallet shows the payment for you to approve.'}
           </Text>
         </View>

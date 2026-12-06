@@ -14,6 +14,7 @@ import {
   riskSignals,
   type SignalLevel,
 } from '@/features/market/util/risk-signals'
+import { ShellUiInfo } from '@/features/shell/ui/shell-ui-info'
 
 // Living Colors of a card: the colour always comes with an icon and words (P-07, A-11).
 const STATE_LOOK: Record<
@@ -61,9 +62,6 @@ export function ChatUiLivingCard({ mint }: { mint: string }) {
           <Ionicons color="#0EA5E9" name="sparkles-outline" size={16} />
           <Text className="text-sm text-sky-700 dark:text-sky-300">Lunko is thinking… reading market data</Text>
         </View>
-        <Text className="text-xs text-neutral-500" selectable>
-          {mint}
-        </Text>
       </View>
     )
   }
@@ -110,7 +108,14 @@ function LoadedCard({ card }: { card: TokenCardData }) {
 
       <View className={`flex-row items-center gap-2 rounded-xl px-3 py-2 ${look.box}`}>
         <Ionicons color={look.color} name={look.icon} size={18} />
-        <Text className={`text-sm font-semibold ${look.text}`}>{CARD_STATE_TEXT[state]}</Text>
+        <Text className={`flex-1 text-sm font-semibold ${look.text}`}>{CARD_STATE_TEXT[state]}</Text>
+        {/* Terms such as GT Score or honeypot get their plain meaning one tap away (B-09). */}
+        <ShellUiInfo
+          accessibilityLabel="What the signals mean"
+          body="Risk signals, not a verdict."
+          rows={signals.map((signal) => ({ label: signal.label, value: signal.note }))}
+          title="What the signals mean"
+        />
       </View>
 
       <Text className="text-sm leading-5 text-neutral-800 dark:text-neutral-200">

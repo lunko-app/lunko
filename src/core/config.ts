@@ -29,10 +29,19 @@ export const IDENTITY_URI = requireHttpsOrigin(extra.identityUri)
 export const SIGN_IN_DOMAIN = new URL(IDENTITY_URI).host
 
 /** Base URL of the Lunko Edge server. */
-export const EDGE_URL = (extra.edgeUrl ?? 'http://localhost:8787').replace(/\/$/, '')
+export const EDGE_URL = (extra.edgeUrl ?? 'https://lunko-edge.vercel.app').replace(/\/$/, '')
+
+/**
+ * Solana JSON-RPC through Lunko Edge, which forwards an allowlist of methods. Provider addresses
+ * and keys stay on the server; the app never calls an RPC provider directly.
+ */
+export const EDGE_RPC_URL = {
+  devnet: `${EDGE_URL}/rpc/devnet`,
+  mainnet: `${EDGE_URL}/rpc/mainnet`,
+} as const
 
 /** Messaging server (XMTP backend). Every request carries a short-lived token from Lunko Edge. */
-export const XMTP_URL = (extra.xmtpUrl ?? 'http://127.0.0.1:5050').replace(/\/$/, '')
+export const XMTP_URL = (extra.xmtpUrl ?? 'https://lunko-xmtp.fly.dev').replace(/\/$/, '')
 
 /** Inbox id of the development test bot, when the build names one. */
 export const XMTP_TEST_BOT: string | undefined = extra.xmtpTestBot
@@ -40,5 +49,5 @@ export const XMTP_TEST_BOT: string | undefined = extra.xmtpTestBot
 /** Inbox id of Mia, the demo contact: a scripted bot on our server (H-03), when the build names one. */
 export const MIA_INBOX: string | undefined = extra.miaInbox
 
-/** Device check screens (Tools tab, network settings). A build for other people turns them off. */
+/** Device check screens (Tools tab, network settings) behind developer mode. A build for people has none. */
 export const DEVICE_TOOLS: boolean = extra.deviceTools !== false

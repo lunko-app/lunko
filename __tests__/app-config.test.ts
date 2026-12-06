@@ -32,13 +32,28 @@ describe('app.config', () => {
     expect(() => appConfig(base)).toThrow(/https/)
   })
 
-  it('points at the local messaging server and names no test bot by default', () => {
+  it('points at our hosted servers and Mia, and names no test bot, by default', () => {
+    delete process.env.LUNKO_EDGE_URL
     delete process.env.LUNKO_XMTP_URL
+    delete process.env.LUNKO_MIA_INBOX
     delete process.env.LUNKO_XMTP_TEST_BOT
     const config = appConfig(base)
 
-    expect(config.extra?.xmtpUrl).toBe('http://127.0.0.1:5050')
+    expect(config.extra?.edgeUrl).toBe('https://lunko-edge.vercel.app')
+    expect(config.extra?.xmtpUrl).toBe('https://lunko-xmtp.fly.dev')
+    expect(config.extra?.miaInbox).toMatch(/^[0-9a-f]{64}$/)
     expect(config.extra?.xmtpTestBot).toBeUndefined()
+  })
+
+  it('takes local servers from the environment', () => {
+    process.env.LUNKO_EDGE_URL = 'http://localhost:8787/'
+    process.env.LUNKO_XMTP_URL = 'http://127.0.0.1:5050'
+    process.env.LUNKO_MIA_INBOX = 'CD'.repeat(32)
+    const config = appConfig(base)
+
+    expect(config.extra?.edgeUrl).toBe('http://localhost:8787')
+    expect(config.extra?.xmtpUrl).toBe('http://127.0.0.1:5050')
+    expect(config.extra?.miaInbox).toBe('cd'.repeat(32))
   })
 
   it('accepts a test bot inbox id and refuses anything else', () => {

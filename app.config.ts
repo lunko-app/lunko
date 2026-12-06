@@ -7,21 +7,30 @@ import type { ConfigContext, ExpoConfig } from 'expo/config'
 //                       domain is its host. Wallets end the session for a custom scheme.
 //                       Defaults to our site; wallets check the app against
 //                       /.well-known/assetlinks.json on this origin.
-// LUNKO_EDGE_URL        Lunko Edge base URL (market data, RPC proxy, sign-in).
-// LUNKO_XMTP_URL        messaging server URL. From an emulator or a phone on USB, forward
-//                       the port: adb reverse tcp:5050 tcp:5050.
+// LUNKO_EDGE_URL        Lunko Edge base URL (sign-in, @handles, market data, RPC proxy).
+//                       Defaults to our hosted Edge.
+// LUNKO_XMTP_URL        messaging server URL. Defaults to our hosted server, which accepts
+//                       tokens from our hosted Edge only: a local Edge needs the local server
+//                       too. From an emulator or a phone on USB: adb reverse tcp:5050 tcp:5050.
 // LUNKO_XMTP_TEST_BOT   inbox id of the development test bot (server/xmtp: npm run bot).
 //                       Optional; the messaging screen offers it as the default peer.
-// LUNKO_MIA_INBOX       inbox id of Mia, the demo contact (server/xmtp: npm run mia).
-//                       Optional; without it the chat list has no demo contact.
+// LUNKO_MIA_INBOX       inbox id of Mia, the demo contact. Defaults to Mia on our hosted
+//                       server; a local Mia (server/xmtp: npm run mia) prints her own.
 // LUNKO_ANDROID_PACKAGE application id. Development builds use the `.dev` id so that they
 //                       can sit next to a release build on the same phone.
-// LUNKO_DEVICE_TOOLS    `0` hides the device check screens (Tools tab, network settings) for a
-//                       build that other people use. Shown by default.
+// LUNKO_DEVICE_TOOLS    `0` makes a build for people: its bundle carries no device check screens
+//                       (Tools tab, network settings) and no developer mode (metro.config.js).
+//                       By default a build carries them behind developer mode, off until seven
+//                       quick taps on the version line in Settings.
 // LUNKO_LOCAL_CLEARTEXT `1` lets a release build reach Edge and the messaging server on a
 //                       computer over `adb reverse` (plain HTTP to localhost only; see
 //                       plugins/with-local-cleartext.js). Never for a build that leaves our hands.
 const DEFAULT_IDENTITY_URI = 'https://lunko.app'
+
+// Our hosted servers: a build without settings works against them out of the box.
+const HOSTED_EDGE_URL = 'https://lunko-edge.vercel.app'
+const HOSTED_XMTP_URL = 'https://lunko-xmtp.fly.dev'
+const HOSTED_MIA_INBOX = '569cfa97195797ca8fdedd5cbf5b958d868859e897b016210423b5371ea4a052'
 
 function readIdentityUri(): string {
   const value = process.env.LUNKO_IDENTITY_URI?.trim() || DEFAULT_IDENTITY_URI
@@ -33,12 +42,12 @@ function readIdentityUri(): string {
 }
 
 function readEdgeUrl(): string {
-  const value = process.env.LUNKO_EDGE_URL?.trim() || 'http://localhost:8787'
+  const value = process.env.LUNKO_EDGE_URL?.trim() || HOSTED_EDGE_URL
   return new URL(value).toString().replace(/\/$/, '')
 }
 
 function readXmtpUrl(): string {
-  const value = process.env.LUNKO_XMTP_URL?.trim() || 'http://127.0.0.1:5050'
+  const value = process.env.LUNKO_XMTP_URL?.trim() || HOSTED_XMTP_URL
   return new URL(value).toString().replace(/\/$/, '')
 }
 
@@ -69,7 +78,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     deviceTools: process.env.LUNKO_DEVICE_TOOLS?.trim() !== '0',
     edgeUrl: readEdgeUrl(),
     identityUri: readIdentityUri(),
-    miaInbox: readInboxId('LUNKO_MIA_INBOX'),
+    miaInbox: readInboxId('LUNKO_MIA_INBOX') ?? HOSTED_MIA_INBOX,
     xmtpTestBot: readInboxId('LUNKO_XMTP_TEST_BOT'),
     xmtpUrl: readXmtpUrl(),
   },
