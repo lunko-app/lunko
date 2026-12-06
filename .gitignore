@@ -46,6 +46,7 @@ app-example
 # local services and reports
 .data/
 .local/
+.vercel/
 osv-report.json
 
 # Gradle output of the app's own native modules

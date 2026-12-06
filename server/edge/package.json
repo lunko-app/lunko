@@ -11,6 +11,7 @@
     "start": "node src/main.ts",
     "dev": "node --env-file-if-exists=.env --watch src/main.ts",
     "dev:messaging": "node --env-file-if-exists=.env --env-file=../xmtp/.local/edge.env --watch src/main.ts",
+    "build:vercel": "node scripts/build-vercel.mjs",
     "typecheck": "tsc --noEmit",
     "test": "node --test \"test/**/*.test.ts\""
   },
