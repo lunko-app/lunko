@@ -3640,9 +3640,9 @@ dependencies = [
 
 [[package]]
 name = "rustls"
-version = "0.23.45"
+version = "0.23.48"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0d41d731c7d2f962d1ccc364cec258de3c0e93b38c2fb3ba97ac74513048d634"
+checksum = "86c8de8f13bac4bb046743409c751e2343621c0293a805c143ede57c5c95c3f8"
 dependencies = [
  "once_cell",
  "ring",
@@ -5531,6 +5531,7 @@ dependencies = [
 [[package]]
 name = "spr-mobile"
 version = "0.1.0"
+source = "git+https://github.com/helius-labs/privacy-ring-mobile-sdk.git?rev=0d224e4d9565b9194ea73eab108e5e937d2b8fdc#0d224e4d9565b9194ea73eab108e5e937d2b8fdc"
 dependencies = [
  "android_logger",
  "async-trait",
