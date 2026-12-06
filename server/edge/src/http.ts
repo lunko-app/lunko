@@ -74,6 +74,16 @@ export async function readJsonBodyWithRaw(
   }
 }
 
-export function clientIp(req: IncomingMessage): string {
+/**
+ * The client address, used only for rate limiting in memory and never logged. Behind a hosting
+ * proxy every request comes from the proxy, so the address is read from the header the proxy
+ * sets (and overwrites when a client sends it); directly reachable, a header would be forgeable.
+ */
+export function clientIp(req: IncomingMessage, trustProxy = false): string {
+  if (trustProxy) {
+    const header = req.headers['x-real-ip'] ?? req.headers['x-forwarded-for']
+    const value = (Array.isArray(header) ? header[0] : header)?.split(',')[0]?.trim()
+    if (value) return value
+  }
   return req.socket.remoteAddress ?? 'unknown'
 }

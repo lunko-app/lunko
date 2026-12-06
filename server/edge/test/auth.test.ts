@@ -1,0 +1,243 @@
+import assert from 'node:assert/strict'
+import { generateKeyPairSync, sign, type KeyObject } from 'node:crypto'
+import { createServer, type Server } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { after, before, describe, it } from 'node:test'
+
+import { createLocalJWKSet, jwtVerify } from 'jose'
+
+import { createEdgeApp } from '../src/app.ts'
+import { checkChallenge, createChallenge, keySubject, SIGNED_MESSAGE } from '../src/auth.ts'
+import { loadConfig } from '../src/config.ts'
+import { MemoryNameStore } from '../src/names.ts'
+
+interface Device {
+  hex: string
+  privateKey: KeyObject
+}
+
+function newDevice(): Device {
+  const { privateKey, publicKey } = generateKeyPairSync('ed25519')
+  const der = publicKey.export({ format: 'der', type: 'spki' })
+  return { hex: der.subarray(-32).toString('hex'), privateKey }
+}
+
+const signHex = (device: Device, message: string) =>
+  sign(null, Buffer.from(message, 'utf8'), device.privateKey).toString('hex')
+
+async function startEdge(env: NodeJS.ProcessEnv = {}) {
+  let clock = Date.parse('2026-12-06T10:00:00Z')
+  const config = loadConfig({ RATE_LIMIT_PER_MINUTE: '1000', ...env })
+  const names = new MemoryNameStore()
+  const app = createEdgeApp(config, { log: () => undefined, names, now: () => clock })
+  const server: Server = createServer((req, res) => void app.handle(req, res))
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+  return {
+    app,
+    base,
+    names,
+    server,
+    advance: (ms: number) => {
+      clock += ms
+    },
+  }
+}
+
+const post = (url: string, body: unknown) =>
+  fetch(url, { body: JSON.stringify(body), headers: { 'content-type': 'application/json' }, method: 'POST' })
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const json = async (response: Response): Promise<any> => response.json()
+
+async function challenge(base: string): Promise<string> {
+  const response = await post(`${base}/auth/challenge`, {})
+  assert.equal(response.status, 200)
+  return (await json(response)).nonce
+}
+
+async function claim(base: string, device: Device, handle: string) {
+  const nonce = await challenge(base)
+  return post(`${base}/names`, {
+    handle,
+    nonce,
+    publicKey: device.hex,
+    signature: signHex(device, SIGNED_MESSAGE.nameClaim(handle, nonce)),
+  })
+}
+
+async function messagingToken(base: string, device: Device) {
+  const nonce = await challenge(base)
+  return post(`${base}/auth/messaging-token`, {
+    nonce,
+    publicKey: device.hex,
+    signature: signHex(device, SIGNED_MESSAGE.messagingToken(nonce)),
+  })
+}
+
+describe('Lunko Edge · sign-in challenges', () => {
+  const secret = Buffer.alloc(32, 7)
+  const now = Date.parse('2026-12-06T10:00:00Z')
+
+  it('accepts its own challenge until it expires', () => {
+    const { nonce, expiresAt } = createChallenge(secret, now)
+    assert.equal(checkChallenge(nonce, secret, now + 119_000), nonce)
+    assert.equal(Date.parse(expiresAt), now + 120_000)
+    assert.throws(() => checkChallenge(nonce, secret, now + 121_000), /expired/)
+  })
+
+  it('refuses a challenge signed with another secret or edited', () => {
+    const { nonce } = createChallenge(secret, now)
+    assert.throws(() => checkChallenge(nonce, Buffer.alloc(32, 8), now), /not issued/)
+    const [expires, random, mac] = nonce.split('.')
+    const later = `${Number(expires) + 3600}.${random}.${mac}`
+    assert.throws(() => checkChallenge(later, secret, now), /not issued/)
+    assert.throws(() => checkChallenge('a.b', secret, now), /nonce/)
+    assert.throws(() => checkChallenge(42, secret, now), /nonce/)
+  })
+
+  it('derives a subject that is neither the key nor a name', () => {
+    const device = newDevice()
+    const subject = keySubject(Buffer.from(device.hex, 'hex'))
+    assert.match(subject, /^k1_[A-Za-z0-9_-]{32}$/)
+    assert.ok(!subject.includes(device.hex.slice(0, 16)))
+  })
+})
+
+describe('Lunko Edge · @names and messaging tokens', () => {
+  let edge: Awaited<ReturnType<typeof startEdge>>
+  const mia = newDevice()
+
+  before(async () => {
+    edge = await startEdge({ SERVICE_KEYS: mia.hex })
+  })
+  after(() => edge.server.close())
+
+  it('says whether a name is free, reserved or invalid', async () => {
+    assert.deepEqual(await json(await fetch(`${edge.base}/names/oksana_k`)), { handle: 'oksana_k', available: true })
+    const reserved = await json(await fetch(`${edge.base}/names/lunko_fan`))
+    assert.equal(reserved.available, false)
+    assert.equal(reserved.reason, 'reserved')
+    assert.equal((await fetch(`${edge.base}/names/abc`)).status, 400)
+    assert.equal((await fetch(`${edge.base}/names/%D0%BE%D0%BB%D1%8F`)).status, 400)
+  })
+
+  it('claims a name once, first come first served', async () => {
+    const oksana = newDevice()
+    const response = await claim(edge.base, oksana, 'oksana_k')
+    assert.equal(response.status, 201)
+    assert.deepEqual(await json(response), { handle: 'oksana_k', status: 'claimed' })
+    assert.equal((await claim(edge.base, oksana, 'oksana_k')).status, 200)
+    assert.equal((await claim(edge.base, newDevice(), 'oksana_k')).status, 409)
+    const second = await claim(edge.base, oksana, 'oksana_two')
+    assert.equal(second.status, 409)
+    assert.equal((await json(second)).handle, 'oksana_k')
+    assert.deepEqual(await json(await fetch(`${edge.base}/names/oksana_k`)), {
+      handle: 'oksana_k',
+      available: false,
+      reason: 'taken',
+    })
+  })
+
+  it('normalises a name before it is stored', async () => {
+    const response = await claim(edge.base, newDevice(), 'Taras_99')
+    // The signature covers the name as sent; Edge refuses it once normalised differently.
+    assert.equal(response.status, 401)
+    const ok = await claim(edge.base, newDevice(), 'taras_99')
+    assert.equal(ok.status, 201)
+  })
+
+  it('refuses reserved names, wrong signatures and a signature made for another action', async () => {
+    assert.equal((await claim(edge.base, newDevice(), 'support')).status, 409)
+
+    const device = newDevice()
+    const nonce = await challenge(edge.base)
+    const forToken = signHex(device, SIGNED_MESSAGE.messagingToken(nonce))
+    const reused = await post(`${edge.base}/names`, {
+      handle: 'reuse_me',
+      nonce,
+      publicKey: device.hex,
+      signature: forToken,
+    })
+    assert.equal(reused.status, 401)
+
+    const other = newDevice()
+    const stolen = await post(`${edge.base}/names`, {
+      handle: 'reuse_me',
+      nonce,
+      publicKey: device.hex,
+      signature: signHex(other, SIGNED_MESSAGE.nameClaim('reuse_me', nonce)),
+    })
+    assert.equal(stolen.status, 401)
+    assert.equal(await edge.names.isTaken('reuse_me'), false)
+  })
+
+  it('refuses an expired challenge', async () => {
+    const device = newDevice()
+    const nonce = await challenge(edge.base)
+    edge.advance(121_000)
+    const response = await post(`${edge.base}/names`, {
+      handle: 'late_comer',
+      nonce,
+      publicKey: device.hex,
+      signature: signHex(device, SIGNED_MESSAGE.nameClaim('late_comer', nonce)),
+    })
+    assert.equal(response.status, 401)
+    assert.equal((await json(response)).error, 'expired_nonce')
+  })
+
+  it('issues messaging tokens only to a key with a name or to our own services', async () => {
+    const stranger = newDevice()
+    const refused = await messagingToken(edge.base, stranger)
+    assert.equal(refused.status, 403)
+    assert.equal((await json(refused)).error, 'no_name')
+
+    assert.equal((await claim(edge.base, stranger, 'new_friend')).status, 201)
+    const issued = await messagingToken(edge.base, stranger)
+    assert.equal(issued.status, 200)
+    const { token } = await json(issued)
+    const jwks = createLocalJWKSet(await json(await fetch(`${edge.base}/.well-known/jwks.json`)))
+    const { payload } = await jwtVerify(token, jwks, {
+      audience: 'xmtp',
+      currentDate: new Date('2026-12-06T10:03:00Z'),
+      issuer: 'lunko-edge',
+    })
+    assert.equal(payload.sub, keySubject(Buffer.from(stranger.hex, 'hex')))
+    assert.equal(payload.scope, 'xmtp:access')
+
+    assert.equal((await messagingToken(edge.base, mia)).status, 200)
+  })
+})
+
+describe('Lunko Edge · client address behind a proxy', () => {
+  it('limits by the proxy header only when told to trust it', async () => {
+    for (const trust of [false, true]) {
+      const config = loadConfig({ RATE_LIMIT_PER_MINUTE: '2', TRUST_PROXY: trust ? '1' : '0' })
+      const app = createEdgeApp(config, { log: () => undefined, names: new MemoryNameStore() })
+      const server = createServer((req, res) => void app.handle(req, res))
+      await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+      const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+      const statuses: number[] = []
+      for (const ip of ['198.51.100.1', '198.51.100.2', '198.51.100.3']) {
+        statuses.push((await fetch(`${base}/health`, { headers: { 'x-real-ip': ip } })).status)
+      }
+      server.close()
+      // Trusted: three clients, one request each. Untrusted: one socket, the third is limited.
+      assert.deepEqual(statuses, trust ? [200, 200, 200] : [200, 200, 429])
+    }
+  })
+})
+
+describe('Lunko Edge · production configuration', () => {
+  const base = { EDGE_JWT_PRIVATE_KEY: 'x', NODE_ENV: 'production' }
+
+  it('requires the challenge secret and the name registry', () => {
+    assert.throws(() => loadConfig({ ...base, NAMES_DATABASE_URL: 'postgres://h/db' }), /AUTH_CHALLENGE_SECRET/)
+    assert.throws(
+      () => loadConfig({ ...base, AUTH_CHALLENGE_SECRET: Buffer.alloc(32).toString('base64url') }),
+      /NAMES_DATABASE_URL/,
+    )
+    assert.throws(() => loadConfig({ AUTH_CHALLENGE_SECRET: 'short' }), /32 bytes/)
+    assert.throws(() => loadConfig({ SERVICE_KEYS: 'not-a-key' }), /SERVICE_KEYS/)
+  })
+})

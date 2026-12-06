@@ -1,9 +1,11 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 
+import { checkChallenge, checkSignature, createChallenge, keySubject, parsePublicKey, SIGNED_MESSAGE } from './auth.ts'
 import { CoinGeckoClient, isSolanaAddress, parseList, PATTERNS, type Fetch } from './coingecko.ts'
 import type { EdgeConfig } from './config.ts'
 import { clientIp, HttpError, readJsonBody, readJsonBodyWithRaw, sendJson, sendJsonBytes } from './http.ts'
 import { RateLimiter } from './rate-limit.ts'
+import { createPostgresNameStore, isReserved, MemoryNameStore, parseHandle, type NameStore } from './names.ts'
 import { parseCluster, RpcProxy } from './rpc.ts'
 import { parseSprCluster, SprProxy } from './spr.ts'
 import { createTokenIssuer } from './xmtp-tokens.ts'
@@ -24,6 +26,14 @@ export interface EdgeDeps {
   fetchImpl?: Fetch
   log?: (line: string) => void
   now?: () => number
+  names?: NameStore
+}
+
+/** The proof a request carries: a device key and its signature over a fresh challenge. */
+interface SignedBody {
+  publicKey?: unknown
+  nonce?: unknown
+  signature?: unknown
 }
 
 export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
@@ -35,6 +45,16 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
   const spr = new SprProxy(config.spr, deps.fetchImpl, log)
   const tokens = createTokenIssuer(config.xmtpTokens, now)
   const limiter = new RateLimiter(config.rateLimitPerMinute, 60_000, now)
+  const names =
+    deps.names ?? (config.names.databaseUrl ? createPostgresNameStore(config.names.databaseUrl) : new MemoryNameStore())
+
+  /** Checks the challenge and the signature over `message(nonce)`; returns the device key. */
+  function signedKey(body: SignedBody, message: (nonce: string) => string): { publicKey: Buffer; hex: string } {
+    const nonce = checkChallenge(body.nonce, config.auth.challengeSecret, now())
+    const publicKey = parsePublicKey(body.publicKey)
+    checkSignature(publicKey, message(nonce), body.signature)
+    return { publicKey, hex: publicKey.toString('hex') }
+  }
 
   const routes: Route[] = [
     {
@@ -50,6 +70,7 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
           rpc: { calls: rpc.calls, failures: rpc.failures },
           privateRings: { configured: spr.configured, calls: spr.calls, failures: spr.failures },
           messagingTokens: { kid: tokens.kid, devIssuance: config.xmtpTokens.devIssuance },
+          names: { store: names.kind },
         }),
     },
     {
@@ -128,6 +149,59 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
       handler: async ({ req, res, params }) => spr.provingKey(params[0] ?? '', params[1] ?? '', req.headers.range, res),
     },
     {
+      method: 'POST',
+      name: '/auth/challenge',
+      pattern: /^\/auth\/challenge$/,
+      handler: async ({ res }) => sendJson(res, 200, createChallenge(config.auth.challengeSecret, now())),
+    },
+    {
+      method: 'GET',
+      name: '/names/:handle',
+      pattern: /^\/names\/([^/]{1,64})$/,
+      handler: async ({ res, params }) => {
+        const handle = parseHandle(params[0])
+        if (isReserved(handle)) return sendJson(res, 200, { handle, available: false, reason: 'reserved' })
+        const taken = await names.isTaken(handle)
+        sendJson(res, 200, taken ? { handle, available: false, reason: 'taken' } : { handle, available: true })
+      },
+    },
+    {
+      method: 'POST',
+      name: '/names',
+      pattern: /^\/names$/,
+      handler: async ({ req, res }) => {
+        const body = (await readJsonBody(req, 2048)) as SignedBody & { handle?: unknown }
+        const handle = parseHandle(body.handle)
+        const { publicKey } = signedKey(body, (nonce) => SIGNED_MESSAGE.nameClaim(handle, nonce))
+        if (isReserved(handle)) throw new HttpError(409, 'reserved', 'this name is reserved')
+        const result = await names.claim(handle, keySubject(publicKey))
+        if (result.status === 'taken') throw new HttpError(409, 'taken', 'this name is taken')
+        if (result.status === 'key_has_name') {
+          return sendJson(res, 409, {
+            error: 'key_has_name',
+            message: 'this key already has a name',
+            handle: result.handle,
+          })
+        }
+        sendJson(res, result.status === 'claimed' ? 201 : 200, { handle: result.handle, status: result.status })
+      },
+    },
+    {
+      method: 'POST',
+      name: '/auth/messaging-token',
+      pattern: /^\/auth\/messaging-token$/,
+      handler: async ({ req, res }) => {
+        const body = (await readJsonBody(req, 2048)) as SignedBody
+        const { publicKey, hex } = signedKey(body, SIGNED_MESSAGE.messagingToken)
+        const subject = keySubject(publicKey)
+        // Messaging is for accounts: a device key with a @name, or one of our own services.
+        if (!config.auth.serviceKeys.has(hex) && (await names.nameOf(subject)) === null) {
+          throw new HttpError(403, 'no_name', 'claim a @name first')
+        }
+        sendJson(res, 200, await tokens.issue(subject))
+      },
+    },
+    {
       method: 'GET',
       name: '/.well-known/jwks.json',
       pattern: /^\/\.well-known\/jwks\.json$/,
@@ -154,7 +228,7 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
     let routeName = 'unmatched'
     let status = 500
     try {
-      if (!limiter.take(clientIp(req))) throw new HttpError(429, 'rate_limited', 'too many requests')
+      if (!limiter.take(clientIp(req, config.trustProxy))) throw new HttpError(429, 'rate_limited', 'too many requests')
       const pathRoutes = routes.filter((route) => route.pattern.test(url.pathname))
       if (pathRoutes.length === 0) throw new HttpError(404, 'not_found', 'no such route')
       const route = pathRoutes.find((candidate) => candidate.method === req.method)
@@ -174,5 +248,5 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
     }
   }
 
-  return { handle, tokens, market, rpc, spr }
+  return { handle, tokens, market, rpc, spr, names }
 }

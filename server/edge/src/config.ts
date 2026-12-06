@@ -1,6 +1,8 @@
 // Edge configuration comes only from the environment. Secrets (provider keys, keyed RPC
 // URLs, the token signing key) are read here and never logged or returned by any route.
 
+import { randomBytes } from 'node:crypto'
+
 export interface EdgeConfig {
   host: string
   port: number
@@ -40,6 +42,40 @@ export interface EdgeConfig {
     privateKeyPem: string | undefined
   }
   rateLimitPerMinute: number
+  /** Behind a hosting proxy (Vercel, Fly.io) the client address comes from its header. */
+  trustProxy: boolean
+  auth: {
+    /** HMAC key for sign-in challenges. Random per process when absent (development). */
+    challengeSecret: Buffer
+    /** Device keys of our own services (Mia), allowed messaging tokens without a @name. */
+    serviceKeys: ReadonlySet<string>
+  }
+  names: {
+    /** Postgres URL of the @name registry. Absent: names live in memory (development). */
+    databaseUrl: string | undefined
+  }
+}
+
+function readChallengeSecret(value: string | undefined, production: boolean): Buffer {
+  const secret = value?.trim()
+  if (!secret) {
+    if (production) throw new Error('AUTH_CHALLENGE_SECRET is required in production')
+    return randomBytes(32)
+  }
+  const bytes = Buffer.from(secret, 'base64url')
+  if (bytes.length < 32) throw new Error('AUTH_CHALLENGE_SECRET must be at least 32 bytes, base64url')
+  return bytes
+}
+
+function readServiceKeys(value: string | undefined): ReadonlySet<string> {
+  const keys = (value ?? '')
+    .split(',')
+    .map((key) => key.trim().toLowerCase())
+    .filter(Boolean)
+  for (const key of keys) {
+    if (!/^[0-9a-f]{64}$/.test(key)) throw new Error('SERVICE_KEYS: Ed25519 public keys, 64 hex characters each')
+  }
+  return new Set(keys)
 }
 
 function readPlan(value: string | undefined, apiKey: string | undefined): EdgeConfig['coingecko']['plan'] {
@@ -84,6 +120,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): EdgeConfig {
   if (production && !env.EDGE_JWT_PRIVATE_KEY) {
     throw new Error('EDGE_JWT_PRIVATE_KEY is required in production')
   }
+  const databaseUrl = env.NAMES_DATABASE_URL?.trim() || undefined
+  if (production && !databaseUrl) {
+    throw new Error('NAMES_DATABASE_URL is required in production: names must outlive an instance')
+  }
   return {
     host: env.HOST?.trim() || '127.0.0.1',
     port: readPort(env.PORT),
@@ -120,5 +160,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): EdgeConfig {
       privateKeyPem: env.EDGE_JWT_PRIVATE_KEY?.replace(/\\n/g, '\n') || undefined,
     },
     rateLimitPerMinute: Number.parseInt(env.RATE_LIMIT_PER_MINUTE ?? '120', 10),
+    trustProxy: env.TRUST_PROXY === '1' || env.VERCEL === '1',
+    auth: {
+      challengeSecret: readChallengeSecret(env.AUTH_CHALLENGE_SECRET, production),
+      serviceKeys: readServiceKeys(env.SERVICE_KEYS),
+    },
+    names: { databaseUrl },
   }
 }
