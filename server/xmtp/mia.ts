@@ -1,0 +1,261 @@
+// Mia, the demo contact of the app. A scripted bot, without AI, with a real encrypted messaging
+// client on our messaging server: she answers in Japanese, shares one asset by its contract
+// address, asks for a practice payment on devnet and checks it on the chain through Lunko Edge.
+// The app labels her "Demo bot" and says that a conversation with her is a conversation with the
+// LUNKO server, because the server reads it.
+//
+// Her messaging keys, her devnet wallet key and her encrypted database live in .local/ (never
+// committed). The log holds times, sizes and step names, never message text.
+//
+// Usage (where the messaging server runs): npm run mia, after npm run setup, docker compose up
+// and Lunko Edge with npm run dev:messaging. Put the inbox id it prints into the app's LUNKO_MIA_INBOX.
+
+import { generateKeyPairSync, randomBytes, randomUUID } from 'node:crypto'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { parseEnv } from 'node:util'
+
+import { Client, LocalSigningKey, type Credential } from '@xmtp/node-sdk'
+
+const BACKEND_URL = process.env.XMTP_BACKEND_URL ?? 'http://127.0.0.1:5050'
+const EDGE_URL = process.env.EDGE_URL ?? 'http://127.0.0.1:8787'
+/** The asset Mia shares, by mint address (never by ticker). Default: Bonk on Solana. */
+const ASSET_MINT = process.env.MIA_ASSET_MINT ?? 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263'
+/** The practice payment Mia asks for, in SOL on devnet. */
+const REQUEST_SOL = '0.001'
+const REQUEST_LAMPORTS = 1_000_000
+const REQUEST_DELAY_MS = 6_000
+
+// Message links the app turns into cards. A message carries only the identifier (A-10).
+const ASSET_LINK = `lunko://asset/solana/${ASSET_MINT}`
+const PAID_PREFIX = 'lunko://paid/solana-devnet/'
+
+// The script, in Japanese: Mia always answers in another language than the reader's.
+const SCRIPT = {
+  // On-device translation goes through English, so every line was checked on a Seeker into English and Ukrainian.
+  // Words it gets wrong are left out: "token" (it becomes a marker), a first person past tense (Ukrainian needs
+  // a gender), the amount after "receive". "Demo bot" stays in Latin letters.
+  // notYet never asks to pay again: a second payment is the one mistake a person cannot undo here.
+  hello:
+    'こんにちは、ミアです。私はLUNKOの Demo bot です。このチャットはLUNKOのサーバーとの会話です。私の返事は、前もって書かれています。',
+  asset: 'このコインについて、どう思いますか？最近、このコインについてよく聞きます。',
+  request: `${REQUEST_SOL} SOL を送ってください。このお金は本物ではありません。お金が届いたら、すぐに返事をします。`,
+  thanks: 'お支払いが完了しました。ありがとうございます！',
+  notYet: 'まだお金が見えません。ネットワークが混んでいるかもしれません。',
+  notToMe: 'この支払いは、私宛てではありませんでした。',
+  offScript: 'ごめんなさい、私は自由に会話できません。',
+} as const
+
+const localDir = join(import.meta.dirname, '.local')
+const envPath = join(localDir, 'mia.env')
+mkdirSync(join(localDir, 'mia-db'), { recursive: true })
+
+const BASE58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz'
+function base58(bytes: Uint8Array): string {
+  let value = 0n
+  for (const byte of bytes) value = (value << 8n) | BigInt(byte)
+  let out = ''
+  while (value > 0n) {
+    out = BASE58[Number(value % 58n)] + out
+    value /= 58n
+  }
+  for (const byte of bytes) {
+    if (byte !== 0) break
+    out = `1${out}`
+  }
+  return out
+}
+
+// Keys: created once, then reused, so that the inbox id and the wallet address stay the same.
+const saved = existsSync(envPath) ? parseEnv(readFileSync(envPath, 'utf8')) : {}
+const signer = saved.MIA_IDENTITY_KEY
+  ? await LocalSigningKey.fromHex(saved.MIA_IDENTITY_KEY)
+  : await Client.generateKeys()
+const databaseKey = saved.MIA_DATABASE_KEY ?? randomBytes(32).toString('hex')
+const subject = saved.MIA_TOKEN_SUBJECT ?? randomUUID()
+// Mia's practice wallet (A-08: our own service wallet). She only receives with it for now.
+let walletPkcs8 = saved.MIA_WALLET_PKCS8
+let walletAddress = saved.MIA_WALLET_ADDRESS
+if (!walletPkcs8 || !walletAddress) {
+  const pair = generateKeyPairSync('ed25519')
+  walletPkcs8 = pair.privateKey.export({ format: 'der', type: 'pkcs8' }).toString('hex')
+  const spki = pair.publicKey.export({ format: 'der', type: 'spki' })
+  walletAddress = base58(new Uint8Array(spki.subarray(spki.length - 32)))
+}
+writeFileSync(
+  envPath,
+  [
+    '# Mia demo bot keys, written by server/xmtp/mia.ts. Never commit them.',
+    `MIA_IDENTITY_KEY=${await signer.toHex()}`,
+    `MIA_DATABASE_KEY=${databaseKey}`,
+    `MIA_TOKEN_SUBJECT=${subject}`,
+    `MIA_WALLET_PKCS8=${walletPkcs8}`,
+    `MIA_WALLET_ADDRESS=${walletAddress}`,
+    '',
+  ].join('\n'),
+  { mode: 0o600 },
+)
+const REQUEST_LINK = `lunko://request/solana-devnet/${walletAddress}?amount=${REQUEST_SOL}&token=SOL`
+
+async function credential(): Promise<Credential> {
+  const response = await fetch(`${EDGE_URL}/dev/xmtp-token`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ subject }),
+  })
+  if (!response.ok) throw new Error(`Lunko Edge did not issue a token: HTTP ${response.status}`)
+  const { token, expiresAt } = (await response.json()) as { token: string; expiresAt: string }
+  return { value: `Bearer ${token}`, expiresAtSeconds: BigInt(Math.floor(Date.parse(expiresAt) / 1000)) }
+}
+
+const client = await Client.create(signer, {
+  backend: { url: BACKEND_URL, credentials: { credential } },
+  storage: { location: { directory: join(localDir, 'mia-db') }, encryptionKey: Buffer.from(databaseKey, 'hex') },
+})
+writeFileSync(join(localDir, 'mia-inbox.txt'), `${client.inboxId}\n`)
+console.log(`Mia inbox: ${client.inboxId}`)
+console.log(`Mia practice wallet (devnet): ${walletAddress}`)
+console.log(`Server ${BACKEND_URL} · Edge ${EDGE_URL} · asset ${ASSET_MINT}. Ctrl+C stops.`)
+
+type Conversation = NonNullable<Awaited<ReturnType<typeof client.conversations.getById>>>
+
+const log = (conversationId: string, step: string, detail = '') =>
+  console.log(`${new Date().toISOString()} · ${conversationId.slice(0, 8)}… · ${step}${detail ? ` · ${detail}` : ''}`)
+
+/** True when Mia has already greeted in this conversation (survives a restart). */
+const GREETING = /^(👋|hi|hello|hey|hola|こんにちは|привіт)[!.\s]*$/iu
+
+function isGreeting(text: string): boolean {
+  return GREETING.test(text.trim())
+}
+
+async function greeted(conversation: Conversation): Promise<boolean> {
+  const recent = await conversation.messages({ limit: 100, direction: 'descending' })
+  return recent.some(
+    (message) =>
+      message.senderInboxId === client.inboxId &&
+      message.content.kind === 'text' &&
+      message.content.value === SCRIPT.hello,
+  )
+}
+
+async function rpc(method: string, params: unknown[]): Promise<unknown> {
+  const response = await fetch(`${EDGE_URL}/rpc/devnet`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+    signal: AbortSignal.timeout(15_000),
+  })
+  if (!response.ok) throw new Error(`Lunko Edge RPC: HTTP ${response.status}`)
+  const body = (await response.json()) as { result?: unknown; error?: { message?: string } }
+  if (body.error) throw new Error(`devnet RPC: ${body.error.message ?? 'error'}`)
+  return body.result
+}
+
+interface ParsedTransaction {
+  meta: { err: unknown; preBalances: number[]; postBalances: number[] } | null
+  transaction: { message: { accountKeys: string[] } }
+}
+
+/** Waits up to 40 s for the transaction, then checks that it paid Mia at least the asked amount. */
+async function checkPayment(signature: string): Promise<'paid' | 'notYet' | 'notToMe'> {
+  const deadline = Date.now() + 40_000
+  while (Date.now() < deadline) {
+    const found = (await rpc('getTransaction', [
+      signature,
+      { encoding: 'json', commitment: 'confirmed', maxSupportedTransactionVersion: 1 },
+    ])) as ParsedTransaction | null
+    if (found?.meta) {
+      if (found.meta.err !== null) return 'notToMe'
+      const index = found.transaction.message.accountKeys.indexOf(walletAddress as string)
+      if (index < 0) return 'notToMe'
+      const received = (found.meta.postBalances[index] ?? 0) - (found.meta.preBalances[index] ?? 0)
+      return received >= REQUEST_LAMPORTS ? 'paid' : 'notToMe'
+    }
+    await new Promise((resolve) => setTimeout(resolve, 2_000))
+  }
+  return 'notYet'
+}
+
+async function answer(conversation: Conversation, text: string): Promise<void> {
+  if (text.startsWith(PAID_PREFIX)) {
+    const signature = text.slice(PAID_PREFIX.length).trim()
+    if (!/^[1-9A-HJ-NP-Za-km-z]{64,90}$/.test(signature)) {
+      await conversation.sendText(SCRIPT.notToMe)
+      return log(conversation.id, 'payment link malformed')
+    }
+    const startedAt = Date.now()
+    const result = await checkPayment(signature)
+    await conversation.sendText(SCRIPT[result === 'paid' ? 'thanks' : result])
+    return log(conversation.id, `payment ${result}`, `${Date.now() - startedAt} ms`)
+  }
+  // A greeting always starts the script again, so a person can run through it more than once.
+  if (isGreeting(text) || !(await greeted(conversation))) {
+    await conversation.sendText(SCRIPT.hello)
+    await conversation.sendText(SCRIPT.asset)
+    await conversation.sendText(ASSET_LINK)
+    log(conversation.id, 'greeted and shared the asset')
+    await new Promise((resolve) => setTimeout(resolve, REQUEST_DELAY_MS))
+    await conversation.sendText(SCRIPT.request)
+    await conversation.sendText(REQUEST_LINK)
+    return log(conversation.id, 'asked for the practice payment')
+  }
+  await conversation.sendText(SCRIPT.offScript)
+  log(conversation.id, 'off script')
+}
+
+const abort = new AbortController()
+process.on('SIGINT', () => abort.abort())
+process.on('SIGTERM', () => abort.abort())
+
+/** Conversations with an answer in progress: one at a time each, so the script never doubles. */
+const busy = new Map<string, Promise<void>>()
+
+/** The SDK allows one default message reader per database; a Mia stopped a moment ago may hold it. */
+function readerHeldElsewhere(error: unknown): boolean {
+  const details = (error as { details?: { code?: unknown } } | null)?.details
+  return details?.code === 'ConsumerOwned'
+}
+
+async function handle(message: {
+  senderInboxId: string
+  conversationId: string
+  content: { kind: string; value?: unknown }
+}) {
+  if (message.senderInboxId === client.inboxId || message.content.kind !== 'text') return
+  const conversation = await client.conversations.getById(message.conversationId)
+  if (!conversation) return
+  const text = String(message.content.value)
+  log(conversation.id, 'text received', `${text.length} chars`)
+  // Answers run beside the stream, queued per conversation; one failure never stops Mia.
+  const previous = busy.get(conversation.id) ?? Promise.resolve()
+  const next = previous
+    .then(() => answer(conversation, text))
+    .catch((error: unknown) =>
+      log(conversation.id, 'answer failed', error instanceof Error ? error.message : String(error)),
+    )
+    .finally(() => {
+      if (busy.get(conversation.id) === next) busy.delete(conversation.id)
+    })
+  busy.set(conversation.id, next)
+}
+
+try {
+  while (!abort.signal.aborted) {
+    const stream = client.conversations.streamAllMessages({
+      signal: abort.signal,
+      consentStates: ['allowed', 'unknown'],
+    })
+    try {
+      for await (const message of stream) await handle(message)
+      break
+    } catch (error) {
+      if (abort.signal.aborted) break
+      if (!readerHeldElsewhere(error)) throw error
+      console.log('The message reader is still held by a Mia that stopped a moment ago; retrying in 10 s')
+      await new Promise((resolve) => setTimeout(resolve, 10_000))
+    }
+  }
+} finally {
+  await client.end()
+}

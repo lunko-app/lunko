@@ -11,7 +11,8 @@
     "setup": "node setup.ts",
     "smoke": "node smoke.ts",
     "bot": "node bot.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "mia": "node mia.ts"
   },
   "devDependencies": {
     "@types/node": "24.19.4",

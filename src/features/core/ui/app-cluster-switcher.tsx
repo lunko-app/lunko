@@ -7,6 +7,7 @@ import { cn } from 'heroui-native/utils'
 import { Pressable, View } from 'react-native'
 
 import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
+import { clusterDisplayLabel } from '@/features/cluster/util/cluster-display-label'
 
 export function AppClusterSwitcher({
   onSelectCluster,
@@ -50,7 +51,7 @@ export function AppClusterSwitcher({
                     isSelected ? 'text-blue-700 dark:text-blue-300' : 'text-neutral-900 dark:text-white',
                   )}
                 >
-                  {cluster.label}
+                  {clusterDisplayLabel(cluster)}
                 </Label>
                 {isActive ? <Ionicons color="#22C55E" name="checkmark-circle" size={16} /> : null}
               </View>

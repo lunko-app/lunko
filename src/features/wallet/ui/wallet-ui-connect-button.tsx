@@ -51,12 +51,17 @@ export function WalletUiConnectButton({
       await connect()
     } catch (error) {
       const isCanceled = isWalletConnectionCanceled(error)
+      // The toast gets a plain sentence; the technical reason goes to the device log only.
+      const reason = formatError(error)
+      if (!isCanceled) console.warn('Wallet connection failed:', reason)
 
       toast.show({
         actionLabel: 'Try again',
         description: isCanceled
           ? 'The wallet connection request was dismissed before authorization completed.'
-          : formatError(error),
+          : /timed out|timeout/i.test(reason)
+            ? 'The wallet did not answer in time.'
+            : 'Open your wallet app and try again.',
         duration: 'persistent',
         id: WALLET_CONNECT_TOAST_ID,
         label: isCanceled ? 'Wallet connection canceled' : 'Could not connect wallet',

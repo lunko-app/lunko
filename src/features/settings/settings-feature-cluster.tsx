@@ -26,9 +26,11 @@ export function SettingsFeatureCluster() {
         <Card.Body className="gap-1">
           <View className="flex-row items-center gap-2">
             <Ionicons color={tintColor} name="server-outline" size={22} />
-            <Card.Title className="text-xl font-bold">Cluster</Card.Title>
+            <Card.Title className="text-xl font-bold">Network</Card.Title>
           </View>
-          <Card.Description className="leading-relaxed">RPC and wallet authorization target.</Card.Description>
+          <Card.Description className="leading-relaxed">
+            Device checks only: which network the app and the wallet use.
+          </Card.Description>
         </Card.Body>
         <AppClusterSwitcher
           onSelectCluster={(clusterId) => {

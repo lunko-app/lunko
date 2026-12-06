@@ -1,6 +1,6 @@
 import { Stack } from 'expo-router/stack'
 
-import { ClusterUiSelect } from '@/features/cluster/ui/cluster-ui-select'
+import { ClusterUiMoneyMode } from '@/features/cluster/ui/cluster-ui-money-mode'
 import { useTheme } from '@/features/shell/data-access/use-theme'
 import { ShellUiHeaderTitle } from '@/features/shell/ui/shell-ui-page-header'
 
@@ -17,22 +17,22 @@ export default function WalletLayout() {
       <Stack.Screen
         name="index"
         options={{
-          headerRight: () => <ClusterUiSelect contentWidth={280} triggerClassName="min-w-36 rounded-xl px-3 py-2" />,
+          headerRight: () => <ClusterUiMoneyMode />,
           headerTitle: () => (
             <ShellUiHeaderTitle
               foregroundColor={foregroundColor}
               icon="wallet-outline"
               tintColor={tintColor}
-              title="Wallet"
+              title="Money"
             />
           ),
-          title: 'Wallet',
+          title: 'Money',
         }}
       />
       <Stack.Screen
         name="activity"
         options={{
-          headerRight: () => <ClusterUiSelect contentWidth={280} triggerClassName="min-w-36 rounded-xl px-3 py-2" />,
+          headerRight: () => <ClusterUiMoneyMode />,
           headerTitle: () => (
             <ShellUiHeaderTitle
               foregroundColor={foregroundColor}

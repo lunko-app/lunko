@@ -68,6 +68,19 @@ async function loadOrCreateDatabaseKey(): Promise<Uint8Array> {
   return key
 }
 
+const READER_RETRY_MS = 5_000
+
+/** The SDK allows one default message reader per database (`ConsumerOwned`). */
+function isReaderHeldElsewhere(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false
+  const { details, message, tag } = error as { details?: { code?: unknown }; message?: unknown; tag?: unknown }
+  return (
+    tag === 'ConsumerOwned' ||
+    details?.code === 'ConsumerOwned' ||
+    (typeof message === 'string' && message.includes('consumer is already active'))
+  )
+}
+
 function toText(message: Message, ownInboxId: string): MessagingText | undefined {
   if (message.content.kind !== 'text') return undefined
   return {
@@ -98,12 +111,31 @@ export async function connectMessaging(options: MessagingOptions): Promise<Messa
   })
   const inboxId = client.inboxId
 
-  const stream = client.conversations.streamAllMessages({ consentStates: ['allowed', 'unknown'] })
-  const receiving = stream.onValue((message) => {
-    const text = toText(message, inboxId)
-    if (text) options.onText(text)
-  })
-  receiving.catch(options.onError)
+  // One default message reader per database. A run of the app that was closed a moment ago can
+  // still hold it for a minute or two; the stream then opens again on its own.
+  let closed = false
+  let stream: ReturnType<typeof client.conversations.streamAllMessages> | null = null
+  let receiving: Promise<void> = Promise.resolve()
+  let retry: ReturnType<typeof setTimeout> | null = null
+  const listen = () => {
+    if (closed) return
+    const current = client.conversations.streamAllMessages({ consentStates: ['allowed', 'unknown'] })
+    stream = current
+    receiving = current
+      .onValue((message) => {
+        const text = toText(message, inboxId)
+        if (text) options.onText(text)
+      })
+      .catch((error: unknown) => {
+        if (closed) return
+        if (isReaderHeldElsewhere(error)) {
+          retry = setTimeout(listen, READER_RETRY_MS)
+          return
+        }
+        options.onError(error)
+      })
+  }
+  listen()
 
   return {
     inboxId,
@@ -118,9 +150,11 @@ export async function connectMessaging(options: MessagingOptions): Promise<Messa
       return messages.flatMap((message) => toText(message, inboxId) ?? []).reverse()
     },
     async disconnect() {
+      closed = true
+      if (retry) clearTimeout(retry)
       try {
-        await stream.end()
-        await receiving.catch(() => undefined)
+        await stream?.end()
+        await receiving
       } finally {
         await client.end()
       }

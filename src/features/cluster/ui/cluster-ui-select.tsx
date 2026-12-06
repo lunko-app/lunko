@@ -5,6 +5,7 @@ import { Select } from 'heroui-native/select'
 import { View } from 'react-native'
 
 import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
+import { clusterDisplayLabel } from '@/features/cluster/util/cluster-display-label'
 
 const CLUSTER_SETTINGS_VALUE = 'cluster-settings'
 const SETTINGS_CLUSTER_HREF = '/settings/cluster' as Href
@@ -36,7 +37,7 @@ export function ClusterUiSelect({
           setCluster(option.value as SolanaClusterId)
         }
       }}
-      value={{ label: activeCluster.label, value: activeCluster.id }}
+      value={{ label: clusterDisplayLabel(activeCluster), value: activeCluster.id }}
     >
       <Select.Trigger className={triggerClassName}>
         <Select.Value placeholder="Select cluster" />
@@ -50,7 +51,7 @@ export function ClusterUiSelect({
               className={!cluster.isEnabled ? 'opacity-50' : undefined}
               disabled={!cluster.isEnabled}
               key={cluster.id}
-              label={cluster.label}
+              label={clusterDisplayLabel(cluster)}
               value={cluster.id}
             >
               <View className="flex-1 gap-1">

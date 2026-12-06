@@ -1,8 +1,10 @@
 import Constants from 'expo-constants'
 
 interface LunkoExtra {
+  deviceTools?: boolean
   edgeUrl?: string
   identityUri?: string
+  miaInbox?: string
   xmtpTestBot?: string
   xmtpUrl?: string
 }
@@ -34,3 +36,9 @@ export const XMTP_URL = (extra.xmtpUrl ?? 'http://127.0.0.1:5050').replace(/\/$/
 
 /** Inbox id of the development test bot, when the build names one. */
 export const XMTP_TEST_BOT: string | undefined = extra.xmtpTestBot
+
+/** Inbox id of Mia, the demo contact: a scripted bot on our server (H-03), when the build names one. */
+export const MIA_INBOX: string | undefined = extra.miaInbox
+
+/** Device check screens (Tools tab, network settings). A build for other people turns them off. */
+export const DEVICE_TOOLS: boolean = extra.deviceTools !== false

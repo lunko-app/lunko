@@ -12,8 +12,15 @@ import type { ConfigContext, ExpoConfig } from 'expo/config'
 //                       the port: adb reverse tcp:5050 tcp:5050.
 // LUNKO_XMTP_TEST_BOT   inbox id of the development test bot (server/xmtp: npm run bot).
 //                       Optional; the messaging screen offers it as the default peer.
+// LUNKO_MIA_INBOX       inbox id of Mia, the demo contact (server/xmtp: npm run mia).
+//                       Optional; without it the chat list has no demo contact.
 // LUNKO_ANDROID_PACKAGE application id. Development builds use the `.dev` id so that they
 //                       can sit next to a release build on the same phone.
+// LUNKO_DEVICE_TOOLS    `0` hides the device check screens (Tools tab, network settings) for a
+//                       build that other people use. Shown by default.
+// LUNKO_LOCAL_CLEARTEXT `1` lets a release build reach Edge and the messaging server on a
+//                       computer over `adb reverse` (plain HTTP to localhost only; see
+//                       plugins/with-local-cleartext.js). Never for a build that leaves our hands.
 const DEFAULT_IDENTITY_URI = 'https://lunko.app'
 
 function readIdentityUri(): string {
@@ -35,11 +42,11 @@ function readXmtpUrl(): string {
   return new URL(value).toString().replace(/\/$/, '')
 }
 
-function readTestBotInbox(): string | undefined {
-  const value = process.env.LUNKO_XMTP_TEST_BOT?.trim().toLowerCase()
+function readInboxId(name: 'LUNKO_XMTP_TEST_BOT' | 'LUNKO_MIA_INBOX'): string | undefined {
+  const value = process.env[name]?.trim().toLowerCase()
   if (!value) return undefined
   if (!/^[0-9a-f]{64}$/.test(value)) {
-    throw new Error('LUNKO_XMTP_TEST_BOT must be an inbox id: 64 hexadecimal characters')
+    throw new Error(`${name} must be an inbox id: 64 hexadecimal characters`)
   }
   return value
 }
@@ -59,9 +66,11 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   },
   extra: {
     ...config.extra,
+    deviceTools: process.env.LUNKO_DEVICE_TOOLS?.trim() !== '0',
     edgeUrl: readEdgeUrl(),
     identityUri: readIdentityUri(),
-    xmtpTestBot: readTestBotInbox(),
+    miaInbox: readInboxId('LUNKO_MIA_INBOX'),
+    xmtpTestBot: readInboxId('LUNKO_XMTP_TEST_BOT'),
     xmtpUrl: readXmtpUrl(),
   },
   plugins: [
@@ -88,5 +97,6 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     './plugins/with-cmake-object-path-max.js',
     // R8 in release builds, with keep rules for Mobile Wallet Adapter and the messaging bridge.
     './plugins/with-release-rules.js',
+    ...(process.env.LUNKO_LOCAL_CLEARTEXT?.trim() === '1' ? ['./plugins/with-local-cleartext.js'] : []),
   ],
 })

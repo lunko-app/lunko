@@ -67,7 +67,7 @@ export async function executeWalletSignTransaction({
 
   const signature = getSignatureFromTransaction(signedTransaction)
   if (!signature) {
-    throw new Error('Transaction signed but no signature was returned by the wallet adapter.')
+    throw new Error('Transaction signed but no signature was returned by the wallet.')
   }
 
   return signature

@@ -11,7 +11,7 @@ export async function executeWalletSignMessage({
   const signedPayload = await signMessages(new TextEncoder().encode(text))
 
   if (!signedPayload) {
-    throw new Error('Message signed but no signed payload was returned by the wallet adapter.')
+    throw new Error('Message signed but no signed payload was returned by the wallet.')
   }
 
   return getBase64Decoder().decode(signedPayload)

@@ -28,6 +28,20 @@ export default function SettingsLayout() {
         }}
       />
       <Stack.Screen
+        name="about"
+        options={{
+          headerTitle: () => (
+            <ShellUiHeaderTitle
+              foregroundColor={foregroundColor}
+              icon="information-circle-outline"
+              tintColor={tintColor}
+              title="About"
+            />
+          ),
+          title: 'About',
+        }}
+      />
+      <Stack.Screen
         name="cluster"
         options={{
           headerTitle: () => (
@@ -35,10 +49,10 @@ export default function SettingsLayout() {
               foregroundColor={foregroundColor}
               icon="server-outline"
               tintColor={tintColor}
-              title="Cluster"
+              title="Network"
             />
           ),
-          title: 'Cluster',
+          title: 'Network',
         }}
       />
     </Stack>

@@ -61,7 +61,7 @@ export async function executeWalletSignAndSendTransaction({
   const signature = getBase58Decoder().decode(signatureBytes)
 
   if (!signature) {
-    throw new Error('Transaction submitted but no signature was returned by the wallet adapter.')
+    throw new Error('Transaction submitted but no signature was returned by the wallet.')
   }
 
   return signature
