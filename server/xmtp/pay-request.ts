@@ -5,12 +5,26 @@
 import { randomBytes, randomUUID, sign, type KeyObject } from 'node:crypto'
 
 export type PayCluster = 'devnet' | 'mainnet-beta'
-export type PayCurrency = 'USDC' | 'SOL'
+export type PayCurrency = 'USDC' | 'SOL' | 'SKR'
 
-/** The assets by contract address, never by ticker; the app refuses a currency with another mint. */
-export const PAY_MINTS: Record<PayCluster, { USDC: string }> = {
+/**
+ * The assets by contract address, never by ticker; the app refuses a currency with another mint
+ * (src/features/pay/util/pay-assets.ts). SKR exists only on mainnet.
+ */
+export const PAY_MINTS: Record<PayCluster, Partial<Record<Exclude<PayCurrency, 'SOL'>, string>>> = {
   devnet: { USDC: '4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU' },
-  'mainnet-beta': { USDC: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v' },
+  'mainnet-beta': {
+    SKR: 'SKRbvo6Gf7GondiT3BbTfuRDPqLWei4j2Qy2NPGZhW3',
+    USDC: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',
+  },
+}
+
+/** Decimals of each asset (both tokens are classic SPL tokens with 6, as their mints say). */
+export const PAY_DECIMALS: Record<PayCurrency, number> = { SKR: 6, SOL: 9, USDC: 6 }
+
+/** The mint of `currency` on `cluster`: null for SOL, undefined where the token does not exist. */
+export function mintOf(cluster: PayCluster, currency: PayCurrency): string | null | undefined {
+  return currency === 'SOL' ? null : PAY_MINTS[cluster][currency]
 }
 
 export interface PayRequestFields {
@@ -58,9 +72,11 @@ export function proofText(request: PayRequestFields): string {
 
 /** A fresh request: a new id and a new Solana Pay reference, so each payment is found on its own. */
 export function newRequest(fields: Omit<PayRequestFields, 'requestId' | 'reference' | 'mint'>): PayRequestFields {
+  const mint = mintOf(fields.cluster, fields.currency)
+  if (mint === undefined) throw new Error(`${fields.currency} does not exist on ${fields.cluster}`)
   return {
     ...fields,
-    mint: fields.currency === 'SOL' ? null : PAY_MINTS[fields.cluster].USDC,
+    mint,
     reference: base58(randomBytes(32)),
     requestId: randomUUID(),
   }

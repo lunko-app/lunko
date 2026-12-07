@@ -12,9 +12,11 @@
     "smoke": "node smoke.ts",
     "bot": "node bot.ts",
     "typecheck": "tsc --noEmit",
-    "mia": "node mia.ts"
+    "mia": "node mia.ts",
+    "test": "node --test \"test/**/*.test.ts\""
   },
   "dependencies": {
+    "@solana/kit": "8.6.0",
     "@xmtp/node-sdk": "8.0.0"
   },
   "devDependencies": {

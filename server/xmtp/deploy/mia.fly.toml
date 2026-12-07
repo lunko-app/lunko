@@ -1,6 +1,8 @@
 # Mia, the demo contact, on Fly.io: one machine, no inbound ports. Her keys are Fly secrets
 # (MIA_IDENTITY_KEY, MIA_DATABASE_KEY, MIA_WALLET_PKCS8, MIA_WALLET_ADDRESS, MIA_EDGE_KEY); her
-# encrypted message database lives on the volume.
+# encrypted message database lives on the volume, with her requests and refund ledger.
+# Requests in real money and refunds are switched on together, here in [env], once her mainnet
+# wallet holds SOL for the fees: MIA_PAY_NETWORK = "mainnet" and MIA_REFUNDS = "on" (refund.ts).
 # Deploy from server/xmtp:  fly deploy . --config deploy/mia.fly.toml --dockerfile deploy/mia.Dockerfile --ha=false
 app = "lunko-mia"
 primary_region = "fra"

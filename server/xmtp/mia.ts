@@ -14,6 +14,10 @@
 // She signs in like any account: a challenge from Lunko Edge, signed with her own key, which Edge
 // lists as a service key (SERVICE_KEYS). Without that key she uses a local Edge's development route.
 //
+// With MIA_REFUNDS=on she sends a confirmed payment of her request straight back: exactly what
+// arrived, to the account it came from, within the limits in refund.ts. Her requests and the
+// refund ledger live next to her database (requests.jsonl, refunds.jsonl).
+//
 // Usage (where the messaging server runs): npm run mia, after npm run setup, docker compose up
 // and Lunko Edge with npm run dev:messaging. Put the inbox id it prints into the app's LUNKO_MIA_INBOX.
 
@@ -27,7 +31,7 @@ import { Client, LocalSigningKey, type Credential } from '@xmtp/node-sdk'
 import {
   base58,
   newRequest,
-  type ParsedPayment,
+  PAY_DECIMALS,
   type PayCluster,
   type PayCurrency,
   type PayRequestFields,
@@ -37,6 +41,16 @@ import {
   type WalletChallenge,
   walletSignInText,
 } from './pay-request.ts'
+import {
+  createRefunder,
+  ledgerSecret,
+  type PaidTransaction,
+  RefundLedger,
+  RequestBook,
+  rulesFromEnv,
+  RpcAnswerError,
+  walletSigner,
+} from './refund.ts'
 
 const BACKEND_URL = process.env.XMTP_BACKEND_URL ?? 'http://127.0.0.1:5050'
 const EDGE_URL = process.env.EDGE_URL ?? 'http://127.0.0.1:8787'
@@ -50,10 +64,12 @@ const REQUEST_DELAY_MS = 6_000
 const MIA_HANDLE = 'mia_demo'
 /** The Verified Request: practice money on devnet unless MIA_PAY_NETWORK=mainnet (H-04 branch). */
 const PAY_CLUSTER: PayCluster = process.env.MIA_PAY_NETWORK === 'mainnet' ? 'mainnet-beta' : 'devnet'
-const PAY_CURRENCY: PayCurrency = process.env.MIA_PAY_CURRENCY === 'USDC' ? 'USDC' : 'SOL'
-const PAY_AMOUNT = process.env.MIA_PAY_AMOUNT ?? (PAY_CURRENCY === 'SOL' ? REQUEST_SOL : '0.1')
+const currencyWanted = process.env.MIA_PAY_CURRENCY
+const PAY_CURRENCY: PayCurrency = currencyWanted === 'USDC' || currencyWanted === 'SKR' ? currencyWanted : 'SOL'
+if (PAY_CURRENCY === 'SKR' && PAY_CLUSTER === 'devnet') throw new Error('SKR exists only on mainnet')
+/** Micro-amounts: about $0.06 of SOL, $0.10 of USDC and $0.08 of SKR. */
+const PAY_AMOUNT = process.env.MIA_PAY_AMOUNT ?? { SKR: '10', SOL: REQUEST_SOL, USDC: '0.1' }[PAY_CURRENCY]
 if (!/^\d{1,6}(\.\d{1,9})?$/.test(PAY_AMOUNT)) throw new Error('MIA_PAY_AMOUNT must be a plain decimal amount')
-const PAY_UNITS = toBaseUnits(PAY_AMOUNT, PAY_CURRENCY === 'SOL' ? 9 : 6)
 /** A request is valid for a day; the app shows an expired one quietly and locks it. */
 const REQUEST_LIFETIME_MS = 24 * 60 * 60 * 1000
 
@@ -85,6 +101,9 @@ const SCRIPT = {
   thanks: 'お支払いが完了しました。ありがとうございます！',
   notYet: 'まだお金が見えません。ネットワークが混んでいるかもしれません。',
   notToMe: 'この支払いは、私宛てではありませんでした。',
+  // Sent only once the refund is confirmed on the chain: a fact, never a promise. No first person,
+  // no amount. Not yet checked through on-device translation (see the note above).
+  refunded: 'お金はあなたのウォレットに戻りました。',
   offScript: 'ごめんなさい、私は自由に会話できません。',
 } as const
 
@@ -177,7 +196,7 @@ const client = await Client.create(signer, {
 })
 writeFileSync(join(localDir, 'mia-inbox.txt'), `${client.inboxId}\n`)
 console.log(`Mia inbox: ${client.inboxId}`)
-console.log(`Mia practice wallet (devnet): ${walletAddress}`)
+console.log(`Mia wallet: ${walletAddress} · requests on ${PAY_CLUSTER}`)
 console.log(
   `Server ${BACKEND_URL} · Edge ${EDGE_URL} (${edgeKey ? 'service key' : 'development route'}) · asset ${ASSET_MINT}. Ctrl+C stops.`,
 )
@@ -241,8 +260,42 @@ console.log(
     : 'Requests use the older practice link',
 )
 
-/** Requests Mia sent, by id, so a payment notice is checked against exactly what she asked for. */
-const requests = new Map<string, PayRequestFields>()
+// Refunds sign with her wallet key, which must be the key of the address she holds the name with.
+const refundRules = rulesFromEnv(process.env)
+const refundSigner = refundRules ? await walletSigner(walletPkcs8) : undefined
+if (refundSigner && refundSigner.address !== walletAddress) {
+  throw new Error('MIA_WALLET_ADDRESS is not the address of MIA_WALLET_PKCS8')
+}
+/** Opened whether refunds are on or not, so a ledger left from before still loses its old records. */
+const ledger = new RefundLedger(join(localDir, 'refunds.jsonl'))
+const refunder =
+  refundRules && refundSigner
+    ? createRefunder({
+        ledger,
+        rpc,
+        rules: refundRules,
+        secret: ledgerSecret(Buffer.from(databaseKey, 'hex')),
+        signer: refundSigner,
+      })
+    : null
+console.log(refundRules ? `Refunds on: what arrives goes back, at most ${refundRules.dailyCount} a day` : 'Refunds off')
+/**
+ * Requests Mia sent, by id, so a payment notice is checked against exactly what she asked for.
+ * Kept on the volume: a payment made after a restart still finds its request, and its refund.
+ */
+const requests = new RequestBook(join(localDir, 'requests.jsonl'))
+// Retention runs on the clock, not only at start: Mia runs for weeks between restarts.
+setInterval(
+  () => {
+    try {
+      requests.prune()
+      ledger.prune()
+    } catch (error) {
+      console.log('Retention: could not prune', error instanceof Error ? error.message : String(error))
+    }
+  },
+  60 * 60 * 1000,
+).unref()
 
 type Conversation = NonNullable<Awaited<ReturnType<typeof client.conversations.getById>>>
 
@@ -274,8 +327,8 @@ async function rpc(method: string, params: unknown[], network: 'devnet' | 'mainn
     signal: AbortSignal.timeout(15_000),
   })
   if (!response.ok) throw new Error(`Lunko Edge RPC: HTTP ${response.status}`)
-  const body = (await response.json()) as { result?: unknown; error?: { message?: string } }
-  if (body.error) throw new Error(`${network} RPC: ${body.error.message ?? 'error'}`)
+  const body = (await response.json()) as { result?: unknown; error?: { code?: number; message?: string } }
+  if (body.error) throw new RpcAnswerError(body.error.code, `${network} RPC: ${body.error.message ?? 'error'}`)
   return body.result
 }
 
@@ -308,19 +361,20 @@ async function checkPayment(signature: string): Promise<'paid' | 'notYet' | 'not
 async function checkRequestPayment(
   signature: string,
   request: PayRequestFields,
-): Promise<'paid' | 'notYet' | 'notToMe'> {
+): Promise<{ result: 'paid' | 'notYet' | 'notToMe'; found?: PaidTransaction }> {
   const network = request.cluster === 'mainnet-beta' ? 'mainnet' : 'devnet'
+  const units = toBaseUnits(request.amount, PAY_DECIMALS[request.currency])
   const deadline = Date.now() + 40_000
   while (Date.now() < deadline) {
     const found = (await rpc(
       'getTransaction',
       [signature, { encoding: 'jsonParsed', commitment: 'confirmed', maxSupportedTransactionVersion: 1 }],
       network,
-    )) as ParsedPayment | null
-    if (found?.meta) return paysRequest(found, request, PAY_UNITS) ? 'paid' : 'notToMe'
+    )) as PaidTransaction | null
+    if (found?.meta) return { found, result: paysRequest(found, request, units) ? 'paid' : 'notToMe' }
     await new Promise((resolve) => setTimeout(resolve, 2_000))
   }
-  return 'notYet'
+  return { result: 'notYet' }
 }
 
 async function answer(conversation: Conversation, text: string): Promise<void> {
@@ -334,17 +388,26 @@ async function answer(conversation: Conversation, text: string): Promise<void> {
     const request = requestId ? requests.get(requestId) : undefined
     const startedAt = Date.now()
     let result: 'paid' | 'notYet' | 'notToMe'
+    let found: PaidTransaction | undefined
     if (requestId) {
-      // A notice for a request Mia did not send (or sent before a restart) is not hers to confirm.
-      result =
+      // A notice for a request Mia did not send is not hers to confirm.
+      const checked =
         request && (network === 'solana') === (request.cluster === 'mainnet-beta')
           ? await checkRequestPayment(signature, request)
-          : 'notToMe'
+          : undefined
+      result = checked?.result ?? 'notToMe'
+      found = checked?.found
     } else {
       result = network === 'solana-devnet' ? await checkPayment(signature) : 'notToMe'
     }
     await conversation.sendText(SCRIPT[result === 'paid' ? 'thanks' : result])
-    return log(conversation.id, `payment ${result}`, `${Date.now() - startedAt} ms`)
+    log(conversation.id, `payment ${result}`, `${Date.now() - startedAt} ms`)
+    if (result !== 'paid' || !request || !found || !refunder) return
+    // The log names the outcome only: no address, amount or signature.
+    const refundStartedAt = Date.now()
+    const outcome = await refunder.refund({ found, request, signature })
+    if (outcome.status === 'refunded') await conversation.sendText(SCRIPT.refunded)
+    return log(conversation.id, `refund ${outcome.status}`, outcome.reason ?? `${Date.now() - refundStartedAt} ms`)
   }
   // A card the person sent from the Lens takes the place of Mia's own card in the script.
   const sharedCard = SHARED_CARD.test(text.trim())
@@ -369,7 +432,7 @@ async function answer(conversation: Conversation, text: string): Promise<void> {
         handle: MIA_HANDLE,
         recipient: walletAddress as string,
       })
-      requests.set(request.requestId, request)
+      requests.add(request)
       await conversation.sendText(SCRIPT.verifiedRequest)
       await conversation.sendText(requestLink(request, walletKey))
       return log(conversation.id, 'sent a Verified Request', `${PAY_CURRENCY} on ${PAY_CLUSTER}`)
