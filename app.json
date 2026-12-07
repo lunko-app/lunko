@@ -2,10 +2,10 @@
   "expo": {
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
-        "backgroundImage": "./assets/images/android-icon-background.png",
-        "foregroundImage": "./assets/images/android-icon-foreground.png",
-        "monochromeImage": "./assets/images/android-icon-monochrome.png"
+        "backgroundColor": "#1A1533",
+        "backgroundImage": "./assets/images/logo/lunko-android-icon-background-1024.png",
+        "foregroundImage": "./assets/images/logo/lunko-android-icon-foreground-1024.png",
+        "monochromeImage": "./assets/images/logo/lunko-android-icon-monochrome-1024.png"
       },
       "blockedPermissions": ["android.permission.SYSTEM_ALERT_WINDOW"],
       "package": "com.anonymous.app",
@@ -15,10 +15,7 @@
       "reactCompiler": true,
       "typedRoutes": true
     },
-    "icon": "./assets/images/icon.png",
-    "ios": {
-      "icon": "./assets/expo.icon"
-    },
+    "icon": "./assets/images/logo/lunko-app-icon-on-dark-1024.png",
     "name": "App",
     "orientation": "portrait",
     "plugins": [
@@ -33,11 +30,13 @@
       [
         "expo-splash-screen",
         {
-          "android": {
-            "image": "./assets/images/splash-icon.png",
-            "imageWidth": 76
+          "backgroundColor": "#F8F6FF",
+          "dark": {
+            "backgroundColor": "#1A1533",
+            "image": "./assets/images/logo/lunko-mark-on-dark-512.png"
           },
-          "backgroundColor": "#208AEF"
+          "image": "./assets/images/logo/lunko-mark-on-light-512.png",
+          "imageWidth": 128
         }
       ],
       "expo-status-bar",
@@ -47,7 +46,7 @@
     "slug": "app",
     "userInterfaceStyle": "automatic",
     "web": {
-      "favicon": "./assets/images/favicon.png",
+      "favicon": "./assets/images/logo/lunko-favicon-32.png",
       "output": "static"
     }
   }

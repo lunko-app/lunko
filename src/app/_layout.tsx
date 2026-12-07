@@ -4,6 +4,7 @@ import { useFonts } from 'expo-font'
 import { usePathname, useRouter } from 'expo-router'
 import { Tabs } from 'expo-router/js-tabs'
 import { ShareIntentProvider } from 'expo-share-intent'
+import * as SplashScreen from 'expo-splash-screen'
 import { StatusBar } from 'expo-status-bar'
 import { useEffect, useRef } from 'react'
 
@@ -21,6 +22,10 @@ import { usePalette, useSystemBackground } from '@/ui/look'
 import { LunkoMark } from '@/ui/mark'
 import { TabBar } from '@/ui/tab-bar'
 import { FONT_FILES } from '@/ui/text'
+
+// The splash stays on screen until AppTabs is ready to draw; without this the router hides it on its
+// first render, and the empty window shows before the first screen.
+SplashScreen.preventAutoHideAsync().catch(() => undefined)
 
 export default function Layout() {
   useEffect(() => {
@@ -56,16 +61,44 @@ function AppTabs() {
   // The app opens on the start tab the person chose in My LUNKO (P-14 (9)), once per launch. The
   // bare root "/" is Money's own address (its group adds no segment), so the root goes to the start
   // tab; a link that opened the app on another screen keeps that screen.
+  const firstScreen = useRef<string | null>(null)
   useEffect(() => {
     if (!ready || !signedIn || opened.current) return
     opened.current = true
+    firstScreen.current = pathname
     if (pathname !== '/') return
     const start = effectiveStartTab($features.get())
-    if (start !== 'money') router.navigate(START_ROUTES[start])
+    if (start === 'money') return
+    // The addresses of Chats and Lunko are also their paths once the move has landed.
+    firstScreen.current = START_ROUTES[start]
+    router.navigate(START_ROUTES[start])
   }, [pathname, ready, router, signedIn])
 
-  // The splash screen stays until the account and the typeface are read, so neither sign-in nor a
-  // fallback font flashes for a moment.
+  // The splash screen stays until the account and the typeface are read and the first screen is in
+  // place, so neither sign-in, a fallback font nor Money on the way to the start tab shows for a
+  // moment. It goes two frames after the move has landed, once that screen is drawn under the mark;
+  // a move that never lands still lets it go after a second.
+  const splashGone = useRef(false)
+  useEffect(() => {
+    if (!ready || splashGone.current) return
+    const hide = () => {
+      if (splashGone.current) return
+      splashGone.current = true
+      SplashScreen.hide()
+    }
+    const fallback = setTimeout(hide, 1000)
+    let frame = 0
+    if (!signedIn || pathname === firstScreen.current) {
+      frame = requestAnimationFrame(() => {
+        frame = requestAnimationFrame(hide)
+      })
+    }
+    return () => {
+      clearTimeout(fallback)
+      cancelAnimationFrame(frame)
+    }
+  }, [pathname, ready, signedIn])
+
   if (!ready) return null
 
   return (
@@ -102,7 +135,8 @@ function AppTabs() {
           <Tabs.Screen
             name="lunko"
             options={{
-              tabBarIcon: ({ color }) => <LunkoMark color={String(color)} size={24} />,
+              // The logo is never recoloured by the theme: the mark takes the text colour, not the accent.
+              tabBarIcon: ({ focused }) => <LunkoMark quiet={!focused} size={24} />,
               title: copy.tabs.lunko,
             }}
           />
