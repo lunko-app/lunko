@@ -51,7 +51,7 @@ import {
   RpcAnswerError,
   walletSigner,
 } from './refund.ts'
-import { keepRetention, RETENTION_CLIENT_OPTIONS } from './retention.ts'
+import { failureName, keepRetention, RETENTION_CLIENT_OPTIONS } from './retention.ts'
 
 const BACKEND_URL = process.env.XMTP_BACKEND_URL ?? 'http://127.0.0.1:5050'
 const EDGE_URL = process.env.EDGE_URL ?? 'http://127.0.0.1:8787'
@@ -304,13 +304,16 @@ type Conversation = NonNullable<Awaited<ReturnType<typeof client.conversations.g
 const log = (conversationId: string, step: string, detail = '') =>
   console.log(`${new Date().toISOString()} · ${conversationId.slice(0, 8)}… · ${step}${detail ? ` · ${detail}` : ''}`)
 
-/** True when Mia has already greeted in this conversation (survives a restart). */
 const GREETING = /^(👋|hi|hello|hey|hola|こんにちは|привіт)[!.\s]*$/iu
 
 function isGreeting(text: string): boolean {
   return GREETING.test(text.trim())
 }
 
+/**
+ * True while Mia's greeting is still in her database for this conversation. It survives a restart,
+ * not the retention sweep: once a pass has taken it, any text starts her script over (README.md).
+ */
 async function greeted(conversation: Conversation): Promise<boolean> {
   const recent = await conversation.messages({ limit: 100, direction: 'descending' })
   return recent.some(
@@ -481,9 +484,8 @@ async function handle(message: {
   const previous = busy.get(conversation.id) ?? Promise.resolve()
   const next = previous
     .then(() => answer(conversation, text))
-    .catch((error: unknown) =>
-      log(conversation.id, 'answer failed', error instanceof Error ? error.message : String(error)),
-    )
+    // Named by kind only, as retention.ts does: a message could quote what it failed on.
+    .catch((error: unknown) => log(conversation.id, 'answer failed', failureName(error)))
     .finally(() => {
       if (busy.get(conversation.id) === next) busy.delete(conversation.id)
     })

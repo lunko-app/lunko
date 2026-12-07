@@ -1,19 +1,23 @@
-// Mia keeps no message for a day. Every 30 minutes, and once at start, she deletes from her own
-// messaging database each message it has held for more than 22 hours, with the reactions to it; a
-// pass that runs past 10 minutes is given up, so that the next one starts on time. A message is
-// gone within 22 h 40 min, and within 23 h 10 min if one pass fails (WORST_CASE_AGE_MS). Reactions
-// and read receipts she never reads leave as they arrive (UNUSED_KINDS); one that will not go is
-// tried again by the next pass. Her client runs without device sync, so her database takes in no
-// preference messages of its own. Deleting locally publishes nothing: the people she talks with
-// keep their own copies. Her requests and her refund ledger keep their own terms (refund.ts).
-// keepRetention wires all of it, so that mia.ts holds one call (test/mia-wiring.test.ts checks it).
+// Mia's message retention. At start and every 30 minutes, a pass deletes from her own messaging
+// database each message it has held for more than 22 hours, with the reactions to it. A pass that
+// runs past 10 minutes is given up, so that the next one starts on time; the next one starts after
+// the last conversation that pass entered and takes that one last, so a conversation that always
+// fails or hangs holds up none of the others. Passes that finish take a message within 22 h 40 min
+// of its arrival, and within 23 h 10 min when one pass in between fails (WORST_CASE_AGE_MS); three
+// passes in a row that do not finish log one "Retention is late" line. Reactions and read receipts
+// she never reads leave as they arrive (UNUSED_KINDS); one that will not go is tried again by the
+// next pass. Her client runs without device sync, so her database takes in no preference messages
+// of its own. Deleting locally publishes nothing: the people she talks with keep their own copies.
+// What the passes leave is listed in README.md. Her requests and her refund ledger keep their own
+// terms (refund.ts). keepRetention wires all of it, so that mia.ts holds one call
+// (test/mia-wiring.test.ts checks it).
 
 import { Timestamp } from '@xmtp/node-sdk'
 
 const MINUTE = 60 * 1000
 const HOUR = 60 * MINUTE
 
-/** The longest a message may stay in Mia's database: the term her privacy notes give. */
+/** The term the passes are built to stay within: WORST_CASE_AGE_MS leaves half an hour of it. */
 export const MESSAGE_RETENTION_MS = 24 * HOUR
 /** A pass takes every message stored longer ago than this. */
 export const SWEEP_AGE_MS = 22 * HOUR
@@ -32,6 +36,8 @@ const PAGE = 500
 const MAX_ROUNDS = 1_000
 /** Unused messages whose delete failed, kept by id for the next pass; the oldest goes first past this. */
 const RETRY_LIMIT = 10_000
+/** Passes in a row that do not finish before the log says retention is late: the bound above allows one. */
+export const LATE_AFTER = 3
 
 type Consent = 'allowed' | 'unknown' | 'denied'
 
@@ -85,6 +91,22 @@ export interface SweepResult {
   timedOut: boolean
 }
 
+/** A place in the conversation list: a listing from it starts after this conversation. */
+export interface SweepCursor {
+  readonly createdBefore: Timestamp
+  readonly beforeId: string
+}
+
+export interface SweepOptions {
+  /** Start after this conversation, go to the end of the list, then round from the top. */
+  readonly from?: SweepCursor
+  /**
+   * Called as each conversation is entered, before its messages are looked at. If the pass stops,
+   * the next one starts after the last conversation entered: past one it could not get through.
+   */
+  readonly onEnter?: (cursor: SweepCursor) => void
+}
+
 /** The cutoff of a pass that starts at `nowMs`: what was stored before it is taken. */
 export function sweepCutoff(nowMs: number): number {
   return nowMs - SWEEP_AGE_MS
@@ -96,12 +118,15 @@ const toTimestamp = (ms: number) => new Timestamp(BigInt(Math.floor(ms)) * 1_000
  * Deletes, from this installation's database only, every message stored there before
  * `cutoffMs`, in every conversation (all consent states, duplicate DMs included), and every
  * reaction to it, however recent: once the message is gone, nothing would list its reactions.
- * Between deletions it looks at the clock and stops once `deadlineMs` has come.
+ * Between deletions it looks at the clock and stops once `deadlineMs` has come. Started `from` a
+ * place in the list, it goes to the end and then round from the top, so each conversation is
+ * reached once.
  */
 export async function sweepMessages(
   store: MessageStore,
   cutoffMs: number,
   deadlineMs = Number.POSITIVE_INFINITY,
+  { from, onEnter }: SweepOptions = {},
 ): Promise<SweepResult> {
   const insertedBefore = toTimestamp(cutoffMs)
   const result: SweepResult = { conversations: 0, deleted: 0, kept: 0, timedOut: false }
@@ -111,7 +136,8 @@ export async function sweepMessages(
     return true
   }
   const seen = new Set<string>()
-  let cursor: { createdBefore: Timestamp; beforeId: string } | undefined
+  let cursor: SweepCursor | undefined = from
+  let roundFromTop = from === undefined
   while (!late()) {
     const page = await store.conversations.list({
       consentStates: ['allowed', 'unknown', 'denied'],
@@ -125,10 +151,19 @@ export async function sweepMessages(
       if (late()) return result
       seen.add(conversation.id)
       result.conversations += 1
+      onEnter?.({ beforeId: conversation.id, createdBefore: conversation.createdAt })
       await sweepConversation(conversation, insertedBefore, store, result, late)
+      if (result.timedOut) return result
     }
     const last = page.at(-1)
-    if (page.length < PAGE || fresh.length === 0 || !last) break
+    if (page.length < PAGE || fresh.length === 0 || !last) {
+      // The end of the list, or back where this pass began: a pass that began in the middle goes
+      // round once from the top.
+      if (roundFromTop) break
+      roundFromTop = true
+      cursor = undefined
+      continue
+    }
     cursor = { beforeId: last.id, createdBefore: last.createdAt }
   }
   return result
@@ -192,7 +227,7 @@ export interface Retention {
 }
 
 /** A failure named without its message, which could quote what it failed on. */
-function failureName(error: unknown): string {
+export function failureName(error: unknown): string {
   if (!(error instanceof Error)) return 'error'
   const code = (error as { code?: unknown }).code
   return typeof code === 'string' ? code : error.name
@@ -201,13 +236,30 @@ function failureName(error: unknown): string {
 /**
  * Mia's retention, wired: one pass at once, one every SWEEP_EVERY_MS on the clock (she runs for
  * weeks between restarts), each given up after SWEEP_TIMEOUT_MS, and the drop of unused messages
- * as they arrive, with a retry of any that would not go.
+ * as they arrive, with a retry of any that would not go. A pass that does not finish leaves the
+ * next one its place in the list; LATE_AFTER of them in a row are logged once.
  */
 export function keepRetention({ store, log, onTick }: RetentionOptions): Retention {
   const retry = new Set<string>()
   let running: Promise<void> | null = null
+  /** Where the next pass starts: after the last conversation a pass that did not finish entered. */
+  let resumeFrom: SweepCursor | undefined
+  let unfinished = 0
 
-  async function work(startedAt: number) {
+  /** Counts passes that did not finish, and says so once when retention falls behind and once when it is back. */
+  function note(finished: boolean) {
+    if (finished) {
+      if (unfinished >= LATE_AFTER) log('Retention is on time again')
+      unfinished = 0
+      return
+    }
+    unfinished += 1
+    if (unfinished === LATE_AFTER) {
+      log(`Retention is late: ${LATE_AFTER} passes in a row did not finish, so messages may stay past a day`)
+    }
+  }
+
+  async function work(startedAt: number, from: SweepCursor | undefined, onEnter: (cursor: SweepCursor) => void) {
     const deadline = startedAt + SWEEP_TIMEOUT_MS
     let retried = 0
     for (const id of [...retry]) {
@@ -220,32 +272,48 @@ export function keepRetention({ store, log, onTick }: RetentionOptions): Retenti
         // Stays for the next pass.
       }
     }
-    return { retried, swept: await sweepMessages(store, sweepCutoff(startedAt), deadline) }
+    return { retried, swept: await sweepMessages(store, sweepCutoff(startedAt), deadline, { from, onEnter }) }
   }
 
   function sweep(): Promise<void> {
     if (running) return running
     const startedAt = Date.now()
+    const from = resumeFrom
+    let entered: SweepCursor | undefined
+    // A pass that does not finish hands the next one the last conversation it entered: the next
+    // starts after it and comes back to it last, so one that always fails or hangs holds up none of
+    // the others. A pass that entered none sends the next one to the top.
+    const stopped = () => {
+      resumeFrom = entered
+      return false
+    }
     let timer: ReturnType<typeof setTimeout> | undefined
     const givenUp = new Promise<'given up'>((resolve) => {
       timer = setTimeout(() => resolve('given up'), SWEEP_TIMEOUT_MS)
       timer.unref()
     })
-    const pass = Promise.race([work(startedAt), givenUp])
+    const pass = Promise.race([work(startedAt, from, (cursor) => (entered = cursor)), givenUp])
       .then((outcome) => {
         if (outcome === 'given up') {
           log('Old messages: a pass ran past 10 min and was given up; the next starts on time')
-          return
+          return stopped()
         }
         const { retried, swept } = outcome
         const again = retried ? `, ${retried} unused tried again` : ''
         const left = swept.kept ? `, ${swept.kept} left for the next pass` : ''
-        const stopped = swept.timedOut ? '; stopped at its 10 min limit, the rest waits for the next pass' : ''
+        const limit = swept.timedOut ? '; stopped at its 10 min limit, the rest waits for the next pass' : ''
         log(
-          `Old messages: ${swept.deleted} deleted in ${swept.conversations} conversations, ${Date.now() - startedAt} ms${again}${left}${stopped}`,
+          `Old messages: ${swept.deleted} deleted in ${swept.conversations} conversations, ${Date.now() - startedAt} ms${again}${left}${limit}`,
         )
+        if (swept.timedOut) return stopped()
+        resumeFrom = undefined
+        return true
       })
-      .catch((error: unknown) => log(`Old messages: a pass failed (${failureName(error)}); the next one tries again`))
+      .catch((error: unknown) => {
+        log(`Old messages: a pass failed (${failureName(error)}); the next one tries again`)
+        return stopped()
+      })
+      .then(note)
       .finally(() => {
         clearTimeout(timer)
         running = null

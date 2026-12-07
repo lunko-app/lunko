@@ -761,7 +761,7 @@ describe('switch and memory', () => {
     assert.equal((await refunder.refund(second)).status, 'refunded')
     assert.deepEqual(requestsInFile(), [second.request.requestId, second.request.requestId])
 
-    // With no refund at all, Mia's hourly timer does it.
+    // With no refund at all, Mia's retention timer does it.
     clock.now += 8 * DAY
     ledger.prune()
     assert.equal(readFileSync(path, 'utf8'), '')
@@ -803,7 +803,7 @@ describe('switch and memory', () => {
       [second.requestId],
     )
 
-    // With no request at all, Mia's hourly timer does it.
+    // With no request at all, Mia's retention timer does it.
     clock.now += 2 * DAY + 1
     book.prune()
     assert.equal(book.get(second.requestId), undefined)

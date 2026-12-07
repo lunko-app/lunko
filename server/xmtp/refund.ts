@@ -8,7 +8,8 @@
 // The ledger (refunds.jsonl on Mia's volume) keeps what the rules need and nothing more: the request
 // id, keyed hashes of the payment and of the sender (under a key derived for the ledger alone), the
 // asset, the amount, the day and the outcome. No address, no signature, no message text. Records
-// older than a week are dropped while Mia runs, on each new UTC day and by her hourly timer.
+// older than a week are dropped while Mia runs, on each new UTC day and on her retention timer (every
+// 30 minutes, retention.ts).
 
 import { createHmac, createPrivateKey, createPublicKey, hkdfSync } from 'node:crypto'
 import { closeSync, existsSync, fsyncSync, openSync, readFileSync, renameSync, writeFileSync, writeSync } from 'node:fs'
@@ -454,7 +455,8 @@ export class RefundLedger {
 
   /**
    * Drops records older than a week, from the file first and then from memory. Runs at start, on
-   * the first record of each UTC day, and on Mia's hourly timer, so the week holds while she runs.
+   * the first record of each UTC day, and on Mia's retention timer (every 30 minutes), so the week
+   * holds while she runs.
    */
   prune(): void {
     const now = this.#now()
@@ -550,7 +552,7 @@ export class RequestBook {
 
   /**
    * Drops requests a day past their expiry, from the file first and then from memory. Runs at
-   * start, on the first request of each UTC day, and on Mia's hourly timer.
+   * start, on the first request of each UTC day, and on Mia's retention timer (every 30 minutes).
    */
   prune(): void {
     const now = this.#now()

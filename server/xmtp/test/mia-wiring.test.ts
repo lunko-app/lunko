@@ -1,7 +1,8 @@
 // Mia's retention lives in retention.ts (keepRetention, RETENTION_CLIENT_OPTIONS); mia.ts only has
 // to call it. mia.ts cannot be loaded in a test (it connects at once), so this reads its syntax
 // tree and checks the four places the retention hangs on: the client options, the call at start,
-// the first line of handle(), and the stream loop that feeds handle().
+// the first line of handle(), and the stream loop that feeds handle(); and that a failed answer is
+// logged by its kind only.
 
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -114,5 +115,23 @@ describe("Mia's retention is wired in mia.ts", () => {
     const body = ts.isBlock(loop.statement) ? loop.statement.statements[0] : loop.statement
     assert.ok(body)
     assert.equal(text(body), `await handle(${variable})`)
+  })
+})
+
+describe("Mia's log of a failed answer", () => {
+  it('names the failure by its kind only, with failureName from retention.ts: its message could quote a person', () => {
+    const failed = callsOf('log').filter((call) => call.arguments[1] !== undefined && text(call.arguments[1]) === "'answer failed'")
+    assert.equal(failed.length, 1)
+    const detail = failed[0]?.arguments[2]
+    assert.ok(detail)
+    assert.equal(text(detail), 'failureName(error)')
+    const imported = source.statements
+      .filter(ts.isImportDeclaration)
+      .filter((declaration) => text(declaration.moduleSpecifier) === "'./retention.ts'")
+      .flatMap((declaration) => {
+        const bindings = declaration.importClause?.namedBindings
+        return bindings && ts.isNamedImports(bindings) ? bindings.elements.map((element) => element.name.text) : []
+      })
+    assert.ok(imported.includes('failureName'))
   })
 })
