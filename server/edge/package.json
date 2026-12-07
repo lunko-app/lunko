@@ -1,6 +1,6 @@
 {
   "name": "@lunko/edge",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Lunko Edge: the only component that talks to third-party APIs (market data, Solana RPC) and issues messaging tokens.",
   "type": "module",
@@ -13,10 +13,13 @@
     "dev:messaging": "node --env-file-if-exists=.env --env-file=../xmtp/.local/edge.env --watch src/main.ts",
     "build:vercel": "node scripts/build-vercel.mjs",
     "typecheck": "tsc --noEmit",
-    "test": "node --test \"test/**/*.test.ts\""
+    "test": "node --test \"test/**/*.test.ts\"",
+    "test:db": "node scripts/test-db.mjs"
   },
   "dependencies": {
+    "@simplewebauthn/server": "14.1.0",
     "@solana/addresses": "8.6.0",
+    "altcha-lib": "2.10.0",
     "jose": "6.3.0",
     "postgres": "3.4.9"
   },

@@ -1,0 +1,570 @@
+# Lunko Edge
+
+Lunko Edge is the only part of LUNKO that talks to third-party services: market data, Solana RPC,
+the swap provider, the @name registry and the messaging-token issuer. Provider keys live only in
+its environment. The app and the site call these routes; nothing else.
+
+This file is the contract. A route is described here before it is built, and the code follows it.
+
+## Changes
+
+One line per change, newest first.
+
+- 2026-12-07 · v0.2 · Second review: reservation routes are off and no wave is open unless
+  `RESERVATIONS=on` and `OPEN_WAVE` say so, whatever `NODE_ENV` says, and `GET /health` shows both;
+  the `.skr` hold stays with the switch off; `POST /swap/order-status` takes the order's `inAmount`
+  and works out `outcome` from the sums (`mismatch` when they do not add up, status `unknown` when
+  the provider's is new); `POST /names/:handle/wallet` (its `GET` form goes once Mia and the app send
+  the `POST`); the look-alike column ships apart from the reservation tables (see `sql/`).
+- 2026-12-07 · v0.2 · Review fixes: `POST /swap/order` and `POST /swap/order-status` replace their
+  `GET` forms, so a wallet address or a transaction signature never sits in a path or query; order
+  status answers its fills, reverts and an `outcome`; the crypto section leaves out real-world assets;
+  reservation routes are off in production until `RESERVATIONS=on`; a request path no parser can
+  read answers `400 invalid_path`.
+- 2026-12-07 · v0.2 · Settled while building: a secret Name Key is stored only as a hash of its
+  public key; a wallet sign-in nonce works only for the route family that issued it
+  (`/wallet/challenge` or `/seeker/challenge`); `POST /swap/submit` answers `202` when the outcome
+  is unknown; proof errors are listed under Reservation proofs; look-alike names are unique in the
+  database itself; a name check that needs mainnet answers `502`–`504` when mainnet cannot be read.
+- 2026-12-07 · v0.2 · New: Name reservation, Seeker verification, Market lists and asset pages,
+  Swap, CORS for the site. Errors from providers no longer name the provider or its status;
+  market routes answer `404 no_data` and serve the last good answer (`stale: true`) when the
+  provider fails. The registry checks look-alike names and the name form for the app too.
+
+## Conventions
+
+| Topic | Rule |
+|---|---|
+| Base URL | `https://lunko-edge.vercel.app` (later `https://api.lunko.app`); local `http://127.0.0.1:8787` |
+| Format | JSON in and out; a request body needs `content-type: application/json`. A body over its route's limit answers `413`, counted as it arrives, with a `content-length` or without one |
+| Errors | `{ "error": "<code>", "message": "<English, for developers>" }`, sometimes with extra fields named per route. Screens never show `message` or the code: they map `error` to their own human text |
+| Codes | 400 bad input · 401 bad or expired proof · 403 not allowed · 404 no such thing · 405 wrong method · 409 conflict · 413 body too large · 415 not JSON · 422 the provider refused the request · 429 too many requests · 502/503/504 a provider is unavailable or too slow |
+| Provider failures | `502 upstream_unavailable`, `503` when the provider is rate limiting us, `504 upstream_timeout` when it does not answer in time. The message never names the provider, its URL, status or body |
+| Paths | An unknown path answers `404 not_found`; a path no URL parser can read (such as `//`) answers `400 invalid_path` |
+| Rate limit | 120 requests per minute per client address on every route (`RATE_LIMIT_PER_MINUTE`), counted in memory per instance; `429 rate_limited` with `retry-after` in seconds. Some routes add their own limit below |
+| CORS | Only `https://lunko.app` and the site's local addresses `http://127.0.0.1:4180`, `:4181`, `:5180` and the same ports on `localhost` (`CORS_ORIGINS`). Preflight `OPTIONS` from another origin gets `403 origin_not_allowed`. The app sends no `Origin` and is not affected |
+| Logs | One line per request: method, route template, status, time. Never a @name, a key, an address, a code, a message text or a body |
+| Signing | Edge never signs a transaction and never holds funds or keys of people. Every money transaction is signed by the person's wallet |
+
+### Proofs
+
+A device key is an Ed25519 key that the phone makes for itself. Signed messages are UTF-8 text, lines
+joined with `\n`, no trailing newline, and always name their purpose.
+
+| Proof | Body field | How |
+|---|---|---|
+| Challenge | — | `POST /auth/challenge` → `{ "nonce", "expiresAt" }`, valid 120 s |
+| Device signature | `publicKey` (64 lowercase hex), `nonce`, `signature` (128 lowercase hex) | Ed25519 over the route's message |
+| Wallet sign-in | `wallet: { "address", "message", "signature" }` (message and signature in base64) | The fields from `POST /wallet/challenge` or `POST /seeker/challenge`, signed with wallet-standard `signIn`, or the same text built with `createSignInMessageText` and signed with `signMessage` (Seed Vault has no `signIn`). Edge accepts only the exact text it issued; each nonce works once and lives 10 minutes |
+
+## Market
+
+Data comes from CoinGecko (Analyst plan) and its on-chain data from GeckoTerminal. The key stays on
+Edge. Every market answer has the same envelope:
+
+```json
+{ "data": {}, "asOf": "2026-12-07T10:00:00.000Z", "cache": "hit", "stale": true,
+  "attribution": [{ "text": "Data provided by CoinGecko", "url": "https://www.coingecko.com/en/api" }] }
+```
+
+| Field | Meaning |
+|---|---|
+| `asOf` | When Edge took the data from the provider. Screens show it as "as of". Never older than 24 hours |
+| `cache` | `hit` or `miss`, for diagnostics |
+| `stale` | Present and `true` only when the provider failed and Edge answers with its last good copy (at most 24 hours old) |
+| `attribution` | Lines the screen shows next to the data |
+
+`404 no_data` means the provider has no data for that asset: the screen says "No data", never zero.
+Edge remembers a `no_data` answer for 5 minutes.
+
+### Market item
+
+Lists, trending and search return items of one shape:
+
+```json
+{ "kind": "coin", "id": "jupiter-exchange-solana", "symbol": "JUP", "name": "Jupiter",
+  "image": "https://…", "mint": "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN",
+  "price": 0.51, "change24h": -2.3, "marketCap": 1200000000, "volume24h": 31000000, "rank": 57,
+  "stock": null }
+```
+
+| Field | Meaning |
+|---|---|
+| `kind` | `coin` (CoinGecko coin), `token` (a Solana token known only on-chain), `stock` (tokenized stock) |
+| `id` | CoinGecko coin id for `coin`; the mint for `token` and `stock` |
+| `mint` | The Solana mint to buy or sell; `null` when the asset has no Solana mint (it can be shown, not traded). SOL is given as the wrapped SOL mint `So11111111111111111111111111111111111111112` |
+| `price`, `marketCap`, `volume24h` | US dollars; `null` when unknown |
+| `change24h` | Price change over 24 hours, percent; `null` when unknown |
+| `rank` | CoinGecko market-cap rank or `null` |
+| `stock` | `{ "ticker": "AAPL", "provider": "xstocks" }` for `stock`, else `null`. One ticker can have several mints, one per provider: each is its own item, and screens never pick one silently |
+
+### Routes
+
+| Route | What | Cache |
+|---|---|---|
+| `GET /market/global` | Market-wide numbers for the market colour | 5 min |
+| `GET /market/price?ids=solana,usd-coin&vs=usd,uah` | Prices of up to 25 coins in up to 5 currencies | 60 s |
+| `GET /market/list?section=&sort=&page=` | A section of the Market screen | 5 min |
+| `GET /market/trending` | Trending coins and trending Solana tokens | 5–10 min |
+| `GET /market/search?q=` | Search coins, Solana tokens by mint, and stocks by ticker | 10 min |
+| `GET /market/coin/:id` | Asset page of a CoinGecko coin | 2 min |
+| `GET /market/coin/:id/chart?days=` | Price, volume and market-cap chart of a coin | 5 min – 6 h |
+| `GET /market/token/solana/:mint` | On-chain token: price, supply, liquidity, 24 h volume, largest pools (raw provider `data`) | 10 min |
+| `GET /market/token/solana/:mint/info` | Holders count and distribution, issuer rights, GT Score (raw provider `data`) | 10 min |
+| `GET /market/token/solana/:mint/holders` | Up to 40 largest holders with exchange and protocol labels (raw provider `data`, beta) | 1 h |
+| `GET /market/token/solana/:mint/holders-chart?days=7\|30\|max` | Number of holders over time (raw provider `data`, beta); default 7 | 1 h |
+| `GET /market/token/solana/:mint/chart?range=` | Price candles of a token from its pools | 5 min – 6 h |
+| `GET /market/pools/solana/multi?addresses=` | Up to 30 pools: locked liquidity share and exchange (raw provider `data`) | 1 h |
+
+#### `GET /market/list`
+
+| Parameter | Values |
+|---|---|
+| `section` (required) | `crypto` — Solana tokens without stablecoins and real-world assets · `memes` — Solana meme coins · `rwa` — real-world assets with a Solana mint, without tokenized stocks · `stocks` — tokenized stocks that the swap provider trades |
+| `sort` | `cap` (default) · `volume` · `gainers` · `losers` |
+| `page` | 1–5, 50 items per page |
+
+`data`: `{ "section", "sort", "page", "pageSize": 50, "total", "items": [Market item] }`.
+
+- `crypto`, `memes`, `rwa`: the top 250 by market cap of the CoinGecko category (`solana-ecosystem`,
+  `solana-meme-coins`, `real-world-assets-rwa`), keeping only items with a Solana mint; `crypto`
+  drops stablecoins and the top 250 of the RWA category (they have their own section), `rwa` drops
+  tokenized stocks.
+- `stocks`: the swap provider's list of tokenized stocks, priced on-chain (price, 24 h change,
+  market cap, 24 h volume from GeckoTerminal).
+- `gainers` and `losers` sort by `change24h` and leave out items with less than $100 000 of 24 h
+  volume, so that a thin market never tops the list.
+
+#### `GET /market/trending`
+
+`data`: `{ "coins": [Market item], "solana": [Market item] }`. `coins` are CoinGecko's trending coins
+(each with its Solana mint or `null`); `solana` are the base tokens of the trending Solana pools over
+24 hours (`kind: "token"`), without SOL and stablecoins.
+
+#### `GET /market/search?q=`
+
+`q`: 1–64 characters. A Solana address returns that token (`kind: "token"`, or `stock` when it is a
+tokenized stock). Other text returns up to 20 CoinGecko coins with prices and the tokenized stocks
+whose ticker starts with `q`. `data`: `{ "query", "items": [Market item] }`.
+
+#### `GET /market/coin/:id`
+
+`id`: a CoinGecko coin id (`a–z`, digits, `-`). `data`:
+
+```json
+{ "id": "solana", "symbol": "SOL", "name": "Solana", "image": "https://…",
+  "mint": "So11111111111111111111111111111111111111112", "rank": 6, "categories": ["…"],
+  "description": "Plain text in English, at most 600 characters", "homepage": "https://…",
+  "price": { "usd": 0, "eur": 0, "uah": 0 }, "marketCap": { "usd": 0, "eur": 0, "uah": 0 },
+  "fdv": { "usd": 0 }, "volume24h": { "usd": 0 }, "high24h": { "usd": 0 }, "low24h": { "usd": 0 },
+  "change": { "1h": 0, "24h": 0, "7d": 0, "30d": 0, "1y": 0 },
+  "supply": { "circulating": 0, "total": 0, "max": null },
+  "ath": { "usd": 0, "date": "…" }, "atl": { "usd": 0, "date": "…" }, "lastUpdated": "…" }
+```
+
+Unknown numbers are `null`. Currencies: `usd`, `eur`, `uah`.
+
+#### `GET /market/coin/:id/chart?days=`
+
+`days`: `1`, `7` (default), `30`, `90`, `365`, `max`. `data`:
+`{ "days", "prices": [[ms, usd]], "volumes": [[ms, usd]], "marketCaps": [[ms, usd]] }`, oldest first.
+Points are 5 minutes apart for one day, hourly up to 90 days, daily beyond. Cache: 5 min (1 day),
+15 min (7), 1 h (30), 6 h (longer).
+
+#### `GET /market/token/solana/:mint/chart?range=`
+
+For tokens and tokenized stocks that CoinGecko does not list as coins. `range`: `1d` (15-minute
+candles), `7d` (default, hourly), `30d` (4-hour), `90d` and `1y` (daily). `data`:
+`{ "range", "candles": [[unixSeconds, open, high, low, close, volumeUsd]] }`, oldest first, in US
+dollars. Cache: 5 min, 15 min, 1 h, 6 h.
+
+Holders data is beta at the provider: when it is missing the screen says "No data". Holder
+addresses are never matched with LUNKO @names, and no list of the most profitable traders exists
+.
+
+## Name reservation
+
+A @name can be reserved on the site before the app, without e-mail or phone number. The reservation
+is bound to a **Name Key**: a passkey (WebAuthn, relying party `lunko.app`) or a secret key (an Ed25519
+key the browser makes and the person saves as a link, QR or file). The same registry serves the site
+and the app: a reserved name is taken for everyone else, and moving it to the phone changes its
+owner from the Name Key to the device key. Edge stores the name, a hash of the secret key's public
+key (or the passkey's credential id and public key, which it needs to check the passkey), the
+founder number, the Lunko colour, the card code and an invite count. It never stores an e-mail, a
+phone number, a wallet address, an X account, or the secret key itself.
+
+Reservation is switched off until `RESERVATIONS=on` and no wave is open until `OPEN_WAVE` names one,
+whatever `NODE_ENV` says: a deploy that leaves them out opens nothing. `GET /health` shows what the
+instance read (`reservations.switch`, `reservations.openWave`). While it is off, every route under
+`/reservations/`, `/seeker/` and `/cards/` answers `404 not_found` as if it did not exist, preflight
+included; `/names` answers either way, the `.skr` hold included (see the name rules).
+
+### Name rules
+
+- `a–z`, `0–9` and `_`, 4–20 characters, upper case is lowered; starts with a letter; no `__`; no `_`
+  at the end.
+- A name that differs from a taken one only by `0`/`o`, `1`/`l`/`i` or `_` is a look-alike and is
+  refused.
+- Kept back: system and brand words (`admin`, `support`, `help`, `security`, `official`, anything
+  with `lunko`, and others), also in look-alike spellings.
+- While the `.skr` hold lasts (`SKR_HOLD_UNTIL`), a name equal to an existing `<name>.skr` goes only
+  to the wallet that owns that `.skr` right now, on the site and in the app. The hold does not
+  follow the reservation switch: with reservations off, `GET /names/:handle` still answers
+  `held_for_skr` and `POST /names` `409 held_for_skr`, and as the owner's sign-in comes from
+  `POST /seeker/challenge`, a reservation route, nobody takes such a name until reservations are on.
+  A name reserved before such a `.skr` existed stays with its owner.
+- One reservation per Name Key. Reserving is free.
+
+### Founder numbers and waves
+
+Every reservation gets the next number; a number is never reused, even after deletion. The first
+10 000 are founders (`founder: true`). The expected wave: 1 — a verified Seeker or 3 invites;
+2 — one invite; 3 — everyone else. Moving the name to the app opens when the person's wave is open
+(`OPEN_WAVE`, 0 = none).
+
+### Reservation proofs
+
+Routes that act on a reservation take a `proof`:
+
+| Kind | Body | Where it works |
+|---|---|---|
+| Secret key | `{ "kind": "key", "publicKey", "nonce", "signature" }` | everywhere |
+| Passkey | `{ "kind": "passkey", "response": AuthenticationResponseJSON }`, the challenge from `POST /reservations/passkey/challenge` for the same action | everywhere |
+| Session | `{ "kind": "session", "token" }` from a status answer, valid 10 minutes | `status`, `delete`, `seeker_code`, `seeker` |
+| One-time code | `{ "kind": "code", "code" }` from a QR | `transfer` (transfer code), `seeker` (Seeker code) |
+
+The secret key signs, over a challenge from `POST /auth/challenge`:
+
+```
+LUNKO reservation v1
+action: <reserve|status|delete|transfer_code|seeker_code|seeker|transfer>
+handle: <name>                (only for reserve)
+device: <device public key>   (only for transfer)
+nonce: <nonce>
+```
+
+Every challenge, passkey challenge and code works once. Passkey `response` is what
+`@simplewebauthn/browser` `startAuthentication` returns. Passkey checks require user verification.
+A code proves the Name Key that asked for it, and only while that key still holds the name: a code
+that outlived its reservation moves nothing, not even a later reservation of the same name
+(`404 no_reservation`).
+
+Proof errors on every route that takes a `proof`: `400 invalid_proof` · `401 invalid_signature`,
+`expired_nonce`, `passkey_failed`, `invalid_session`, `expired_session` · `404 no_reservation` (also a
+passkey that holds none) · `409 nonce_used`, `code_used` · `410 code_expired` (also a code made for
+another action).
+
+### Routes
+
+| Route | Proof | Answer |
+|---|---|---|
+| `GET /names/:handle` | — | Is the name free? |
+| `GET /reservations/pow` | — | Proof-of-work challenge |
+| `POST /reservations/passkey/options` | — | Options to create a passkey |
+| `POST /reservations/passkey/challenge` | — | Options to use a passkey for one action |
+| `POST /reservations` | key or new passkey | Reserve |
+| `POST /reservations/status` | any but code | The reservation and a 10-minute session |
+| `POST /reservations/delete` | any but code | Delete; the name is free at once |
+| `POST /reservations/transfer-code` | key or fresh passkey | One-time QR code to move the name, 2 minutes |
+| `GET /reservations/handoff/:watch` | — | Has the QR been used? |
+| `POST /reservations/transfer` | key, passkey or transfer code, plus the device signature | Move the name to the device key |
+| `GET /cards/:code` | — | The public card that the person shares |
+
+#### `GET /names/:handle`
+
+`200 { "handle": "dmytro", "available": true }` or
+`200 { "handle": "dmytro", "available": false, "reason": "taken" | "reserved" | "look_alike" | "held_for_skr" }`.
+`taken` covers both reservations and app names. `400 invalid_handle` with
+`"rule": "length" | "characters" | "start" | "double_underscore" | "end"`. While the `.skr` hold
+lasts, a name that looks free is checked on Solana mainnet (cached 10 minutes per name); when mainnet
+cannot be read the answer is `502`/`503`/`504` — ask again. A name is never given out unchecked.
+
+#### `GET /reservations/pow`
+
+An ALTCHA v2 challenge (`PBKDF2/SHA-256`, signed by Edge, valid 10 minutes): the invisible bot check
+and the proof of work, without cookies. The site solves it in the background with the ALTCHA widget
+or `altcha-lib` and sends the payload (base64 JSON `{ challenge, solution }`) as `pow`.
+
+#### `POST /reservations/passkey/options`
+
+Body `{ "locale": "uk" | "en" }` (optional). `200 { "options": PublicKeyCredentialCreationOptionsJSON }`
+for `@simplewebauthn/browser` `startRegistration`: relying party `lunko.app`, a discoverable
+credential with user verification, the account label "LUNKO · Ключ імені" / "LUNKO · Name Key" — never
+the @name. The challenge lives 2 minutes.
+
+#### `POST /reservations/passkey/challenge`
+
+Body `{ "action": "status" | "delete" | "transfer_code" | "seeker_code" | "seeker" | "transfer",
+"device": "<64 hex>" }` (`device` only and always for `transfer`).
+`200 { "options": PublicKeyCredentialRequestOptionsJSON }` for `startAuthentication`; the challenge
+works for that action (and device) only, once, for 2 minutes.
+
+#### `POST /reservations`
+
+```json
+{ "handle": "dmytro", "color": "lime", "referrer": "Ab3dE9xY", "pow": "<base64>",
+  "key": { "kind": "key", "publicKey": "…", "nonce": "…", "signature": "…" },
+  "skr": { "address": "…", "message": "…", "signature": "…" } }
+```
+
+- `color`: a card colour, one of `COLORS` in `src/reservations.ts` — brand accents from the token
+  file; `400 invalid_color` lists them. The database checks only the form of the name, so a new
+  colour needs no migration.
+- `referrer` (optional): the card code of the invite. An unknown code is ignored.
+- `key`: the secret key's proof with `action: reserve`, or `{ "kind": "passkey", "response":
+  RegistrationResponseJSON }` from `startRegistration`.
+- `skr`: only for a name with `held_for_skr` — a wallet sign-in from `POST /seeker/challenge` (a
+  reservation route) by the wallet that owns `<name>.skr`. The address is checked and forgotten.
+
+`201 { "handle", "memberNo", "founder", "color", "card": "<code>", "keyKind": "key" | "passkey", "wave" }`.
+
+Errors: `400 invalid_handle` (with `rule`), `invalid_color`, `invalid_key`, `invalid_pow` ·
+`401 invalid_signature`, `expired_nonce`, `passkey_failed` · `403 bot_check_failed`, `skr_not_owner` ·
+`409 taken`, `reserved`, `look_alike`, `held_for_skr`, `key_has_reservation`, `nonce_used` ·
+`429 limit_reached` (more than `RESERVATION_LIMIT_PER_DAY` reservations a day from one address,
+counted by a keyed hash of the address kept 7 days) · `503 try_again` (rare: ask again).
+
+#### `POST /reservations/status`
+
+Body `{ "proof": … }` (`action: status`). `200`:
+
+```json
+{ "handle": "dmytro", "memberNo": 1234, "founder": true, "color": "lime", "card": "Ab3dE9xY",
+  "keyKind": "passkey", "invites": 2, "wave": 2, "waveOpen": false,
+  "seeker": { "verified": true, "verifiedAt": "…" }, "createdAt": "…",
+  "session": { "token": "…", "expiresAt": "…" } }
+```
+
+`session` is given only for a key or passkey proof. `404 no_reservation`: this key holds no
+reservation (it was moved to the app, deleted, or never made).
+
+#### `POST /reservations/delete`
+
+Body `{ "proof": … }` (`action: delete`). `200 { "deleted": true }`. The name is free at once; its
+number is not reused; a Seeker check and any pending codes go with it.
+
+#### `POST /reservations/transfer-code`
+
+Body `{ "proof": … }` (`action: transfer_code`; a session is not enough). `201`:
+`{ "code": "<22 characters>", "url": "https://lunko.app/move#<code>", "expiresAt": "…", "watch": "<id>" }`.
+The QR shows `url`; the app reads the code after `#`. `409 wave_not_open`.
+
+#### `GET /reservations/handoff/:watch`
+
+`200 { "state": "waiting" | "used" | "expired", "usedAt": "…", "device": "<8 hex>" }` — for the
+page that shows a QR. `device` is the first 8 hex characters of SHA-256 of the device public key
+that received the name. Kept 10 minutes after the code expires; then `404 not_found`.
+
+#### `POST /reservations/transfer`
+
+```json
+{ "proof": { "kind": "code", "code": "…" },
+  "device": { "publicKey": "<64 hex>", "nonce": "<from /auth/challenge>", "signature": "<128 hex>" } }
+```
+
+The device key signs `LUNKO name transfer v1\nnonce: <nonce>`; a secret-key proof signs the same
+nonce with `action: transfer` and `device: <device public key>`. `200 { "handle", "memberNo",
+"founder", "status": "transferred" }`. From then on the name belongs to the device key, and the Name
+Key, the passkey and any code open nothing.
+
+Errors: `404 no_reservation` · `409 key_has_name` (the device already has a name; the code stays
+usable), `wave_not_open`, `code_used`, `nonce_used` · `410 code_expired` · `401` as above.
+
+#### `GET /cards/:code`
+
+`200 { "handle", "color", "memberNo", "founder" }` — public: the person shares this card, and it is
+also the invite link `lunko.app/c/<code>`. `404 no_card`. The card holds no key.
+
+## Seeker verification
+
+"Verify Seeker" is a wallet signature, not a transfer. Edge checks on Solana mainnet that the wallet
+holds a Seeker Genesis Token and reads its `.skr` name. It stores only the fact and time of the
+check and a keyed hash of the Genesis Token, so that one token verifies one reservation. It never
+stores the wallet address or the `.skr` name. A verified Seeker opens the first wave.
+
+| Route | Proof | Answer |
+|---|---|---|
+| `POST /seeker/challenge` | — | Wallet sign-in fields, valid 10 minutes |
+| `POST /seeker/verify` | key, passkey, session or Seeker code, plus the wallet sign-in | Verify |
+| `POST /seeker/code` | key, passkey or session | One-time code for the Seeker browser, 2 minutes |
+
+#### `POST /seeker/challenge`
+
+`200` with the same fields as `POST /wallet/challenge` (`domain`, `statement`, `uri`, `version`,
+`chainId: solana:mainnet`, `nonce`, `issuedAt`, `expirationTime`) and the statement "Verify Seeker for
+LUNKO. This is a signature, not a transfer."
+
+#### `POST /seeker/verify`
+
+Body `{ "proof": …, "wallet": { "address", "message", "signature" } }` (`action: seeker`).
+
+- `200 { "seeker": true, "verifiedAt", "wave": 1, "skr": { "name": "dmytro", "matchesHandle": true } }`
+  (`skr` is `null` when the wallet has no `.skr`);
+- `200 { "seeker": false, "reason": "no_token" }` — no Genesis Token on this wallet; nothing is stored
+  and a Seeker code stays valid for another wallet;
+- `409 token_in_use` — this Genesis Token already verified another reservation; `409 nonce_used`,
+  `code_used`; `410 code_expired`; `401 invalid_sign_in`, `invalid_signature`, `invalid_nonce`,
+  `expired_nonce`; `404 no_reservation`.
+
+#### `POST /seeker/code`
+
+For the computer: body `{ "proof": … }` (`action: seeker_code`). `201 { "code", "url":
+"https://lunko.app/seeker#<code>", "expiresAt", "watch" }`. The Seeker's browser opens `url`, the page
+asks the device wallet to sign and calls `POST /seeker/verify` with `{ "kind": "code", "code" }`.
+The computer page follows `GET /reservations/handoff/:watch`.
+
+Accounts in the app keep their own flow: `POST /wallet/seeker-badge` and `GET /names/:handle/seeker`
+(below), checked again at every display.
+
+## Swap
+
+Swaps of any Solana token and buying or selling tokenized stocks go through DFlow. Edge adds the key
+and returns the transaction for the person's wallet to sign; it never signs and never holds funds.
+A swap is public on Solana like any transfer: no field or text of these answers calls it private.
+
+| Route | What |
+|---|---|
+| `GET /swap/equities` | Tokenized stocks that can be traded: `{ "data": [{ "ticker", "mint", "provider" }], "asOf" }`, cached 1 hour. One ticker can have one mint per provider |
+| `POST /swap/order` | Price, fees and the transaction to sign |
+| `POST /swap/submit` | Send a signed stock transaction when the order requires the provider's endpoint |
+| `POST /swap/order-status` | State of an asynchronous stock order |
+
+A wallet address or a transaction signature travels only in a request body, never in a path or a
+query: hosting logs keep paths and queries next to client addresses. The `GET` forms of these
+routes answer `405`.
+
+#### `POST /swap/order`
+
+Body (JSON, at most 1 KB):
+
+| Field | Values |
+|---|---|
+| `inputMint`, `outputMint` | Solana mints, different. Stocks trade against USDC |
+| `amount` | Input amount in the token's smallest units, an integer string |
+| `userPublicKey` | The person's wallet, optional. Without it the answer has the price and no transaction |
+| `slippageBps` | `"auto"` (default) or an integer 1–5000 |
+| `transactionVersion` | `"v0"` (default) or `"v1"` |
+
+Edge also sets: automatic priority fee, compute limit from simulation, sandwich protection, RFQ
+for stocks; no platform fee.
+
+`200 { "data": <DFlow order answer>, "execution": "sync" | "async", "submit": "edge" | "rpc",
+"stock": { "ticker", "provider" } | null, "asOf" }`.
+
+- `execution: async` — a stock buy settles in two steps: the screen says "Pending" until
+  `POST /swap/order-status` reports a final status (`closed` with its `outcome`, `failed` or
+  `expired`); it cannot be cancelled.
+- `submit: edge` — send the signed transaction to `POST /swap/submit`; `rpc` — to
+  `POST /rpc/mainnet` (`sendTransaction`).
+- A stock transaction is signed partially by the wallet; the market maker adds its signature.
+
+Errors: `400 invalid_request` · `422 order_rejected` with `reason` (a short code such as
+`route_not_found`; never the provider's text) · `502`/`503` as above.
+
+#### `POST /swap/submit`
+
+Body `{ "transaction": "<base64 signed transaction>" }` (at most 8 KB).
+
+- `200 { "signature": "<base58>" }` — accepted, not yet confirmed: follow it with `POST /swap/order-status`.
+- `202 { "signature": null, "outcome": "unknown" }` — the provider did not say. The transaction may
+  still land until its blockhash expires: the screen says "Pending", never "Failed", and checks the
+  order status; it does not ask the wallet to sign again before the order is known to have failed.
+- `422 submit_rejected` with `reason`: `invalid_transaction`, `invalid_signatures`,
+  `blockhash_expired` (quote again), `rejected`, or the provider's own short code.
+- `400 invalid_transaction` · `502`/`503` as above.
+
+#### `POST /swap/order-status`
+
+Body (JSON, at most 512 bytes):
+
+| Field | Values |
+|---|---|
+| `signature` | The order's transaction signature |
+| `inAmount` | The order's input in the token's smallest units, an integer string: the `amount` sent to `POST /swap/order`. Edge checks the outcome against it and does not send it on |
+| `lastValidBlockHeight` | Optional: the block height after which the swap can no longer go through; not lower than the height from the order. Without it the provider never answers `pending` or `expired` |
+
+`404 no_order` when the provider knows no such order.
+
+`200 { "data": { "status", "inAmount", "outAmount", "fills", "reverts", "received", "returned", "outcome" } }`:
+
+| Field | Meaning |
+|---|---|
+| `status` | `pending` · `expired` · `failed` · `open` · `pendingClose` · `closed`; `expired`, `failed` and `closed` are final. `unknown` when the provider answers a status Edge does not know: the other fields are `null` or `[]`, nothing is claimed, and the screen says to check again later |
+| `inAmount`, `outAmount` | The provider's totals filled so far, integer strings in the smallest units of the input and output tokens |
+| `fills` | `[{ "signature", "inputMint", "inAmount", "outputMint", "outAmount" }]`, one per fill transaction that moved something, amounts including fees. Entries of zero are left out |
+| `reverts` | `[{ "signature", "mint", "amount" }]`, one per transaction that returned input to the person. Entries of zero are left out |
+| `received`, `returned` | What the screen shows: the sum of `fills[].outAmount` and the sum of `reverts[].amount` |
+| `outcome` | Only once the status is final, from the sums: `filled` (the whole `inAmount` filled), `filled_partly` (part filled, the rest came back), `returned` (nothing filled, all of it came back) or `mismatch`. `null` before that, and for `failed` or `expired` when nothing moved |
+
+`mismatch` means the numbers do not add up: the provider's totals differ from the sums of the
+entries, a fill moved one side only, filled and returned input do not make `inAmount`, or a `failed`
+or `expired` order moved something. The screen then shows the transactions and no result. `failed`:
+the network fee was paid and nothing else moved; `expired`: nothing was executed. A provider answer
+that does not read field by field gives `502 upstream_unavailable`: Edge never guesses what the person
+received.
+
+## Other routes
+
+| Route | What |
+|---|---|
+| `GET /health` | Status, version, whether it runs as production, the reservation switch and open wave, counters; no secrets |
+| `POST /rpc/:cluster` | Solana JSON-RPC for `devnet` or `mainnet`, allow-listed methods |
+| `POST /spr/:cluster/rpc`, `POST /spr/:cluster/indexer/:method`, `GET /spr/keys/proving-keys/:set/:file` | Private-ring practice money on devnet |
+| `POST /auth/challenge` | Device challenge (120 s) |
+| `POST /names` | The app claims a @name: `{ "handle", "publicKey", "nonce", "signature", "skr"? }`, signature over `LUNKO name claim v1\nhandle: <name>\nnonce: <nonce>`. `201`/`200 { "handle", "status": "claimed" \| "already_yours" }`; `409 taken`, `reserved`, `look_alike`, `held_for_skr`, `key_has_name` (with `handle`) |
+| `POST /names/:handle/wallet` | Body `{ "address" }` (at most 256 bytes): `{ "handle", "bound": true \| false }` — never the address. `400 invalid_address` |
+| `GET /names/:handle/wallet?address=` | The same answer. Kept only until Mia and the app send the `POST`, then removed: a query sits in hosting logs |
+| `GET /names/:handle/seeker` | `{ "handle", "seeker", "skr", "checkedAt" }`, checked on mainnet within the last minute |
+| `POST /wallet/challenge`, `/wallet/bind`, `/wallet/unbind`, `/wallet/seeker-badge` | Wallet binding of an app account (SIWS) and its Seeker badge |
+| `POST /auth/messaging-token`, `GET /.well-known/jwks.json` | Messaging-server tokens for accounts with a @name |
+
+## Configuration
+
+Environment only; `.env.example` lists every variable. Secrets never go into the repository, a log or
+an answer.
+
+| Variable | Use |
+|---|---|
+| `COINGECKO_API_KEY`, `COINGECKO_PLAN` | Market data |
+| `DFLOW_API_KEY` | Swap. Without it development uses DFlow's developer endpoints, which have no stock list (`/swap/equities` then answers `502`), and production answers `503 swap_unavailable` |
+| `RPC_MAINNET_URL`, `RPC_DEVNET_URL` | Solana RPC upstreams; mainnet also checks Seeker and `.skr` |
+| `NAMES_DATABASE_URL` | Postgres of the registry (schema `edge`); required in production |
+| `AUTH_CHALLENGE_SECRET` | HMAC key of challenges, sessions, codes and keyed hashes; required in production |
+| `PASSKEY_RP_ID`, `PASSKEY_ORIGINS` | WebAuthn relying party (default `lunko.app`) and accepted origins (default `https://lunko.app`; add the app's `android:apk-key-hash:…`). Local passkeys need `localhost`, never `127.0.0.1` |
+| `CORS_ORIGINS` | Origins allowed to call Edge from a browser |
+| `RESERVATIONS` | `on` or `off`: the reservation, Seeker and card routes. Default `off` everywhere, development included |
+| `OPEN_WAVE` | 0–3: the highest open wave. Default 0 everywhere |
+| `SKR_HOLD_UNTIL` | ISO time when the `.skr` hold ends; empty means it holds |
+| `RESERVATION_LIMIT_PER_DAY` | Reservations per client address a day (default 20) |
+| `POW_COST`, `POW_COUNTER_MAX` | Proof-of-work difficulty (defaults 5000 and 600) |
+| `RATE_LIMIT_PER_MINUTE` | Requests per client address a minute (default 120) |
+| `SERVICE_KEYS` | Device keys (hex, comma-separated) of our own services, which may claim kept-back names such as `mia_demo` |
+| `TRUST_PROXY` | `1` behind a proxy that sets the client address (always on Vercel) |
+
+### Database
+
+The schema is in `sql/`. Each file is one transaction that stops at its first error or failed check
+and then leaves nothing behind: apply it with `psql -v ON_ERROR_STOP=1 -f <file>`, or send it whole
+as one batch, never statement by statement. Each waits at most 5 s for its locks and ends itself when
+its client goes quiet for 10 s, so it never holds Edge's queries for long.
+
+| Folder | What |
+|---|---|
+| `sql/` | One file per change, applied in name order. `2026-12-07-name-skeletons.sql` (the look-alike form) goes in before v0.2 |
+| `sql/pending/` | Written and tested, not applied: the reservation tables, before `RESERVATIONS=on`. A file moves into `sql/` under the date it is applied |
+| `sql/rollback/` | The undo of a change, run only to go back: never part of the name order |
+
+## Run and test
+
+```sh
+npm install
+npm run dev          # http://127.0.0.1:8787, reads .env
+npm test             # node --test; the Postgres stores are skipped without a database
+npm run test:db      # the same against a local database: before every deploy
+npm run typecheck
+npm run build:vercel # one Node function for Vercel (fra1)
+```
+
+`npm run test:db` needs `EDGE_TEST_DATABASE_URL`: a local Postgres with every file of `sql/` and
+`sql/pending/` applied, reached as `lunko_edge`. Without one it fails rather than skips. Its output
+is kept with the deploy.

@@ -3,18 +3,35 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 export class HttpError extends Error {
   readonly status: number
   readonly code: string
+  /** Extra fields of the error body, such as the rule a name broke. */
+  readonly details: Record<string, unknown> | undefined
+  /** Extra response headers, such as `retry-after`. */
+  readonly headers: Record<string, string> | undefined
 
-  constructor(status: number, code: string, message: string) {
+  constructor(
+    status: number,
+    code: string,
+    message: string,
+    extra: { details?: Record<string, unknown>; headers?: Record<string, string> } = {},
+  ) {
     super(message)
     this.status = status
     this.code = code
+    this.details = extra.details
+    this.headers = extra.headers
   }
 }
 
-/** An upstream provider failed. The message never contains the upstream URL or body. */
+/**
+ * A provider failed or did not answer (status 0). The answer names neither the provider nor its
+ * address, status or body: people see "unavailable, try again", and the logs keep route templates.
+ */
 export class UpstreamError extends HttpError {
-  constructor(provider: string, upstreamStatus: number) {
-    super(upstreamStatus === 429 ? 503 : 502, 'upstream_unavailable', `${provider} returned ${upstreamStatus}`)
+  readonly upstreamStatus: number
+
+  constructor(upstreamStatus: number) {
+    super(upstreamStatus === 429 ? 503 : 502, 'upstream_unavailable', 'the provider is unavailable; try again later')
+    this.upstreamStatus = upstreamStatus
   }
 }
 

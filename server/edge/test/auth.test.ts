@@ -10,6 +10,7 @@ import { createEdgeApp } from '../src/app.ts'
 import { checkChallenge, createChallenge, keySubject, SIGNED_MESSAGE } from '../src/auth.ts'
 import { loadConfig } from '../src/config.ts'
 import { MemoryNameStore } from '../src/names.ts'
+import { fakeMainnet, MAINNET } from './fake-mainnet.ts'
 
 interface Device {
   hex: string
@@ -27,9 +28,11 @@ const signHex = (device: Device, message: string) =>
 
 async function startEdge(env: NodeJS.ProcessEnv = {}) {
   let clock = Date.parse('2026-12-06T10:00:00Z')
-  const config = loadConfig({ RATE_LIMIT_PER_MINUTE: '1000', ...env })
+  // A made-up mainnet: the `.skr` hold check never leaves this machine, so the tests run offline.
+  const chain = fakeMainnet()
+  const config = loadConfig({ RATE_LIMIT_PER_MINUTE: '1000', RPC_MAINNET_URL: MAINNET, ...env })
   const names = new MemoryNameStore()
-  const app = createEdgeApp(config, { log: () => undefined, names, now: () => clock })
+  const app = createEdgeApp(config, { fetchImpl: chain.fetchImpl, log: () => undefined, names, now: () => clock })
   const server: Server = createServer((req, res) => void app.handle(req, res))
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`

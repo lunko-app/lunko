@@ -1,12 +1,33 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 
 import { checkChallenge, checkSignature, createChallenge, keySubject, parsePublicKey, SIGNED_MESSAGE } from './auth.ts'
-import { CoinGeckoClient, isSolanaAddress, parseList, PATTERNS, type Fetch } from './coingecko.ts'
+import {
+  CoinGeckoClient,
+  isSolanaAddress,
+  MAX_POOLS_PER_REQUEST,
+  parseHoldersChartDays,
+  parseList,
+  parseSolanaAddresses,
+  PATTERNS,
+  type Fetch,
+} from './coingecko.ts'
 import type { EdgeConfig } from './config.ts'
+import { DflowClient, parseOrderRequest, parseOrderStatusRequest, parseSignedTransaction } from './dflow.ts'
 import { clientIp, HttpError, readJsonBody, readJsonBodyWithRaw, sendJson, sendJsonBytes } from './http.ts'
 import { TtlCache } from './cache.ts'
+import {
+  MarketScreen,
+  parseCoinChartDays,
+  parseCoinId,
+  parseListQuery,
+  parseSearchQuery,
+  parseTokenChartRange,
+} from './market.ts'
 import { RateLimiter } from './rate-limit.ts'
-import { createPostgresNameStore, isReserved, MemoryNameStore, parseHandle, type NameStore } from './names.ts'
+import { createPostgresNameStore, MemoryNameStore, parseHandle, type NameStore } from './names.ts'
+import { registryRoutes } from './reservation-routes.ts'
+import { createPostgresReservationStore, MemoryReservationStore, type ReservationStore } from './reservations.ts'
+import type { Route } from './route.ts'
 import { parseCluster, RpcProxy } from './rpc.ts'
 import { createWalletChallenge, verifyWalletSignIn, type WalletSignIn } from './siws.ts'
 import { findGenesisTokens, holdsToken, isWalletAddress, primarySkrName, SolanaReader } from './solana-identity.ts'
@@ -14,23 +35,14 @@ import { createPostgresWalletStore, MemoryWalletStore, type WalletStore } from '
 import { parseSprCluster, SprProxy } from './spr.ts'
 import { createTokenIssuer } from './xmtp-tokens.ts'
 
-export const VERSION = '0.1.0'
-
-type Handler = (ctx: { req: IncomingMessage; res: ServerResponse; url: URL; params: string[] }) => Promise<void>
-
-interface Route {
-  method: 'GET' | 'POST'
-  /** Route template used in logs, so that addresses never reach a log line. */
-  name: string
-  pattern: RegExp
-  handler: Handler
-}
+export const VERSION = '0.2.0'
 
 export interface EdgeDeps {
   fetchImpl?: Fetch
   log?: (line: string) => void
   now?: () => number
   names?: NameStore
+  reservations?: ReservationStore
   wallets?: WalletStore
 }
 
@@ -41,6 +53,9 @@ interface SeekerFacts {
 }
 
 const SEEKER_FACTS_TTL_MS = 60_000
+
+/** The routes that exist only while reservations are switched on (`config.reservations.enabled`). */
+const RESERVATION_ROUTE = /^\/(reservations|seeker|cards)(\/|$)/
 
 /** The proof a request carries: a device key and its signature over a fresh challenge. */
 interface SignedBody {
@@ -53,13 +68,16 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
   const now = deps.now ?? Date.now
   const log = deps.log ?? ((line: string) => console.log(line))
   const startedAt = now()
-  const market = new CoinGeckoClient(config.coingecko, deps.fetchImpl)
+  const market = new CoinGeckoClient(config.coingecko, deps.fetchImpl, now)
+  const dflow = new DflowClient(config.dflow, deps.fetchImpl, now)
+  const screen = new MarketScreen(market, dflow)
   const rpc = new RpcProxy(config.rpc, deps.fetchImpl)
   const spr = new SprProxy(config.spr, deps.fetchImpl, log)
   const tokens = createTokenIssuer(config.xmtpTokens, now)
   const limiter = new RateLimiter(config.rateLimitPerMinute, 60_000, now)
   const names =
     deps.names ?? (config.names.databaseUrl ? createPostgresNameStore(config.names.databaseUrl) : new MemoryNameStore())
+  const reservations = deps.reservations ?? createReservationStore(config, names, now)
   const wallets =
     deps.wallets ??
     (config.names.databaseUrl ? createPostgresWalletStore(config.names.databaseUrl) : new MemoryWalletStore(now))
@@ -75,6 +93,15 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
     return { publicKey, hex: publicKey.toString('hex') }
   }
 
+  /** Answers only "is this the address @name bound?", never the address itself (IDENTITY, step 5). */
+  async function walletBound(rawHandle: string | undefined, address: unknown): Promise<{ handle: string; bound: boolean }> {
+    const handle = parseHandle(rawHandle)
+    if (!isWalletAddress(address)) throw new HttpError(400, 'invalid_address', 'address: a Solana address')
+    const subject = await names.ownerOf(handle)
+    const binding = subject ? await wallets.get(subject) : null
+    return { handle, bound: binding?.address === address }
+  }
+
   const routes: Route[] = [
     {
       method: 'GET',
@@ -84,12 +111,25 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
         sendJson(res, 200, {
           status: 'ok',
           version: VERSION,
+          production: config.production,
           uptimeSeconds: Math.round((now() - startedAt) / 1000),
-          marketData: { plan: config.coingecko.plan, cacheEntries: market.cache.size, cacheHits: market.cache.hits },
+          marketData: {
+            plan: config.coingecko.plan,
+            cacheEntries: market.cache.size,
+            cacheHits: market.cache.hits,
+            staleServed: market.cache.staleServed,
+          },
+          swap: { mode: dflow.mode, calls: dflow.calls, failures: dflow.failures },
           rpc: { calls: rpc.calls, failures: rpc.failures },
           privateRings: { configured: spr.configured, calls: spr.calls, failures: spr.failures },
           messagingTokens: { kid: tokens.kid, devIssuance: config.xmtpTokens.devIssuance },
           names: { store: names.kind },
+          // The reservation switch as this instance read it: checked right after a deploy.
+          reservations: {
+            switch: config.reservations.enabled ? 'on' : 'off',
+            openWave: config.reservations.openWave,
+            store: reservations.kind,
+          },
           wallets: { store: wallets.kind, mainnetCalls: mainnet.calls },
         }),
     },
@@ -113,6 +153,89 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
     },
     {
       method: 'GET',
+      name: '/market/list',
+      pattern: /^\/market\/list$/,
+      handler: async ({ res, url }) => {
+        const { section, sort, page } = parseListQuery(url.searchParams)
+        sendJson(res, 200, await screen.list(section, sort, page))
+      },
+    },
+    {
+      method: 'GET',
+      name: '/market/trending',
+      pattern: /^\/market\/trending$/,
+      handler: async ({ res }) => sendJson(res, 200, await screen.trending()),
+    },
+    {
+      method: 'GET',
+      name: '/market/search',
+      pattern: /^\/market\/search$/,
+      handler: async ({ res, url }) => sendJson(res, 200, await screen.search(parseSearchQuery(url.searchParams.get('q')))),
+    },
+    {
+      method: 'GET',
+      name: '/market/coin/:id',
+      pattern: /^\/market\/coin\/([^/]+)$/,
+      handler: async ({ res, params }) => sendJson(res, 200, await screen.coin(parseCoinId(params[0]))),
+    },
+    {
+      method: 'GET',
+      name: '/market/coin/:id/chart',
+      pattern: /^\/market\/coin\/([^/]+)\/chart$/,
+      handler: async ({ res, params, url }) => {
+        const id = parseCoinId(params[0])
+        sendJson(res, 200, await screen.coinChart(id, parseCoinChartDays(url.searchParams.get('days'))))
+      },
+    },
+    {
+      method: 'GET',
+      name: '/market/token/solana/:address/chart',
+      pattern: /^\/market\/token\/solana\/([^/]+)\/chart$/,
+      handler: async ({ res, params, url }) => {
+        const address = params[0] ?? ''
+        if (!isSolanaAddress(address)) throw new HttpError(400, 'invalid_address', 'not a Solana address')
+        sendJson(res, 200, await screen.tokenChart(address, parseTokenChartRange(url.searchParams.get('range'))))
+      },
+    },
+    {
+      method: 'GET',
+      name: '/swap/equities',
+      pattern: /^\/swap\/equities$/,
+      handler: async ({ res }) => {
+        const { list, asOf, cache, stale } = await dflow.equities()
+        sendJson(res, 200, { data: list, asOf, cache, ...(stale ? { stale } : {}) })
+      },
+    },
+    {
+      // POST: the wallet address goes in the body, out of the hosting logs.
+      method: 'POST',
+      name: '/swap/order',
+      pattern: /^\/swap\/order$/,
+      handler: async ({ req, res }) =>
+        sendJson(res, 200, await dflow.order(parseOrderRequest(await readJsonBody(req, 1024)))),
+    },
+    {
+      method: 'POST',
+      name: '/swap/submit',
+      pattern: /^\/swap\/submit$/,
+      handler: async ({ req, res }) => {
+        const body = (await readJsonBody(req, 8 * 1024)) as { transaction?: unknown }
+        const { signature } = await dflow.submit(parseSignedTransaction(body.transaction))
+        // The outcome can be unknown: the transaction may still land until its blockhash expires.
+        if (signature === null) return sendJson(res, 202, { signature: null, outcome: 'unknown' })
+        sendJson(res, 200, { signature })
+      },
+    },
+    {
+      // POST: a transaction signature leads to the wallet, so it stays out of the hosting logs too.
+      method: 'POST',
+      name: '/swap/order-status',
+      pattern: /^\/swap\/order-status$/,
+      handler: async ({ req, res }) =>
+        sendJson(res, 200, { data: await dflow.orderStatus(parseOrderStatusRequest(await readJsonBody(req, 512))) }),
+    },
+    {
+      method: 'GET',
       name: '/market/token/solana/:address',
       pattern: /^\/market\/token\/solana\/([^/]+)$/,
       handler: async ({ res, params }) => {
@@ -129,6 +252,39 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
         const address = params[0] ?? ''
         if (!isSolanaAddress(address)) throw new HttpError(400, 'invalid_address', 'not a Solana address')
         sendJson(res, 200, await market.solanaTokenInfo(address))
+      },
+    },
+    {
+      method: 'GET',
+      name: '/market/token/solana/:address/holders',
+      pattern: /^\/market\/token\/solana\/([^/]+)\/holders$/,
+      handler: async ({ res, params }) => {
+        const address = params[0] ?? ''
+        if (!isSolanaAddress(address)) throw new HttpError(400, 'invalid_address', 'not a Solana address')
+        sendJson(res, 200, await market.solanaTopHolders(address))
+      },
+    },
+    {
+      method: 'GET',
+      name: '/market/token/solana/:address/holders-chart',
+      pattern: /^\/market\/token\/solana\/([^/]+)\/holders-chart$/,
+      handler: async ({ res, params, url }) => {
+        const address = params[0] ?? ''
+        if (!isSolanaAddress(address)) throw new HttpError(400, 'invalid_address', 'not a Solana address')
+        const days = parseHoldersChartDays(url.searchParams.get('days'))
+        if (!days) throw new HttpError(400, 'invalid_query', 'days must be 7, 30 or max')
+        sendJson(res, 200, await market.solanaHoldersChart(address, days))
+      },
+    },
+    {
+      method: 'GET',
+      name: '/market/pools/solana/multi',
+      pattern: /^\/market\/pools\/solana\/multi$/,
+      handler: async ({ res, url }) => {
+        const addresses = parseSolanaAddresses(url.searchParams.get('addresses'), MAX_POOLS_PER_REQUEST)
+        if (!addresses)
+          throw new HttpError(400, 'invalid_query', `addresses: 1–${MAX_POOLS_PER_REQUEST} Solana addresses`)
+        sendJson(res, 200, await market.solanaPools(addresses))
       },
     },
     {
@@ -175,53 +331,21 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
       handler: async ({ res }) => sendJson(res, 200, createChallenge(config.auth.challengeSecret, now())),
     },
     {
-      method: 'GET',
-      name: '/names/:handle',
-      pattern: /^\/names\/([^/]{1,64})$/,
-      handler: async ({ res, params }) => {
-        const handle = parseHandle(params[0])
-        if (isReserved(handle)) return sendJson(res, 200, { handle, available: false, reason: 'reserved' })
-        const taken = await names.isTaken(handle)
-        sendJson(res, 200, taken ? { handle, available: false, reason: 'taken' } : { handle, available: true })
-      },
-    },
-    {
+      // POST: the address comes in the body, so it never sits in a path or a query that hosting logs keep.
       method: 'POST',
-      name: '/names',
-      pattern: /^\/names$/,
-      handler: async ({ req, res }) => {
-        const body = (await readJsonBody(req, 2048)) as SignedBody & { handle?: unknown }
-        const handle = parseHandle(body.handle)
-        const { publicKey, hex } = signedKey(body, (nonce) => SIGNED_MESSAGE.nameClaim(handle, nonce))
-        // Reserved names are kept for our own services (the demo bot's `mia_demo`).
-        if (isReserved(handle) && !config.auth.serviceKeys.has(hex)) {
-          throw new HttpError(409, 'reserved', 'this name is reserved')
-        }
-        const result = await names.claim(handle, keySubject(publicKey))
-        if (result.status === 'taken') throw new HttpError(409, 'taken', 'this name is taken')
-        if (result.status === 'key_has_name') {
-          return sendJson(res, 409, {
-            error: 'key_has_name',
-            message: 'this key already has a name',
-            handle: result.handle,
-          })
-        }
-        sendJson(res, result.status === 'claimed' ? 201 : 200, { handle: result.handle, status: result.status })
+      name: '/names/:handle/wallet',
+      pattern: /^\/names\/([^/]{1,64})\/wallet$/,
+      handler: async ({ req, res, params }) => {
+        const body = (await readJsonBody(req, 256)) as { address?: unknown }
+        sendJson(res, 200, await walletBound(params[0], body?.address))
       },
     },
     {
+      // The query form stays only until Mia and the app send the POST above; then it goes.
       method: 'GET',
       name: '/names/:handle/wallet',
       pattern: /^\/names\/([^/]{1,64})\/wallet$/,
-      handler: async ({ res, params, url }) => {
-        // Answers only "is this the address @name bound?", never the address itself (IDENTITY, step 5).
-        const handle = parseHandle(params[0])
-        const address = url.searchParams.get('address')
-        if (!isWalletAddress(address)) throw new HttpError(400, 'invalid_address', 'address: a Solana address')
-        const subject = await names.ownerOf(handle)
-        const binding = subject ? await wallets.get(subject) : null
-        sendJson(res, 200, { handle, bound: binding?.address === address })
-      },
+      handler: async ({ res, params, url }) => sendJson(res, 200, await walletBound(params[0], url.searchParams.get('address'))),
     },
     {
       method: 'GET',
@@ -326,6 +450,16 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
         sendJson(res, 200, { seeker: true, skr, checkedAt: new Date(now()).toISOString() })
       },
     },
+    ...registryRoutes({
+      config,
+      now,
+      names,
+      reservations,
+      wallets,
+      mainnet,
+      clientIp: (req) => clientIp(req, config.trustProxy),
+      signedKey,
+    }).filter((route) => config.reservations.enabled || !RESERVATION_ROUTE.test(route.name)),
     {
       method: 'POST',
       name: '/auth/messaging-token',
@@ -364,13 +498,46 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
 
   async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const started = now()
-    const url = new URL(req.url ?? '/', 'http://edge.local')
     let routeName = 'unmatched'
     let status = 500
     try {
-      if (!limiter.take(clientIp(req, config.trustProxy))) throw new HttpError(429, 'rate_limited', 'too many requests')
+      // The site calls Edge from a browser; the app sends no origin. Errors carry the header too, so
+      // the site can read their codes.
+      const origin = req.headers.origin
+      const allowedOrigin = typeof origin === 'string' && config.cors.origins.has(origin) ? origin : null
+      res.setHeader('vary', 'origin')
+      if (allowedOrigin) {
+        res.setHeader('access-control-allow-origin', allowedOrigin)
+        res.setHeader('access-control-expose-headers', 'retry-after')
+      }
+      const ip = clientIp(req, config.trustProxy)
+      if (!limiter.take(ip)) {
+        throw new HttpError(429, 'rate_limited', 'too many requests', {
+          headers: { 'retry-after': String(Math.max(1, Math.ceil(limiter.resetInMs(ip) / 1000))) },
+        })
+      }
+      // Inside the `try`: a path no URL parser can read (such as `//`) is a bad request, never a crash.
+      let url: URL
+      try {
+        url = new URL(req.url ?? '/', 'http://edge.local')
+      } catch {
+        throw new HttpError(400, 'invalid_path', 'the request path cannot be read')
+      }
       const pathRoutes = routes.filter((route) => route.pattern.test(url.pathname))
       if (pathRoutes.length === 0) throw new HttpError(404, 'not_found', 'no such route')
+      if (req.method === 'OPTIONS') {
+        routeName = pathRoutes[0]?.name ?? 'unmatched'
+        if (!allowedOrigin) throw new HttpError(403, 'origin_not_allowed', 'this origin may not call Edge')
+        res.writeHead(204, {
+          'access-control-allow-methods': [...new Set(pathRoutes.map((candidate) => candidate.method))].join(', '),
+          'access-control-allow-headers': 'content-type',
+          'access-control-max-age': '600',
+          'cache-control': 'no-store',
+        })
+        res.end()
+        status = 204
+        return
+      }
       const route = pathRoutes.find((candidate) => candidate.method === req.method)
       if (!route) throw new HttpError(405, 'method_not_allowed', 'method not allowed')
       routeName = route.name
@@ -380,7 +547,14 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
     } catch (error) {
       const httpError = error instanceof HttpError ? error : new HttpError(500, 'internal_error', 'internal error')
       status = httpError.status
-      if (!res.headersSent) sendJson(res, status, { error: httpError.code, message: httpError.message })
+      if (!res.headersSent) {
+        sendJson(
+          res,
+          status,
+          { error: httpError.code, message: httpError.message, ...httpError.details },
+          httpError.headers,
+        )
+      }
       if (!(error instanceof HttpError))
         log(`error route=${routeName} ${error instanceof Error ? error.name : 'unknown'}`)
     } finally {
@@ -388,5 +562,14 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
     }
   }
 
-  return { handle, tokens, market, rpc, spr, names }
+  return { handle, tokens, market, rpc, spr, names, reservations, dflow }
+}
+
+/** Reservations share the registry: in Postgres the same database, in memory the same name store. */
+function createReservationStore(config: EdgeConfig, names: NameStore, now: () => number): ReservationStore {
+  if (config.names.databaseUrl && names.kind === 'postgres') {
+    return createPostgresReservationStore(config.names.databaseUrl, now)
+  }
+  if (names instanceof MemoryNameStore) return new MemoryReservationStore(names, now)
+  throw new Error('reservations need the registry they share names with')
 }

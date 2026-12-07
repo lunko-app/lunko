@@ -1,7 +1,10 @@
 // The registry of @names. A name is latin a–z, digits and `_`, 4–20 characters, which keeps out
 // look-alike letters; the display name can be in any language and never reaches Edge. One name
-// per device key, first come first served, never reassigned. Brand and service words are kept
-// back from the first day.
+// per key, first come first served. Brand and service words are kept back from the first day.
+//
+// One registry serves the app and the site: a name reserved on the site with a Name Key is owned
+// by that key's subject (`n1_…` or `p1_…`) until it moves to a device key (`k1_…`). A name that
+// differs from a taken one only by `0`/`o`, `1`/`l`/`i` or `_` is a look-alike and is refused.
 //
 // The registry stores the name, the key's subject and the time of the claim: no phone number,
 // no wallet address, no messaging inbox. Finding someone by name is not offered here.
@@ -12,53 +15,116 @@ import { HttpError } from './http.ts'
 
 export const HANDLE_PATTERN = /^[a-z0-9_]{4,20}$/
 
-const RESERVED = new Set([
+/** System and brand words, kept back in every look-alike spelling too. */
+const RESERVED = [
+  'about',
+  'account',
   'admin',
   'administrator',
+  'android',
+  'billing',
   'coingecko',
+  'contact',
+  'dflow',
+  'everyone',
+  'founder',
+  'founders',
   'help',
   'helpdesk',
   'info',
   'mia_demo',
   'moderator',
+  'noreply',
   'official',
+  'owner',
+  'payments',
+  'privacy',
   'root',
   'security',
   'seeker',
+  'settings',
   'solana',
   'staff',
   'support',
   'system',
   'team',
+  'terms',
+  'verified',
   'wallet',
-])
+]
 
-/** The normalised name, or a 400 for a name that can never be claimed. */
+/** The form of a name with its look-alike letters folded: `0`→`o`, `1` and `i`→`l`, no `_`. */
+export function skeleton(handle: string): string {
+  return handle.replace(/0/g, 'o').replace(/[1i]/g, 'l').replace(/_/g, '')
+}
+
+const RESERVED_SKELETONS = new Set(RESERVED.map(skeleton))
+
+export type HandleRule = 'length' | 'characters' | 'start' | 'double_underscore' | 'end'
+
+/** The normalised name, or a 400 for a name that can never exist (also used to look up old names). */
 export function parseHandle(value: unknown): string {
   const handle = typeof value === 'string' ? value.trim().replace(/^@/, '').toLowerCase() : ''
   if (!HANDLE_PATTERN.test(handle)) {
-    throw new HttpError(400, 'invalid_handle', 'handle: a–z, digits and _, 4–20 characters')
+    throw new HttpError(400, 'invalid_handle', 'handle: a–z, digits and _, 4–20 characters', {
+      details: { rule: /^[a-z0-9_]*$/.test(handle) ? 'length' : 'characters' },
+    })
+  }
+  return handle
+}
+
+/** The rule a new name breaks, or null. Names claimed before these rules keep working. */
+export function handleRule(handle: string): HandleRule | null {
+  if (!/^[a-z0-9_]*$/.test(handle)) return 'characters'
+  if (handle.length < 4 || handle.length > 20) return 'length'
+  if (!/^[a-z]/.test(handle)) return 'start'
+  if (handle.includes('__')) return 'double_underscore'
+  if (handle.endsWith('_')) return 'end'
+  return null
+}
+
+/** A name that may be claimed or reserved now: the form rules, each with its own `rule`. */
+export function parseNewHandle(value: unknown): string {
+  const handle = typeof value === 'string' ? value.trim().replace(/^@/, '').toLowerCase() : ''
+  const rule = handleRule(handle)
+  if (rule) {
+    throw new HttpError(400, 'invalid_handle', 'handle: a–z, digits and _, 4–20 characters, starts with a letter', {
+      details: { rule },
+    })
   }
   return handle
 }
 
 export function isReserved(handle: string): boolean {
-  return RESERVED.has(handle) || handle.includes('lunko')
+  const folded = skeleton(handle)
+  return RESERVED_SKELETONS.has(folded) || folded.includes('lunko')
+}
+
+/** Whether a subject is a Name Key of a site reservation (secret key or passkey). */
+export function isNameKeySubject(subject: string): boolean {
+  return /^[np]1_/.test(subject)
 }
 
 export type ClaimResult =
   | { status: 'claimed' | 'already_yours'; handle: string }
   | { status: 'taken' }
+  | { status: 'look_alike' }
   | { status: 'key_has_name'; handle: string }
+
+export type HandleState = 'free' | 'taken' | 'look_alike'
 
 export interface NameStore {
   readonly kind: 'memory' | 'postgres'
-  /** Claims `handle` for `subject`. Atomic: two claims of one name never both succeed. */
+  /** Claims `handle` for `subject`. Atomic: two claims of one name, or of two look-alikes, never both succeed. */
   claim(handle: string, subject: string): Promise<ClaimResult>
+  /** `taken` when the name exists (an app name or a reservation), `look_alike` when a look-alike does. */
+  state(handle: string): Promise<HandleState>
   isTaken(handle: string): Promise<boolean>
   nameOf(subject: string): Promise<string | null>
   /** The subject that owns `handle`, or null. */
   ownerOf(handle: string): Promise<string | null>
+  /** Closes the database connection, if any. */
+  close?(): Promise<void>
 }
 
 /** For tests and local development: names live as long as the process. */
@@ -66,18 +132,45 @@ export class MemoryNameStore implements NameStore {
   readonly kind = 'memory'
   private readonly bySubject = new Map<string, string>()
   private readonly owners = new Map<string, string>()
+  private readonly skeletons = new Map<string, string>()
 
   async claim(handle: string, subject: string): Promise<ClaimResult> {
     const own = this.bySubject.get(subject)
     if (own) return own === handle ? { status: 'already_yours', handle } : { status: 'key_has_name', handle: own }
     if (this.owners.has(handle)) return { status: 'taken' }
+    if (this.skeletons.has(skeleton(handle))) return { status: 'look_alike' }
     this.owners.set(handle, subject)
     this.bySubject.set(subject, handle)
+    this.skeletons.set(skeleton(handle), handle)
     return { status: 'claimed', handle }
+  }
+
+  async state(handle: string): Promise<HandleState> {
+    if (this.owners.has(handle)) return 'taken'
+    return this.skeletons.has(skeleton(handle)) ? 'look_alike' : 'free'
   }
 
   async isTaken(handle: string): Promise<boolean> {
     return this.owners.has(handle)
+  }
+
+  /** Moves `handle` from one subject to another; for the reservation store in memory. */
+  reassign(handle: string, from: string, to: string): 'moved' | 'not_owner' | 'subject_has_name' {
+    if (this.owners.get(handle) !== from) return 'not_owner'
+    if (this.bySubject.has(to)) return 'subject_has_name'
+    this.owners.set(handle, to)
+    this.bySubject.delete(from)
+    this.bySubject.set(to, handle)
+    return 'moved'
+  }
+
+  /** Frees `handle` if `subject` owns it; for the reservation store in memory. */
+  release(handle: string, subject: string): boolean {
+    if (this.owners.get(handle) !== subject) return false
+    this.owners.delete(handle)
+    this.bySubject.delete(subject)
+    this.skeletons.delete(skeleton(handle))
+    return true
   }
 
   async nameOf(subject: string): Promise<string | null> {
@@ -109,13 +202,20 @@ export function createPostgresNameStore(databaseUrl: string): NameStore {
         on conflict do nothing returning handle`
       if (inserted.length > 0) return { status: 'claimed', handle }
       const rows = await sql<{ handle: string; owner_subject: string }[]>`
-        select handle, owner_subject from edge.names where handle = ${handle} or owner_subject = ${subject}`
+        select handle, owner_subject from edge.names
+        where handle = ${handle} or owner_subject = ${subject} or skeleton = ${skeleton(handle)}`
       const own = rows.find((row) => row.owner_subject === subject)
       if (own)
         return own.handle === handle
           ? { status: 'already_yours', handle }
           : { status: 'key_has_name', handle: own.handle }
-      return { status: 'taken' }
+      return rows.some((row) => row.handle === handle) ? { status: 'taken' } : { status: 'look_alike' }
+    },
+    async state(handle) {
+      const rows = await sql<{ handle: string }[]>`
+        select handle from edge.names where handle = ${handle} or skeleton = ${skeleton(handle)}`
+      if (rows.some((row) => row.handle === handle)) return 'taken'
+      return rows.length > 0 ? 'look_alike' : 'free'
     },
     async isTaken(handle) {
       const rows = await sql`select 1 from edge.names where handle = ${handle}`
@@ -129,6 +229,9 @@ export function createPostgresNameStore(databaseUrl: string): NameStore {
       const rows = await sql<{ owner_subject: string }[]>`
         select owner_subject from edge.names where handle = ${handle}`
       return rows[0]?.owner_subject ?? null
+    },
+    async close() {
+      await sql.end({ timeout: 5 })
     },
   }
 }

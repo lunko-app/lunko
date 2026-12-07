@@ -84,9 +84,9 @@ export class SolanaReader {
     } catch {
       throw new HttpError(504, 'upstream_timeout', 'mainnet RPC did not answer')
     }
-    if (!response.ok) throw new UpstreamError('mainnet RPC', response.status)
+    if (!response.ok) throw new UpstreamError(response.status)
     const body = (await response.json()) as { result?: T; error?: unknown }
-    if (body.error !== undefined || !('result' in body)) throw new UpstreamError('mainnet RPC', 502)
+    if (body.error !== undefined || !('result' in body)) throw new UpstreamError(502)
     return body.result as T
   }
 

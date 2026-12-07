@@ -158,7 +158,7 @@ export class SprProxy {
         throw new HttpError(404, 'not_found', 'no such proving key')
       }
       if (response.status === 416) throw new HttpError(416, 'range_not_satisfiable', 'range outside the key')
-      throw new UpstreamError('proving-key host', response.status)
+      throw new UpstreamError(response.status)
     }
     const out: Record<string, string> = {
       'accept-ranges': 'bytes',
@@ -210,19 +210,19 @@ export class SprProxy {
     }
     if (response.status === 429 || response.status >= 500) {
       this.failures[kind] += 1
-      throw new UpstreamError(`private-ring ${kind}`, response.status)
+      throw new UpstreamError(response.status)
     }
     const declared = Number(response.headers.get('content-length') ?? '0')
     const type = response.headers.get('content-type') ?? ''
     if (declared > MAX_ANSWER_BYTES || !type.toLowerCase().includes('json')) {
       this.failures[kind] += 1
-      throw new UpstreamError(`private-ring ${kind}`, response.status)
+      throw new UpstreamError(response.status)
     }
     const body = Buffer.from(await response.arrayBuffer())
     // An answer must never carry the key back to the phone, even in an echoed error.
     if (body.length > MAX_ANSWER_BYTES || body.includes(key)) {
       this.failures[kind] += 1
-      throw new UpstreamError(`private-ring ${kind}`, response.status)
+      throw new UpstreamError(response.status)
     }
     return { status: response.status, body }
   }

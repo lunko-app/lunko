@@ -15,6 +15,16 @@ import { addressBytes, isWalletAddress } from './solana-identity.ts'
 export const WALLET_NONCE_TTL_SECONDS = 600
 export const SIGN_IN_CHAIN_ID = 'solana:mainnet'
 export const SIGN_IN_STATEMENT = 'Link this wallet to your LUNKO account.'
+/** The Seeker check and the `.skr` proof at reservation: a signature, never a transfer. */
+export const SEEKER_STATEMENT = 'Verify Seeker for LUNKO. This is a signature, not a transfer.'
+
+/** What a wallet sign-in is for: each purpose has its own nonce and its own statement. */
+export type SignInPurpose = 'bind' | 'seeker'
+
+const PURPOSE = {
+  bind: { mac: 'wallet-sign-in-v1', statement: SIGN_IN_STATEMENT },
+  seeker: { mac: 'seeker-verify-v1', statement: SEEKER_STATEMENT },
+} as const
 const SIGN_IN_VERSION = '1'
 const NONCE_PATTERN = /^(\d{10})([0-9a-f]{32})([0-9a-f]{32})$/
 const MAX_MESSAGE_BYTES = 1024
@@ -38,38 +48,46 @@ export interface WalletChallenge {
   expirationTime: string
 }
 
-function nonceMac(secret: Buffer, expires: string, random: string): Buffer {
+function nonceMac(secret: Buffer, expires: string, random: string, purpose: SignInPurpose): Buffer {
   // A purpose prefix keeps a wallet nonce from ever passing as another kind of challenge.
-  return createHmac('sha256', secret).update(`wallet-sign-in-v1.${expires}.${random}`).digest().subarray(0, 16)
+  return createHmac('sha256', secret)
+    .update(`${PURPOSE[purpose].mac}.${expires}.${random}`)
+    .digest()
+    .subarray(0, 16)
 }
 
-function challengeFor(site: SignInSite, nonce: string, expires: number): WalletChallenge {
+function challengeFor(site: SignInSite, nonce: string, expires: number, purpose: SignInPurpose): WalletChallenge {
   return {
     chainId: SIGN_IN_CHAIN_ID,
     domain: site.domain,
     expirationTime: new Date(expires * 1000).toISOString(),
     issuedAt: new Date((expires - WALLET_NONCE_TTL_SECONDS) * 1000).toISOString(),
     nonce,
-    statement: SIGN_IN_STATEMENT,
+    statement: PURPOSE[purpose].statement,
     uri: site.uri,
     version: SIGN_IN_VERSION,
   }
 }
 
-export function createWalletChallenge(secret: Buffer, site: SignInSite, now: number): WalletChallenge {
+export function createWalletChallenge(
+  secret: Buffer,
+  site: SignInSite,
+  now: number,
+  purpose: SignInPurpose = 'bind',
+): WalletChallenge {
   const expires = Math.floor(now / 1000) + WALLET_NONCE_TTL_SECONDS
   const random = randomBytes(16).toString('hex')
-  const nonce = `${expires}${random}${nonceMac(secret, String(expires), random).toString('hex')}`
-  return challengeFor(site, nonce, expires)
+  const nonce = `${expires}${random}${nonceMac(secret, String(expires), random, purpose).toString('hex')}`
+  return challengeFor(site, nonce, expires, purpose)
 }
 
-/** Accepts only a wallet nonce this Edge issued and that has not expired; returns its expiry (ms). */
-export function checkWalletNonce(nonce: unknown, secret: Buffer, now: number): number {
+/** Accepts only a wallet nonce this Edge issued for `purpose` and that has not expired; returns its expiry (ms). */
+export function checkWalletNonce(nonce: unknown, secret: Buffer, now: number, purpose: SignInPurpose = 'bind'): number {
   const match = typeof nonce === 'string' ? NONCE_PATTERN.exec(nonce) : null
-  if (!match) throw new HttpError(400, 'invalid_nonce', 'nonce: the one from /wallet/challenge')
+  if (!match) throw new HttpError(400, 'invalid_nonce', 'nonce: the one from the challenge route')
   const [, expires = '', random = '', mac = ''] = match
   const given = Buffer.from(mac, 'hex')
-  if (!timingSafeEqual(given, nonceMac(secret, expires, random))) {
+  if (!timingSafeEqual(given, nonceMac(secret, expires, random, purpose))) {
     throw new HttpError(401, 'invalid_nonce', 'the nonce was not issued by this server')
   }
   const expiresAt = Number(expires) * 1000
@@ -123,6 +141,7 @@ export function verifyWalletSignIn(
   secret: Buffer,
   site: SignInSite,
   now: number,
+  purpose: SignInPurpose = 'bind',
 ): { address: string; nonce: string; nonceExpiresAt: number } {
   if (!isWalletAddress(input.address)) throw new HttpError(400, 'invalid_address', 'address: a Solana address')
   const address = input.address
@@ -131,8 +150,8 @@ export function verifyWalletSignIn(
   if (signature.length !== 64) throw new HttpError(400, 'invalid_sign_in', 'signature: 64 bytes')
   const text = message.toString('utf8')
   const nonce = /\nNonce: ([^\n]+)\n/.exec(text)?.[1]
-  const nonceExpiresAt = checkWalletNonce(nonce, secret, now)
-  const expected = signInMessageText(challengeFor(site, nonce as string, nonceExpiresAt / 1000), address)
+  const nonceExpiresAt = checkWalletNonce(nonce, secret, now, purpose)
+  const expected = signInMessageText(challengeFor(site, nonce as string, nonceExpiresAt / 1000, purpose), address)
   if (text !== expected)
     throw new HttpError(401, 'invalid_sign_in', 'the signed text is not the one this server asked for')
   const key = createPublicKey({

@@ -108,7 +108,7 @@ export class RpcProxy {
     }
     if (!response.ok) {
       this.failures[cluster] += 1
-      throw new UpstreamError(`${cluster} RPC`, response.status)
+      throw new UpstreamError(response.status)
     }
     return response.json()
   }

@@ -1,90 +1,16 @@
 import assert from 'node:assert/strict'
-import { generateKeyPairSync, sign, type KeyObject } from 'node:crypto'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { after, before, describe, it } from 'node:test'
 
-import { getAddressDecoder, getAddressEncoder, type Address } from '@solana/addresses'
-
 import { createEdgeApp } from '../src/app.ts'
 import { SIGNED_MESSAGE } from '../src/auth.ts'
-import type { Fetch } from '../src/coingecko.ts'
 import { loadConfig } from '../src/config.ts'
 import { MemoryNameStore } from '../src/names.ts'
 import { signInMessageText, type WalletChallenge } from '../src/siws.ts'
-import { SGT_GROUP, TOKEN_2022_PROGRAM } from '../src/solana-identity.ts'
 import { MemoryWalletStore } from '../src/wallets.ts'
 import { walletSignInText } from '../../xmtp/pay-request.ts'
-
-const MAINNET = 'https://mainnet.rpc.invalid/'
-const decoder = getAddressDecoder()
-const encoder = getAddressEncoder()
-
-interface Keys {
-  hex: string
-  address: string
-  privateKey: KeyObject
-}
-
-function newKeys(): Keys {
-  const { privateKey, publicKey } = generateKeyPairSync('ed25519')
-  const raw = publicKey.export({ format: 'der', type: 'spki' }).subarray(-32)
-  return { address: decoder.decode(raw), hex: raw.toString('hex'), privateKey }
-}
-
-const signWith = (keys: Keys, text: string) => sign(null, Buffer.from(text, 'utf8'), keys.privateKey)
-
-/** A Genesis Token mint as Token-2022 stores it. */
-function sgtMintData(): Buffer {
-  const base = Buffer.alloc(166)
-  base[165] = 1
-  const tlv = (type: number, body: Buffer) => {
-    const header = Buffer.alloc(4)
-    header.writeUInt16LE(type, 0)
-    header.writeUInt16LE(body.length, 2)
-    return Buffer.concat([header, body])
-  }
-  const group = Buffer.from(encoder.encode(SGT_GROUP as Address))
-  return Buffer.concat([
-    base,
-    tlv(18, Buffer.concat([Buffer.alloc(32, 1), group])),
-    tlv(23, Buffer.concat([Buffer.alloc(32, 2), group, Buffer.alloc(8, 0)])),
-  ])
-}
-
-/** Mainnet as the badge routes see it: which wallets hold which Token-2022 mints. */
-function fakeMainnet() {
-  const holdings = new Map<string, string[]>()
-  const mints = new Map<string, Buffer>()
-  const fetchImpl = (async (url: string | URL | Request, init?: RequestInit) => {
-    if (String(url) !== MAINNET) return new Response('not found', { status: 404 })
-    const { method, params } = JSON.parse(String(init?.body)) as { method: string; params: unknown[] }
-    const owner = params[0] as string
-    let result: unknown
-    if (method === 'getTokenAccountsByOwner') {
-      const filter = params[1] as { mint?: string }
-      const held = (holdings.get(owner) ?? []).filter((mint) => !filter.mint || mint === filter.mint)
-      result = {
-        value: held.map((mint) => ({
-          account: { data: { parsed: { info: { mint, tokenAmount: { amount: '1' } } } } },
-        })),
-      }
-    } else if (method === 'getMultipleAccounts') {
-      result = {
-        value: (params[0] as string[]).map((mint) => {
-          const data = mints.get(mint)
-          return data ? { data: [data.toString('base64'), 'base64'], owner: TOKEN_2022_PROGRAM } : null
-        }),
-      }
-    } else if (method === 'getAccountInfo') {
-      result = { value: null }
-    } else {
-      throw new Error(`unexpected ${method}`)
-    }
-    return new Response(JSON.stringify({ id: 1, jsonrpc: '2.0', result }), { status: 200 })
-  }) as Fetch
-  return { fetchImpl, holdings, mints }
-}
+import { fakeMainnet, MAINNET, newKeys, sgtMintData, signWith, type Keys } from './fake-mainnet.ts'
 
 const post = (url: string, body: unknown) =>
   fetch(url, { body: JSON.stringify(body), headers: { 'content-type': 'application/json' }, method: 'POST' })
@@ -182,6 +108,20 @@ describe('Lunko Edge · wallet binding and the Seeker badge', () => {
     assert.deepEqual(yes, { bound: true, handle: 'olena_k' })
     const no = await json(await fetch(`${base}/names/olena_k/wallet?address=${newKeys().address}`))
     assert.equal(no.bound, false)
+
+    // The same answer by POST, which keeps the address out of the URL that hosting logs keep.
+    const ask = (handle: string, body: unknown) => post(`${base}/names/${handle}/wallet`, body)
+    assert.deepEqual(await json(await ask('olena_k', { address: wallet.address })), { bound: true, handle: 'olena_k' })
+    assert.deepEqual(await json(await ask('olena_k', { address: newKeys().address })), { bound: false, handle: 'olena_k' })
+    assert.deepEqual(await json(await ask('nobody_here', { address: wallet.address })), { bound: false, handle: 'nobody_here' })
+    for (const body of [{}, { address: 'not-an-address' }, { address: 42 }, null, [wallet.address]]) {
+      const refused = await ask('olena_k', body)
+      assert.equal(refused.status, 400, JSON.stringify(body))
+      assert.equal((await json(refused)).error, 'invalid_address')
+    }
+    assert.equal((await ask('olena_k', { address: wallet.address, pad: 'x'.repeat(200) })).status, 413)
+    const plain = await fetch(`${base}/names/olena_k/wallet`, { body: wallet.address, method: 'POST' })
+    assert.equal(plain.status, 415)
   })
 
   it('refuses a binding without a @name or with a device signature over another address', async () => {

@@ -3,12 +3,21 @@
 
 import { TtlCache } from './cache.ts'
 import type { EdgeConfig } from './config.ts'
-import { UpstreamError } from './http.ts'
+import { HttpError, UpstreamError } from './http.ts'
 
 export const ATTRIBUTION = {
   coingecko: { text: 'Data provided by CoinGecko', url: 'https://www.coingecko.com/en/api' },
   geckoterminal: { text: 'On-chain data provided by GeckoTerminal', url: 'https://www.geckoterminal.com' },
 } as const
+
+/**
+ * Nothing older than this is served or kept: the provider allows a cache of at most 24 hours (A-10).
+ * When a reload fails, the last good answer is served up to this age, marked `stale`.
+ */
+export const MAX_AGE_MS = 23 * 60 * 60_000
+
+/** The provider has no data for an asset: remembered for five minutes, so a screen does not hammer it. */
+export const NO_DATA_TTL_MS = 5 * 60_000
 
 /** Cache lifetimes, kept well inside the provider's 24-hour cache limit. */
 export const TTL_MS = {
@@ -17,7 +26,21 @@ export const TTL_MS = {
   tokenPrice: 45_000,
   tokenInfo: 10 * 60_000,
   pools: 10 * 60_000,
+  /** Top holders and the holder-count chart (BETA): they change slowly, one hour is enough. */
+  holders: 60 * 60_000,
+  /** Locked liquidity of pools: the provider updates it once a day. */
+  poolLocks: 60 * 60_000,
 } as const
+
+/** Solana gives at most 40 top holders; the Details section shows all of them (P-17). */
+const TOP_HOLDERS_SOLANA = '40'
+
+/** Ranges of the holder-count chart: 7 days, 30 days, all time. */
+export const HOLDERS_CHART_DAYS = ['7', '30', 'max'] as const
+export type HoldersChartDays = (typeof HOLDERS_CHART_DAYS)[number]
+
+/** Pools per lock-data request; the provider takes more on paid plans, the card needs only a few. */
+export const MAX_POOLS_PER_REQUEST = 30
 
 const BASE_URL = {
   pro: 'https://pro-api.coingecko.com/api/v3',
@@ -27,25 +50,32 @@ const BASE_URL = {
 
 const KEY_HEADER = { pro: 'x-cg-pro-api-key', demo: 'x-cg-demo-api-key' } as const
 
+export type Attribution = Array<{ text: string; url: string }>
+
 export interface MarketResult<T> {
   data: T
   /** ISO time the data was fetched from the provider. Shown in the app as "as of". */
   asOf: string
   cache: 'hit' | 'miss'
-  attribution: Array<{ text: string; url: string }>
+  /** Present only when the provider failed and this is the last good answer. */
+  stale?: true
+  attribution: Attribution
 }
 
 export type Fetch = typeof fetch
 
 export class CoinGeckoClient {
-  readonly cache = new TtlCache<unknown>()
+  readonly cache: TtlCache<unknown>
   upstreamCalls = 0
+  private readonly noData: TtlCache<true>
   private readonly config: EdgeConfig['coingecko']
   private readonly fetchImpl: Fetch
 
-  constructor(config: EdgeConfig['coingecko'], fetchImpl: Fetch = fetch) {
+  constructor(config: EdgeConfig['coingecko'], fetchImpl: Fetch = fetch, now: () => number = Date.now) {
     this.config = config
     this.fetchImpl = fetchImpl
+    this.cache = new TtlCache<unknown>(5000, now, { maxAgeMs: MAX_AGE_MS })
+    this.noData = new TtlCache<true>(2000, now)
   }
 
   /** Market-wide numbers for the market colour. */
@@ -82,21 +112,80 @@ export class CoinGeckoClient {
     ])
   }
 
-  private async request(
+  /**
+   * The largest holders of a Solana token with the provider's labels for exchanges and protocols
+   * (BETA, P-17). Profit-and-loss details stay off: no ranking of traders (P-05).
+   */
+  solanaTopHolders(address: string): Promise<MarketResult<unknown>> {
+    return this.request(
+      `/onchain/networks/solana/tokens/${address}/top_holders`,
+      { holders: TOP_HOLDERS_SOLANA },
+      TTL_MS.holders,
+      [ATTRIBUTION.coingecko, ATTRIBUTION.geckoterminal],
+    )
+  }
+
+  /** The number of holders of a Solana token over 7 days, 30 days or all time (BETA, P-17). */
+  solanaHoldersChart(address: string, days: HoldersChartDays): Promise<MarketResult<unknown>> {
+    return this.request(`/onchain/networks/solana/tokens/${address}/holders_chart`, { days }, TTL_MS.holders, [
+      ATTRIBUTION.coingecko,
+      ATTRIBUTION.geckoterminal,
+    ])
+  }
+
+  /** Several Solana pools at once: the locked share of their liquidity and their exchange names (P-17). */
+  solanaPools(addresses: string[]): Promise<MarketResult<unknown>> {
+    return this.request(
+      `/onchain/networks/solana/pools/multi/${addresses.join(',')}`,
+      { include: 'dex' },
+      TTL_MS.poolLocks,
+      [ATTRIBUTION.coingecko, ATTRIBUTION.geckoterminal],
+    )
+  }
+
+  /**
+   * A provider answer through the cache. `path` and `query` are the provider's; the answer keeps
+   * the time it was fetched. A provider 404 becomes `404 no_data` and is remembered for a while.
+   */
+  async get<T = unknown>(
     path: string,
     query: Record<string, string>,
     ttlMs: number,
-    attribution: Array<{ text: string; url: string }>,
-  ): Promise<MarketResult<unknown>> {
+    attribution: Attribution,
+    shape?: { name: string; transform: (raw: unknown) => T },
+  ): Promise<MarketResult<T>> {
     const search = new URLSearchParams(Object.entries(query).sort(([a], [b]) => a.localeCompare(b)))
-    const key = `${path}?${search.toString()}`
-    const cached = await this.cache.get(key, ttlMs, () => this.fetchJson(path, search))
-    return {
-      data: cached.value,
-      asOf: new Date(cached.storedAt).toISOString(),
-      cache: cached.hit ? 'hit' : 'miss',
-      attribution,
+    // A shaped answer is cached as shaped (smaller), under its own key.
+    const key = `${path}?${search.toString()}${shape ? `#${shape.name}` : ''}`
+    if (this.noData.peek(key)) throw noDataError()
+    const load = shape
+      ? async () => shape.transform(await this.fetchJson(path, search))
+      : () => this.fetchJson(path, search)
+    try {
+      const cached = await this.cache.get(key, ttlMs, load, {
+        staleForMs: MAX_AGE_MS,
+        canServeStale: (error) => error instanceof UpstreamError,
+      })
+      return {
+        data: cached.value as T,
+        asOf: new Date(cached.storedAt).toISOString(),
+        cache: cached.hit ? 'hit' : 'miss',
+        ...(cached.stale ? { stale: true as const } : {}),
+        attribution,
+      }
+    } catch (error) {
+      if (error instanceof HttpError && error.code === 'no_data') this.noData.set(key, true, NO_DATA_TTL_MS)
+      throw error
     }
+  }
+
+  private request(
+    path: string,
+    query: Record<string, string>,
+    ttlMs: number,
+    attribution: Attribution,
+  ): Promise<MarketResult<unknown>> {
+    return this.get(path, query, ttlMs, attribution)
   }
 
   private async fetchJson(path: string, search: URLSearchParams): Promise<unknown> {
@@ -105,13 +194,25 @@ export class CoinGeckoClient {
     const headers: Record<string, string> = { accept: 'application/json' }
     if (plan !== 'public' && apiKey) headers[KEY_HEADER[plan]] = apiKey
     this.upstreamCalls += 1
-    const response = await this.fetchImpl(url, { headers, signal: AbortSignal.timeout(10_000) })
-    if (!response.ok) {
-      // Never echo the upstream body: it can quote request headers.
-      throw new UpstreamError('market data provider', response.status)
+    let response: Response
+    try {
+      response = await this.fetchImpl(url, { headers, signal: AbortSignal.timeout(10_000) })
+    } catch {
+      throw new UpstreamError(0)
     }
-    return response.json()
+    // Never echo the upstream body: it can quote request headers.
+    if (response.status === 404) throw noDataError()
+    if (!response.ok) throw new UpstreamError(response.status)
+    try {
+      return await response.json()
+    } catch {
+      throw new UpstreamError(0)
+    }
   }
+}
+
+function noDataError(): HttpError {
+  return new HttpError(404, 'no_data', 'the provider has no data for this asset')
 }
 
 const SOLANA_ADDRESS = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/
@@ -127,6 +228,20 @@ export function parseList(value: string | null, pattern: RegExp, max: number): s
   const items = [...new Set(value.split(',').map((item) => item.trim().toLowerCase()))].filter(Boolean)
   if (items.length === 0 || items.length > max || !items.every((item) => pattern.test(item))) return null
   return items.sort()
+}
+
+/** Comma-separated Solana addresses, kept exactly as written: base58 is case-sensitive. */
+export function parseSolanaAddresses(value: string | null, max: number): string[] | null {
+  if (!value) return null
+  const items = [...new Set(value.split(',').map((item) => item.trim()))].filter(Boolean)
+  if (items.length === 0 || items.length > max || !items.every(isSolanaAddress)) return null
+  return items.sort()
+}
+
+/** The chart range; absent means 7 days, as at the provider. */
+export function parseHoldersChartDays(value: string | null): HoldersChartDays | null {
+  if (value === null) return '7'
+  return HOLDERS_CHART_DAYS.find((days) => days === value) ?? null
 }
 
 export const PATTERNS = { COIN_ID, VS_CURRENCY } as const

@@ -58,7 +58,45 @@ export interface EdgeConfig {
     /** Wallet sign-in (SIWS): the app's identity URI and its host, the same values the app sends (A-06). */
     signIn: { domain: string; uri: string }
   }
+  /** Swap and tokenized stocks. */
+  dflow: {
+    apiKey: string | undefined
+    /** `production` with a key; `developer`: the provider's keyless test endpoints, outside production only; `off`. */
+    mode: 'production' | 'developer' | 'off'
+  }
+  /** Browser origins allowed to call Edge (the site); the app sends no origin. */
+  cors: { origins: ReadonlySet<string> }
+  /** WebAuthn for the Name Key: relying party and the origins whose answers are accepted. */
+  passkey: { rpId: string; origins: string[] }
+  reservations: {
+    /**
+     * Whether the reservation routes (`/reservations/*`, `/seeker/*`, `/cards/*`) exist at all; off,
+     * they answer 404. Off unless `RESERVATIONS=on`, whatever NODE_ENV says; `/names` answers either way.
+     */
+    enabled: boolean
+    /**
+     * The highest open wave (0 = none): moving a reservation to the app needs its wave open. None
+     * unless `OPEN_WAVE` says so, whatever NODE_ENV says.
+     */
+    openWave: number
+    /** When the hold of names equal to a `.skr` ends (ms since epoch); null while it holds. */
+    skrHoldUntil: number | null
+    /** Reservations per client address a day. */
+    limitPerDay: number
+    /** Proof-of-work difficulty: PBKDF2 iterations per attempt and the largest counter to find. */
+    pow: { cost: number; counterMax: number }
+  }
 }
+
+export const DEFAULT_CORS_ORIGINS = [
+  'https://lunko.app',
+  'http://127.0.0.1:4180',
+  'http://127.0.0.1:4181',
+  'http://127.0.0.1:5180',
+  'http://localhost:4180',
+  'http://localhost:4181',
+  'http://localhost:5180',
+] as const
 
 function readChallengeSecret(value: string | undefined, production: boolean): Buffer {
   const secret = value?.trim()
@@ -123,6 +161,69 @@ function readKeySet(value: string | undefined): string {
   return set
 }
 
+function readInteger(name: string, value: string | undefined, fallback: number, min: number, max: number): number {
+  const raw = value?.trim()
+  if (!raw) return fallback
+  const number = Number(raw)
+  if (!Number.isInteger(number) || number < min || number > max) throw new Error(`${name} must be an integer ${min}–${max}`)
+  return number
+}
+
+function readOrigins(value: string | undefined): ReadonlySet<string> {
+  const raw = value?.trim()
+  const origins = raw ? raw.split(',').map((origin) => origin.trim()).filter(Boolean) : [...DEFAULT_CORS_ORIGINS]
+  for (const origin of origins) {
+    let url: URL
+    try {
+      url = new URL(origin)
+    } catch {
+      throw new Error('CORS_ORIGINS: comma-separated origins such as https://lunko.app')
+    }
+    if (url.origin !== origin) throw new Error('CORS_ORIGINS: origins only, no path or trailing slash')
+  }
+  return new Set(origins)
+}
+
+/** Origins whose WebAuthn answers Edge accepts: https sites, local http sites, the app's signing key. */
+function readPasskeyOrigins(value: string | undefined): string[] {
+  const origins = (value?.trim() || 'https://lunko.app')
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean)
+  for (const origin of origins) {
+    const app = /^android:apk-key-hash:[A-Za-z0-9_-]{43}$/.test(origin)
+    const site = /^https:\/\/[a-z0-9.-]+(:\d+)?$/.test(origin) || /^http:\/\/localhost(:\d+)?$/.test(origin)
+    if (!app && !site) throw new Error('PASSKEY_ORIGINS: https origins, http://localhost:<port> or android:apk-key-hash:<hash>')
+  }
+  return origins
+}
+
+function readRpId(value: string | undefined): string {
+  const rpId = value?.trim() || 'lunko.app'
+  // A relying party is a domain name: an IP address such as 127.0.0.1 is never one.
+  if (!/^(localhost|[a-z0-9-]+(\.[a-z0-9-]+)+)$/.test(rpId) || /^[0-9.]+$/.test(rpId)) {
+    throw new Error('PASSKEY_RP_ID must be a domain such as lunko.app (or localhost)')
+  }
+  return rpId
+}
+
+/** `on` or `off`; unset means `fallback`, anything else stops Edge at start. */
+function readSwitch(name: string, value: string | undefined, fallback: boolean): boolean {
+  const raw = value?.trim()
+  if (!raw) return fallback
+  if (raw === 'on') return true
+  if (raw === 'off') return false
+  throw new Error(`${name} must be on or off`)
+}
+
+function readTime(name: string, value: string | undefined): number | null {
+  const raw = value?.trim()
+  if (!raw) return null
+  const time = Date.parse(raw)
+  if (Number.isNaN(time)) throw new Error(`${name} must be an ISO time`)
+  return time
+}
+
 function readPort(value: string | undefined): number {
   const port = Number.parseInt(value ?? '8787', 10)
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('PORT must be 1–65535')
@@ -140,6 +241,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): EdgeConfig {
     throw new Error('EDGE_JWT_PRIVATE_KEY is required in production')
   }
   const databaseUrl = env.NAMES_DATABASE_URL?.trim() || undefined
+  const dflowKey = env.DFLOW_API_KEY?.trim() || undefined
   if (production && !databaseUrl) {
     throw new Error('NAMES_DATABASE_URL is required in production: names must outlive an instance')
   }
@@ -186,5 +288,22 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): EdgeConfig {
     },
     names: { databaseUrl },
     wallet: { signIn: readSignInSite(env.WALLET_SIGN_IN_URI) },
+    dflow: {
+      apiKey: dflowKey,
+      mode: dflowKey ? 'production' : production ? 'off' : 'developer',
+    },
+    cors: { origins: readOrigins(env.CORS_ORIGINS) },
+    passkey: { rpId: readRpId(env.PASSKEY_RP_ID), origins: readPasskeyOrigins(env.PASSKEY_ORIGINS) },
+    reservations: {
+      // Fail closed: a deploy that forgets these, or a host that leaves NODE_ENV unset, opens nothing.
+      enabled: readSwitch('RESERVATIONS', env.RESERVATIONS, false),
+      openWave: readInteger('OPEN_WAVE', env.OPEN_WAVE, 0, 0, 3),
+      skrHoldUntil: readTime('SKR_HOLD_UNTIL', env.SKR_HOLD_UNTIL),
+      limitPerDay: readInteger('RESERVATION_LIMIT_PER_DAY', env.RESERVATION_LIMIT_PER_DAY, 20, 1, 100_000),
+      pow: {
+        cost: readInteger('POW_COST', env.POW_COST, 5000, 100, 1_000_000),
+        counterMax: readInteger('POW_COUNTER_MAX', env.POW_COUNTER_MAX, 600, 10, 1_000_000),
+      },
+    },
   }
 }

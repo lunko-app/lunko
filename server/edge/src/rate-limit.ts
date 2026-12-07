@@ -26,6 +26,12 @@ export class RateLimiter {
     return window.count <= this.limit
   }
 
+  /** Milliseconds until the window of `key` starts over. */
+  resetInMs(key: string): number {
+    const window = this.windows.get(key)
+    return window ? Math.max(0, window.start + this.windowMs - this.now()) : 0
+  }
+
   private prune(now: number): void {
     for (const [key, window] of this.windows) {
       if (now - window.start >= this.windowMs) this.windows.delete(key)
