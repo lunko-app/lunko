@@ -16,6 +16,10 @@ swap_size_mb = 512
 [mounts]
   source = "mia_data"
   destination = "/data"
+  # No daily snapshots: her database keeps a message for a day at most (retention.ts), and a
+  # snapshot would keep it for five. This covers a volume that fly deploy creates; for the one
+  # that exists: fly volumes update <volume id> --scheduled-snapshots=false
+  scheduled_snapshots = false
 
 [[restart]]
   policy = "always"

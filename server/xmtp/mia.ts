@@ -51,6 +51,7 @@ import {
   RpcAnswerError,
   walletSigner,
 } from './refund.ts'
+import { sweepCutoff, SWEEP_EVERY_MS, sweepMessages, UNUSED_KINDS } from './retention.ts'
 
 const BACKEND_URL = process.env.XMTP_BACKEND_URL ?? 'http://127.0.0.1:5050'
 const EDGE_URL = process.env.EDGE_URL ?? 'http://127.0.0.1:8787'
@@ -193,6 +194,9 @@ async function credential(): Promise<Credential> {
 const client = await Client.create(signer, {
   backend: { url: BACKEND_URL, credentials: { credential } },
   storage: { location: { directory: join(localDir, 'mia-db') }, encryptionKey: Buffer.from(databaseKey, 'hex') },
+  // One installation and nothing to share with another: no sync group, so her database takes in no
+  // preference messages that no sweep could list (retention.ts).
+  deviceSync: false,
 })
 writeFileSync(join(localDir, 'mia-inbox.txt'), `${client.inboxId}\n`)
 console.log(`Mia inbox: ${client.inboxId}`)
@@ -284,18 +288,37 @@ console.log(refundRules ? `Refunds on: what arrives goes back, at most ${refundR
  * Kept on the volume: a payment made after a restart still finds its request, and its refund.
  */
 const requests = new RequestBook(join(localDir, 'requests.jsonl'))
+
+let sweeping = false
+/** Deletes from Mia's own database every message it has held for a day (retention.ts). Counts only in the log. */
+async function sweepOldMessages(): Promise<void> {
+  if (sweeping) return
+  sweeping = true
+  const startedAt = Date.now()
+  try {
+    const swept = await sweepMessages(client, sweepCutoff(startedAt))
+    const left = swept.kept ? `, ${swept.kept} left for the next sweep` : ''
+    console.log(
+      `Messages past a day: ${swept.deleted} deleted in ${swept.conversations} conversations, ${Date.now() - startedAt} ms${left}`,
+    )
+  } catch (error) {
+    console.log('Messages past a day: sweep failed', error instanceof Error ? error.message : String(error))
+  } finally {
+    sweeping = false
+  }
+}
+
 // Retention runs on the clock, not only at start: Mia runs for weeks between restarts.
-setInterval(
-  () => {
-    try {
-      requests.prune()
-      ledger.prune()
-    } catch (error) {
-      console.log('Retention: could not prune', error instanceof Error ? error.message : String(error))
-    }
-  },
-  60 * 60 * 1000,
-).unref()
+setInterval(() => {
+  try {
+    requests.prune()
+    ledger.prune()
+  } catch (error) {
+    console.log('Retention: could not prune', error instanceof Error ? error.message : String(error))
+  }
+  void sweepOldMessages()
+}, SWEEP_EVERY_MS).unref()
+void sweepOldMessages()
 
 type Conversation = NonNullable<Awaited<ReturnType<typeof client.conversations.getById>>>
 
@@ -463,10 +486,18 @@ function readerHeldElsewhere(error: unknown): boolean {
 }
 
 async function handle(message: {
+  id: string
   senderInboxId: string
   conversationId: string
   content: { kind: string; value?: unknown }
 }) {
+  if (UNUSED_KINDS.has(message.content.kind)) {
+    // Mia reads neither reactions nor read receipts; the message list would not show them on their own (retention.ts).
+    await client.conversations
+      .deleteMessageLocally(message.id)
+      .catch(() => console.log('Messages past a day: an unused message could not be deleted'))
+    return
+  }
   if (message.senderInboxId === client.inboxId || message.content.kind !== 'text') return
   const conversation = await client.conversations.getById(message.conversationId)
   if (!conversation) return
