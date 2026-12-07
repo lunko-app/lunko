@@ -5,8 +5,14 @@ import { ActivityIndicator, Platform, Pressable, ScrollView, Text, TextInput, Vi
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { saveAccount } from '@/features/account/data-access/account-store'
-import { checkHandle, claimHandle, EdgeUnreachableError } from '@/features/account/data-access/edge-account'
-import { handleProblem, handleVariants, normalizeHandle } from '@/features/account/util/handle'
+import {
+  checkHandle,
+  claimHandle,
+  EdgeBusyError,
+  EdgeUnreachableError,
+  type HandleReason,
+} from '@/features/account/data-access/edge-account'
+import { type HandleProblem, handleProblem, handleVariants, normalizeHandle } from '@/features/account/util/handle'
 import {
   languageName,
   languageOwnName,
@@ -118,15 +124,31 @@ function LanguageStep({
   )
 }
 
-type Check =
+export type Check =
   | { status: 'idle' }
   | { status: 'checking' }
   | { status: 'free' }
-  | { status: 'unavailable'; reason: 'taken' | 'reserved'; variants: string[] }
+  | { status: 'unavailable'; reason: HandleReason; variants: string[] }
+  /** Edge's rules refuse the handle; `rule` is null for one this version does not know yet. */
+  | { status: 'invalid'; rule: HandleProblem | null }
+  /** Edge cannot check names right now and asks to try again in a minute. */
+  | { status: 'later' }
   | { status: 'offline' }
   | { status: 'failed' }
 
-type Submit = { status: 'idle' } | { status: 'working' } | { status: 'offline' } | { status: 'failed' }
+export type Submit =
+  { status: 'idle' } | { status: 'working' } | { status: 'offline' } | { status: 'later' } | { status: 'failed' }
+
+/** What a failed check or claim tells the person: no internet, try again in a minute, or something else. */
+export function stopOf(error: unknown): 'offline' | 'later' | 'failed' {
+  if (error instanceof EdgeUnreachableError) return 'offline'
+  return error instanceof EdgeBusyError ? 'later' : 'failed'
+}
+
+/** The live check's line under the field, unless the claim's line by the button already says the same. */
+export function fieldCheckOf(check: Check, submit: Submit): Check {
+  return submit.status === check.status ? { status: 'idle' } : check
+}
 
 /** Up to three free variants of a taken handle, asked one by one so Edge's limit is not hit. */
 async function freeVariantsOf(handle: string, signal?: AbortSignal): Promise<string[]> {
@@ -144,7 +166,6 @@ async function freeVariantsOf(handle: string, signal?: AbortSignal): Promise<str
 
 function HandleStep({ copy, language, onBack }: { copy: OnboardingCopy; language: string; onBack(): void }) {
   const { foregroundColor, mutedColor } = useTheme()
-  const { caution } = useStatusColors()
   const [input, setInput] = useState('')
   const [displayName, setDisplayName] = useState('')
   // The answer of the live check, kept with the handle it was given for.
@@ -167,13 +188,15 @@ function HandleStep({ copy, language, onBack }: { copy: OnboardingCopy; language
       checkHandle(handle, controller.signal)
         .then(async (result) => {
           if (result.available) return setChecked({ check: { status: 'free' }, handle })
+          if (result.reason === 'invalid')
+            return setChecked({ check: { rule: result.rule, status: 'invalid' }, handle })
           const variants = await freeVariantsOf(handle, controller.signal)
           if (controller.signal.aborted) return
           setChecked({ check: { reason: result.reason, status: 'unavailable', variants }, handle })
         })
         .catch((error: unknown) => {
           if (controller.signal.aborted) return
-          setChecked({ check: { status: error instanceof EdgeUnreachableError ? 'offline' : 'failed' }, handle })
+          setChecked({ check: { status: stopOf(error) }, handle })
         })
     }, 400)
     return () => {
@@ -182,12 +205,23 @@ function HandleStep({ copy, language, onBack }: { copy: OnboardingCopy; language
     }
   }, [handle, problem])
 
+  /** A new handle: what the last claim said was about the old one. */
+  function changeHandle(text: string) {
+    setInput(text)
+    if (submit.status !== 'idle' && !working) setSubmit({ status: 'idle' })
+  }
+
   async function onContinue() {
     if (problem || working) return
     setSubmit({ status: 'working' })
     try {
       const result = await claimHandle(handle)
-      if (result.status === 'taken' || result.status === 'reserved') {
+      if (result.status === 'invalid') {
+        setChecked({ check: { rule: result.rule, status: 'invalid' }, handle })
+        setSubmit({ status: 'idle' })
+        return
+      }
+      if (!('handle' in result)) {
         const variants = await freeVariantsOf(handle)
         setChecked({ check: { reason: result.status, status: 'unavailable', variants }, handle })
         setSubmit({ status: 'idle' })
@@ -196,11 +230,11 @@ function HandleStep({ copy, language, onBack }: { copy: OnboardingCopy; language
       // A device key keeps the handle it registered first, so `key_has_name` signs in with that one.
       await saveAccount({ displayName, handle: result.handle, language })
     } catch (error) {
-      setSubmit({ status: error instanceof EdgeUnreachableError ? 'offline' : 'failed' })
+      setSubmit({ status: stopOf(error) })
     }
   }
 
-  const canContinue = !problem && check.status !== 'unavailable' && !working
+  const canContinue = !problem && check.status !== 'unavailable' && check.status !== 'invalid' && !working
 
   return (
     <View className="flex-1">
@@ -242,7 +276,7 @@ function HandleStep({ copy, language, onBack }: { copy: OnboardingCopy; language
               importantForAutofill="no"
               keyboardType={Platform.OS === 'android' ? 'visible-password' : 'ascii-capable'}
               maxLength={32}
-              onChangeText={setInput}
+              onChangeText={changeHandle}
               placeholder="handle"
               placeholderTextColor={mutedColor}
               returnKeyType="next"
@@ -252,11 +286,11 @@ function HandleStep({ copy, language, onBack }: { copy: OnboardingCopy; language
             />
           </View>
           <HandleStatus
-            check={check}
+            check={fieldCheckOf(check, submit)}
             copy={copy}
             handle={handle}
             problem={input.length === 0 ? null : problem}
-            onPick={(variant) => setInput(variant)}
+            onPick={changeHandle}
           />
         </View>
 
@@ -284,11 +318,7 @@ function HandleStep({ copy, language, onBack }: { copy: OnboardingCopy; language
       </ScrollView>
 
       <View className="gap-2 border-t border-neutral-200 px-5 py-3 dark:border-neutral-800">
-        {submit.status === 'offline' || submit.status === 'failed' ? (
-          <StatusLine color={caution} icon="alert-circle-outline">
-            {submit.status === 'offline' ? copy.offline : copy.failed}
-          </StatusLine>
-        ) : null}
+        <SubmitStatus copy={copy} submit={submit} />
         <Button isDisabled={!canContinue} onPress={() => void onContinue()}>
           {working ? copy.creatingKeys : copy.continue}
         </Button>
@@ -297,7 +327,18 @@ function HandleStep({ copy, language, onBack }: { copy: OnboardingCopy; language
   )
 }
 
-function HandleStatus({
+/** What the claim's stop tells the person, above the button: no internet, try again later, or something else. */
+export function SubmitStatus({ copy, submit }: { copy: OnboardingCopy; submit: Submit }) {
+  const { caution } = useStatusColors()
+  if (submit.status !== 'offline' && submit.status !== 'later' && submit.status !== 'failed') return null
+  return (
+    <StatusLine color={caution} icon={submit.status === 'later' ? 'time-outline' : 'alert-circle-outline'}>
+      {copy[submit.status]}
+    </StatusLine>
+  )
+}
+
+export function HandleStatus({
   check,
   copy,
   handle,
@@ -337,7 +378,7 @@ function HandleStatus({
       return (
         <View className="gap-2">
           <StatusLine color={caution} icon="alert-circle-outline">
-            {check.reason === 'reserved' ? copy.reserved : copy.taken}
+            {copy.unavailable[check.reason]}
           </StatusLine>
           {check.variants.length > 0 ? (
             <View className="flex-row flex-wrap items-center gap-2">
@@ -355,6 +396,18 @@ function HandleStatus({
             </View>
           ) : null}
         </View>
+      )
+    case 'invalid':
+      return (
+        <StatusLine color={caution} icon="alert-circle-outline">
+          {check.rule ? copy.problems[check.rule] : copy.invalid}
+        </StatusLine>
+      )
+    case 'later':
+      return (
+        <StatusLine color={caution} icon="time-outline">
+          {copy.later}
+        </StatusLine>
       )
     case 'offline':
       return (
@@ -381,7 +434,7 @@ function StatusLine({
 }: {
   children: string
   color: string
-  icon: 'alert-circle-outline' | 'checkmark-circle-outline' | 'cloud-offline-outline'
+  icon: 'alert-circle-outline' | 'checkmark-circle-outline' | 'cloud-offline-outline' | 'time-outline'
 }) {
   return (
     <View accessibilityLiveRegion="polite" className="flex-row items-center gap-2">

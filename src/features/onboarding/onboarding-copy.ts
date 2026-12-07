@@ -1,3 +1,4 @@
+import type { HandleReason } from '@/features/account/data-access/edge-account'
 import type { HandleProblem } from '@/features/account/util/handle'
 
 // Sign-in speaks the language the person picks on its first screen: Ukrainian, otherwise English.
@@ -15,10 +16,14 @@ export interface OnboardingCopy {
   handleLabel: string
   checking: string
   free: (handle: string) => string
-  taken: string
-  reserved: string
+  /** Why a handle is not free, in plain words: never Edge's code (B-09). */
+  unavailable: Record<HandleReason, string>
   freeVariants: string
   problems: Record<HandleProblem, string>
+  /** A rule Edge names that this version of the app does not know yet. */
+  invalid: string
+  /** Edge asks to try again later: it cannot check names right now. */
+  later: string
   offline: string
   failed: string
   displayNameTitle: string
@@ -42,20 +47,29 @@ const EN: OnboardingCopy = {
   handleHint: 'Latin a–z, digits and _, 4–20 characters',
   handleLabel: 'Handle',
   handleTitle: 'Choose your handle',
+  invalid: 'This handle can’t be used',
   languageHint: 'Messages in other languages are translated into it.',
   languageTitle: 'Your language',
+  later: 'Can’t check handles right now. Try again in a minute.',
   next: 'Next',
   offline: 'You need the internet to reserve a handle.',
   privacy: 'Private: no phone number, under a pseudonym',
   problems: {
     characters: 'Only a–z, digits and _, 4–20',
+    double_underscore: 'Only one _ in a row',
     empty: 'Type the handle you want',
+    end: 'Don’t end with _',
+    start: 'Start with a letter',
     too_long: 'At most 20 characters',
     too_short: 'At least 4 characters',
   },
-  reserved: 'This handle is reserved',
   tagline: 'Life in your colors.',
-  taken: 'This handle is taken',
+  unavailable: {
+    held_for_skr: 'Held for the owner of the same .skr name',
+    look_alike: 'Too close to a taken handle',
+    reserved: 'This handle is reserved',
+    taken: 'This handle is taken',
+  },
 }
 
 const UK: OnboardingCopy = {
@@ -72,20 +86,29 @@ const UK: OnboardingCopy = {
   handleHint: 'Латиниця a–z, цифри, _, 4–20 символів',
   handleLabel: '@ім’я',
   handleTitle: 'Обери @ім’я',
+  invalid: 'Таке ім’я не підходить',
   languageHint: 'Повідомлення іншими мовами перекладаємо цією мовою.',
   languageTitle: 'Твоя мова',
+  later: 'Зараз не можу перевірити ім’я. Спробуй за хвилину.',
   next: 'Далі',
   offline: 'Потрібен інтернет, щоб зарезервувати ім’я.',
   privacy: 'Приватно: без номера телефону, під псевдонімом',
   problems: {
     characters: 'Лише a–z, цифри, _, 4–20',
+    double_underscore: 'Не більше одного _ поспіль',
     empty: 'Введи @ім’я, яке хочеш',
+    end: 'Без _ у кінці',
+    start: 'Почни з літери',
     too_long: 'Щонайбільше 20 символів',
     too_short: 'Щонайменше 4 символи',
   },
-  reserved: 'Це ім’я зарезервоване',
   tagline: 'Life in your colors.',
-  taken: 'Ім’я зайняте',
+  unavailable: {
+    held_for_skr: 'Тримаємо для власника такого ж .skr-імені',
+    look_alike: 'Надто схоже на зайняте ім’я',
+    reserved: 'Це ім’я зарезервоване',
+    taken: 'Ім’я зайняте',
+  },
 }
 
 export function onboardingCopy(language: string): OnboardingCopy {

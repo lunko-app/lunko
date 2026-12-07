@@ -9,6 +9,14 @@ describe('account profile', () => {
     expect(parseProfile(saved)).toEqual({ displayName: 'Аня К.', handle: 'anna_k', language: 'uk' })
   })
 
+  it('keeps a handle claimed before the newer rules, so its owner stays signed in', () => {
+    for (const handle of ['1anna', '_anna', 'an__na', 'anna_']) {
+      const saved = JSON.stringify({ displayName: 'Аня', handle, language: 'uk', v: 1 })
+
+      expect(parseProfile(saved)?.handle).toBe(handle)
+    }
+  })
+
   it('treats a damaged or foreign profile as no profile, so sign-in starts again', () => {
     expect(parseProfile(null)).toBeNull()
     expect(parseProfile('not json')).toBeNull()

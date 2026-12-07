@@ -3,6 +3,7 @@ import { getBase64Decoder } from '@solana/kit'
 import type { MessagingToken } from '@/adapters/messaging/xmtp'
 import { EDGE_URL } from '@/core/config'
 import { loadDeviceKey } from '@/features/account/data-access/device-key'
+import { type HandleProblem, problemOfRule } from '@/features/account/util/handle'
 import { SIGNED_MESSAGE } from '@/features/account/util/signed-messages'
 
 // Account calls to Lunko Edge. A request that acts for the account carries the device key's
@@ -30,9 +31,31 @@ export class EdgeError extends Error {
   }
 }
 
+/**
+ * Lunko Edge asks to try again later: it cannot check names on the network right now
+ * (`503 name_check_unavailable`), or this phone asked too often (`429`). Both say when, in `retry-after`.
+ */
+export class EdgeBusyError extends EdgeError {
+  constructor(
+    status: number,
+    code: string,
+    readonly retryAfterSeconds: number | null,
+  ) {
+    super(status, code)
+    this.name = 'EdgeBusyError'
+  }
+}
+
 interface EdgeAnswer {
   status: number
   body: Record<string, unknown>
+  /** Seconds from the `retry-after` header, when Edge sends one. */
+  retryAfter: number | null
+}
+
+function retryAfterOf(value: string | null): number | null {
+  const seconds = Number(value)
+  return value !== null && Number.isFinite(seconds) && seconds > 0 ? seconds : null
 }
 
 async function callEdge(path: string, init: { method: 'GET' | 'POST'; body?: unknown; signal?: AbortSignal }) {
@@ -50,6 +73,7 @@ async function callEdge(path: string, init: { method: 'GET' | 'POST'; body?: unk
     const body: unknown = await response.json().catch(() => null)
     const answer: EdgeAnswer = {
       body: body && typeof body === 'object' ? (body as Record<string, unknown>) : {},
+      retryAfter: retryAfterOf(response.headers.get('retry-after')),
       status: response.status,
     }
     return answer
@@ -63,17 +87,41 @@ async function callEdge(path: string, init: { method: 'GET' | 'POST'; body?: unk
 }
 
 function refused(answer: EdgeAnswer): EdgeError {
-  return new EdgeError(answer.status, typeof answer.body.error === 'string' ? answer.body.error : 'unknown')
+  const code = typeof answer.body.error === 'string' ? answer.body.error : 'unknown'
+  // "Try again later" is an answer about now, not a refusal: the screen says so in plain words.
+  if (answer.status === 503 || answer.status === 429) return new EdgeBusyError(answer.status, code, answer.retryAfter)
+  return new EdgeError(answer.status, code)
 }
 
-export type HandleAvailability = { available: true } | { available: false; reason: 'taken' | 'reserved' }
+/** Why Edge says a handle is not free: taken, kept back, too close to a taken one, or held for its `.skr` owner. */
+export type HandleReason = 'taken' | 'reserved' | 'look_alike' | 'held_for_skr'
+
+const HANDLE_REASONS: readonly HandleReason[] = ['taken', 'reserved', 'look_alike', 'held_for_skr']
+
+function reasonOf(value: unknown): HandleReason | null {
+  return HANDLE_REASONS.find((reason) => reason === value) ?? null
+}
+
+/** A handle Edge's rules refuse, with the rule the app can name (null for one it does not know yet). */
+function invalidHandle(answer: EdgeAnswer, handle: string): { reason: 'invalid'; rule: HandleProblem | null } | null {
+  if (answer.status !== 400 || answer.body.error !== 'invalid_handle') return null
+  return { reason: 'invalid', rule: problemOfRule(answer.body.rule, handle) }
+}
+
+export type HandleAvailability =
+  | { available: true }
+  | { available: false; reason: HandleReason }
+  | { available: false; reason: 'invalid'; rule: HandleProblem | null }
 
 /** Whether a handle with the right format is free. Edge answers without knowing who asks. */
 export async function checkHandle(handle: string, signal?: AbortSignal): Promise<HandleAvailability> {
   const answer = await callEdge(`/names/${encodeURIComponent(handle)}`, { method: 'GET', signal })
+  const invalid = invalidHandle(answer, handle)
+  if (invalid) return { available: false, ...invalid }
   if (answer.status !== 200 || typeof answer.body.available !== 'boolean') throw refused(answer)
   if (answer.body.available) return { available: true }
-  return { available: false, reason: answer.body.reason === 'reserved' ? 'reserved' : 'taken' }
+  // A reason this version does not know yet still means "not free".
+  return { available: false, reason: reasonOf(answer.body.reason) ?? 'taken' }
 }
 
 /** The device key's proof for one action: a fresh challenge from Edge, signed with `message`. */
@@ -90,8 +138,8 @@ export type ClaimResult =
   | { status: 'already_yours'; handle: string }
   /** This device key registered another handle earlier; a key has one handle. */
   | { status: 'key_has_name'; handle: string }
-  | { status: 'taken' }
-  | { status: 'reserved' }
+  | { status: HandleReason }
+  | { status: 'invalid'; rule: HandleProblem | null }
 
 /** Registers `handle` for this phone's device key. Two claims of one handle never both succeed. */
 export async function claimHandle(handle: string): Promise<ClaimResult> {
@@ -104,10 +152,12 @@ export async function claimHandle(handle: string): Promise<ClaimResult> {
       : { handle: registered, status: 'already_yours' }
   }
   if (answer.status === 409) {
-    if (answer.body.error === 'taken') return { status: 'taken' }
-    if (answer.body.error === 'reserved') return { status: 'reserved' }
+    const reason = reasonOf(answer.body.error)
+    if (reason) return { status: reason }
     if (answer.body.error === 'key_has_name' && registered) return { handle: registered, status: 'key_has_name' }
   }
+  const invalid = invalidHandle(answer, handle)
+  if (invalid) return { rule: invalid.rule, status: 'invalid' }
   throw refused(answer)
 }
 
