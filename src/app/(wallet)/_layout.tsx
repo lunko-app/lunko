@@ -1,49 +1,21 @@
 import { Stack } from 'expo-router/stack'
 
-import { ClusterUiMoneyMode } from '@/features/cluster/ui/cluster-ui-money-mode'
-import { useTheme } from '@/features/shell/data-access/use-theme'
-import { ShellUiHeaderTitle } from '@/features/shell/ui/shell-ui-page-header'
+import { usePalette } from '@/ui/look'
+import { stackOptions } from '@/ui/stack'
 
-export default function WalletLayout() {
-  const { foregroundColor, navigationHeaderOptions, tintColor } = useTheme()
+export const unstable_settings = { anchor: 'index' }
 
+// Money and everything opened from it draw their own tops: the large title, the Market header,
+// an asset page, the swap screen and the activity list.
+export default function MoneyLayout() {
+  const palette = usePalette()
   return (
-    <Stack
-      screenOptions={{
-        gestureEnabled: true,
-        ...navigationHeaderOptions,
-      }}
-    >
-      <Stack.Screen
-        name="index"
-        options={{
-          headerRight: () => <ClusterUiMoneyMode />,
-          headerTitle: () => (
-            <ShellUiHeaderTitle
-              foregroundColor={foregroundColor}
-              icon="wallet-outline"
-              tintColor={tintColor}
-              title="Money"
-            />
-          ),
-          title: 'Money',
-        }}
-      />
-      <Stack.Screen
-        name="activity"
-        options={{
-          headerRight: () => <ClusterUiMoneyMode />,
-          headerTitle: () => (
-            <ShellUiHeaderTitle
-              foregroundColor={foregroundColor}
-              icon="time-outline"
-              tintColor={tintColor}
-              title="Activity"
-            />
-          ),
-          title: 'Activity',
-        }}
-      />
+    <Stack screenOptions={{ gestureEnabled: true, ...stackOptions(palette), headerShown: false }}>
+      <Stack.Screen name="index" />
+      <Stack.Screen name="market" />
+      <Stack.Screen name="asset" />
+      <Stack.Screen name="swap" />
+      <Stack.Screen name="activity" />
     </Stack>
   )
 }

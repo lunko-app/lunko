@@ -3,6 +3,7 @@ import Constants from 'expo-constants'
 interface LunkoExtra {
   deviceTools?: boolean
   edgeUrl?: string
+  marketEdgeUrl?: string
   identityUri?: string
   miaInbox?: string
   xmtpTestBot?: string
@@ -30,6 +31,12 @@ export const SIGN_IN_DOMAIN = new URL(IDENTITY_URI).host
 
 /** Base URL of the Lunko Edge server. */
 export const EDGE_URL = (extra.edgeUrl ?? 'https://lunko-edge.vercel.app').replace(/\/$/, '')
+
+/**
+ * Market data and swap quotes. The same Edge as everything else, unless a development build points
+ * them at a local Edge that already has routes the hosted one does not.
+ */
+export const MARKET_EDGE_URL = (extra.marketEdgeUrl ?? EDGE_URL).replace(/\/$/, '')
 
 /**
  * Solana JSON-RPC through Lunko Edge, which forwards an allowlist of methods. Provider addresses

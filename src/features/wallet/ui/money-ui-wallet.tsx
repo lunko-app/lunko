@@ -1,0 +1,169 @@
+import type { Account } from '@wallet-ui/react-native-kit'
+import { useState } from 'react'
+import { StyleSheet, View } from 'react-native'
+
+import { PayUiLine } from '@/features/pay/ui/pay-ui-parts'
+import { useWalletLink } from '@/features/wallet/data-access/use-wallet-link'
+import { MONEY_COPY } from '@/features/wallet/money-copy'
+import { formatError } from '@/features/wallet/util/format-error'
+import { isWalletClosedByPerson } from '@/features/wallet/util/wallet-errors'
+import { useCopy } from '@/i18n/language'
+import { Button, LinkText } from '@/ui/button'
+import { Icon } from '@/ui/icon'
+import { radius, space, usePalette } from '@/ui/look'
+import { InfoButton } from '@/ui/sheet'
+import { Card } from '@/ui/surface'
+import { Txt } from '@/ui/text'
+
+// The connected wallet: its name, the link to the person's @name, the Seeker badge and disconnect.
+// The address waits under (i), ready to copy (B-09). The badge and the `.skr` name are shown only
+// after Edge checked them for this very account (H-07).
+
+type Problem = { text: string; tone: 'caution' | 'danger' } | null
+
+export function MoneyUiWallet({ account, disconnect }: { account: Account; disconnect: () => Promise<void> }) {
+  const copy = useCopy(MONEY_COPY)
+  const palette = usePalette()
+  const { badge, handle, identity, link, linked } = useWalletLink()
+  const [problem, setProblem] = useState<Problem>(null)
+  const [disconnecting, setDisconnecting] = useState(false)
+  const isLinked = linked?.address === account.address
+  const seeker = isLinked ? identity.data : undefined
+  const subtitle = isLinked && handle ? [copy.linked(handle), seeker?.skr].filter(Boolean).join(' · ') : null
+
+  async function handleDisconnect() {
+    if (disconnecting) return
+    setProblem(null)
+    setDisconnecting(true)
+    try {
+      await disconnect()
+    } catch (error) {
+      // The screen gets a plain sentence; the technical reason goes to the device log only (B-09).
+      console.warn('Wallet disconnect failed:', formatError(error))
+      setProblem({ text: copy.disconnectFailed, tone: 'danger' })
+    } finally {
+      setDisconnecting(false)
+    }
+  }
+
+  function handleLink() {
+    setProblem(null)
+    link.mutate(undefined, {
+      onError: (error) => {
+        if (isWalletClosedByPerson(error)) {
+          setProblem({ text: copy.linkClosed, tone: 'caution' })
+          return
+        }
+        console.warn('Wallet link failed:', formatError(error))
+        setProblem({ text: copy.linkFailed, tone: 'danger' })
+      },
+    })
+  }
+
+  function handleBadge(show: boolean) {
+    setProblem(null)
+    badge.mutate(show, {
+      onError: (error) => {
+        console.warn('Seeker badge failed:', formatError(error))
+        setProblem({ text: copy.seekerFailed, tone: 'danger' })
+      },
+      onSuccess: (result) => {
+        if (result.status === 'no_token') setProblem({ text: copy.seekerNone, tone: 'caution' })
+        else if (result.status === 'token_in_use') setProblem({ text: copy.seekerInUse, tone: 'caution' })
+      },
+    })
+  }
+
+  return (
+    <Card level={1} style={styles.card}>
+      <View style={styles.head}>
+        <View style={[styles.badge, { backgroundColor: palette.sunken }]}>
+          <Icon color={palette.text} name="wallet" size={20} />
+        </View>
+        <View style={styles.flex}>
+          <Txt numberOfLines={1} variant="bodyStrong">
+            {account.label ?? copy.wallet}
+          </Txt>
+          {subtitle ? (
+            <Txt numberOfLines={1} tone="secondary" variant="subhead">
+              {subtitle}
+            </Txt>
+          ) : null}
+        </View>
+        <InfoButton
+          accessibilityLabel={copy.address}
+          body={copy.walletInfo}
+          rows={[{ label: copy.address, value: account.address }]}
+          title={copy.wallet}
+        />
+      </View>
+
+      {handle && !isLinked ? (
+        <View style={styles.line}>
+          <Button disabled={link.isPending} kind="secondary" onPress={handleLink} size="small" style={styles.flex}>
+            {link.isPending ? copy.linking : copy.linkTo(handle)}
+          </Button>
+          <InfoButton body={copy.linkInfo} title={copy.linkTo(handle)} />
+        </View>
+      ) : null}
+
+      {isLinked ? (
+        seeker?.seeker ? (
+          <View style={styles.line}>
+            {/* Shown only after the person's own tap and Edge's check of the Genesis Token (H-07). */}
+            <View style={[styles.pill, { backgroundColor: palette.mood.calm.tint }]}>
+              <Icon color={palette.mood.calm.text} filled name="seal-check" size={14} />
+              <Txt color={palette.mood.calm.text} variant="caption">
+                Seeker
+              </Txt>
+            </View>
+            <LinkText onPress={() => handleBadge(false)}>{copy.seekerHide}</LinkText>
+          </View>
+        ) : (
+          <View style={styles.line}>
+            <Button
+              disabled={badge.isPending || identity.isPending}
+              kind="ghost"
+              onPress={() => handleBadge(true)}
+              size="small"
+              style={styles.flex}
+            >
+              {badge.isPending ? copy.seekerChecking : copy.seekerShow}
+            </Button>
+            <InfoButton body={copy.seekerInfo} title={copy.seekerShow} />
+          </View>
+        )
+      ) : null}
+
+      {problem ? <PayUiLine text={problem.text} tone={problem.tone} /> : null}
+
+      <Button
+        disabled={disconnecting}
+        icon="sign-out"
+        kind="ghost"
+        onPress={() => void handleDisconnect()}
+        size="small"
+        style={styles.disconnect}
+      >
+        {disconnecting ? copy.disconnecting : copy.disconnect}
+      </Button>
+    </Card>
+  )
+}
+
+const styles = StyleSheet.create({
+  badge: { alignItems: 'center', borderRadius: radius.sm, height: 40, justifyContent: 'center', width: 40 },
+  card: { gap: space[3] },
+  disconnect: { alignSelf: 'flex-start' },
+  flex: { flex: 1 },
+  head: { alignItems: 'center', flexDirection: 'row', gap: space[3] },
+  line: { alignItems: 'center', flexDirection: 'row', gap: space[3] },
+  pill: {
+    alignItems: 'center',
+    borderRadius: radius.pill,
+    flexDirection: 'row',
+    gap: space[1],
+    paddingHorizontal: space[2],
+    paddingVertical: 2,
+  },
+})

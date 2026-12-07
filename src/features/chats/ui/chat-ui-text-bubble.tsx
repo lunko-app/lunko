@@ -1,26 +1,39 @@
-import Ionicons from '@expo/vector-icons/Ionicons'
-import { Button } from 'heroui-native/button'
 import { useState } from 'react'
-import { Pressable, Text, View } from 'react-native'
+import { Pressable, StyleSheet, View } from 'react-native'
 
 import type { MessagingText } from '@/adapters/messaging/xmtp'
 import { TRANSLATE_WITH_GOOGLE } from '@/adapters/translate/google-attribution'
+import { useReaderLanguage } from '@/features/account/data-access/account-store'
+import { CHATS_COPY, languageNameIn } from '@/features/chats/chats-copy'
 import { useTranslatedText } from '@/features/chats/data-access/use-translated-text'
 import { ChatUiGoogleBadge } from '@/features/chats/ui/chat-ui-google-badge'
-import { useReaderLanguage } from '@/features/account/data-access/account-store'
 import { languageName } from '@/features/chats/util/reader-language'
-import { ShellUiInfo } from '@/features/shell/ui/shell-ui-info'
+import { useFeatures } from '@/features/my-lunko/data-access/features-store'
+import { useCopy, useUiLanguage } from '@/i18n/language'
+import { Button } from '@/ui/button'
+import { Icon } from '@/ui/icon'
+import { radius, space, usePalette } from '@/ui/look'
+import { InfoButton } from '@/ui/sheet'
+import { Txt } from '@/ui/text'
+
+// A text message. Incoming texts are translated on this phone into the reader's language (A-05):
+// the text never leaves the phone, the bubble says so and one tap shows the original.
 
 function time(date: Date) {
-  return date.toLocaleTimeString([], { hour: '2-digit', hour12: false, minute: '2-digit' })
+  return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
 }
 
 export function ChatUiTextBubble({ text }: { text: MessagingText }) {
+  const palette = usePalette()
   if (text.fromMe) {
     return (
-      <View className="max-w-[85%] self-end rounded-2xl rounded-br-md bg-sky-600 px-3 py-2">
-        <Text className="text-base text-white">{text.text}</Text>
-        <Text className="mt-1 self-end text-[11px] text-sky-100">{time(text.sentAt)}</Text>
+      <View style={[styles.bubble, styles.out, { backgroundColor: palette.bubbleOut }]}>
+        <Txt color={palette.bubbleText} variant="body">
+          {text.text}
+        </Txt>
+        <Txt align="right" color={palette.bubbleMeta} tabular variant="caption" weight={500}>
+          {time(text.sentAt)}
+        </Txt>
       </View>
     )
   }
@@ -28,65 +41,121 @@ export function ChatUiTextBubble({ text }: { text: MessagingText }) {
 }
 
 function IncomingBubble({ text }: { text: MessagingText }) {
-  const { download, translation } = useTranslatedText(text.text, true)
+  const features = useFeatures()
+  const { download, translation } = useTranslatedText(text.text, features.translate)
   const readerLanguage = useReaderLanguage()
+  const lang = useUiLanguage()
+  const copy = useCopy(CHATS_COPY)
+  const palette = usePalette()
   const [showOriginal, setShowOriginal] = useState(false)
-  const translated = translation.status === 'translated'
+  const translated = features.translate && translation.status === 'translated'
+  const translateTone = palette.mood.translate
+  const name = (code: string) => languageNameIn(lang, code, languageName)
 
   return (
-    <View className="max-w-[85%] gap-1 self-start rounded-2xl rounded-bl-md bg-neutral-100 px-3 py-2 dark:bg-neutral-800">
-      <Text className="text-base text-neutral-900 dark:text-white">{translated ? translation.text : text.text}</Text>
+    <View
+      style={[
+        styles.bubble,
+        styles.in,
+        {
+          backgroundColor: palette.bubbleIn,
+          borderColor: palette.dark ? 'transparent' : palette.border,
+          boxShadow: palette.dark ? undefined : '0px 1px 2px 0px #4C2FA00F',
+        },
+      ]}
+    >
+      <Txt color={palette.bubbleText} variant="body">
+        {translated && translation.status === 'translated' ? translation.text : text.text}
+      </Txt>
 
-      {translation.status === 'checking' || translation.status === 'translating' ? (
-        <View className="flex-row items-center gap-1">
-          <Ionicons color="#7C3AED" name="language-outline" size={14} />
-          <Text className="text-xs text-violet-700 dark:text-violet-300">
-            Translating on this phone into {languageName(readerLanguage)}…
-          </Text>
+      {features.translate && (translation.status === 'checking' || translation.status === 'translating') ? (
+        <View style={styles.line}>
+          <Icon color={translateTone.text} name="translate" size={14} />
+          <Txt color={translateTone.text} variant="footnote">
+            {copy.translating(name(readerLanguage))}
+          </Txt>
         </View>
       ) : null}
 
       {translated ? (
-        <View className="gap-1.5">
+        <View style={styles.translated}>
           {/* The label says the phone made the translation; one tap shows the original. */}
-          <View className="flex-row flex-wrap items-center gap-1">
-            <Ionicons color="#7C3AED" name="language-outline" size={14} />
-            <Text className="text-xs text-violet-700 dark:text-violet-300">Translated on device ·</Text>
-            <Pressable accessibilityRole="button" hitSlop={8} onPress={() => setShowOriginal((value) => !value)}>
-              <Text className="text-xs font-semibold text-violet-700 underline dark:text-violet-300">
-                {showOriginal ? 'Hide original' : 'Show original'}
-              </Text>
+          <View style={styles.line}>
+            <Icon color={translateTone.text} name="translate" size={14} />
+            <Txt color={translateTone.text} variant="footnote">
+              {`${copy.translated} ·`}
+            </Txt>
+            <Pressable
+              accessibilityLabel={showOriginal ? copy.hideOriginalLabel : copy.showOriginalLabel}
+              accessibilityRole="button"
+              hitSlop={10}
+              onPress={() => setShowOriginal((value) => !value)}
+            >
+              <Txt color={translateTone.text} variant="footnote" weight={700}>
+                {showOriginal ? copy.hideOriginal : copy.showOriginal}
+              </Txt>
             </Pressable>
           </View>
-          {showOriginal ? <Text className="text-sm text-neutral-500 dark:text-neutral-400">{text.text}</Text> : null}
-          <ChatUiGoogleBadge />
+          {showOriginal ? (
+            <Txt color={palette.bubbleMeta} variant="subhead">
+              {text.text}
+            </Txt>
+          ) : null}
         </View>
       ) : null}
 
-      {translation.status === 'needs-model' || translation.status === 'downloading' ? (
-        <View className="gap-2 pt-1">
+      {features.translate && (translation.status === 'needs-model' || translation.status === 'downloading') ? (
+        <View style={styles.translated}>
           {/* The language pair stays on the bubble; how the download works waits under (i) (B-09). */}
-          <View className="flex-row items-center gap-1.5">
-            <Text className="text-xs text-neutral-500 dark:text-neutral-400">
-              {languageName(translation.source)} → {languageName(readerLanguage)}
-            </Text>
-            <ShellUiInfo
-              accessibilityLabel="How translation works"
-              body="Each language downloads once, up to about 60 MB. After that, translation happens on this phone, offline."
-              title="Translation on this phone"
-            />
+          <View style={styles.line}>
+            <Txt color={palette.bubbleMeta} variant="footnote">
+              {`${name(translation.source)} → ${name(readerLanguage)}`}
+            </Txt>
+            <InfoButton body={copy.translationInfo} size={16} title={copy.translationInfoTitle} />
           </View>
-          <Button isDisabled={translation.status === 'downloading'} size="sm" variant="outline" onPress={download}>
-            {translation.status === 'downloading' ? 'Downloading…' : TRANSLATE_WITH_GOOGLE}
+          <Button
+            icon="translate"
+            kind="secondary"
+            loading={translation.status === 'downloading'}
+            onPress={download}
+            size="small"
+          >
+            {translation.status === 'downloading' ? copy.downloading : TRANSLATE_WITH_GOOGLE}
           </Button>
         </View>
       ) : null}
 
-      {translation.status === 'unavailable' ? (
-        <Text className="text-xs text-neutral-500 dark:text-neutral-400">{translation.reason}</Text>
+      {features.translate && translation.status === 'unavailable' ? (
+        <View style={styles.line}>
+          <Icon color={palette.bubbleMeta} name="translate" size={14} />
+          <Txt color={palette.bubbleMeta} variant="footnote">
+            {copy.translationUnavailable}
+          </Txt>
+        </View>
       ) : null}
 
-      <Text className="self-end text-[11px] text-neutral-500 dark:text-neutral-400">{time(text.sentAt)}</Text>
+      {/* Google's mark sits on the same line as the time, so a translated bubble stays compact. */}
+      <View style={styles.footer}>
+        {translated ? <ChatUiGoogleBadge /> : null}
+        <Txt color={palette.bubbleMeta} style={styles.time} tabular variant="caption" weight={500}>
+          {time(text.sentAt)}
+        </Txt>
+      </View>
     </View>
   )
 }
+
+const styles = StyleSheet.create({
+  footer: { alignItems: 'center', flexDirection: 'row', gap: space[2], justifyContent: 'space-between' },
+  time: { marginLeft: 'auto' },
+  bubble: { gap: space[1], maxWidth: '85%', paddingHorizontal: space[3] + 2, paddingVertical: space[2] + 2 },
+  in: {
+    alignSelf: 'flex-start',
+    borderBottomLeftRadius: 6,
+    borderRadius: radius.bubble,
+    borderWidth: 1,
+  },
+  line: { alignItems: 'center', flexDirection: 'row', flexWrap: 'wrap', gap: space[1] },
+  out: { alignSelf: 'flex-end', borderBottomRightRadius: 6, borderRadius: radius.bubble },
+  translated: { gap: space[2], paddingTop: 2 },
+})

@@ -1,223 +1,259 @@
-import Ionicons from '@expo/vector-icons/Ionicons'
-import { Button } from 'heroui-native/button'
 import { useState } from 'react'
-import { Linking, Pressable, Text, View } from 'react-native'
+import { Linking, Pressable, StyleSheet, View } from 'react-native'
 
+import { ChatUiLivingCardDetails } from '@/features/chats/ui/chat-ui-living-card-details'
+import { MARKET_COPY } from '@/features/market/market-copy'
 import { useTokenCard, type TokenCardData } from '@/features/market/data-access/token-card'
+import { changeTone, LEVEL_ICON, levelTone, STATE_ICON, stateTone } from '@/features/market/ui/market-ui-tones'
+import { formatChange, formatClock, formatUsd } from '@/features/market/util/format'
 import {
-  CARD_STATE_TEXT,
   cardState,
-  type CardState,
+  cardStateText,
   explainCard,
-  formatPercent,
-  formatUsd,
   riskSignals,
-  type SignalLevel,
+  type RiskSignal,
 } from '@/features/market/util/risk-signals'
-import { ShellUiInfo } from '@/features/shell/ui/shell-ui-info'
+import { useCopy, useUiLanguage } from '@/i18n/language'
+import { Avatar } from '@/ui/avatar'
+import { Button } from '@/ui/button'
+import { Icon } from '@/ui/icon'
+import { radius, space, usePalette } from '@/ui/look'
+import { InfoButton } from '@/ui/sheet'
+import { Card } from '@/ui/surface'
+import { Txt } from '@/ui/text'
 
-// Living Colors of a card: the colour always comes with an icon and words (P-07, A-11).
-const STATE_LOOK: Record<
-  CardState,
-  { icon: keyof typeof Ionicons.glyphMap; color: string; box: string; text: string }
-> = {
-  calm: {
-    box: 'bg-emerald-50 dark:bg-emerald-950',
-    color: '#047857',
-    icon: 'leaf-outline',
-    text: 'text-emerald-800 dark:text-emerald-200',
-  },
-  caution: {
-    box: 'bg-amber-50 dark:bg-amber-950',
-    color: '#B45309',
-    icon: 'alert-circle-outline',
-    text: 'text-amber-800 dark:text-amber-200',
-  },
-  danger: {
-    box: 'bg-red-50 dark:bg-red-950',
-    color: '#B91C1C',
-    icon: 'warning-outline',
-    text: 'text-red-800 dark:text-red-200',
-  },
-}
+// The Living Card (A-10, A-11): the asset's price and its risk signals, with the source and "as
+// of". The message carries only the asset id; every reader fetches fresh data through Lunko Edge.
+// Living Colors tell the state, always with an icon and words.
 
-const LEVEL_LOOK: Record<SignalLevel, { icon: keyof typeof Ionicons.glyphMap; color: string; word: string }> = {
-  caution: { color: '#B45309', icon: 'alert-circle', word: 'Caution' },
-  danger: { color: '#B91C1C', icon: 'warning', word: 'Danger' },
-  ok: { color: '#047857', icon: 'checkmark-circle', word: 'OK' },
-  unknown: { color: '#6B7280', icon: 'help-circle', word: 'No data' },
-}
-
-function clock(iso: string) {
-  return new Date(iso).toLocaleTimeString([], { hour: '2-digit', hour12: false, minute: '2-digit' })
-}
-
-/** In a chat the card sits on one side like a message; on the Lens screen it takes the full width. */
-const WIDTH = { chat: 'w-[92%] self-start', screen: 'w-full' } as const
+/**
+ * In a chat the card sits on one side like a message; on a screen it takes the full width. On an
+ * asset page the page itself shows the name and the price, so the card starts with the signals.
+ */
+const WIDTH = {
+  asset: { width: '100%' },
+  chat: { alignSelf: 'flex-start', width: '92%' },
+  screen: { width: '100%' },
+} as const
 
 export function ChatUiLivingCard({ layout = 'chat', mint }: { layout?: keyof typeof WIDTH; mint: string }) {
   const query = useTokenCard(mint)
+  const copy = useCopy(MARKET_COPY)
+  const palette = usePalette()
   const width = WIDTH[layout]
 
   if (query.isPending) {
     return (
-      <View className={`${width} gap-2 rounded-2xl border border-neutral-200 p-4 dark:border-neutral-700`}>
-        <View className="flex-row items-center gap-2">
-          <Ionicons color="#0EA5E9" name="sparkles-outline" size={16} />
-          <Text className="text-sm text-sky-700 dark:text-sky-300">Lunko is thinking… reading market data</Text>
+      <Card style={[width, styles.gap]}>
+        <View style={styles.row}>
+          <Icon color={palette.mood.think.text} filled name="sparkle" size={18} />
+          <Txt color={palette.mood.think.text} variant="subhead">
+            {copy.thinking}
+          </Txt>
         </View>
-      </View>
+      </Card>
     )
   }
   if (query.isError) {
     return (
-      <View className={`${width} gap-2 rounded-2xl border border-neutral-200 p-4 dark:border-neutral-700`}>
-        <Text className="text-sm text-neutral-700 dark:text-neutral-300">Market data is not available right now.</Text>
-        <Button size="sm" variant="outline" onPress={() => void query.refetch()}>
-          Try again
+      <Card style={[width, styles.gap]}>
+        <Txt tone="secondary" variant="body">
+          {copy.unavailable}
+        </Txt>
+        <Button icon="arrow-clockwise" kind="secondary" onPress={() => void query.refetch()} size="small">
+          {copy.tryAgain}
         </Button>
-      </View>
+      </Card>
     )
   }
-  return <LoadedCard card={query.data} width={width} />
+  return <LoadedCard card={query.data} header={layout !== 'asset'} width={width} />
 }
 
-function LoadedCard({ card, width }: { card: TokenCardData; width: string }) {
+function LoadedCard({
+  card,
+  header,
+  width,
+}: {
+  card: TokenCardData
+  header: boolean
+  width: (typeof WIDTH)[keyof typeof WIDTH]
+}) {
+  const copy = useCopy(MARKET_COPY)
+  const lang = useUiLanguage()
+  const palette = usePalette()
   const [details, setDetails] = useState(false)
-  const signals = riskSignals(card)
+  const [showCalm, setShowCalm] = useState(false)
+  const signals = riskSignals(card, lang)
+  const attention = signals.filter((signal) => signal.level !== 'ok')
+  const calm = signals.filter((signal) => signal.level === 'ok')
   const state = cardState(signals)
-  const look = STATE_LOOK[state]
-  const [first, second] = explainCard(card, signals)
+  const tone = stateTone(palette, state)
+  const [first, second] = explainCard(card, signals, lang)
   const change = card.change24hPercent
+  const showSymbol = card.symbol && card.symbol.toLowerCase() !== card.name.toLowerCase()
+  const letter = Array.from(card.symbol || card.name)[0]?.toUpperCase() ?? '?'
 
   return (
-    <View
-      className={`${width} gap-3 rounded-2xl border border-neutral-200 bg-white p-4 dark:border-neutral-700 dark:bg-neutral-900`}
-    >
-      <View className="flex-row items-start justify-between gap-2">
-        <View className="flex-1">
-          <Text className="text-lg font-bold text-neutral-900 dark:text-white">{card.name}</Text>
-          <Text className="text-xs text-neutral-500" numberOfLines={1}>
-            {card.symbol && card.symbol.toLowerCase() !== card.name.toLowerCase() ? `${card.symbol} · ` : ''}Solana ·{' '}
-            {card.mint.slice(0, 4)}…{card.mint.slice(-4)}
-          </Text>
+    <Card style={[width, styles.gap]}>
+      {header ? (
+        <View style={styles.header}>
+          <Avatar label={letter} seed={card.mint} size={44} />
+          <View style={styles.title}>
+            <View style={styles.row}>
+              <Txt numberOfLines={1} style={styles.shrink} variant="title3">
+                {card.name}
+              </Txt>
+              {/* The address and the network live under (i), never on the card itself (B-09). */}
+              <InfoButton
+                rows={[
+                  { label: copy.network, value: 'Solana' },
+                  { label: copy.tokenAddress, value: card.mint },
+                ]}
+                size={18}
+                title={copy.aboutToken}
+              />
+            </View>
+            <Txt numberOfLines={1} tone="secondary" variant="footnote">
+              {showSymbol ? `${card.symbol} · Solana` : 'Solana'}
+            </Txt>
+          </View>
+          <View style={styles.price}>
+            <Txt tabular variant="title3">
+              {formatUsd(card.priceUsd, lang)}
+            </Txt>
+            {change !== null ? (
+              <View style={styles.row}>
+                <Icon color={changeTone(palette, change).color} name={changeTone(palette, change).icon} size={14} />
+                <Txt color={changeTone(palette, change).color} tabular variant="footnote">
+                  {`${formatChange(change, lang)} ${copy.in24h}`}
+                </Txt>
+              </View>
+            ) : null}
+          </View>
         </View>
-        <View className="items-end">
-          <Text className="text-base font-semibold text-neutral-900 dark:text-white">{formatUsd(card.priceUsd)}</Text>
-          {change !== null ? (
-            <Text className={change >= 0 ? 'text-xs text-emerald-700' : 'text-xs text-red-700'}>
-              {change >= 0 ? '▲' : '▼'} {Math.abs(change).toFixed(2)}% 24h
-            </Text>
-          ) : null}
-        </View>
-      </View>
+      ) : null}
 
-      <View className={`flex-row items-center gap-2 rounded-xl px-3 py-2 ${look.box}`}>
-        <Ionicons color={look.color} name={look.icon} size={18} />
-        <Text className={`flex-1 text-sm font-semibold ${look.text}`}>{CARD_STATE_TEXT[state]}</Text>
+      <View style={[styles.state, { backgroundColor: tone.tint }]}>
+        <Icon color={tone.text} filled name={STATE_ICON[state]} size={20} />
+        <Txt color={tone.text} style={styles.flex} variant="callout">
+          {cardStateText(state, lang)}
+        </Txt>
         {/* Terms such as GT Score or honeypot get their plain meaning one tap away (B-09). */}
-        <ShellUiInfo
-          accessibilityLabel="What the signals mean"
-          body="Risk signals, not a verdict."
+        <InfoButton
+          body={copy.signalsBody}
           rows={signals.map((signal) => ({ label: signal.label, value: signal.note }))}
-          title="What the signals mean"
+          title={copy.signalsTitle}
         />
       </View>
 
-      <Text className="text-sm leading-5 text-neutral-800 dark:text-neutral-200">
+      <Txt tone="secondary" variant="body">
         {first} {second}
-      </Text>
+      </Txt>
 
-      <View className="gap-1.5">
-        {signals.map((signal) => {
-          const level = LEVEL_LOOK[signal.level]
-          return (
-            <View className="flex-row items-center gap-2" key={signal.id}>
-              <Ionicons accessibilityLabel={level.word} color={level.color} name={level.icon} size={16} />
-              <Text className="flex-1 text-sm text-neutral-700 dark:text-neutral-300">{signal.label}</Text>
-              <Text className="text-sm font-medium text-neutral-900 dark:text-white">{signal.value}</Text>
-              {/* "No data" is already the value; the level word would only repeat it. */}
-              <Text className="w-14 text-right text-xs" style={{ color: level.color }}>
-                {signal.level === 'unknown' ? '' : level.word}
-              </Text>
-            </View>
-          )
-        })}
+      {/* Signals that need a look stay open; the ones that are OK fold into one line (P-17). */}
+      <View style={styles.signals}>
+        {attention.map((signal) => (
+          <SignalRow key={signal.id} signal={signal} />
+        ))}
+        {calm.length > 0 ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ expanded: showCalm }}
+            onPress={() => setShowCalm((value) => !value)}
+            style={({ pressed }) => [styles.signal, styles.fold, pressed ? { opacity: 0.6 } : null]}
+          >
+            <Icon color={levelTone(palette, 'ok').text} filled name={LEVEL_ICON.ok} size={18} />
+            <Txt style={styles.flex} tone="secondary" variant="subhead">
+              {attention.length === 0 ? copy.calmAll(calm.length) : copy.calmMore(calm.length)}
+            </Txt>
+            <Icon color={palette.text3} name={showCalm ? 'caret-up' : 'caret-down'} size={16} />
+          </Pressable>
+        ) : null}
+        {showCalm ? calm.map((signal) => <SignalRow key={signal.id} signal={signal} />) : null}
       </View>
 
-      <Button size="sm" variant="outline" onPress={() => setDetails((value) => !value)}>
-        {details ? 'Hide details' : 'Details'}
+      <Button
+        icon={details ? 'caret-up' : 'list-checks'}
+        kind="secondary"
+        onPress={() => setDetails((value) => !value)}
+        size="small"
+      >
+        {details ? copy.hideDetails : copy.details}
       </Button>
-      {details ? <CardDetails card={card} /> : null}
+      {details ? <ChatUiLivingCardDetails card={card} /> : null}
 
-      <View className="gap-1 border-t border-neutral-200 pt-2 dark:border-neutral-700">
-        <Text className="text-xs text-neutral-600 dark:text-neutral-400">
-          As of {clock(card.asOf)} · Risk signals, not a verdict
-        </Text>
+      <View style={styles.footer}>
+        <Txt tone="tertiary" variant="footnote">
+          {`${copy.asOf(formatClock(card.asOf))} · ${copy.notVerdict}`}
+        </Txt>
         {card.attribution.map((line) => (
-          <Pressable accessibilityRole="link" key={line.url} onPress={() => void Linking.openURL(line.url)}>
-            <Text className="text-xs text-sky-700 underline dark:text-sky-300">{line.text}</Text>
+          <Pressable accessibilityRole="link" hitSlop={6} key={line.url} onPress={() => void Linking.openURL(line.url)}>
+            <Txt style={styles.link} tone="tertiary" variant="footnote">
+              {line.text}
+            </Txt>
           </Pressable>
         ))}
       </View>
+    </Card>
+  )
+}
+
+function SignalRow({ signal }: { signal: RiskSignal }) {
+  const copy = useCopy(MARKET_COPY)
+  const palette = usePalette()
+  const look = levelTone(palette, signal.level)
+  const word = copy.level[signal.level]
+  return (
+    <View style={styles.signal}>
+      {/* Missing data is a caution ("little data"): the same colour and word, a question mark. */}
+      <Icon
+        accessibilityLabel={signal.missing ? `${word}: ${copy.littleData}` : word}
+        color={look.text}
+        filled={!signal.missing}
+        name={signal.missing ? 'question' : LEVEL_ICON[signal.level]}
+        size={18}
+      />
+      <Txt numberOfLines={2} style={styles.flex} tone="secondary" variant="subhead">
+        {signal.label}
+      </Txt>
+      <Txt tabular variant="subhead" weight={700}>
+        {signal.value}
+      </Txt>
+      <View style={[styles.level, { backgroundColor: look.tint }]}>
+        <Txt color={look.text} numberOfLines={1} variant="caption">
+          {word}
+        </Txt>
+      </View>
     </View>
   )
 }
 
-function Bar({ label, value }: { label: string; value: number | null }) {
-  return (
-    <View className="gap-0.5">
-      <View className="flex-row justify-between">
-        <Text className="text-xs text-neutral-600 dark:text-neutral-400">{label}</Text>
-        <Text className="text-xs font-medium text-neutral-900 dark:text-white">{formatPercent(value)}</Text>
-      </View>
-      <View className="h-1.5 overflow-hidden rounded-full bg-neutral-200 dark:bg-neutral-700">
-        <View
-          className="h-1.5 rounded-full bg-sky-600"
-          style={{ width: `${Math.min(100, Math.max(0, value ?? 0))}%` }}
-        />
-      </View>
-    </View>
-  )
-}
-
-function CardDetails({ card }: { card: TokenCardData }) {
-  return (
-    <View className="gap-3">
-      <View className="gap-1.5">
-        <Text className="text-sm font-semibold text-neutral-900 dark:text-white">
-          Holders · {card.holders.count === null ? 'No data' : card.holders.count.toLocaleString('en-US')}
-        </Text>
-        <Bar label="Top 10" value={card.holders.top10} />
-        <Bar label="Holders 11–20" value={card.holders.top11to20} />
-        <Bar label="Holders 21–40" value={card.holders.top21to40} />
-        <Bar label="Everyone else" value={card.holders.rest} />
-      </View>
-      <View className="gap-1.5">
-        <Text className="text-sm font-semibold text-neutral-900 dark:text-white">
-          Liquidity · {formatUsd(card.liquidityUsd)} · 24h volume {formatUsd(card.volume24hUsd)}
-        </Text>
-        {card.pools.length === 0 ? (
-          <Text className="text-xs text-neutral-500">No data</Text>
-        ) : (
-          card.pools.map((pool) => (
-            <View className="gap-0.5" key={`${pool.name}:${pool.dex ?? ''}`}>
-              <Text className="text-xs font-medium text-neutral-900 dark:text-white">
-                {pool.name}
-                {pool.dex ? ` · ${pool.dex}` : ''}
-              </Text>
-              <Text className="text-xs text-neutral-600 dark:text-neutral-400">
-                Liquidity {formatUsd(pool.liquidityUsd)} · 24h volume {formatUsd(pool.volume24hUsd)} · buys{' '}
-                {pool.buys24h ?? 'No data'} · sells {pool.sells24h ?? 'No data'}
-              </Text>
-            </View>
-          ))
-        )}
-      </View>
-      <Text className="text-xs text-neutral-600 dark:text-neutral-400">
-        Market cap {formatUsd(card.marketCapUsd)} · GT Score{' '}
-        {card.gtScore === null ? 'No data' : Math.round(card.gtScore)}
-      </Text>
-    </View>
-  )
-}
+const styles = StyleSheet.create({
+  flex: { flex: 1 },
+  fold: { minHeight: 36 },
+  footer: { gap: space[1], paddingTop: space[1] },
+  gap: { gap: space[3] },
+  header: { alignItems: 'center', flexDirection: 'row', gap: space[3] },
+  link: { textDecorationLine: 'underline' },
+  level: {
+    alignItems: 'center',
+    borderRadius: radius.pill,
+    minWidth: 64,
+    paddingHorizontal: space[2],
+    paddingVertical: 2,
+  },
+  price: { alignItems: 'flex-end', gap: 2 },
+  row: { alignItems: 'center', flexDirection: 'row', gap: space[1] },
+  shrink: { flexShrink: 1 },
+  signal: { alignItems: 'center', flexDirection: 'row', gap: space[2], minHeight: 28 },
+  signals: { gap: space[1] },
+  state: {
+    alignItems: 'center',
+    borderRadius: radius.sm,
+    flexDirection: 'row',
+    gap: space[2],
+    paddingHorizontal: space[3],
+    paddingVertical: space[2] + 2,
+  },
+  title: { flex: 1, gap: 2 },
+})

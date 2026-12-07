@@ -1,224 +1,203 @@
-import Ionicons from '@expo/vector-icons/Ionicons'
 import { getExplorerUrl, useMobileWallet } from '@wallet-ui/react-native-kit'
 import type { Account } from '@wallet-ui/react-native-kit'
-import { Button } from 'heroui-native/button'
-import { Card } from 'heroui-native/card'
-import { Chip } from 'heroui-native/chip'
-import { Text, View } from 'react-native'
+import { useRouter } from 'expo-router'
+import { StyleSheet, View } from 'react-native'
 
 import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
-import { useTheme } from '@/features/shell/data-access/use-theme'
-import { ShellUiInfo } from '@/features/shell/ui/shell-ui-info'
-import { ShellUiNotice } from '@/features/shell/ui/shell-ui-notice'
-import { ShellUiPage } from '@/features/shell/ui/shell-ui-page'
+import { PayUiLine, useWalletConnect } from '@/features/pay/ui/pay-ui-parts'
 import { useGetTransactionSignatures } from '@/features/wallet/data-access/use-get-transaction-signatures'
-import { WalletUiConnectButton } from '@/features/wallet/ui/wallet-ui-connect-button'
-import { formatError } from '@/features/wallet/util/format-error'
+import { MONEY_COPY, type MoneyCopy } from '@/features/wallet/money-copy'
+import { useCopy, type UiLanguage, useUiLanguage } from '@/i18n/language'
+import { Button, IconButton } from '@/ui/button'
+import { Icon } from '@/ui/icon'
+import { radius, space, usePalette } from '@/ui/look'
+import { InfoButton } from '@/ui/sheet'
+import { Card, Screen, SectionTitle } from '@/ui/surface'
+import { Txt } from '@/ui/text'
 
-type WalletActivityGroup = {
-  dateKey: string
-  title: string
-  transactions: WalletActivityTransaction[]
+// The wallet's latest operations, by day. The network's record stays one tap away under (i),
+// never as a code on the screen (B-09).
+
+type Operation = NonNullable<ReturnType<typeof useGetTransactionSignatures>['data']>[number]
+type OperationState = 'done' | 'failed' | 'waiting'
+
+const MONTHS: Record<UiLanguage, readonly string[]> = {
+  en: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
+  uk: ['січ.', 'лют.', 'бер.', 'квіт.', 'трав.', 'черв.', 'лип.', 'серп.', 'вер.', 'жовт.', 'лист.', 'груд.'],
 }
 
-type WalletActivityTransaction = NonNullable<ReturnType<typeof useGetTransactionSignatures>['data']>[number]
-
-const dateFormatter = new Intl.DateTimeFormat(undefined, {
-  day: 'numeric',
-  month: 'short',
-  year: 'numeric',
-})
-
-const timeFormatter = new Intl.DateTimeFormat(undefined, {
-  hour: 'numeric',
-  minute: '2-digit',
-})
-
-function formatDate(blockTime: WalletActivityTransaction['blockTime']) {
-  if (blockTime === null) {
-    return 'Unknown date'
-  }
-
-  return dateFormatter.format(new Date(Number(blockTime) * 1000))
+function dateOf(operation: Operation): Date | null {
+  return operation.blockTime === null ? null : new Date(Number(operation.blockTime) * 1000)
 }
 
-function formatTime(blockTime: WalletActivityTransaction['blockTime']) {
-  if (blockTime === null) {
-    return 'Time unknown'
-  }
-
-  return timeFormatter.format(new Date(Number(blockTime) * 1000))
+function dayText(date: Date | null, lang: UiLanguage, copy: MoneyCopy): string {
+  if (!date) return copy.unknownDate
+  const month = MONTHS[lang][date.getMonth()] ?? ''
+  return lang === 'uk'
+    ? `${date.getDate()} ${month} ${date.getFullYear()}`
+    : `${month} ${date.getDate()}, ${date.getFullYear()}`
 }
 
-function getDateKey(blockTime: WalletActivityTransaction['blockTime']) {
-  if (blockTime === null) {
-    return 'unknown'
-  }
-
-  // The heading shows the reader's local date, so the group key must be local too: a UTC key splits
-  // one local day in two (a transfer at 01:10 in Kyiv is still the previous day in UTC).
-  const date = new Date(Number(blockTime) * 1000)
-  return `${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate()}`
+function timeText(date: Date | null): string {
+  if (!date) return '—'
+  return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
 }
 
-function groupTransactionsByDate(transactions: readonly WalletActivityTransaction[]) {
-  return transactions.reduce<WalletActivityGroup[]>((groups, transaction) => {
-    const dateKey = getDateKey(transaction.blockTime)
-    const lastGroup = groups[groups.length - 1]
-
-    if (lastGroup?.dateKey === dateKey) {
-      lastGroup.transactions.push(transaction)
-      return groups
-    }
-
-    groups.push({
-      dateKey,
-      title: formatDate(transaction.blockTime),
-      transactions: [transaction],
-    })
-    return groups
-  }, [])
+// The heading shows the reader's local date, so the group key is local too: a UTC key would split
+// one local day in two.
+function dayKey(date: Date | null): string {
+  return date ? `${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate()}` : 'unknown'
 }
 
-function getTransactionStatus(transaction: WalletActivityTransaction): {
-  color: 'danger' | 'default' | 'success'
-  label: string
-} {
-  if (transaction.err) {
-    return { color: 'danger', label: 'Failed' }
-  }
-
+function stateOf(operation: Operation): OperationState {
+  if (operation.err) return 'failed'
   // Plain words for the network's confirmation levels (B-09).
-  if (transaction.confirmationStatus === 'finalized' || transaction.confirmationStatus === 'confirmed') {
-    return { color: 'success', label: 'Done' }
-  }
-
-  return { color: 'default', label: 'Waiting' }
+  return operation.confirmationStatus === 'finalized' || operation.confirmationStatus === 'confirmed'
+    ? 'done'
+    : 'waiting'
 }
 
 export function WalletFeatureActivity() {
-  const wallet = useMobileWallet()
-  const { account, connect } = wallet
+  const copy = useCopy(MONEY_COPY)
+  const router = useRouter()
+  const { account, connect } = useMobileWallet()
+  const connection = useWalletConnect(connect)
 
   return (
-    <ShellUiPage>
+    <Screen
+      header={
+        <View style={styles.header}>
+          <IconButton accessibilityLabel={copy.back} icon="caret-left" onPress={() => router.back()} />
+          <Txt accessibilityRole="header" style={styles.flex} variant="title2">
+            {copy.activity}
+          </Txt>
+        </View>
+      }
+    >
       {account ? (
-        <WalletFeatureActivityList account={account} />
+        <ActivityList account={account} />
       ) : (
-        <WalletUiConnectButton connect={connect}>Connect Wallet</WalletUiConnectButton>
+        <Card style={styles.gap}>
+          <Txt tone="secondary" variant="body">
+            {copy.connectBody}
+          </Txt>
+          {connection.problem ? <PayUiLine text={connection.problem} tone="caution" /> : null}
+          <Button icon="wallet" loading={connection.connecting} onPress={() => void connection.connect()}>
+            {copy.connect}
+          </Button>
+        </Card>
       )}
-    </ShellUiPage>
+    </Screen>
   )
 }
 
-function WalletFeatureActivityList({ account }: { account: Account }) {
-  const { cluster } = useAppCluster()
-  const { tintColor } = useTheme()
+function ActivityList({ account }: { account: Account }) {
+  const copy = useCopy(MONEY_COPY)
+  const lang = useUiLanguage()
   const activity = useGetTransactionSignatures(account.address)
-  const transactions = activity.data
-  const groups = groupTransactionsByDate(transactions ?? [])
-  // A failed refetch keeps the last list, so say so rather than passing it off as current.
-  const isStale = transactions !== undefined && activity.isError
+  const operations = activity.data
+  // A failed refresh keeps the last list: say so rather than pass it off as current.
+  const stale = operations !== undefined && activity.isError
+
+  if (operations === undefined) {
+    if (activity.isError) {
+      return (
+        <Card style={styles.gap}>
+          <Txt tone="secondary" variant="body">
+            {copy.activityFailed}
+          </Txt>
+          <Button icon="arrow-clockwise" kind="secondary" onPress={() => void activity.refetch()} size="small">
+            {copy.tryAgain}
+          </Button>
+        </Card>
+      )
+    }
+    return <Card style={styles.placeholder}>{null}</Card>
+  }
+  if (operations.length === 0) {
+    return (
+      <Txt tone="secondary" variant="body">
+        {copy.activityEmpty}
+      </Txt>
+    )
+  }
+
+  const groups: { key: string; title: string; operations: Operation[] }[] = []
+  for (const operation of operations) {
+    const date = dateOf(operation)
+    const key = dayKey(date)
+    const last = groups.at(-1)
+    if (last?.key === key) last.operations.push(operation)
+    else groups.push({ key, operations: [operation], title: dayText(date, lang, copy) })
+  }
 
   return (
-    <View className="gap-5">
-      <Card className="w-full gap-3 p-4">
-        <Card.Body className="gap-3">
-          <View className="gap-1">
-            <View className="flex-row items-center justify-between gap-3">
-              <View className="flex-row items-center gap-2">
-                <Ionicons color={tintColor} name="time-outline" size={22} />
-                <Card.Title className="text-xl font-bold">Activity</Card.Title>
-              </View>
-              <Button
-                accessibilityLabel="Refresh activity"
-                isDisabled={activity.isFetching}
-                isIconOnly
-                size="sm"
-                variant="ghost"
-                onPress={() => void activity.refetch()}
-              >
-                <Ionicons color={tintColor} name={activity.isFetching ? 'sync-outline' : 'refresh-outline'} size={20} />
-              </Button>
-            </View>
-            <Card.Description className="leading-relaxed">Your latest transfers.</Card.Description>
-          </View>
-          {activity.isError && transactions === undefined ? (
-            <ShellUiNotice
-              description="Check your internet connection and tap refresh."
-              detail={formatError(activity.error)}
-              status="warning"
-              title="Activity did not load"
-            />
-          ) : null}
-        </Card.Body>
-      </Card>
-
-      {/* A failed first read shows only the notice above: falling through to the empty state would claim
-          there is no activity, which is indistinguishable from a genuinely empty history. */}
-      {activity.isLoading ? (
-        <Text className="text-sm text-neutral-600 dark:text-neutral-300">Loading…</Text>
-      ) : transactions === undefined ? null : groups.length ? (
-        <View className="gap-5">
-          {isStale ? (
-            <Text className="text-sm text-neutral-500 dark:text-neutral-400">
-              Last known activity. Tap refresh to try again.
-            </Text>
-          ) : null}
-          {groups.map((group) => (
-            <View className="gap-3" key={group.dateKey}>
-              <Text className="text-sm font-semibold uppercase text-neutral-500 dark:text-neutral-400">
-                {group.title}
-              </Text>
-              <Card className="w-full gap-3 p-4">
-                <Card.Body className="gap-4">
-                  {group.transactions.map((transaction) => {
-                    const explorerUrl = getExplorerUrl({
-                      network: {
-                        id: cluster.id,
-                        url: cluster.url,
-                      },
-                      path: `/tx/${transaction.signature}`,
-                      provider: 'solana',
-                    })
-                    const transactionStatus = getTransactionStatus(transaction)
-
-                    return (
-                      <View className="flex-row items-center gap-3" key={transaction.signature}>
-                        <Ionicons color={tintColor} name="swap-horizontal-outline" size={20} />
-                        <View className="flex-1 gap-0.5">
-                          <Text className="text-base font-semibold text-neutral-900 dark:text-white">Transfer</Text>
-                          <Text className="text-sm text-neutral-600 dark:text-neutral-300">
-                            {formatTime(transaction.blockTime)}
-                          </Text>
-                        </View>
-                        <Chip color={transactionStatus.color} size="sm" variant="soft">
-                          {transactionStatus.label}
-                        </Chip>
-                        {/* The network's record stays one tap away instead of a code on the screen (B-09). */}
-                        <ShellUiInfo
-                          accessibilityLabel="Transfer details"
-                          link={{ label: 'View in Solana Explorer', url: explorerUrl }}
-                          rows={[
-                            {
-                              label: 'When',
-                              value: `${formatDate(transaction.blockTime)}, ${formatTime(transaction.blockTime)}`,
-                            },
-                            { label: 'Status', value: transactionStatus.label },
-                          ]}
-                          title="Transfer"
-                        />
-                      </View>
-                    )
-                  })}
-                </Card.Body>
-              </Card>
-            </View>
-          ))}
+    <>
+      {stale ? <PayUiLine text={copy.activityStale} tone="quiet" /> : null}
+      {groups.map((group) => (
+        <View key={group.key} style={styles.gap}>
+          <SectionTitle>{group.title}</SectionTitle>
+          <Card padded={false} style={styles.list}>
+            {group.operations.map((operation) => (
+              <OperationRow key={operation.signature} operation={operation} />
+            ))}
+          </Card>
         </View>
-      ) : (
-        <Text className="text-sm text-neutral-600 dark:text-neutral-300">No transfers yet.</Text>
-      )}
+      ))}
+    </>
+  )
+}
+
+function OperationRow({ operation }: { operation: Operation }) {
+  const copy = useCopy(MONEY_COPY)
+  const lang = useUiLanguage()
+  const palette = usePalette()
+  const { cluster } = useAppCluster()
+  const state = stateOf(operation)
+  const tone = state === 'done' ? palette.mood.calm : state === 'failed' ? palette.mood.danger : palette.mood.caution
+  const word = state === 'done' ? copy.statusDone : state === 'failed' ? copy.statusFailed : copy.statusWaiting
+  const date = dateOf(operation)
+  const explorerUrl = getExplorerUrl({
+    network: { id: cluster.id, url: cluster.url },
+    path: `/tx/${operation.signature}`,
+    provider: 'solana',
+  })
+  return (
+    <View style={styles.row}>
+      <View style={[styles.badge, { backgroundColor: palette.sunken }]}>
+        <Icon color={palette.text} name="arrows-left-right" size={18} />
+      </View>
+      <View style={styles.flex}>
+        <Txt variant="bodyStrong">{copy.operation}</Txt>
+        <Txt tabular tone="secondary" variant="subhead">
+          {timeText(date)}
+        </Txt>
+      </View>
+      <View style={[styles.pill, { backgroundColor: tone.tint }]}>
+        <Txt color={tone.text} variant="caption">
+          {word}
+        </Txt>
+      </View>
+      <InfoButton
+        link={{ label: copy.viewExplorer, url: explorerUrl }}
+        rows={[
+          { label: copy.when, value: `${dayText(date, lang, copy)}, ${timeText(date)}` },
+          { label: copy.status, value: word },
+        ]}
+        size={18}
+        title={copy.operation}
+      />
     </View>
   )
 }
+
+const styles = StyleSheet.create({
+  badge: { alignItems: 'center', borderRadius: radius.sm, height: 36, justifyContent: 'center', width: 36 },
+  flex: { flex: 1 },
+  gap: { gap: space[3] },
+  header: { alignItems: 'center', flexDirection: 'row', gap: space[2], paddingTop: space[2] },
+  list: { paddingHorizontal: space[3], paddingVertical: space[1] },
+  pill: { borderRadius: radius.pill, paddingHorizontal: space[2], paddingVertical: 2 },
+  placeholder: { height: 160, opacity: 0.6 },
+  row: { alignItems: 'center', flexDirection: 'row', gap: space[3], minHeight: 60 },
+})

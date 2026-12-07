@@ -1,17 +1,11 @@
-import * as SystemUI from 'expo-system-ui'
-import { useEffect } from 'react'
-import { Uniwind, useUniwind } from 'uniwind'
+import { type BaseChoice, setBase, useLook, useSystemBackground } from '@/ui/look'
+import { fontFamily } from '@/ui/text'
+
+// The older screens read their colours here. They now come from the LUNKO palette (B-02, B-08),
+// so every screen shares one base and the person's theme colour.
 
 export type Theme = 'dark' | 'light' | 'system'
 export type ThemeOption = { label: string; name: Theme }
-
-const ACTIVE_TINT = '#208AEF'
-const BG_DARK = '#000000'
-const BG_LIGHT = '#FFFFFF'
-const FG_DARK = '#FAFAFA'
-const FG_LIGHT = '#111827'
-const MUTED_DARK = '#A3A3A3'
-const MUTED_LIGHT = '#6B7280'
 
 const themes: ThemeOption[] = [
   { label: 'Dark', name: 'dark' },
@@ -29,51 +23,49 @@ export interface UseThemeResult {
   isLight: boolean
   mutedColor: string
   navigationHeaderOptions: {
+    contentStyle: { backgroundColor: string }
     headerShadowVisible: false
     headerStyle: { backgroundColor: string }
     headerTitleAlign: 'left'
     headerTintColor: string
-    headerTitleStyle: { color: string }
+    headerTitleStyle: { color: string; fontFamily: string }
   }
   theme: 'dark' | 'light'
   themes: ThemeOption[]
   tintColor: string
 }
 
+const TO_BASE: Record<Theme, BaseChoice> = { dark: 'twilight', light: 'daylight', system: 'system' }
+const FROM_BASE: Record<BaseChoice, Theme> = { daylight: 'light', system: 'system', twilight: 'dark' }
+
 export function setTheme(theme: Theme) {
-  Uniwind.setTheme(theme)
+  setBase(TO_BASE[theme])
 }
 
 export function useTheme(): UseThemeResult {
-  const { hasAdaptiveThemes, theme } = useUniwind()
-  const isDark = theme === 'dark'
-  const isLight = theme === 'light'
-  const backgroundColor = isLight ? BG_LIGHT : BG_DARK
-  const foregroundColor = isLight ? FG_LIGHT : FG_DARK
-  const mutedColor = isLight ? MUTED_LIGHT : MUTED_DARK
-
-  useEffect(() => {
-    SystemUI.setBackgroundColorAsync(backgroundColor).catch(() => undefined)
-  }, [backgroundColor])
+  const { choice, palette } = useLook()
+  useSystemBackground(palette)
+  const isDark = palette.dark
 
   return {
-    activeTheme: hasAdaptiveThemes ? 'system' : theme,
-    backgroundColor,
-    foregroundColor,
-    iconColor: { default: mutedColor, selected: ACTIVE_TINT },
-    indicatorColor: isLight ? '#E6F4FE' : '#102A43',
+    activeTheme: FROM_BASE[choice.base],
+    backgroundColor: palette.canvas,
+    foregroundColor: palette.text,
+    iconColor: { default: palette.text2, selected: palette.accentText },
+    indicatorColor: palette.accentTint,
     isDark,
-    isLight,
-    mutedColor,
+    isLight: !isDark,
+    mutedColor: palette.text2,
     navigationHeaderOptions: {
+      contentStyle: { backgroundColor: palette.canvas },
       headerShadowVisible: false,
-      headerStyle: { backgroundColor },
+      headerStyle: { backgroundColor: palette.canvas },
       headerTitleAlign: 'left',
-      headerTintColor: ACTIVE_TINT,
-      headerTitleStyle: { color: foregroundColor },
+      headerTintColor: palette.accentText,
+      headerTitleStyle: { color: palette.text, fontFamily: fontFamily(700) },
     },
-    theme,
+    theme: isDark ? 'dark' : 'light',
     themes,
-    tintColor: ACTIVE_TINT,
+    tintColor: palette.accentText,
   }
 }

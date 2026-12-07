@@ -9,6 +9,10 @@ import type { ConfigContext, ExpoConfig } from 'expo/config'
 //                       /.well-known/assetlinks.json on this origin.
 // LUNKO_EDGE_URL        Lunko Edge base URL (sign-in, @handles, market data, RPC proxy).
 //                       Defaults to our hosted Edge.
+// LUNKO_MARKET_EDGE_URL Development only: market data and swap quotes from another Edge, such as
+//                       a local one with routes the hosted Edge does not have yet. Sign-in,
+//                       @names and messaging tokens stay on LUNKO_EDGE_URL. From an emulator or a
+//                       phone on USB: adb reverse tcp:8787 tcp:8787.
 // LUNKO_XMTP_URL        messaging server URL. Defaults to our hosted server, which accepts
 //                       tokens from our hosted Edge only: a local Edge needs the local server
 //                       too. From an emulator or a phone on USB: adb reverse tcp:5050 tcp:5050.
@@ -46,6 +50,11 @@ function readEdgeUrl(): string {
   return new URL(value).toString().replace(/\/$/, '')
 }
 
+function readMarketEdgeUrl(): string | undefined {
+  const value = process.env.LUNKO_MARKET_EDGE_URL?.trim()
+  return value ? new URL(value).toString().replace(/\/$/, '') : undefined
+}
+
 function readXmtpUrl(): string {
   const value = process.env.LUNKO_XMTP_URL?.trim() || HOSTED_XMTP_URL
   return new URL(value).toString().replace(/\/$/, '')
@@ -77,6 +86,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     ...config.extra,
     deviceTools: process.env.LUNKO_DEVICE_TOOLS?.trim() !== '0',
     edgeUrl: readEdgeUrl(),
+    marketEdgeUrl: readMarketEdgeUrl(),
     identityUri: readIdentityUri(),
     miaInbox: readInboxId('LUNKO_MIA_INBOX') ?? HOSTED_MIA_INBOX,
     xmtpTestBot: readInboxId('LUNKO_XMTP_TEST_BOT'),

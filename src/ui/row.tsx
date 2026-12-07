@@ -1,0 +1,85 @@
+import type { ReactNode } from 'react'
+import { Pressable, StyleSheet, View } from 'react-native'
+
+import { Icon } from '@/ui/icon'
+import { space, usePalette } from '@/ui/look'
+import { Txt } from '@/ui/text'
+
+// A list row (chats, settings, assets): a leading avatar or icon, a title with an optional line
+// under it, and a trailing value, switch or chevron. The whole row is one 48 dp+ target.
+
+export function Row({
+  accessibilityHint,
+  accessibilityLabel,
+  chevron = false,
+  leading,
+  onPress,
+  subtitle,
+  subtitleColor,
+  subtitleLines = 1,
+  title,
+  titleAccessory,
+  trailing,
+}: {
+  accessibilityHint?: string
+  accessibilityLabel?: string
+  chevron?: boolean
+  leading?: ReactNode
+  onPress?: () => void
+  subtitle?: string
+  subtitleColor?: string
+  /** A line that must be read whole (the bot's server line, H-03) may take two lines. */
+  subtitleLines?: number
+  title: string
+  /** A small mark right after the title, such as the demo-bot pill. */
+  titleAccessory?: ReactNode
+  trailing?: ReactNode
+}) {
+  const palette = usePalette()
+  const content = (
+    <>
+      {leading}
+      <View style={styles.text}>
+        <View style={styles.titleLine}>
+          <Txt numberOfLines={1} style={styles.title} variant="bodyStrong">
+            {title}
+          </Txt>
+          {titleAccessory}
+        </View>
+        {subtitle ? (
+          <Txt color={subtitleColor ?? palette.text2} numberOfLines={subtitleLines} variant="subhead">
+            {subtitle}
+          </Txt>
+        ) : null}
+      </View>
+      {trailing}
+      {chevron ? <Icon color={palette.text3} name="caret-right" size={18} /> : null}
+    </>
+  )
+  if (!onPress) {
+    return (
+      <View accessibilityLabel={accessibilityLabel} accessible={Boolean(accessibilityLabel)} style={styles.row}>
+        {content}
+      </View>
+    )
+  }
+  return (
+    <Pressable
+      accessibilityHint={accessibilityHint}
+      accessibilityLabel={accessibilityLabel}
+      accessibilityRole="button"
+      onPress={onPress}
+      style={({ pressed }) => [styles.row, styles.pressable, pressed ? { backgroundColor: palette.sunken } : null]}
+    >
+      {content}
+    </Pressable>
+  )
+}
+
+const styles = StyleSheet.create({
+  pressable: { borderRadius: 12, marginHorizontal: -space[2], paddingHorizontal: space[2] },
+  row: { alignItems: 'center', flexDirection: 'row', gap: space[3], minHeight: 56, paddingVertical: space[2] },
+  text: { flex: 1, gap: 2 },
+  title: { flexShrink: 1 },
+  titleLine: { alignItems: 'center', flexDirection: 'row', gap: space[2] },
+})

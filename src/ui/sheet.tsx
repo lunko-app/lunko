@@ -1,0 +1,219 @@
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+import { Linking, Modal, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native'
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
+
+import { useCopy } from '@/i18n/language'
+import { Button } from '@/ui/button'
+import { Icon } from '@/ui/icon'
+import { KIT_COPY } from '@/ui/kit-copy'
+import { type Palette, motion, paletteFor, radius, space, usePalette } from '@/ui/look'
+import { panelStyle } from '@/ui/surface'
+import { Txt } from '@/ui/text'
+
+// A sheet from the bottom (DESIGN_SYSTEM "Лист"): a handle, a title, the content and one main
+// action. It slides up on a gentle spring and closes on a tap outside or the system back.
+
+const SheetPalette = createContext<Palette | null>(null)
+
+/** Inside a dark sheet, content reads the dark room's palette; elsewhere, the screen's. */
+export function useSheetPalette(): Palette {
+  const screen = usePalette()
+  return useContext(SheetPalette) ?? screen
+}
+
+export function Sheet({
+  children,
+  dark = false,
+  onClose,
+  open,
+  title,
+}: {
+  children: ReactNode
+  /** The dark room of Twilight, whatever the base: the check before signing (B-08 (5)). */
+  dark?: boolean
+  onClose: () => void
+  open: boolean
+  title?: string
+}) {
+  const screen = usePalette()
+  const copy = useCopy(KIT_COPY)
+  // The dark room keeps the theme's accent but sits on Twilight.
+  const palette = dark ? paletteFor('twilight', screen.themeName) : screen
+  const insets = useSafeAreaInsets()
+  const { height } = useWindowDimensions()
+  const shift = useSharedValue(height)
+  const fade = useSharedValue(0)
+  const [visible, setVisible] = useState(open)
+  // The sheet appears at once and leaves only after it has slid down.
+  if (open && !visible) setVisible(true)
+
+  useEffect(() => {
+    if (open) {
+      shift.set(height)
+      shift.set(withSpring(0, motion.spring.gentle))
+      fade.set(withTiming(1, { duration: motion.duration.base }))
+      return undefined
+    }
+    fade.set(withTiming(0, { duration: motion.duration.fast }))
+    shift.set(withTiming(height, { duration: motion.duration.base, easing: Easing.in(Easing.quad) }))
+    const timer = setTimeout(() => setVisible(false), motion.duration.base)
+    return () => clearTimeout(timer)
+  }, [fade, height, open, shift])
+
+  const sheetStyle = useAnimatedStyle(() => ({ transform: [{ translateY: shift.value }] }))
+  const scrimStyle = useAnimatedStyle(() => ({ opacity: fade.value }))
+
+  return (
+    <Modal
+      animationType="none"
+      navigationBarTranslucent
+      onRequestClose={onClose}
+      statusBarTranslucent
+      transparent
+      visible={visible}
+    >
+      <View style={styles.root}>
+        <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: screen.scrim }, scrimStyle]}>
+          <Pressable accessibilityLabel={copy.close} onPress={onClose} style={StyleSheet.absoluteFill} />
+        </Animated.View>
+        <Animated.View
+          accessibilityViewIsModal
+          style={[
+            styles.sheet,
+            panelStyle(palette, 3),
+            { backgroundColor: palette.surface, maxHeight: height * 0.92, paddingBottom: insets.bottom + space[4] },
+            sheetStyle,
+          ]}
+        >
+          <View style={[styles.handle, { backgroundColor: palette.borderStrong }]} />
+          <ScrollView
+            bounces={false}
+            contentContainerStyle={styles.content}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+          >
+            {title ? (
+              <Txt accessibilityRole="header" color={palette.text} variant="title3">
+                {title}
+              </Txt>
+            ) : null}
+            <SheetPalette.Provider value={palette}>{children}</SheetPalette.Provider>
+          </ScrollView>
+        </Animated.View>
+      </View>
+    </Modal>
+  )
+}
+
+export interface InfoRow {
+  label: string
+  /** Technical values (an address, a signature) can be selected and copied with a long press. */
+  value: string
+}
+
+/**
+ * The (i) next to a line (B-09 (2)): one tap, one short human answer. Technical details — an
+ * address, a signature — live here, never on the screen itself.
+ */
+export function InfoButton({
+  accessibilityLabel,
+  body,
+  closeLabel,
+  link,
+  rows,
+  size = 20,
+  title,
+}: {
+  accessibilityLabel?: string
+  body?: string
+  closeLabel?: string
+  link?: { label: string; url: string }
+  rows?: InfoRow[]
+  size?: number
+  title: string
+}) {
+  const palette = usePalette()
+  const copy = useCopy(KIT_COPY)
+  const [open, setOpen] = useState(false)
+  return (
+    <>
+      <Pressable
+        accessibilityLabel={accessibilityLabel ?? title}
+        accessibilityRole="button"
+        hitSlop={14}
+        onPress={() => setOpen(true)}
+        style={styles.info}
+      >
+        <Icon color={palette.text3} name="info" size={size} />
+      </Pressable>
+      <Sheet onClose={() => setOpen(false)} open={open} title={title}>
+        <InfoBody body={body} link={link} rows={rows} />
+        <Button kind="secondary" onPress={() => setOpen(false)}>
+          {closeLabel ?? copy.ok}
+        </Button>
+      </Sheet>
+    </>
+  )
+}
+
+export function InfoBody({
+  body,
+  link,
+  rows,
+}: {
+  body?: string
+  link?: { label: string; url: string }
+  rows?: InfoRow[]
+}) {
+  const palette = useSheetPalette()
+  return (
+    <View style={styles.infoBody}>
+      {body ? (
+        <Txt color={palette.text2} variant="body">
+          {body}
+        </Txt>
+      ) : null}
+      {rows?.map((row) => (
+        <View key={row.label} style={[styles.infoRow, { backgroundColor: palette.sunken }]}>
+          <Txt color={palette.text3} variant="footnote">
+            {row.label}
+          </Txt>
+          <Txt color={palette.text} selectable tabular variant="subhead">
+            {row.value}
+          </Txt>
+        </View>
+      ))}
+      {link ? (
+        <Pressable
+          accessibilityRole="link"
+          hitSlop={8}
+          onPress={() => void Linking.openURL(link.url)}
+          style={styles.linkRow}
+        >
+          <Txt color={palette.accentText} variant="subhead">
+            {link.label}
+          </Txt>
+          <Icon color={palette.accentText} name="arrow-square-out" size={16} />
+        </Pressable>
+      ) : null}
+    </View>
+  )
+}
+
+const styles = StyleSheet.create({
+  content: { gap: space[4], paddingHorizontal: space[6], paddingTop: space[2] },
+  handle: { alignSelf: 'center', borderRadius: 3, height: 5, marginBottom: space[3], opacity: 0.5, width: 40 },
+  info: { alignItems: 'center', height: 24, justifyContent: 'center', width: 24 },
+  infoBody: { gap: space[3] },
+  infoRow: { borderRadius: radius.sm, gap: 2, padding: space[3] },
+  linkRow: { alignItems: 'center', flexDirection: 'row', gap: space[1], minHeight: 32 },
+  root: { flex: 1, justifyContent: 'flex-end' },
+  sheet: {
+    borderBottomLeftRadius: 0,
+    borderBottomRightRadius: 0,
+    borderTopLeftRadius: radius.sheet,
+    borderTopRightRadius: radius.sheet,
+    paddingTop: space[2],
+  },
+})

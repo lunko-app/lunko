@@ -1,0 +1,183 @@
+import type { UiLanguage } from '@/i18n/language'
+
+// The words of the Money tab (P-03, P-15). Money and network lines come from the claims register:
+// non-custody (CLAIMS §6) and "Solana network only" for an address (CLAIMS §7).
+
+export interface MoneyCopy {
+  title: string
+  myFunds: string
+  fundsInfo: string
+  connectTitle: string
+  connectBody: string
+  connect: string
+  receive: string
+  swap: string
+  market: string
+  marketAll: string
+  activity: string
+  activityHint: string
+  activityEmpty: string
+  activityFailed: string
+  activityStale: string
+  operation: string
+  statusDone: string
+  statusFailed: string
+  statusWaiting: string
+  when: string
+  status: string
+  viewExplorer: string
+  unknownDate: string
+  refresh: string
+  back: string
+  wallet: string
+  walletInfo: string
+  address: string
+  disconnect: string
+  disconnecting: string
+  disconnectFailed: string
+  practice: string
+  practiceInfo: string
+  practiceNote: string
+  balanceStale: string
+  balanceFailed: string
+  tryAgain: string
+  receiveTitle: string
+  receiveBody: string
+  solanaOnly: string
+  shareAddress: string
+  linked: (handle: string) => string
+  linkTo: (handle: string) => string
+  linkUnfinished: string
+  linking: string
+  linkInfo: string
+  linkFailed: string
+  linkClosed: string
+  seekerShow: string
+  seekerHide: string
+  seekerChecking: string
+  seekerInfo: string
+  seekerNone: string
+  seekerInUse: string
+  seekerFailed: string
+}
+
+const EN: MoneyCopy = {
+  activity: 'Activity',
+  activityEmpty: 'No operations yet.',
+  activityFailed: 'Activity did not load. Check the internet and try again.',
+  activityHint: 'Payments and swaps of this wallet',
+  activityStale: 'Last known activity.',
+  back: 'Back',
+  operation: 'Operation',
+  refresh: 'Refresh',
+  status: 'Status',
+  statusDone: 'Done',
+  statusFailed: 'Failed',
+  statusWaiting: 'Waiting',
+  unknownDate: 'Date unknown',
+  viewExplorer: 'View in Solana Explorer',
+  when: 'When',
+  address: 'Address',
+  balanceFailed: 'The balance did not load. Check the internet and try again.',
+  balanceStale: 'Last known balance.',
+  connect: 'Connect wallet',
+  connectBody: 'To see your money, pay in chats and swap.',
+  connectTitle: 'Connect your wallet',
+  disconnect: 'Disconnect',
+  disconnectFailed: 'Could not disconnect the wallet. Please try again in a moment.',
+  disconnecting: 'Disconnecting…',
+  fundsInfo: 'Non-custodial: keys stay in your wallet. We can’t move your money.',
+  linkClosed: 'The wallet closed before it signed. Try again when it suits you.',
+  linkFailed: 'Could not link the wallet. Please try again in a moment.',
+  linkInfo: 'The wallet signs once. People who pay your requests then see that this address belongs to you.',
+  linkTo: (handle) => `Link to @${handle}`,
+  linkUnfinished: 'Wallet connected. Linking it to your name did not finish — try again from the wallet card.',
+  linked: (handle) => `Linked to @${handle}`,
+  linking: 'Waiting for the wallet…',
+  market: 'Market',
+  marketAll: 'All',
+  myFunds: 'My money',
+  practice: 'Practice money',
+  practiceInfo: 'Practice money has no real value. Use it to try sending, requesting and paying without any risk.',
+  practiceNote: 'Practice money · no real value',
+  receive: 'Receive',
+  receiveBody: 'Share this address with whoever pays you. The money arrives in your wallet.',
+  receiveTitle: 'Receive money',
+  seekerChecking: 'Checking…',
+  seekerFailed: 'Could not check the badge. Please try again in a moment.',
+  seekerHide: 'Hide',
+  seekerInUse: 'This Genesis Token already shows a badge on another account.',
+  seekerInfo:
+    'LUNKO checks the Seeker Genesis Token in this wallet and shows the badge next to your name. You can hide it at any time.',
+  seekerNone: 'This wallet does not hold a Seeker Genesis Token, so there is no badge to show.',
+  seekerShow: 'Show Seeker badge',
+  shareAddress: 'Share address',
+  solanaOnly: 'Solana network only. Funds sent on another network will not reach this address.',
+  swap: 'Swap',
+  title: 'Money',
+  tryAgain: 'Try again',
+  wallet: 'Wallet',
+  walletInfo: 'Money sent to you arrives at this address.',
+}
+
+const UK: MoneyCopy = {
+  activity: 'Активність',
+  activityEmpty: 'Поки що операцій немає.',
+  activityFailed: 'Активність не завантажилась. Перевір інтернет і спробуй ще раз.',
+  activityHint: 'Платежі й обміни цього гаманця',
+  activityStale: 'Остання відома активність.',
+  back: 'Назад',
+  operation: 'Операція',
+  refresh: 'Оновити',
+  status: 'Стан',
+  statusDone: 'Готово',
+  statusFailed: 'Не вдалося',
+  statusWaiting: 'Очікує',
+  unknownDate: 'Дата невідома',
+  viewExplorer: 'Переглянути в Solana Explorer',
+  when: 'Коли',
+  address: 'Адреса',
+  balanceFailed: 'Баланс не завантажився. Перевір інтернет і спробуй ще раз.',
+  balanceStale: 'Останній відомий баланс.',
+  connect: 'Підключити гаманець',
+  connectBody: 'Щоб бачити свої кошти, платити в чатах і обмінювати.',
+  connectTitle: 'Підключи гаманець',
+  disconnect: 'Відключити',
+  disconnectFailed: 'Не вдалося відключити гаманець. Спробуй ще раз за хвилину.',
+  disconnecting: 'Відключаю…',
+  fundsInfo: 'Некастодіально: ключі лише у твоєму гаманці. Ми не можемо переказати твої гроші.',
+  linkClosed: 'Гаманець закрився до підпису. Спробуй ще раз, коли буде зручно.',
+  linkFailed: 'Не вдалося прив’язати гаманець. Спробуй ще раз за хвилину.',
+  linkInfo: 'Гаманець підпише один раз. Тоді ті, хто оплачує твої запити, бачитимуть, що ця адреса — твоя.',
+  linkTo: (handle) => `Прив’язати до @${handle}`,
+  linkUnfinished: 'Гаманець підключено, але прив’язка до імені не завершилась — спробуй ще раз у картці гаманця.',
+  linked: (handle) => `Прив’язано до @${handle}`,
+  linking: 'Чекаю на гаманець…',
+  market: 'Ринок',
+  marketAll: 'Усе',
+  myFunds: 'Мої кошти',
+  practice: 'Тренувальні гроші',
+  practiceInfo:
+    'Тренувальні гроші не мають справжньої вартості. На них можна спробувати надсилати, просити й платити без жодного ризику.',
+  practiceNote: 'Тренувальні гроші · без справжньої вартості',
+  receive: 'Отримати',
+  receiveBody: 'Поділися цією адресою з тим, хто платить. Кошти прийдуть у твій гаманець.',
+  receiveTitle: 'Отримати кошти',
+  seekerChecking: 'Перевіряю…',
+  seekerFailed: 'Не вдалося перевірити значок. Спробуй ще раз за хвилину.',
+  seekerHide: 'Сховати',
+  seekerInUse: 'Цей Genesis Token уже показує значок на іншому акаунті.',
+  seekerInfo:
+    'LUNKO перевіряє Seeker Genesis Token у цьому гаманці й показує значок біля твого імені. Сховати його можна будь-коли.',
+  seekerNone: 'У цьому гаманці немає Seeker Genesis Token, тож значка немає.',
+  seekerShow: 'Показати значок Seeker',
+  shareAddress: 'Поділитися адресою',
+  solanaOnly: 'Лише мережа Solana. З іншої мережі кошти на цю адресу не дійдуть.',
+  swap: 'Обміняти',
+  title: 'Гроші',
+  tryAgain: 'Спробувати ще',
+  wallet: 'Гаманець',
+  walletInfo: 'Гроші, які тобі надсилають, приходять на цю адресу.',
+}
+
+export const MONEY_COPY: Record<UiLanguage, MoneyCopy> = { en: EN, uk: UK }

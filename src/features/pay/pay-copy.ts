@@ -1,0 +1,267 @@
+import type { UiLanguage } from '@/i18n/language'
+
+// The words of money cards in a chat: the Verified Request, the practice payment request and the
+// receipt (GLOSSARY «Перевірений запит», «Квитанція», «Тренувальні гроші»; CLAIMS §6). Error
+// sentences say what happened and what to do; the technical reason stays in the device log (B-09).
+
+/** The sentences of the checks before paying (FINANCE «Перевірений запит: що перевіряємо до підпису»). */
+export interface CheckWords {
+  expired: string
+  proof: (name: string) => string
+  bound: (name: string) => string
+  unchecked: (name: string) => string
+  skr: (skr: string) => string
+  lookalike: string
+  first: (name: string) => string
+}
+
+/** The sentences when paying fails or a shortfall stops it. */
+export interface ProblemWords {
+  feeShortfall: string
+  shortfall: (currency: string, has: string, needs: string) => string
+  unsupportedToken: string
+  unchecked: string
+  declined: string
+  notAllowed: string
+  noWallet: string
+  notSent: (nothingPaid: string) => string
+  timedOut: (nothingPaid: string) => string
+  closed: (nothingPaid: string) => string
+  failed: (tail: string) => string
+  nothingPaid: string
+  checkInternet: string
+  /** The wallet sent the payment and the app could not check it yet: never "pay again". */
+  checkLater: string
+}
+
+export interface PayCopy {
+  verifiedRequest: string
+  paymentRequest: string
+  receipt: string
+  practice: string
+  practiceShort: string
+  network: string
+  networkFee: string
+  amount: string
+  to: string
+  from: string
+  yourAddress: string
+  addressOf: (name: string) => string
+  token: string
+  signature: string
+  feeBeforeApprove: string
+  toName: (name: string) => string
+  verifiedBody: (name: string) => string
+  receiptBody: string
+  viewInExplorer: string
+  requestDetails: string
+  receiptDetails: string
+  checking: string
+  stage: { signing: string; checking: string; confirming: string; sendingReceipt: string }
+  paid: string
+  wrongNetworkPractice: string
+  wrongNetworkReal: string
+  practiceOnly: string
+  simulationFailed: string
+  quoteFailed: string
+  notAccepted: string
+  notConfirmedYet: string
+  earlierUnchecked: string
+  openAccount: (currency: string, name: string, sol: string) => string
+  knowRecipient: (name: string) => string
+  walletShows: string
+  connectToPay: string
+  connectWallet: string
+  pay: (amount: string) => string
+  checkAgain: string
+  tryAgain: string
+  you: string
+  confirmed: string
+  confirmedAt: (time: string) => string
+  readingReceipt: string
+  receiptFailed: string
+  notLunko: string
+  switchToPractice: string
+  connectClosed: string
+  connectTimedOut: string
+  connectFailed: string
+  checks: CheckWords
+  problems: ProblemWords
+}
+
+const EN: PayCopy = {
+  addressOf: (name) => `${name}'s address`,
+  amount: 'Amount',
+  checkAgain: 'Check again',
+  checking: 'Checking the request…',
+  checks: {
+    bound: (name) => `This address does not belong to ${name}.`,
+    expired: 'This request has expired.',
+    first: (name) => `You have not sent money to ${name} before.`,
+    lookalike: 'This address looks like another one in your history.',
+    proof: (name) => `This request is not signed by ${name}.`,
+    skr: (skr) => `The name ${skr} changed owner.`,
+    unchecked: (name) => `Could not check that this address belongs to ${name}. Try again in a moment.`,
+  },
+  confirmed: 'Confirmed',
+  confirmedAt: (time) => `Confirmed · ${time}`,
+  connectClosed: 'The wallet closed before it connected. Try again when you are ready.',
+  connectFailed: 'The wallet did not connect. Open your wallet app and try again.',
+  connectTimedOut: 'The wallet did not answer in time. Try again.',
+  connectToPay: 'Connect a wallet to pay. Your wallet shows the payment for you to approve.',
+  connectWallet: 'Connect wallet',
+  earlierUnchecked: 'The app could not check the earlier payment yet. Check again in a minute.',
+  feeBeforeApprove: 'Shown before you approve',
+  from: 'From',
+  knowRecipient: (name) => `I know ${name} and expect this request`,
+  network: 'Network',
+  networkFee: 'Network fee',
+  notAccepted: 'The network did not accept this payment.',
+  notConfirmedYet: 'The network has not confirmed the payment yet. Check again in a minute.',
+  notLunko: 'This is not a LUNKO payment, so there is no receipt to show.',
+  openAccount: (currency, name, sol) => `Opening ${name}'s ${currency} account adds ${sol} SOL.`,
+  paid: 'Paid · the receipt is in the chat',
+  pay: (amount) => `Pay ${amount}`,
+  paymentRequest: 'Payment request',
+  practice: 'Practice money · no real value',
+  practiceOnly: 'This request is in practice money. Switch the network to practice in Settings to pay it.',
+  practiceShort: 'Practice money',
+  problems: {
+    checkInternet: ' Check the internet connection.',
+    checkLater: 'The wallet sent the payment, but the app could not check it yet. Check again in a minute.',
+    closed: (nothingPaid) => `The wallet closed before the payment went through.${nothingPaid}`,
+    declined: 'You declined the payment in your wallet. Nothing was sent.',
+    failed: (tail) => `The payment did not go through.${tail}`,
+    feeShortfall: 'Not enough SOL for the network fee. Add a little SOL and try again.',
+    noWallet: 'No wallet on this phone can approve the payment.',
+    notAllowed: 'The wallet did not allow the connection. Nothing was sent.',
+    notSent: (nothingPaid) => `The wallet could not send the payment.${nothingPaid}`,
+    nothingPaid: ' Nothing was paid, so you can try again.',
+    shortfall: (currency, has, needs) => `Not enough ${currency}: you have ${has}, this payment needs ${needs}.`,
+    timedOut: (nothingPaid) => `The wallet did not answer in time.${nothingPaid}`,
+    unchecked:
+      'The app could not check whether the payment went through. Check the internet connection before paying again.',
+    unsupportedToken: 'This app cannot pay in this token.',
+  },
+  quoteFailed: 'The app could not prepare the payment. Check the internet connection and try again.',
+  readingReceipt: 'Reading the payment from the network…',
+  receipt: 'Receipt',
+  receiptBody: 'The receipt is read from the network on every phone, not taken from the message.',
+  receiptDetails: 'Receipt details',
+  receiptFailed: 'The receipt did not load. Check your internet connection and try again.',
+  requestDetails: 'Request details',
+  signature: 'Signature',
+  simulationFailed: 'The network says this payment would not go through right now. Try again in a minute.',
+  stage: {
+    checking: 'Checking whether the payment went through…',
+    confirming: 'Sent. Waiting for the network to confirm…',
+    sendingReceipt: 'Confirmed. Sending the receipt…',
+    signing: 'Approve the payment in your wallet…',
+  },
+  switchToPractice: 'Switch the network to practice in Settings to read this receipt.',
+  to: 'To',
+  toName: (name) => `To ${name}`,
+  token: 'Token',
+  tryAgain: 'Try again',
+  verifiedBody: (name) => `${name}'s wallet signed this request, and LUNKO checks that the address belongs to ${name}.`,
+  verifiedRequest: 'Verified Request',
+  viewInExplorer: 'View in Solana Explorer',
+  walletShows: 'Your wallet shows the payment for you to approve.',
+  wrongNetworkPractice: 'This request is in practice money, and the app is set to real money.',
+  wrongNetworkReal: 'This request is in real money, and the app is set to practice money.',
+  you: 'You',
+  yourAddress: 'Your address',
+}
+
+const UK: PayCopy = {
+  addressOf: (name) => `Адреса ${name}`,
+  amount: 'Сума',
+  checkAgain: 'Перевірити ще раз',
+  checking: 'Перевіряю запит…',
+  checks: {
+    bound: (name) => `Ця адреса не належить ${name}.`,
+    expired: 'Строк цього запиту минув.',
+    first: (name) => `Це перший переказ для ${name}.`,
+    lookalike: 'Ця адреса схожа на іншу з твоєї історії.',
+    proof: (name) => `Цей запит не підписано гаманцем ${name}.`,
+    skr: (skr) => `Ім'я ${skr} змінило власника.`,
+    unchecked: (name) => `Не вдалося перевірити, що адреса належить ${name}. Спробуй ще раз за хвилину.`,
+  },
+  confirmed: 'Підтверджено',
+  confirmedAt: (time) => `Підтверджено · ${time}`,
+  connectClosed: 'Гаманець закрився до підключення. Спробуй ще раз, коли буде зручно.',
+  connectFailed: 'Гаманець не підключився. Відкрий застосунок гаманця й спробуй ще раз.',
+  connectTimedOut: 'Гаманець не відповів вчасно. Спробуй ще раз.',
+  connectToPay: 'Підключи гаманець, щоб оплатити. Гаманець покаже оплату — підтвердиш там.',
+  connectWallet: 'Підключити гаманець',
+  earlierUnchecked: 'Поки не вдалося перевірити попередню оплату. Перевір ще раз за хвилину.',
+  feeBeforeApprove: 'Покажемо до підтвердження',
+  from: 'Від',
+  knowRecipient: (name) => `Я знаю ${name} і чекаю на цей запит`,
+  network: 'Мережа',
+  networkFee: 'Комісія мережі',
+  notAccepted: 'Мережа не прийняла цю оплату.',
+  notConfirmedYet: 'Мережа ще не підтвердила оплату. Перевір ще раз за хвилину.',
+  notLunko: 'Це не оплата LUNKO, тож квитанції немає.',
+  openAccount: (currency, name, sol) => `Відкриття рахунку ${currency} для ${name} додає ${sol} SOL.`,
+  paid: 'Оплачено · квитанція в чаті',
+  pay: (amount) => `Оплатити ${amount}`,
+  paymentRequest: 'Запит на оплату',
+  practice: 'Тренувальні гроші · без справжньої вартості',
+  practiceOnly: 'Цей запит у Тренувальних грошах. Щоб оплатити, перемкни гроші на тренувальні в налаштуваннях.',
+  practiceShort: 'Тренувальні гроші',
+  problems: {
+    checkInternet: ' Перевір інтернет.',
+    checkLater: 'Гаманець надіслав оплату, але застосунок ще не зміг її перевірити. Перевір ще раз за хвилину.',
+    closed: (nothingPaid) => `Гаманець закрився до того, як оплата пройшла.${nothingPaid}`,
+    declined: 'Оплату відхилено в гаманці. Нічого не надіслано.',
+    failed: (tail) => `Оплата не пройшла.${tail}`,
+    feeShortfall: 'Не вистачає SOL на комісію мережі. Додай трохи SOL і спробуй ще раз.',
+    noWallet: 'На цьому телефоні немає гаманця, який може підтвердити оплату.',
+    notAllowed: 'Гаманець не дозволив підключення. Нічого не надіслано.',
+    notSent: (nothingPaid) => `Гаманець не зміг надіслати оплату.${nothingPaid}`,
+    nothingPaid: ' Нічого не сплачено — можна спробувати ще раз.',
+    shortfall: (currency, has, needs) => `Не вистачає ${currency}: є ${has}, потрібно ${needs}.`,
+    timedOut: (nothingPaid) => `Гаманець не відповів вчасно.${nothingPaid}`,
+    unchecked: 'Не вдалося перевірити, чи пройшла оплата. Перевір інтернет, перш ніж платити знову.',
+    unsupportedToken: 'Застосунок не може платити цим токеном.',
+  },
+  quoteFailed: 'Не вдалося підготувати оплату. Перевір інтернет і спробуй ще раз.',
+  readingReceipt: 'Читаю оплату з мережі…',
+  receipt: 'Квитанція',
+  receiptBody: 'Квитанцію кожен телефон читає з мережі, а не з повідомлення.',
+  receiptDetails: 'Деталі квитанції',
+  receiptFailed: 'Квитанція не завантажилась. Перевір інтернет і спробуй ще раз.',
+  requestDetails: 'Деталі запиту',
+  signature: 'Підпис',
+  simulationFailed: 'Мережа каже, що зараз ця оплата не пройде. Спробуй за хвилину.',
+  stage: {
+    checking: 'Перевіряю, чи пройшла оплата…',
+    confirming: 'Надіслано. Чекаю підтвердження мережі…',
+    sendingReceipt: 'Підтверджено. Надсилаю квитанцію…',
+    signing: 'Підтверди оплату в гаманці…',
+  },
+  switchToPractice: 'Щоб прочитати квитанцію, перемкни гроші на тренувальні в налаштуваннях.',
+  to: 'Кому',
+  toName: (name) => `Кому: ${name}`,
+  token: 'Токен',
+  tryAgain: 'Спробувати ще',
+  verifiedBody: (name) => `Гаманець ${name} підписав цей запит, а LUNKO перевіряє, що адреса належить ${name}.`,
+  verifiedRequest: 'Перевірений запит',
+  viewInExplorer: 'Відкрити в Solana Explorer',
+  walletShows: 'Гаманець покаже оплату — підтвердиш там.',
+  wrongNetworkPractice: 'Цей запит у Тренувальних грошах, а застосунок — у справжніх.',
+  wrongNetworkReal: 'Цей запит у справжніх грошах, а застосунок — у Тренувальних.',
+  you: 'Ти',
+  yourAddress: 'Твоя адреса',
+}
+
+export const PAY_COPY: Record<UiLanguage, PayCopy> = { en: EN, uk: UK }
+
+/** A token amount as the reader writes it: "0.001" or "0,001", thousands grouped. */
+export function formatTokenAmount(amount: string, lang: UiLanguage): string {
+  const [whole = '0', fraction] = amount.split('.')
+  const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, lang === 'uk' ? ' ' : ',')
+  if (!fraction) return grouped
+  return `${grouped}${lang === 'uk' ? ',' : '.'}${fraction}`
+}

@@ -1,22 +1,26 @@
-import Ionicons from '@expo/vector-icons/Ionicons'
 import { createSolanaRpc } from '@solana/kit'
 import { useQuery } from '@tanstack/react-query'
 import { useMobileWallet } from '@wallet-ui/react-native-kit'
-import { Button } from 'heroui-native/button'
-import { Chip } from 'heroui-native/chip'
 import { useEffect } from 'react'
-import { Linking, Pressable, Text, View } from 'react-native'
+import { StyleSheet, View } from 'react-native'
 
 import { EDGE_RPC_URL } from '@/core/config'
 import type { SolanaClient } from '@/features/cluster/data-access/create-solana-client'
 import { formatClock } from '@/features/market/util/format'
-import { formatUah, useFiatEstimate } from '@/features/pay/data-access/use-fiat-estimate'
+import { formatTokenAmount, PAY_COPY } from '@/features/pay/pay-copy'
+import { PayUiFiatLine, PayUiLine } from '@/features/pay/ui/pay-ui-parts'
 import { explorerTxUrl, formatTransferAmount, readChainTransfer } from '@/features/pay/util/chain-transfer'
 import { currencyOfMint } from '@/features/pay/util/pay-assets'
-import type { PayCluster, PayCurrency } from '@/features/pay/util/pay-request'
-import { ShellUiInfo, type ShellUiInfoRow } from '@/features/shell/ui/shell-ui-info'
+import type { PayCluster } from '@/features/pay/util/pay-request'
 import { useWalletLink } from '@/features/wallet/data-access/use-wallet-link'
 import { formatError } from '@/features/wallet/util/format-error'
+import { useCopy, useUiLanguage } from '@/i18n/language'
+import { Button } from '@/ui/button'
+import { Icon } from '@/ui/icon'
+import { space, usePalette } from '@/ui/look'
+import { type InfoRow, InfoButton } from '@/ui/sheet'
+import { Card } from '@/ui/surface'
+import { Txt } from '@/ui/text'
 
 // A receipt is read from its own network through Lunko Edge, whatever network the app is set to.
 const readers: Partial<Record<PayCluster, SolanaClient>> = {}
@@ -26,23 +30,6 @@ function readerFor(cluster: PayCluster): SolanaClient {
     rpc: createSolanaRpc(cluster === 'mainnet-beta' ? EDGE_RPC_URL.mainnet : EDGE_RPC_URL.devnet),
   } as unknown as SolanaClient
   return readers[cluster]
-}
-
-function FiatLine({ amount, currency }: { amount: string; currency: PayCurrency }) {
-  const fiat = useFiatEstimate(currency, amount)
-  if (!fiat.data) return null
-  return (
-    <View className="flex-row flex-wrap items-center gap-x-2">
-      <Text className="text-xs text-neutral-600 dark:text-neutral-400">
-        {`${formatUah(fiat.data.uah)} · as of ${formatClock(fiat.data.asOf)}`}
-      </Text>
-      {fiat.data.attribution.map((line) => (
-        <Pressable accessibilityRole="link" key={line.url} onPress={() => void Linking.openURL(line.url)}>
-          <Text className="text-xs text-sky-700 underline dark:text-sky-300">{line.text}</Text>
-        </Pressable>
-      ))}
-    </View>
-  )
 }
 
 /**
@@ -62,6 +49,9 @@ export function PayUiReceipt({
 }) {
   const { account } = useMobileWallet()
   const { identity, linked } = useWalletLink()
+  const copy = useCopy(PAY_COPY)
+  const lang = useUiLanguage()
+  const palette = usePalette()
   const practice = cluster === 'devnet'
   const query = useQuery({
     queryFn: () => readChainTransfer(readerFor(cluster), signature),
@@ -79,86 +69,92 @@ export function PayUiReceipt({
   const me = account?.address ?? linked?.address
   const parties = confirmed
     ? me === confirmed.from
-      ? `You → ${peerName}`
+      ? `${copy.you} → ${peerName}`
       : me === confirmed.to
-        ? `${peerName} → You`
+        ? `${peerName} → ${copy.you}`
         : null
     : null
   // The payer's Seeker badge, only when Edge has checked it for the wallet that paid (H-07).
   const payerBadge = fromMe && confirmed && linked?.address === confirmed.from && identity.data?.seeker === true
   const time = confirmed?.blockTime ? formatClock(new Date(confirmed.blockTime * 1000).toISOString()) : null
+  const networkText = practice ? `Solana · ${copy.practiceShort}` : 'Solana'
   // The addresses and the network's record wait under (i); the receipt itself speaks in names (B-09).
-  const details: ShellUiInfoRow[] = confirmed
+  const details: InfoRow[] = confirmed
     ? [
-        { label: 'From', value: confirmed.from },
-        { label: 'To', value: confirmed.to },
-        { label: 'Network', value: practice ? 'Solana · Practice money, no real value' : 'Solana' },
-        ...(confirmed.mint ? [{ label: 'Token', value: confirmed.mint }] : []),
-        { label: 'Signature', value: signature },
+        { label: copy.from, value: confirmed.from },
+        { label: copy.to, value: confirmed.to },
+        { label: copy.network, value: networkText },
+        ...(confirmed.mint ? [{ label: copy.token, value: confirmed.mint }] : []),
+        { label: copy.signature, value: signature },
       ]
     : []
 
   return (
-    <View
-      className={`w-[80%] gap-2 rounded-2xl border border-neutral-200 bg-white p-3 dark:border-neutral-700 dark:bg-neutral-900 ${
-        fromMe ? 'self-end' : 'self-start'
-      }`}
-    >
-      <View className="flex-row items-center gap-2">
-        <Ionicons color="#0EA5E9" name="receipt-outline" size={18} />
-        <Text className="flex-1 text-sm font-semibold text-neutral-900 dark:text-white">
-          {practice ? 'Receipt · Practice money' : 'Receipt'}
-        </Text>
-        <ShellUiInfo
-          accessibilityLabel="Receipt details"
-          body="The receipt is read from the network on every phone, not taken from the message."
-          link={{ label: 'View in Solana Explorer', url: explorerTxUrl(signature, cluster) }}
+    <Card style={[styles.card, fromMe ? styles.mine : styles.theirs]}>
+      <View style={styles.header}>
+        <Icon color={palette.accentText} name="receipt" size={18} />
+        <Txt numberOfLines={1} style={styles.flex} variant="subhead" weight={700}>
+          {practice ? `${copy.receipt} · ${copy.practiceShort}` : copy.receipt}
+        </Txt>
+        <InfoButton
+          accessibilityLabel={copy.receiptDetails}
+          body={copy.receiptBody}
+          link={{ label: copy.viewInExplorer, url: explorerTxUrl(signature, cluster) }}
           rows={details}
-          title="Receipt"
+          size={18}
+          title={copy.receipt}
         />
       </View>
 
       {query.isError ? (
-        <View className="gap-2">
-          <Text className="text-xs text-neutral-600 dark:text-neutral-400">
-            The receipt did not load. Check your internet connection and try again.
-          </Text>
-          <Button size="sm" variant="outline" onPress={() => void query.refetch()}>
-            Try again
+        <View style={styles.body}>
+          <PayUiLine text={copy.receiptFailed} tone="caution" />
+          <Button icon="arrow-clockwise" kind="secondary" onPress={() => void query.refetch()} size="small">
+            {copy.tryAgain}
           </Button>
         </View>
       ) : !receipt || receipt.status === 'pending' ? (
-        <View className="flex-row items-center gap-2">
-          <Ionicons color="#0369A1" name="hourglass-outline" size={16} />
-          <Text className="text-xs text-sky-800 dark:text-sky-200">Reading the payment from the network…</Text>
-        </View>
+        <PayUiLine text={copy.readingReceipt} tone="quiet" />
       ) : receipt.status === 'failed' ? (
-        <View className="flex-row items-center gap-2">
-          <Ionicons color="#B91C1C" name="warning-outline" size={16} />
-          <Text className="text-xs text-red-800 dark:text-red-200">The network did not accept this payment.</Text>
-        </View>
+        <PayUiLine text={copy.notAccepted} tone="danger" />
       ) : receipt.status === 'unreadable' || !confirmed || !currency || !amount ? (
-        <Text className="text-xs text-neutral-600 dark:text-neutral-400">
-          This is not a LUNKO payment, so there is no receipt to show.
-        </Text>
+        <Txt tone="secondary" variant="subhead">
+          {copy.notLunko}
+        </Txt>
       ) : (
-        <View className="gap-1">
-          <Text className="text-2xl font-bold text-neutral-900 dark:text-white">{`${amount} ${currency}`}</Text>
-          {practice ? null : <FiatLine amount={amount} currency={currency} />}
-          {parties ? <Text className="text-xs text-neutral-600 dark:text-neutral-400">{parties}</Text> : null}
-          <View className="flex-row items-center gap-2">
-            <Ionicons color="#047857" name="checkmark-circle" size={16} />
-            <Text className="text-xs font-semibold text-emerald-800 dark:text-emerald-200">
-              {time ? `Confirmed · ${time}` : 'Confirmed'}
-            </Text>
+        <View style={styles.body}>
+          <Txt tabular variant="title2">{`${formatTokenAmount(amount, lang)} ${currency}`}</Txt>
+          {practice ? null : <PayUiFiatLine amount={amount} currency={currency} />}
+          {parties ? (
+            <Txt tone="secondary" variant="subhead">
+              {parties}
+            </Txt>
+          ) : null}
+          <View style={styles.header}>
+            <Icon color={palette.mood.calm.text} filled name="check-circle" size={16} />
+            <Txt color={palette.mood.calm.text} style={styles.flex} variant="footnote" weight={600}>
+              {time ? copy.confirmedAt(time) : copy.confirmed}
+            </Txt>
             {payerBadge ? (
-              <Chip color="success" size="sm" variant="soft">
-                Seeker
-              </Chip>
+              <View style={[styles.badge, { backgroundColor: palette.mood.calm.tint }]}>
+                <Txt color={palette.mood.calm.text} variant="caption">
+                  Seeker
+                </Txt>
+              </View>
             ) : null}
           </View>
         </View>
       )}
-    </View>
+    </Card>
   )
 }
+
+const styles = StyleSheet.create({
+  badge: { borderRadius: 999, paddingHorizontal: space[2], paddingVertical: 2 },
+  body: { gap: space[2] },
+  card: { gap: space[2], width: '80%' },
+  flex: { flex: 1 },
+  header: { alignItems: 'center', flexDirection: 'row', gap: space[2] },
+  mine: { alignSelf: 'flex-end' },
+  theirs: { alignSelf: 'flex-start' },
+})

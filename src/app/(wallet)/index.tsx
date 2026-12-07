@@ -1,5 +1,5 @@
-import { WalletFeatureEntry } from '@/features/wallet/wallet-feature-entry'
+import { MoneyFeatureHome } from '@/features/wallet/money-feature-home'
 
-export default function Wallet() {
-  return <WalletFeatureEntry />
+export default function Money() {
+  return <MoneyFeatureHome />
 }

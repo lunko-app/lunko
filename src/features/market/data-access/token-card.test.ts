@@ -2,9 +2,12 @@ import { describe, expect, it, jest } from '@jest/globals'
 import { toTokenCard } from './token-card'
 
 // The app config needs the Expo manifest; these tests only read data shapes.
-jest.mock('@/core/config', () => ({ EDGE_URL: 'http://edge.test' }))
+jest.mock('@/core/config', () => ({ EDGE_URL: 'http://edge.test', MARKET_EDGE_URL: 'http://edge.test' }))
 
 const MINT = 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263'
+// Made-up pool addresses in the provider's format.
+const POOL_A = 'Poo1AaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaA'
+const POOL_B = 'Poo1BbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbB'
 const attribution = [
   { text: 'Data provided by CoinGecko', url: 'https://www.coingecko.com/en/api' },
   { text: 'On-chain data provided by GeckoTerminal', url: 'https://www.geckoterminal.com' },
@@ -28,6 +31,7 @@ const token = {
     included: [
       {
         attributes: {
+          address: POOL_A,
           name: 'Bonk / USDC',
           pool_created_at: '2025-01-01T00:00:00Z',
           reserve_in_usd: '90000',
@@ -39,6 +43,7 @@ const token = {
       },
       {
         attributes: {
+          address: POOL_B,
           name: 'Bonk / SOL',
           pool_created_at: '2026-05-01T00:00:04Z',
           price_change_percentage: { h24: '7.01' },
@@ -58,6 +63,8 @@ const info = {
   data: {
     data: {
       attributes: {
+        developer_address: 'Dev1111111111111111111111111111111111111111',
+        developer_holding_percentage: '2.5',
         freeze_authority: 'no',
         gt_score: 75.58441558441558,
         holders: {
@@ -76,6 +83,7 @@ describe('Living Card data', () => {
     const card = toTokenCard(MINT, token, info)
     expect(card).toMatchObject({
       asOf: '2026-12-06T02:02:50.562Z',
+      developerSharePercent: 2.5,
       freezeAuthority: 'renounced',
       honeypot: null,
       mintAuthority: 'renounced',
@@ -89,11 +97,46 @@ describe('Living Card data', () => {
     ])
   })
 
-  it('orders pools by liquidity, largest first', () => {
+  it('orders pools by liquidity, largest first, and keeps their addresses for lock data', () => {
     const card = toTokenCard(MINT, token, info)
-    expect(card.pools.map((pool) => [pool.name, pool.dex])).toEqual([
-      ['Bonk / SOL', 'orca'],
-      ['Bonk / USDC', 'raydium'],
+    expect(card.pools.map((pool) => [pool.name, pool.dex, pool.address])).toEqual([
+      ['Bonk / SOL', 'orca', POOL_B],
+      ['Bonk / USDC', 'raydium', POOL_A],
     ])
+  })
+
+  it('reads a young token without holder, issuer or developer data as null, never zero', () => {
+    const young = {
+      ...info,
+      data: {
+        data: {
+          attributes: {
+            developer_address: null,
+            developer_holding_percentage: null,
+            freeze_authority: null,
+            gt_score: 31.2,
+            holders: { count: null, distribution_percentage: null, last_updated: null },
+            is_honeypot: 'unknown',
+            mint_authority: null,
+          },
+        },
+      },
+    }
+    const card = toTokenCard(MINT, token, young)
+    expect(card).toMatchObject({
+      developerSharePercent: null,
+      freezeAuthority: null,
+      honeypot: null,
+      mintAuthority: null,
+    })
+    expect(card.holders).toEqual({ count: null, rest: null, top10: null, top11to20: null, top21to40: null })
+  })
+
+  it('reads a flagged honeypot and an active freeze right', () => {
+    const flagged = {
+      ...info,
+      data: { data: { attributes: { ...info.data.data.attributes, freeze_authority: 'Fr11', is_honeypot: true } } },
+    }
+    expect(toTokenCard(MINT, token, flagged)).toMatchObject({ freezeAuthority: 'active', honeypot: 'yes' })
   })
 })

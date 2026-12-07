@@ -1,16 +1,24 @@
 import { useQuery } from '@tanstack/react-query'
 
-import { EDGE_URL } from '@/core/config'
+import {
+  arrayOf,
+  getEdge,
+  numberOf,
+  objectOf,
+  olderAsOf,
+  textOf,
+  type Attribution,
+  type EdgeAnswer,
+} from '@/features/market/data-access/market-edge'
+
+export type { Attribution } from '@/features/market/data-access/market-edge'
 
 // Data for a Living Card, read through Lunko Edge (the provider key lives only there). Market
 // data is always mainnet (H-04) and the asset is named by its contract address, never a ticker.
 
-export interface Attribution {
-  text: string
-  url: string
-}
-
 export interface TokenPool {
+  /** Used only to ask for the pool's locked liquidity; never shown on a screen (B-09). */
+  address: string | null
   name: string
   dex: string | null
   liquidityUsd: number | null
@@ -27,6 +35,7 @@ export interface TokenCardData {
   priceUsd: number | null
   change24hPercent: number | null
   marketCapUsd: number | null
+  /** The token's own reserve across all its pools. */
   liquidityUsd: number | null
   volume24hUsd: number | null
   holders: {
@@ -39,28 +48,15 @@ export interface TokenCardData {
   mintAuthority: 'renounced' | 'active' | null
   freezeAuthority: 'renounced' | 'active' | null
   gtScore: number | null
+  /** The provider's honeypot check; its "unknown" stays null, like missing data. */
   honeypot: 'yes' | 'no' | null
+  /** The developer's holding as a percentage of the total supply. */
+  developerSharePercent: number | null
+  /** The token's largest pools, largest first. */
   pools: TokenPool[]
   /** When Edge fetched the older of the two parts from the provider (ISO 8601). */
   asOf: string
   attribution: Attribution[]
-}
-
-interface EdgeAnswer {
-  data: unknown
-  asOf: string
-  attribution: Attribution[]
-}
-
-type Json = Record<string, unknown>
-
-const objectOf = (value: unknown): Json => (value && typeof value === 'object' ? (value as Json) : {})
-
-/** A number from the provider's strings or numbers; missing data stays null, never zero. */
-function numberOf(value: unknown): number | null {
-  if (value === null || value === undefined || value === '') return null
-  const parsed = typeof value === 'number' ? value : Number(value)
-  return Number.isFinite(parsed) ? parsed : null
 }
 
 function authorityOf(value: unknown): 'renounced' | 'active' | null {
@@ -69,31 +65,28 @@ function authorityOf(value: unknown): 'renounced' | 'active' | null {
   return null
 }
 
-async function getEdge(path: string): Promise<EdgeAnswer> {
-  const response = await fetch(`${EDGE_URL}${path}`, { headers: { accept: 'application/json' } })
-  if (!response.ok) throw new Error(`Lunko Edge answered ${response.status} for market data`)
-  return (await response.json()) as EdgeAnswer
+function honeypotOf(value: unknown): 'yes' | 'no' | null {
+  if (value === 'yes' || value === true) return 'yes'
+  if (value === 'no' || value === false) return 'no'
+  return null
 }
 
 export function toTokenCard(mint: string, token: EdgeAnswer, info: EdgeAnswer): TokenCardData {
   const tokenAttributes = objectOf(objectOf(objectOf(token.data).data).attributes)
   const infoAttributes = objectOf(objectOf(objectOf(info.data).data).attributes)
-  const included = Array.isArray(objectOf(token.data).included) ? (objectOf(token.data).included as unknown[]) : []
+  const included = arrayOf(objectOf(token.data).included).map(objectOf)
   const pools = included
-    .map(objectOf)
     .filter((item) => item.type === 'pool')
     .map((item): TokenPool => {
       const attributes = objectOf(item.attributes)
       const day = objectOf(objectOf(attributes.transactions).h24)
       return {
+        address: textOf(attributes.address),
         buys24h: numberOf(day.buys),
-        createdAt: typeof attributes.pool_created_at === 'string' ? attributes.pool_created_at : null,
-        dex:
-          typeof objectOf(objectOf(objectOf(item.relationships).dex).data).id === 'string'
-            ? (objectOf(objectOf(objectOf(item.relationships).dex).data).id as string)
-            : null,
+        createdAt: textOf(attributes.pool_created_at),
+        dex: textOf(objectOf(objectOf(objectOf(item.relationships).dex).data).id),
         liquidityUsd: numberOf(attributes.reserve_in_usd),
-        name: typeof attributes.name === 'string' ? attributes.name : 'Pool',
+        name: textOf(attributes.name) ?? 'Pool',
         sells24h: numberOf(day.sells),
         volume24hUsd: numberOf(objectOf(attributes.volume_usd).h24),
       }
@@ -101,13 +94,13 @@ export function toTokenCard(mint: string, token: EdgeAnswer, info: EdgeAnswer): 
     .sort((a, b) => (b.liquidityUsd ?? 0) - (a.liquidityUsd ?? 0))
   const holders = objectOf(infoAttributes.holders)
   const distribution = objectOf(holders.distribution_percentage)
-  const firstPool = included.map(objectOf).find((item) => item.type === 'pool')
-  const honeypot = infoAttributes.is_honeypot
+  const firstPool = included.find((item) => item.type === 'pool')
 
   return {
-    asOf: Date.parse(token.asOf) <= Date.parse(info.asOf) ? token.asOf : info.asOf,
+    asOf: olderAsOf(token.asOf, info.asOf),
     attribution: token.attribution,
     change24hPercent: numberOf(objectOf(objectOf(firstPool?.attributes).price_change_percentage).h24),
+    developerSharePercent: numberOf(infoAttributes.developer_holding_percentage),
     freezeAuthority: authorityOf(infoAttributes.freeze_authority),
     gtScore: numberOf(infoAttributes.gt_score),
     holders: {
@@ -117,15 +110,15 @@ export function toTokenCard(mint: string, token: EdgeAnswer, info: EdgeAnswer): 
       top11to20: numberOf(distribution['11_20']),
       top21to40: numberOf(distribution['21_40']),
     },
-    honeypot: honeypot === 'yes' || honeypot === true ? 'yes' : honeypot === 'no' || honeypot === false ? 'no' : null,
+    honeypot: honeypotOf(infoAttributes.is_honeypot),
     liquidityUsd: numberOf(tokenAttributes.total_reserve_in_usd),
     marketCapUsd: numberOf(tokenAttributes.market_cap_usd) ?? numberOf(tokenAttributes.fdv_usd),
     mint,
     mintAuthority: authorityOf(infoAttributes.mint_authority),
-    name: typeof tokenAttributes.name === 'string' ? tokenAttributes.name : 'Unknown token',
+    name: textOf(tokenAttributes.name) ?? 'Unknown token',
     pools,
     priceUsd: numberOf(tokenAttributes.price_usd),
-    symbol: typeof tokenAttributes.symbol === 'string' ? tokenAttributes.symbol : '',
+    symbol: textOf(tokenAttributes.symbol) ?? '',
     volume24hUsd: numberOf(objectOf(tokenAttributes.volume_usd).h24),
   }
 }
@@ -139,8 +132,9 @@ export async function fetchTokenCard(mint: string): Promise<TokenCardData> {
 }
 
 /** Every reader fetches fresh data; Edge caches it for minutes, well inside the provider's limit. */
-export function useTokenCard(mint: string) {
+export function useTokenCard(mint: string, enabled = true) {
   return useQuery({
+    enabled,
     queryFn: () => fetchTokenCard(mint),
     queryKey: ['token-card', mint],
     staleTime: 60_000,

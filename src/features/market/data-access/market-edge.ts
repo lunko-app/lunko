@@ -1,4 +1,4 @@
-import { EDGE_URL } from '@/core/config'
+import { MARKET_EDGE_URL } from '@/core/config'
 
 // Market data is read only through Lunko Edge: the provider key lives there, never in the app.
 // These helpers read the provider's answers defensively: missing data stays null, never zero.
@@ -39,8 +39,20 @@ export function olderAsOf(a: string, b: string): string {
   return Date.parse(a) <= Date.parse(b) ? a : b
 }
 
-export async function getEdge(path: string): Promise<EdgeAnswer> {
-  const response = await fetch(`${EDGE_URL}${path}`, { headers: { accept: 'application/json' } })
+/** Edge said it has no data for this asset (`404 no_data`): the screen says "No data", never zero. */
+export class NoMarketData extends Error {
+  constructor(path: string) {
+    super(`No market data for ${path}`)
+    this.name = 'NoMarketData'
+  }
+}
+
+export async function getEdge(path: string, signal?: AbortSignal): Promise<EdgeAnswer> {
+  const response = await fetch(`${MARKET_EDGE_URL}${path}`, { headers: { accept: 'application/json' }, signal })
+  if (response.status === 404) {
+    const body = (await response.json().catch(() => null)) as { error?: string } | null
+    if (body?.error === 'no_data') throw new NoMarketData(path)
+  }
   if (!response.ok) throw new Error(`Lunko Edge answered ${response.status} for market data`)
   return (await response.json()) as EdgeAnswer
 }

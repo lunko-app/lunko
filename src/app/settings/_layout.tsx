@@ -1,47 +1,21 @@
 import { Stack } from 'expo-router/stack'
 
 import { devSettingsScreens } from '@/features/dev/dev-gate'
+import { SETTINGS_COPY } from '@/features/settings/settings-copy'
 import { useTheme } from '@/features/shell/data-access/use-theme'
-import { ShellUiHeaderTitle } from '@/features/shell/ui/shell-ui-page-header'
+import { useCopy } from '@/i18n/language'
+import { usePalette } from '@/ui/look'
+import { stackOptions } from '@/ui/stack'
 
 export default function SettingsLayout() {
-  const { foregroundColor, navigationHeaderOptions, tintColor } = useTheme()
+  const palette = usePalette()
+  const copy = useCopy(SETTINGS_COPY)
+  const { foregroundColor, tintColor } = useTheme()
 
   return (
-    <Stack
-      screenOptions={{
-        gestureEnabled: true,
-        ...navigationHeaderOptions,
-      }}
-    >
-      <Stack.Screen
-        name="index"
-        options={{
-          headerTitle: () => (
-            <ShellUiHeaderTitle
-              foregroundColor={foregroundColor}
-              icon="settings-outline"
-              tintColor={tintColor}
-              title="Settings"
-            />
-          ),
-          title: 'Settings',
-        }}
-      />
-      <Stack.Screen
-        name="about"
-        options={{
-          headerTitle: () => (
-            <ShellUiHeaderTitle
-              foregroundColor={foregroundColor}
-              icon="information-circle-outline"
-              tintColor={tintColor}
-              title="About"
-            />
-          ),
-          title: 'About',
-        }}
-      />
+    <Stack screenOptions={{ gestureEnabled: true, ...stackOptions(palette) }}>
+      <Stack.Screen name="index" options={{ headerShown: false, title: copy.title }} />
+      <Stack.Screen name="about" options={{ title: copy.about }} />
       {/* The network screen is a device check tool: a build for people has no such route (B-09). */}
       {devSettingsScreens(foregroundColor, tintColor)}
     </Stack>

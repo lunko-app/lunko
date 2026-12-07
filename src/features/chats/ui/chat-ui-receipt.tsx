@@ -1,20 +1,26 @@
-import Ionicons from '@expo/vector-icons/Ionicons'
 import { useQuery } from '@tanstack/react-query'
 import { useMobileWallet } from '@wallet-ui/react-native-kit'
-import { Button } from 'heroui-native/button'
 import { useEffect } from 'react'
-import { Text, View } from 'react-native'
+import { StyleSheet, View } from 'react-native'
 
 import { explorerUrl, lamportsToSol, readPracticeReceipt } from '@/features/chats/util/practice-receipt'
 import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
-import { ShellUiInfo } from '@/features/shell/ui/shell-ui-info'
-import type { ShellUiInfoRow } from '@/features/shell/ui/shell-ui-info'
+import { formatClock } from '@/features/market/util/format'
+import { formatTokenAmount, PAY_COPY } from '@/features/pay/pay-copy'
+import { PayUiLine } from '@/features/pay/ui/pay-ui-parts'
 import { formatError } from '@/features/wallet/util/format-error'
+import { useCopy, useUiLanguage } from '@/i18n/language'
+import { Button } from '@/ui/button'
+import { Icon } from '@/ui/icon'
+import { space, usePalette } from '@/ui/look'
+import { type InfoRow, InfoButton } from '@/ui/sheet'
+import { Card } from '@/ui/surface'
+import { Txt } from '@/ui/text'
 
 /** Who paid whom, in names: the reader's own wallet is "You", the other side is the chat peer. */
-function partiesLine(source: string, destination: string, me: string | undefined, peerName: string) {
-  if (me && source === me) return `You → ${peerName}`
-  if (me && destination === me) return `${peerName} → You`
+function partiesLine(source: string, destination: string, me: string | undefined, peerName: string, you: string) {
+  if (me && source === me) return `${you} → ${peerName}`
+  if (me && destination === me) return `${peerName} → ${you}`
   return null
 }
 
@@ -30,6 +36,9 @@ export function ChatUiReceipt({
 }) {
   const { client, cluster } = useAppCluster()
   const { account } = useMobileWallet()
+  const copy = useCopy(PAY_COPY)
+  const lang = useUiLanguage()
+  const palette = usePalette()
   const onPracticeNetwork = cluster.id === 'solana:devnet'
   const query = useQuery({
     enabled: onPracticeNetwork,
@@ -43,79 +52,78 @@ export function ChatUiReceipt({
   useEffect(() => {
     if (query.error) console.warn('Reading the receipt failed:', formatError(query.error))
   }, [query.error])
-  const time = confirmed?.blockTime
-    ? new Date(confirmed.blockTime * 1000).toLocaleTimeString([], { hour: '2-digit', hour12: false, minute: '2-digit' })
-    : null
+  const time = confirmed?.blockTime ? formatClock(new Date(confirmed.blockTime * 1000).toISOString()) : null
   // The addresses and the network's record wait under (i); the receipt itself speaks in names (B-09).
-  const details: ShellUiInfoRow[] = confirmed
+  const details: InfoRow[] = confirmed
     ? [
-        { label: 'From', value: confirmed.source },
-        { label: 'To', value: confirmed.destination },
-        { label: 'Money', value: 'Practice money, no real value' },
-        { label: 'Signature', value: signature },
+        { label: copy.from, value: confirmed.source },
+        { label: copy.to, value: confirmed.destination },
+        { label: copy.network, value: `Solana · ${copy.practiceShort}` },
+        { label: copy.signature, value: signature },
       ]
     : []
+  const parties = confirmed
+    ? partiesLine(confirmed.source, confirmed.destination, account?.address, peerName, copy.you)
+    : null
 
   return (
-    <View
-      className={`w-[80%] gap-2 rounded-2xl border border-neutral-200 bg-white p-3 dark:border-neutral-700 dark:bg-neutral-900 ${
-        fromMe ? 'self-end' : 'self-start'
-      }`}
-    >
-      <View className="flex-row items-center gap-2">
-        <Ionicons color="#0EA5E9" name="receipt-outline" size={18} />
-        <Text className="flex-1 text-sm font-semibold text-neutral-900 dark:text-white">Receipt · Practice money</Text>
-        <ShellUiInfo
-          accessibilityLabel="Receipt details"
-          body="The receipt is read from the network on every phone, not taken from the message."
-          link={{ label: 'View in Solana Explorer', url: explorerUrl(signature) }}
+    <Card style={[styles.card, fromMe ? styles.mine : styles.theirs]}>
+      <View style={styles.header}>
+        <Icon color={palette.accentText} name="receipt" size={18} />
+        <Txt numberOfLines={1} style={styles.flex} variant="subhead" weight={700}>
+          {`${copy.receipt} · ${copy.practiceShort}`}
+        </Txt>
+        <InfoButton
+          accessibilityLabel={copy.receiptDetails}
+          body={copy.receiptBody}
+          link={{ label: copy.viewInExplorer, url: explorerUrl(signature) }}
           rows={details}
-          title="Receipt"
+          size={18}
+          title={copy.receipt}
         />
       </View>
 
       {!onPracticeNetwork ? (
-        <Text className="text-xs text-neutral-600 dark:text-neutral-400">
-          Switch the network to practice in Settings to read this receipt.
-        </Text>
+        <Txt tone="secondary" variant="subhead">
+          {copy.switchToPractice}
+        </Txt>
       ) : query.isError ? (
         // What happened and what to do (B-07, B-09); the reason stays in the device log.
-        <View className="gap-2">
-          <Text className="text-xs text-neutral-600 dark:text-neutral-400">
-            The receipt did not load. Check your internet connection and try again.
-          </Text>
-          <Button size="sm" variant="outline" onPress={() => void query.refetch()}>
-            Try again
+        <View style={styles.body}>
+          <PayUiLine text={copy.receiptFailed} tone="caution" />
+          <Button icon="arrow-clockwise" kind="secondary" onPress={() => void query.refetch()} size="small">
+            {copy.tryAgain}
           </Button>
         </View>
       ) : !receipt || receipt.status === 'pending' ? (
-        <View className="flex-row items-center gap-2">
-          <Ionicons color="#0369A1" name="hourglass-outline" size={16} />
-          <Text className="text-xs text-sky-800 dark:text-sky-200">Reading the payment from the network…</Text>
-        </View>
+        <PayUiLine text={copy.readingReceipt} tone="quiet" />
       ) : receipt.status === 'failed' ? (
-        <View className="flex-row items-center gap-2">
-          <Ionicons color="#B91C1C" name="warning-outline" size={16} />
-          <Text className="text-xs text-red-800 dark:text-red-200">The network did not accept this payment.</Text>
-        </View>
+        <PayUiLine text={copy.notAccepted} tone="danger" />
       ) : (
-        <View className="gap-1">
-          <Text className="text-2xl font-bold text-neutral-900 dark:text-white">
-            {lamportsToSol(receipt.lamports)} SOL
-          </Text>
-          {partiesLine(receipt.source, receipt.destination, account?.address, peerName) ? (
-            <Text className="text-xs text-neutral-600 dark:text-neutral-400">
-              {partiesLine(receipt.source, receipt.destination, account?.address, peerName)}
-            </Text>
+        <View style={styles.body}>
+          <Txt tabular variant="title2">{`${formatTokenAmount(lamportsToSol(receipt.lamports), lang)} SOL`}</Txt>
+          {parties ? (
+            <Txt tone="secondary" variant="subhead">
+              {parties}
+            </Txt>
           ) : null}
-          <View className="flex-row items-center gap-1">
-            <Ionicons color="#047857" name="checkmark-circle" size={16} />
-            <Text className="text-xs font-semibold text-emerald-800 dark:text-emerald-200">
-              {time ? `Confirmed · ${time}` : 'Confirmed'}
-            </Text>
+          <View style={styles.header}>
+            <Icon color={palette.mood.calm.text} filled name="check-circle" size={16} />
+            <Txt color={palette.mood.calm.text} variant="footnote" weight={600}>
+              {time ? copy.confirmedAt(time) : copy.confirmed}
+            </Txt>
           </View>
         </View>
       )}
-    </View>
+    </Card>
   )
 }
+
+const styles = StyleSheet.create({
+  body: { gap: space[2] },
+  card: { gap: space[2], width: '80%' },
+  flex: { flex: 1 },
+  header: { alignItems: 'center', flexDirection: 'row', gap: space[2] },
+  mine: { alignSelf: 'flex-end' },
+  theirs: { alignSelf: 'flex-start' },
+})

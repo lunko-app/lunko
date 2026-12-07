@@ -26,7 +26,7 @@ function getErrorMessage(error: unknown) {
   return typeof error === 'string' ? error : ''
 }
 
-function isWalletConnectionCanceled(error: unknown) {
+export function isWalletConnectionCanceled(error: unknown) {
   const code = getErrorCode(error)
   const message = getErrorMessage(error)
 

@@ -1,3 +1,5 @@
+import { type CheckWords, PAY_COPY } from '@/features/pay/pay-copy'
+
 // The checks before a Verified Request can be paid, in the order of FINANCE «Перевірений запит:
 // що перевіряємо до підпису». Each failure has its state and its sentence; colour never carries
 // the meaning alone (P-07). Check 3 (the Seeker badge) is not a failure, and check 7 (sanctions
@@ -40,23 +42,24 @@ export function looksLike(candidate: string, known: string): boolean {
   return candidate !== known && candidate.slice(0, 4) === known.slice(0, 4) && candidate.slice(-4) === known.slice(-4)
 }
 
-export function checkRequest(input: RequestCheckInput): RequestProblem[] {
+/** The sentences come in the reader's language; English when none is given. */
+export function checkRequest(input: RequestCheckInput, words: CheckWords = PAY_COPY.en.checks): RequestProblem[] {
   const name = `@${input.handle}`
   const problems: RequestProblem[] = []
   if (input.expired) {
-    problems.push({ blocks: true, check: 'expired', state: 'quiet', text: 'This request has expired.' })
+    problems.push({ blocks: true, check: 'expired', state: 'quiet', text: words.expired })
   }
   if (!input.proofValid) {
-    problems.push({ blocks: true, check: 'proof', state: 'danger', text: `This request is not signed by ${name}.` })
+    problems.push({ blocks: true, check: 'proof', state: 'danger', text: words.proof(name) })
   }
   if (input.bound === false) {
-    problems.push({ blocks: true, check: 'bound', state: 'danger', text: `This address does not belong to ${name}.` })
+    problems.push({ blocks: true, check: 'bound', state: 'danger', text: words.bound(name) })
   } else if (input.bound === null) {
     problems.push({
       blocks: true,
       check: 'unchecked',
       state: 'caution',
-      text: `Could not check that this address belongs to ${name}. Try again in a moment.`,
+      text: words.unchecked(name),
     })
   }
   if (input.requestSkr && input.currentSkr !== undefined && input.currentSkr !== input.requestSkr) {
@@ -64,7 +67,7 @@ export function checkRequest(input: RequestCheckInput): RequestProblem[] {
       blocks: false,
       check: 'skr',
       state: 'caution',
-      text: `The name ${input.requestSkr} changed owner.`,
+      text: words.skr(input.requestSkr),
     })
   }
   if (input.known.some((known) => looksLike(input.recipient, known))) {
@@ -72,7 +75,7 @@ export function checkRequest(input: RequestCheckInput): RequestProblem[] {
       blocks: true,
       check: 'lookalike',
       state: 'danger',
-      text: 'This address looks like another one in your history.',
+      text: words.lookalike,
     })
   }
   if (!input.paidBefore) {
@@ -80,7 +83,7 @@ export function checkRequest(input: RequestCheckInput): RequestProblem[] {
       blocks: false,
       check: 'first',
       state: 'caution',
-      text: `You have not sent money to ${name} before.`,
+      text: words.first(name),
     })
   }
   return problems

@@ -1,9 +1,19 @@
-// How market numbers read on a Living Card. Missing data is "No data", never zero.
+import type { UiLanguage } from '@/i18n/language'
+
+// How market numbers read on a Living Card, in English or Ukrainian. Missing data is "No data" /
+// "Немає даних", never zero. Ukrainian groups thousands with a narrow space, uses a decimal comma
+// and puts a space before the per cent sign ("−6,2 %").
 
 export const NO_DATA = 'No data'
+const NO_DATA_UK = 'Немає даних'
+
+export function noData(lang: UiLanguage = 'en'): string {
+  return lang === 'uk' ? NO_DATA_UK : NO_DATA
+}
 
 const HOUR = 3_600_000
 const DAY = 24 * HOUR
+const THIN = ' '
 
 /** Cuts instead of rounding up, so a shown amount never crosses a threshold the real one has not. */
 function cut(value: number, digits: number): string {
@@ -11,39 +21,71 @@ function cut(value: number, digits: number): string {
   return (Math.floor(value * factor + 1e-9) / factor).toFixed(digits)
 }
 
-export function formatUsd(value: number | null): string {
-  if (value === null) return NO_DATA
-  if (value >= 1_000_000_000) return `$${cut(value / 1_000_000_000, 2)}B`
-  if (value >= 1_000_000) return `$${cut(value / 1_000_000, 2)}M`
-  if (value >= 1_000) return `$${cut(value / 1_000, 1)}K`
-  if (value >= 1) return `$${cut(value, 2)}`
+function decimal(text: string, lang: UiLanguage): string {
+  return lang === 'uk' ? text.replace('.', ',') : text
+}
+
+/** Whole numbers with thousands grouped: "1,015,134" or "1 015 134". */
+export function groupDigits(value: number, lang: UiLanguage = 'en'): string {
+  const digits = Math.abs(Math.round(value)).toString()
+  const grouped = digits.replace(/\B(?=(\d{3})+(?!\d))/g, lang === 'uk' ? THIN : ',')
+  return value < 0 ? `−${grouped}` : grouped
+}
+
+const UNITS = {
+  en: { billion: 'B', million: 'M', thousand: 'K' },
+  uk: { billion: `${THIN}млрд`, million: `${THIN}млн`, thousand: `${THIN}тис.` },
+} as const
+
+export function formatUsd(value: number | null, lang: UiLanguage = 'en'): string {
+  if (value === null) return noData(lang)
+  const unit = UNITS[lang]
+  if (value >= 1_000_000_000) return `$${decimal(cut(value / 1_000_000_000, 2), lang)}${unit.billion}`
+  if (value >= 1_000_000) return `$${decimal(cut(value / 1_000_000, 2), lang)}${unit.million}`
+  if (value >= 1_000) return `$${decimal(cut(value / 1_000, 1), lang)}${unit.thousand}`
+  if (value >= 1) return `$${decimal(cut(value, 2), lang)}`
   // Long-tail prices: keep four significant digits.
-  return `$${value.toPrecision(4)}`
+  return `$${decimal(value.toPrecision(4), lang)}`
 }
 
-export function formatPercent(value: number | null): string {
-  return value === null ? NO_DATA : `${value.toFixed(1)}%`
+export function formatPercent(value: number | null, lang: UiLanguage = 'en'): string {
+  if (value === null) return noData(lang)
+  return lang === 'uk' ? `${decimal(value.toFixed(1), lang)}${THIN}%` : `${value.toFixed(1)}%`
 }
 
-export function formatScore(value: number | null): string {
-  return value === null ? NO_DATA : `${Math.round(value)} / 100`
+/** A signed change: "+7.0%", "−2.4%" / "+7,0 %", "−2,4 %". */
+export function formatChange(value: number | null, lang: UiLanguage = 'en'): string {
+  if (value === null) return noData(lang)
+  const sign = value > 0 ? '+' : value < 0 ? '−' : ''
+  return `${sign}${formatPercent(Math.abs(value), lang)}`
 }
 
-export function formatCount(value: number | null): string {
-  return value === null ? NO_DATA : Math.round(value).toLocaleString('en-US')
+export function formatScore(value: number | null, lang: UiLanguage = 'en'): string {
+  return value === null ? noData(lang) : `${Math.round(value)} / 100`
+}
+
+export function formatCount(value: number | null, lang: UiLanguage = 'en'): string {
+  return value === null ? noData(lang) : groupDigits(value, lang)
 }
 
 /** A change in a count with its sign: "+1,134", "−52", "0". */
-export function formatSignedCount(value: number): string {
+export function formatSignedCount(value: number, lang: UiLanguage = 'en'): string {
   const sign = value > 0 ? '+' : value < 0 ? '−' : ''
-  return `${sign}${Math.abs(Math.round(value)).toLocaleString('en-US')}`
+  return `${sign}${groupDigits(Math.abs(value), lang)}`
 }
 
 /** A pool's age is a lower bound for the token's age, so whole units come with a plus. */
-export function formatAge(ms: number | null): string {
-  if (ms === null) return NO_DATA
+export function formatAge(ms: number | null, lang: UiLanguage = 'en'): string {
+  if (ms === null) return noData(lang)
   const hours = Math.floor(ms / HOUR)
   const days = Math.floor(ms / DAY)
+  if (lang === 'uk') {
+    if (hours < 1) return 'Менше години'
+    if (days < 1) return `${hours}+ год`
+    if (days < 60) return `${days}+ дн.`
+    if (days < 365) return `${Math.floor(days / 30)}+ міс.`
+    return `${Math.floor(days / 365)}+ р.`
+  }
   if (hours < 1) return 'Under 1 hour'
   if (days < 1) return `${hours}+ hours`
   if (days < 60) return `${days}+ days`
@@ -53,5 +95,6 @@ export function formatAge(ms: number | null): string {
 
 /** "14:02" in the reader's own clock. */
 export function formatClock(iso: string): string {
-  return new Date(iso).toLocaleTimeString([], { hour: '2-digit', hour12: false, minute: '2-digit' })
+  const date = new Date(iso)
+  return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
 }

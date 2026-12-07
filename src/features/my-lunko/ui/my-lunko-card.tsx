@@ -1,0 +1,190 @@
+import { useState } from 'react'
+import { Pressable, StyleSheet, View } from 'react-native'
+
+import { applyMode, setFeature, setStartTab, useFeatures } from '@/features/my-lunko/data-access/features-store'
+import {
+  currentMode,
+  FEATURE_KEYS,
+  type FeatureKey,
+  MODE_NAMES,
+  type ModeName,
+  type StartTab,
+} from '@/features/my-lunko/util/features'
+import { SETTINGS_COPY } from '@/features/settings/settings-copy'
+import { useCopy } from '@/i18n/language'
+import { Button } from '@/ui/button'
+import { Segmented, Toggle } from '@/ui/controls'
+import { Icon, type IconName } from '@/ui/icon'
+import { alpha, radius, space, usePalette } from '@/ui/look'
+import { Row } from '@/ui/row'
+import { InfoButton, Sheet, useSheetPalette } from '@/ui/sheet'
+import { Card, SectionTitle } from '@/ui/surface'
+import { Txt } from '@/ui/text'
+
+// "My LUNKO" in the Me tab (P-14): three ready modes, a switch per feature and the start tab.
+// Switching Money off first says what happens to the funds (P-14 (3)).
+
+const FEATURE_ICONS: Record<FeatureKey, IconName> = {
+  helper: 'smiley-wink',
+  lens: 'scan',
+  money: 'wallet',
+  swap: 'arrows-down-up',
+  translate: 'translate',
+}
+
+const MODE_ICONS: Record<ModeName, IconName> = {
+  friends: 'users-three',
+  market: 'chart-line-up',
+  messenger: 'chats-circle',
+}
+
+export function MyLunkoCard() {
+  const copy = useCopy(SETTINGS_COPY)
+  const palette = usePalette()
+  const features = useFeatures()
+  const mode = currentMode(features)
+  const [askMoneyOff, setAskMoneyOff] = useState(false)
+
+  const startTabs: { id: StartTab; label: string }[] = [
+    { id: 'chats', label: copy.startTabs.chats },
+    ...(features.money ? [{ id: 'money' as const, label: copy.startTabs.money }] : []),
+    ...(features.lens ? [{ id: 'lunko' as const, label: copy.startTabs.lunko }] : []),
+  ]
+  const selectedStart = startTabs.some((tab) => tab.id === features.startTab) ? features.startTab : 'chats'
+
+  function change(key: FeatureKey, on: boolean) {
+    if (key === 'money' && !on) {
+      setAskMoneyOff(true)
+      return
+    }
+    setFeature(key, on)
+  }
+
+  return (
+    <>
+      <SectionTitle accessory={<InfoButton body={copy.myLunkoInfo} title={copy.myLunko} />}>
+        {copy.myLunko}
+      </SectionTitle>
+      <View style={styles.modes}>
+        {MODE_NAMES.map((name) => {
+          const selected = mode === name
+          return (
+            <Pressable
+              accessibilityHint={copy.modes[name].hint}
+              accessibilityRole="button"
+              accessibilityState={{ selected }}
+              key={name}
+              onPress={() => applyMode(name)}
+              style={({ pressed }) => [
+                styles.mode,
+                {
+                  backgroundColor: selected ? palette.accentTint : palette.surface,
+                  borderColor: selected ? alpha(palette.accentFill, 0.55) : palette.border,
+                },
+                pressed ? { opacity: 0.85 } : null,
+              ]}
+            >
+              <View style={styles.modeTop}>
+                <Icon
+                  color={selected ? palette.accentText : palette.text2}
+                  filled={selected}
+                  name={MODE_ICONS[name]}
+                  size={22}
+                />
+                {selected ? <Icon color={palette.accentText} name="check-circle" filled size={18} /> : null}
+              </View>
+              {/* What a mode switches on is read from the switches below; the hint is for screen readers. */}
+              <Txt color={selected ? palette.accentText : palette.text} numberOfLines={2} variant="callout">
+                {copy.modes[name].title}
+              </Txt>
+            </Pressable>
+          )
+        })}
+      </View>
+      <Card>
+        {FEATURE_KEYS.map((key) => {
+          const blocked = key === 'swap' && !features.money
+          const on = blocked ? false : features[key]
+          return (
+            <Row
+              key={key}
+              leading={
+                <View style={[styles.featureIcon, { backgroundColor: on ? palette.accentTint : palette.sunken }]}>
+                  <Icon
+                    color={on ? palette.accentText : palette.text3}
+                    filled={on}
+                    name={FEATURE_ICONS[key]}
+                    size={20}
+                  />
+                </View>
+              }
+              subtitle={blocked ? copy.needsMoney : copy.features[key].hint}
+              subtitleLines={2}
+              title={copy.features[key].title}
+              trailing={
+                <Toggle
+                  accessibilityLabel={copy.features[key].title}
+                  disabled={blocked}
+                  onChange={(value) => change(key, value)}
+                  value={on}
+                />
+              }
+            />
+          )
+        })}
+        <View style={styles.startTab}>
+          <Txt tone="secondary" variant="subhead">
+            {copy.startTab}
+          </Txt>
+          <Segmented items={startTabs} onSelect={setStartTab} selected={selectedStart} />
+        </View>
+      </Card>
+      <Sheet onClose={() => setAskMoneyOff(false)} open={askMoneyOff} title={copy.moneyOffTitle}>
+        <MoneyOffBody
+          onConfirm={() => {
+            setAskMoneyOff(false)
+            setFeature('money', false)
+          }}
+          onKeep={() => setAskMoneyOff(false)}
+        />
+      </Sheet>
+    </>
+  )
+}
+
+function MoneyOffBody({ onConfirm, onKeep }: { onConfirm: () => void; onKeep: () => void }) {
+  const copy = useCopy(SETTINGS_COPY)
+  const palette = useSheetPalette()
+  return (
+    <View style={styles.sheetBody}>
+      <View style={[styles.sheetNote, { backgroundColor: palette.sunken }]}>
+        <Icon color={palette.accentText} name="shield-check" size={22} />
+        <Txt color={palette.text2} style={styles.flex} variant="body">
+          {copy.moneyOffBody}
+        </Txt>
+      </View>
+      <Button onPress={onKeep}>{copy.moneyOffKeep}</Button>
+      <Button kind="ghost" onPress={onConfirm}>
+        {copy.moneyOffConfirm}
+      </Button>
+    </View>
+  )
+}
+
+const styles = StyleSheet.create({
+  featureIcon: { alignItems: 'center', borderRadius: radius.sm, height: 40, justifyContent: 'center', width: 40 },
+  flex: { flex: 1 },
+  mode: {
+    borderRadius: radius.card,
+    borderWidth: 1,
+    flex: 1,
+    gap: space[1],
+    minHeight: 96,
+    padding: space[3],
+  },
+  modeTop: { alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', marginBottom: space[1] },
+  modes: { flexDirection: 'row', gap: space[2] },
+  sheetBody: { gap: space[3] },
+  sheetNote: { borderRadius: radius.sm, flexDirection: 'row', gap: space[3], padding: space[4] },
+  startTab: { gap: space[2], marginTop: space[3] },
+})

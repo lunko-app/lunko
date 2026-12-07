@@ -1,75 +1,41 @@
-import Ionicons from '@expo/vector-icons/Ionicons'
 import { useQuery } from '@tanstack/react-query'
 import { useMobileWallet } from '@wallet-ui/react-native-kit'
-import { Button } from 'heroui-native/button'
-import { Chip } from 'heroui-native/chip'
 import { useEffect, useRef, useState } from 'react'
-import { Linking, Pressable, Text, View } from 'react-native'
+import { StyleSheet, View } from 'react-native'
 
 import { fetchSeekerIdentity, isWalletBoundTo } from '@/features/account/data-access/edge-account'
-import { BOT_LABEL } from '@/features/chats/util/bot-lines'
-import { shortAddress } from '@/features/chats/util/chat-links'
+import { BotPill } from '@/features/chats/ui/chat-ui-bot-pill'
 import { waitForConfirmation } from '@/features/chats/util/practice-receipt'
 import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
-import { formatClock } from '@/features/market/util/format'
+import { formatTokenAmount, PAY_COPY } from '@/features/pay/pay-copy'
 import {
   hasPaidBefore,
   knownRecipients,
   pendingPayments,
   rememberRecipient,
 } from '@/features/pay/data-access/pending-payments'
-import { formatUah, useFiatEstimate } from '@/features/pay/data-access/use-fiat-estimate'
+import { PayUiCheckbox, PayUiFacts, PayUiFiatLine, PayUiLine, useWalletConnect } from '@/features/pay/ui/pay-ui-parts'
 import { executePayment, quotePayment, reconcilePendingPayment } from '@/features/pay/util/execute-payment'
 import { fromBaseUnits, isExpired, type PayRequest } from '@/features/pay/util/pay-request'
 import { notEnoughText, paymentProblem } from '@/features/pay/util/payment-problem'
 import { type CheckState, checkRequest, strongestState } from '@/features/pay/util/request-checks'
 import { verifyRequestProof } from '@/features/pay/util/verify-pay-request'
-import { ShellUiInfo, type ShellUiInfoRow } from '@/features/shell/ui/shell-ui-info'
-import { WalletUiConnectButton } from '@/features/wallet/ui/wallet-ui-connect-button'
 import { formatError } from '@/features/wallet/util/format-error'
+import { useCopy, useUiLanguage } from '@/i18n/language'
+import { Button } from '@/ui/button'
+import { Icon } from '@/ui/icon'
+import { space, usePalette } from '@/ui/look'
+import { type InfoRow, InfoButton } from '@/ui/sheet'
+import { Card } from '@/ui/surface'
+import { Txt } from '@/ui/text'
 
 type Stage = 'idle' | 'signing' | 'checking' | 'confirming' | 'sending-receipt'
 
-const STAGE_TEXT: Record<Exclude<Stage, 'idle'>, string> = {
-  // The wallet stopped without an answer; paying again waits until this payment can no longer arrive.
-  checking: 'Checking whether the payment went through…',
-  confirming: 'Sent. Waiting for the network to confirm…',
-  'sending-receipt': 'Confirmed. Sending the receipt…',
-  signing: 'Approve the payment in your wallet…',
-}
-
-const STATE_LOOK: Record<
-  CheckState,
-  { box: string; text: string; icon: keyof typeof Ionicons.glyphMap; color: string }
-> = {
-  caution: {
-    box: 'bg-amber-50 dark:bg-amber-950',
-    color: '#B45309',
-    icon: 'alert-circle-outline',
-    text: 'text-amber-800 dark:text-amber-200',
-  },
-  danger: {
-    box: 'bg-red-50 dark:bg-red-950',
-    color: '#B91C1C',
-    icon: 'warning-outline',
-    text: 'text-red-800 dark:text-red-200',
-  },
-  quiet: {
-    box: 'bg-neutral-100 dark:bg-neutral-800',
-    color: '#6B7280',
-    icon: 'time-outline',
-    text: 'text-neutral-700 dark:text-neutral-300',
-  },
-}
-
-function Line({ state, text }: { state: CheckState; text: string }) {
-  const look = STATE_LOOK[state]
-  return (
-    <View className={`flex-row items-center gap-2 rounded-xl px-3 py-2 ${look.box}`}>
-      <Ionicons color={look.color} name={look.icon} size={18} />
-      <Text className={`flex-1 text-sm ${look.text}`}>{text}</Text>
-    </View>
-  )
+/** A check's state as a line tone: a quiet check (expired) reads grey, never as a warning. */
+const CHECK_TONE: Record<CheckState, 'quiet' | 'caution' | 'danger'> = {
+  caution: 'caution',
+  danger: 'danger',
+  quiet: 'quiet',
 }
 
 /**
@@ -90,6 +56,10 @@ export function PayUiVerifiedRequest({
   request: PayRequest
 }) {
   const wallet = useMobileWallet()
+  const copy = useCopy(PAY_COPY)
+  const lang = useUiLanguage()
+  const palette = usePalette()
+  const connection = useWalletConnect(wallet.connect)
   const { client, cluster } = useAppCluster()
   const appCluster = cluster.id === 'solana:mainnet' ? 'mainnet-beta' : cluster.id === 'solana:devnet' ? 'devnet' : null
   const sameNetwork = appCluster === request.cluster
@@ -104,7 +74,6 @@ export function PayUiVerifiedRequest({
   const [known] = useState(() => knownRecipients())
   const busy = stage !== 'idle'
   const expired = isExpired(request)
-  const fiat = useFiatEstimate(request.currency, request.amount)
 
   const proof = useQuery({
     queryFn: () => verifyRequestProof(request),
@@ -127,17 +96,20 @@ export function PayUiVerifiedRequest({
   const checking = proof.isPending || bound.isPending || (request.skr !== undefined && skr.isPending)
   const problems = checking
     ? []
-    : checkRequest({
-        bound: bound.isError ? null : (bound.data ?? null),
-        currentSkr: request.skr === undefined || skr.isError ? undefined : (skr.data?.skr ?? null),
-        expired,
-        handle: request.handle,
-        known,
-        paidBefore,
-        proofValid: proof.data === true,
-        recipient: request.recipient,
-        requestSkr: request.skr,
-      })
+    : checkRequest(
+        {
+          bound: bound.isError ? null : (bound.data ?? null),
+          currentSkr: request.skr === undefined || skr.isError ? undefined : (skr.data?.skr ?? null),
+          expired,
+          handle: request.handle,
+          known,
+          paidBefore,
+          proofValid: proof.data === true,
+          recipient: request.recipient,
+          requestSkr: request.skr,
+        },
+        copy.checks,
+      )
   const blocked = checking || problems.some((item) => item.blocks)
   const needsExtraStep = problems.some((item) => item.check === 'first')
   const verdict = strongestState(problems)
@@ -149,11 +121,11 @@ export function PayUiVerifiedRequest({
     staleTime: 20_000,
   })
   const quoteProblem = quote.data?.notEnough
-    ? notEnoughText(quote.data.notEnough)
+    ? notEnoughText(quote.data.notEnough, copy.problems)
     : quote.data?.simulationError
-      ? 'The network says this payment would not go through right now. Try again in a minute.'
+      ? copy.simulationFailed
       : quote.isError
-        ? 'The app could not prepare the payment. Check the internet connection and try again.'
+        ? copy.quoteFailed
         : null
   useEffect(() => {
     if (quote.data?.simulationError) console.warn('Payment simulation failed:', quote.data.simulationError)
@@ -165,11 +137,11 @@ export function PayUiVerifiedRequest({
     const confirmation = await waitForConfirmation(client, sent)
     if (confirmation === 'failed') {
       pendingPayments.clear(request.requestId)
-      setProblem('The network did not accept this payment.')
+      setProblem(copy.notAccepted)
       return
     }
     if (confirmation === 'timeout') {
-      setProblem('The network has not confirmed the payment yet. Check again in a minute.')
+      setProblem(copy.notConfirmedYet)
       return
     }
     rememberRecipient(request.recipient)
@@ -192,7 +164,7 @@ export function PayUiVerifiedRequest({
     } catch (error) {
       console.warn('Checking the pending payment failed:', formatError(error))
       setStillWaiting(true)
-      setProblem('The app could not check the earlier payment yet. Check again in a minute.')
+      setProblem(copy.earlierUnchecked)
     } finally {
       setStage('idle')
     }
@@ -222,7 +194,7 @@ export function PayUiVerifiedRequest({
         request,
       })
     } catch (error) {
-      setProblem(paymentProblem(error))
+      setProblem(paymentProblem(error, copy.problems))
       setStage('idle')
       return
     }
@@ -232,7 +204,7 @@ export function PayUiVerifiedRequest({
       await finish(sent)
     } catch (error) {
       console.warn('Checking the payment failed:', formatError(error))
-      setProblem('The wallet sent the payment, but the app could not check it yet. Check again in a minute.')
+      setProblem(copy.problems.checkLater)
     } finally {
       setStage('idle')
     }
@@ -249,142 +221,136 @@ export function PayUiVerifiedRequest({
       await finish(signature)
     } catch (error) {
       console.warn('Checking the payment failed:', formatError(error))
-      setProblem('The wallet sent the payment, but the app could not check it yet. Check again in a minute.')
+      setProblem(copy.problems.checkLater)
     } finally {
       setStage('idle')
     }
   }
 
-  const amountText = `${request.amount} ${request.currency}`
-  const feeText = quote.data ? `${fromBaseUnits(quote.data.feeLamports, 9)} SOL` : 'Shown before you approve'
-  const networkText = practice ? 'Solana · Practice money, no real value' : 'Solana'
+  const amountShown = `${formatTokenAmount(request.amount, lang)} ${request.currency}`
+  const feeText = quote.data
+    ? `≈ ${formatTokenAmount(fromBaseUnits(quote.data.feeLamports, 9), lang)} SOL`
+    : copy.feeBeforeApprove
+  const networkText = practice ? `Solana · ${copy.practiceShort}` : 'Solana'
+  const skrShown = skr.data?.skr && skr.data.skr === request.skr ? ` · ${skr.data.skr}` : ''
+  const stageText: Record<Exclude<Stage, 'idle'>, string> = {
+    checking: copy.stage.checking,
+    confirming: copy.stage.confirming,
+    'sending-receipt': copy.stage.sendingReceipt,
+    signing: copy.stage.signing,
+  }
   // Addresses wait under (i), ready to check and copy; the card names the person (B-09).
-  const details: ShellUiInfoRow[] = [
-    { label: 'To', value: name },
-    { label: `${name}'s address`, value: request.recipient },
-    ...(wallet.account ? [{ label: 'Your address', value: wallet.account.address }] : []),
-    { label: 'Network', value: networkText },
-    { label: 'Network fee', value: feeText },
+  const details: InfoRow[] = [
+    { label: copy.to, value: name },
+    { label: copy.addressOf(name), value: request.recipient },
+    ...(wallet.account ? [{ label: copy.yourAddress, value: wallet.account.address }] : []),
+    { label: copy.network, value: networkText },
+    { label: copy.networkFee, value: feeText },
   ]
+  const accountExtra =
+    quote.data && quote.data.accountLamports > 0n
+      ? copy.openAccount(request.currency, name, formatTokenAmount(fromBaseUnits(quote.data.accountLamports, 9), lang))
+      : null
+  const payLocked =
+    busy ||
+    blocked ||
+    !quote.data ||
+    Boolean(quoteProblem) ||
+    (needsExtraStep && !knowsRecipient) ||
+    verdict === 'danger'
 
   return (
-    <View className="w-[92%] gap-3 self-start rounded-2xl border border-neutral-200 bg-white p-4 dark:border-neutral-700 dark:bg-neutral-900">
-      <View className="flex-row items-center gap-2">
-        <Ionicons color="#0EA5E9" name="shield-checkmark-outline" size={20} />
-        <Text className="flex-1 text-base font-semibold text-neutral-900 dark:text-white">Verified Request</Text>
-        {fromBot ? (
-          <Chip color="accent" size="sm" variant="soft">
-            {BOT_LABEL}
-          </Chip>
-        ) : null}
-        <ShellUiInfo
-          accessibilityLabel="Request details"
-          body={`${name}'s wallet signed this request, and LUNKO checks that the address belongs to ${name}.`}
+    <Card style={styles.card}>
+      <View style={styles.header}>
+        <Icon color={palette.accentText} filled name="shield-check" size={20} />
+        <Txt numberOfLines={1} style={styles.flex} variant="callout" weight={700}>
+          {copy.verifiedRequest}
+        </Txt>
+        {fromBot ? <BotPill /> : null}
+        <InfoButton
+          accessibilityLabel={copy.requestDetails}
+          body={copy.verifiedBody(name)}
           rows={details}
-          title="Verified Request"
+          title={copy.verifiedRequest}
         />
       </View>
 
-      <View className="gap-1">
-        <Text className="text-3xl font-bold text-neutral-900 dark:text-white">{amountText}</Text>
+      <View style={styles.amount}>
+        <Txt tabular variant="title1">
+          {amountShown}
+        </Txt>
         {practice ? (
-          <Text className="text-sm text-neutral-600 dark:text-neutral-400">Practice money · no real value</Text>
-        ) : fiat.data ? (
-          <View className="flex-row flex-wrap items-center gap-x-2">
-            <Text className="text-sm text-neutral-600 dark:text-neutral-400">
-              {`${formatUah(fiat.data.uah)} · as of ${formatClock(fiat.data.asOf)}`}
-            </Text>
-            {fiat.data.attribution.map((line) => (
-              <Pressable accessibilityRole="link" key={line.url} onPress={() => void Linking.openURL(line.url)}>
-                <Text className="text-xs text-sky-700 underline dark:text-sky-300">{line.text}</Text>
-              </Pressable>
-            ))}
-          </View>
-        ) : null}
-        <Text className="text-sm text-neutral-700 dark:text-neutral-300">
-          {`To ${name}${skr.data?.skr && skr.data.skr === request.skr ? ` · ${skr.data.skr}` : ''}`}
-        </Text>
-        {/* The recipient is a name with the short address under it, never a raw address alone. */}
-        <Text className="text-xs text-neutral-500 dark:text-neutral-400">{`${shortAddress(request.recipient)} · ${networkText}`}</Text>
+          <Txt tone="secondary" variant="subhead">
+            {copy.practice}
+          </Txt>
+        ) : (
+          <PayUiFiatLine amount={request.amount} currency={request.currency} />
+        )}
+        {/* The recipient is a name, never a raw address (B-09); the address waits under (i). */}
+        <Txt variant="subhead" weight={600}>{`${copy.toName(name)}${skrShown}`}</Txt>
       </View>
 
       {paidSignature ? (
-        <View className="flex-row items-center gap-2 rounded-xl bg-emerald-50 px-3 py-2 dark:bg-emerald-950">
-          <Ionicons color="#047857" name="checkmark-circle" size={18} />
-          <Text className="flex-1 text-sm font-semibold text-emerald-800 dark:text-emerald-200">
-            Paid · the receipt is in the chat
-          </Text>
-        </View>
+        <PayUiLine text={copy.paid} tone="calm" />
       ) : !sameNetwork ? (
-        <Line
-          state="quiet"
-          text={
-            practice
-              ? 'This request is in practice money, and the app is set to real money.'
-              : 'This request is in real money, and the app is set to practice money.'
-          }
-        />
+        <PayUiLine text={practice ? copy.wrongNetworkPractice : copy.wrongNetworkReal} tone="quiet" />
       ) : (
-        <View className="gap-2">
-          {checking ? <Line state="quiet" text="Checking the request…" /> : null}
+        <View style={styles.body}>
+          {checking ? <PayUiLine text={copy.checking} tone="quiet" /> : null}
           {problems.map((item) => (
-            <Line key={item.check} state={item.state} text={item.text} />
+            <PayUiLine key={item.check} text={item.text} tone={CHECK_TONE[item.state]} />
           ))}
-          {busy ? <Line state="quiet" text={STAGE_TEXT[stage as Exclude<Stage, 'idle'>]} /> : null}
-          {problem ? <Line state="danger" text={problem} /> : null}
-          {!blocked && quoteProblem && !busy ? <Line state="caution" text={quoteProblem} /> : null}
+          {busy ? <PayUiLine text={stageText[stage as Exclude<Stage, 'idle'>]} tone="quiet" /> : null}
+          {problem ? <PayUiLine text={problem} tone="danger" /> : null}
+          {connection.problem && !wallet.account ? <PayUiLine text={connection.problem} tone="caution" /> : null}
+          {!blocked && quoteProblem && !busy ? <PayUiLine text={quoteProblem} tone="caution" /> : null}
           {!blocked && quote.data && !quoteProblem ? (
-            <Text className="text-sm text-neutral-700 dark:text-neutral-300">
-              {`You send ${amountText} to ${name}. ${name} receives ${amountText}. Network fee ≈ ${feeText}.` +
-                (quote.data.accountLamports > 0n
-                  ? ` Opening ${name}'s ${request.currency} account adds ${fromBaseUnits(quote.data.accountLamports, 9)} SOL.`
-                  : '')}
-            </Text>
+            <PayUiFacts
+              rows={[
+                { label: copy.amount, value: amountShown },
+                { label: copy.networkFee, value: feeText },
+                { label: copy.network, value: networkText },
+              ]}
+            />
+          ) : null}
+          {accountExtra && !blocked && !quoteProblem ? (
+            <Txt tone="secondary" variant="footnote">
+              {accountExtra}
+            </Txt>
           ) : null}
           {needsExtraStep && !blocked && !signature ? (
-            <Pressable
-              accessibilityRole="checkbox"
-              accessibilityState={{ checked: knowsRecipient }}
-              className="flex-row items-center gap-2"
-              onPress={() => setKnowsRecipient((value) => !value)}
-            >
-              <Ionicons
-                color={knowsRecipient ? '#0EA5E9' : '#6B7280'}
-                name={knowsRecipient ? 'checkbox' : 'square-outline'}
-                size={20}
-              />
-              <Text className="flex-1 text-sm text-neutral-800 dark:text-neutral-200">
-                {`I know ${name} and expect this request`}
-              </Text>
-            </Pressable>
+            <PayUiCheckbox checked={knowsRecipient} label={copy.knowRecipient(name)} onChange={setKnowsRecipient} />
           ) : null}
           {problems.some((item) => item.check === 'unchecked') ? (
-            <Button variant="outline" onPress={() => void bound.refetch()}>
-              Try again
+            <Button icon="arrow-clockwise" kind="secondary" onPress={() => void bound.refetch()}>
+              {copy.tryAgain}
             </Button>
           ) : blocked && !checking ? null : !wallet.account ? (
-            <WalletUiConnectButton connect={wallet.connect}>Connect wallet</WalletUiConnectButton>
+            <Button icon="wallet" loading={connection.connecting} onPress={() => void connection.connect()}>
+              {copy.connectWallet}
+            </Button>
           ) : (signature || stillWaiting) && !busy ? (
-            <Button variant="outline" onPress={() => void checkAgain()}>
-              Check again
+            <Button icon="arrow-clockwise" kind="secondary" onPress={() => void checkAgain()}>
+              {copy.checkAgain}
             </Button>
           ) : (
-            <Button
-              isDisabled={
-                busy ||
-                blocked ||
-                !quote.data ||
-                Boolean(quoteProblem) ||
-                (needsExtraStep && !knowsRecipient) ||
-                verdict === 'danger'
-              }
-              onPress={() => void pay()}
-            >
-              {`Pay ${amountText}`}
+            <Button disabled={payLocked} kind="money" loading={busy} onPress={() => void pay()}>
+              {copy.pay(amountShown)}
             </Button>
           )}
+          <Txt align="center" tone="tertiary" variant="footnote">
+            {wallet.account ? copy.walletShows : copy.connectToPay}
+          </Txt>
         </View>
       )}
-    </View>
+    </Card>
   )
 }
+
+const styles = StyleSheet.create({
+  amount: { gap: 2 },
+  body: { gap: space[2] },
+  card: { alignSelf: 'flex-start', gap: space[3], width: '92%' },
+  flex: { flex: 1 },
+  header: { alignItems: 'center', flexDirection: 'row', gap: space[2] },
+})
