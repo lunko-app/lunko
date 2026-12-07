@@ -15,6 +15,7 @@ export interface SwapCopy {
   switchSides: string
   chooseAsset: string
   checkAgain: string
+  checkFailed: string
   clearSearch: string
   searchPlaceholder: string
   popular: string
@@ -24,6 +25,9 @@ export interface SwapCopy {
   factAtLeast: string
   factFee: string
   feeLater: string
+  feeChecking: string
+  factNewAccount: string
+  newAccountInfo: string
   factNetwork: string
   factRoute: string
   publicLine: string
@@ -42,6 +46,9 @@ export interface SwapCopy {
   stagePending: string
   doneTitle: string
   doneGot: (amount: string) => string
+  doneGotAbout: (amount: string) => string
+  closedNeutral: string
+  myFunds: string
   done: string
   details: string
   signature: string
@@ -50,15 +57,21 @@ export interface SwapCopy {
   noRoute: string
   expired: string
   notEnough: string
+  notEnoughFee: string
+  mismatch: string
+  wouldFail: string
   failed: string
   failedOnChain: string
   unknown: string
   unavailable: string
   sameAsset: string
   riskAck: string
+  riskAckUnknown: string
   riskTitle: string
+  riskChecking: string
+  riskUnknown: string
   quoteFailed: string
-  priceMoved: string
+  termsChanged: string
 }
 
 const EN: SwapCopy = {
@@ -67,13 +80,16 @@ const EN: SwapCopy = {
   buy: (symbol) => `Buy ${symbol}`,
   buyTitle: (symbol) => `Buy ${symbol}`,
   checkAgain: 'Check again',
+  checkFailed: 'Could not check the swap, so the wallet was not opened. Try again in a moment.',
   chooseAsset: 'Choose an asset',
   clearSearch: 'Clear search',
   connect: 'Connect wallet',
   declined: 'The swap was cancelled in the wallet. Nothing was taken.',
   details: 'Details',
   done: 'Done',
-  doneGot: (amount) => `You got ≈ ${amount}`,
+  closedNeutral: 'The order is closed. Check My money.',
+  doneGot: (amount) => `You got ${amount}`,
+  doneGotAbout: (amount) => `You got ≈ ${amount}`,
   doneTitle: 'Swap complete',
   enterAmount: 'Enter an amount to see what you get.',
   expired: 'The price went stale while the wallet was open. Nothing was taken — try again.',
@@ -81,23 +97,33 @@ const EN: SwapCopy = {
   factFee: 'Network fee',
   factGet: 'You get ≈',
   factNetwork: 'Network',
+  factNewAccount: 'New token account',
   factPay: 'You pay',
   factRoute: 'Route',
   failed: 'The swap did not go through. Nothing was taken — you can try again.',
   failedOnChain: 'The network refused the swap. Only the network fee was taken.',
+  feeChecking: 'Checking…',
   feeLater: 'Shown before you sign',
   have: (amount) => `You have ${amount}`,
+  mismatch:
+    'The transaction does not match the terms shown, so the wallet was not opened. Try later or choose another asset.',
+  myFunds: 'My money',
+  newAccountInfo:
+    'Your first purchase of a token opens an account for it on the network — the network takes about 0.002 SOL for it, once.',
   notEnough: 'Not enough funds for this amount.',
+  notEnoughFee: 'Not enough funds for this swap together with the network fee.',
   noRoute: 'There is no swap route for this pair right now. Try another amount or asset.',
   popular: 'Popular',
-  priceMoved: 'The price changed. Check the new terms and press again.',
   practice: 'Swaps work with real money only. Practice money is on now.',
   publicInfo: 'Swaps run through DFlow as ordinary public Solana transactions.',
   publicInfoTitle: 'Public swap',
   publicLine: 'Swaps and purchases are public: who bought or swapped what is visible on the Solana network',
   quoteFailed: 'Could not get a price right now. Try again in a moment.',
   riskAck: 'I see the risk signals and still want to buy',
+  riskAckUnknown: 'The risk signals weren’t checked, and I still want to buy',
+  riskChecking: 'Checking the risk signals…',
   riskTitle: 'Risk signals',
+  riskUnknown: 'Couldn’t check the risk signals',
   sameAsset: 'Choose two different assets.',
   searchPlaceholder: 'Name, ticker or address',
   sell: (symbol) => `Sell ${symbol}`,
@@ -108,13 +134,16 @@ const EN: SwapCopy = {
   stageQuoting: 'Preparing the swap…',
   stageSigning: 'Confirm the swap in your wallet…',
   stageSending: 'Sending to the network…',
-  stockSteps: 'A stock purchase settles in two steps: the order first, then its execution. It cannot be cancelled.',
+  stockSteps:
+    'A tokenized stock purchase settles in two steps: the order first, then its execution. It cannot be cancelled.',
   swap: 'Swap',
   switchSides: 'Switch sides',
+  termsChanged: 'The terms changed. Check the new figures and press again.',
   title: 'Swap',
   unavailable: 'Swaps are not available right now. Try again a little later.',
   unknown: 'It is not known yet whether the swap went through. Don’t sign again — check a little later.',
   viewExplorer: 'View in Solana Explorer',
+  wouldFail: 'The network would refuse this swap, so the wallet was not opened. Try another amount.',
   youGet: 'You get',
   youPay: 'You pay',
 }
@@ -125,13 +154,16 @@ const UK: SwapCopy = {
   buy: (symbol) => `Купити ${symbol}`,
   buyTitle: (symbol) => `Купити ${symbol}`,
   checkAgain: 'Перевірити ще раз',
+  checkFailed: 'Не вдалося перевірити обмін, тож гаманець не відкрито. Спробуй ще раз за хвилину.',
   chooseAsset: 'Обрати актив',
   clearSearch: 'Очистити пошук',
   connect: 'Підключити гаманець',
   declined: 'Обмін скасовано в гаманці. Нічого не списано.',
   details: 'Деталі',
   done: 'Готово',
-  doneGot: (amount) => `Отримано ≈ ${amount}`,
+  closedNeutral: 'Замовлення закрито. Перевір «Мої кошти».',
+  doneGot: (amount) => `Отримано ${amount}`,
+  doneGotAbout: (amount) => `Отримано ≈ ${amount}`,
   doneTitle: 'Обмін виконано',
   enterAmount: 'Введи суму — покажемо, скільки отримаєш.',
   expired: 'Ціна застаріла, поки був відкритий гаманець. Нічого не списано — спробуй ще раз.',
@@ -139,23 +171,33 @@ const UK: SwapCopy = {
   factFee: 'Комісія мережі',
   factGet: 'Отримаєш ≈',
   factNetwork: 'Мережа',
+  factNewAccount: 'Новий рахунок токена',
   factPay: 'Віддаєш',
   factRoute: 'Маршрут',
   failed: 'Обмін не відбувся. Нічого не списано — можна спробувати ще раз.',
   failedOnChain: 'Мережа відхилила обмін. Списано лише комісію мережі.',
+  feeChecking: 'Перевіряю…',
   feeLater: 'Покажемо до підпису',
   have: (amount) => `Є ${amount}`,
+  mismatch:
+    'Транзакція не збігається з показаними умовами, тож гаманець не відкрито. Спробуй пізніше або обери інший актив.',
+  myFunds: 'Мої кошти',
+  newAccountInfo:
+    'Перша покупка токена відкриває для нього рахунок у мережі — мережа бере за це ≈ 0,002 SOL, один раз.',
   notEnough: 'Недостатньо коштів для цієї суми.',
+  notEnoughFee: 'Не вистачає коштів на цей обмін разом із комісією мережі.',
   noRoute: 'Для цієї пари зараз немає маршруту обміну. Спробуй іншу суму чи актив.',
   popular: 'Популярне',
-  priceMoved: 'Ціна змінилася. Перевір нові умови й натисни ще раз.',
   practice: 'Обмін працює лише зі справжніми грошима. Зараз увімкнено тренувальні.',
   publicInfo: 'Обмін через DFlow — звичайна публічна операція в мережі Solana.',
   publicInfoTitle: 'Публічний обмін',
   publicLine: 'Обмін і покупки публічні: хто що купив чи обміняв, видно в мережі Solana',
   quoteFailed: 'Не вдалося отримати ціну. Спробуй ще раз за хвилину.',
   riskAck: 'Я бачу сигнали ризику й усе одно хочу купити',
+  riskAckUnknown: 'Сигнали ризику не перевірено, і я все одно хочу купити',
+  riskChecking: 'Перевіряю сигнали ризику…',
   riskTitle: 'Сигнали ризику',
+  riskUnknown: 'Не вдалося перевірити сигнали ризику',
   sameAsset: 'Обери два різні активи.',
   searchPlaceholder: 'Назва, тікер або адреса',
   sell: (symbol) => `Продати ${symbol}`,
@@ -166,13 +208,15 @@ const UK: SwapCopy = {
   stageQuoting: 'Готую обмін…',
   stageSigning: 'Підтверди обмін у гаманці…',
   stageSending: 'Надсилаю в мережу…',
-  stockSteps: 'Купівля акції — у два кроки: спершу замовлення, потім виконання. Скасувати його не можна.',
+  stockSteps: 'Купівля токенізованої акції — у два кроки: спершу замовлення, потім виконання. Скасувати його не можна.',
   swap: 'Обміняти',
   switchSides: 'Поміняти місцями',
+  termsChanged: 'Умови змінилися. Перевір нові цифри й натисни ще раз.',
   title: 'Обмін',
   unavailable: 'Обмін зараз недоступний. Спробуй трохи згодом.',
   unknown: 'Ще невідомо, чи пройшов обмін. Не підписуй удруге — перевір трохи згодом.',
   viewExplorer: 'Переглянути в Solana Explorer',
+  wouldFail: 'Мережа відхилила б цей обмін, тож гаманець не відкрито. Спробуй іншу суму.',
   youGet: 'Отримаєш',
   youPay: 'Віддаєш',
 }

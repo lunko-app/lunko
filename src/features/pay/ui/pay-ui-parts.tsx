@@ -10,6 +10,7 @@ import { formatError } from '@/features/wallet/util/format-error'
 import { type UiLanguage, useCopy, useUiLanguage } from '@/i18n/language'
 import { Icon, type IconName } from '@/ui/icon'
 import { radius, space, usePalette } from '@/ui/look'
+import { InfoButton } from '@/ui/sheet'
 import { Well } from '@/ui/surface'
 import { Txt } from '@/ui/text'
 
@@ -42,15 +43,25 @@ export function PayUiLine({ icon, text, tone }: { icon?: IconName; text: string;
   )
 }
 
+/** One review fact; a fact that needs a word of explanation carries it under an info icon (B-09). */
+export interface PayUiFact {
+  label: string
+  value: string
+  info?: { title: string; body: string }
+}
+
 /** The review facts before signing (M-07): label on the left, the value on the right. */
-export function PayUiFacts({ rows }: { rows: { label: string; value: string }[] }) {
+export function PayUiFacts({ rows }: { rows: PayUiFact[] }) {
   return (
     <Well style={styles.facts}>
       {rows.map((row) => (
         <View key={row.label} style={styles.fact}>
-          <Txt tone="secondary" variant="subhead">
-            {row.label}
-          </Txt>
+          <View style={styles.factLabel}>
+            <Txt tone="secondary" variant="subhead">
+              {row.label}
+            </Txt>
+            {row.info ? <InfoButton body={row.info.body} size={16} title={row.info.title} /> : null}
+          </View>
           <Txt align="right" style={styles.flex} tabular variant="subhead" weight={600}>
             {row.value}
           </Txt>
@@ -165,6 +176,7 @@ const styles = StyleSheet.create({
   },
   checkRow: { alignItems: 'center', flexDirection: 'row', gap: space[3], minHeight: 36 },
   fact: { alignItems: 'baseline', flexDirection: 'row', gap: space[3] },
+  factLabel: { alignItems: 'center', flexDirection: 'row', gap: space[1] },
   facts: { gap: space[2] },
   fiat: { alignItems: 'center', columnGap: space[2], flexDirection: 'row', flexWrap: 'wrap' },
   flex: { flex: 1 },

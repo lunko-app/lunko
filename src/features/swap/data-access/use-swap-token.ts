@@ -2,6 +2,7 @@ import { address, type Address } from '@solana/kit'
 import { useQuery } from '@tanstack/react-query'
 
 import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
+import type { SolanaClient } from '@/features/cluster/data-access/create-solana-client'
 import { getEdge, numberOf, objectOf, textOf } from '@/features/market/data-access/market-edge'
 import { SOL_MINT, USDC_MINT, USDT_MINT } from '@/features/swap/util/swap-sides'
 
@@ -61,21 +62,22 @@ export function useSwapToken(mint: string) {
 }
 
 /** The wallet's balance of a token in its smallest units: lamports for SOL. */
+export async function readTokenBalance(client: SolanaClient, owner: Address, mint: string): Promise<bigint> {
+  if (mint === SOL_MINT) {
+    const { value } = await client.rpc.getBalance(owner, { commitment: 'confirmed' }).send()
+    return BigInt(value)
+  }
+  const { value } = await client.rpc
+    .getTokenAccountsByOwner(owner, { mint: address(mint) }, { commitment: 'confirmed', encoding: 'jsonParsed' })
+    .send()
+  return value.reduce((total, item) => total + BigInt(item.account.data.parsed.info.tokenAmount.amount), 0n)
+}
+
 export function useSwapBalance(owner: Address | undefined, mint: string) {
   const { client, cluster } = useAppCluster()
   return useQuery({
     enabled: owner !== undefined,
-    queryFn: async (): Promise<bigint> => {
-      const wallet = address(owner as string)
-      if (mint === SOL_MINT) {
-        const { value } = await client.rpc.getBalance(wallet, { commitment: 'confirmed' }).send()
-        return BigInt(value)
-      }
-      const { value } = await client.rpc
-        .getTokenAccountsByOwner(wallet, { mint: address(mint) }, { commitment: 'confirmed', encoding: 'jsonParsed' })
-        .send()
-      return value.reduce((total, item) => total + BigInt(item.account.data.parsed.info.tokenAmount.amount), 0n)
-    },
+    queryFn: () => readTokenBalance(client, address(owner as string), mint),
     queryKey: ['swap-balance', cluster.id, owner, mint],
   })
 }

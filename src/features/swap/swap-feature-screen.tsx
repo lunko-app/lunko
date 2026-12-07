@@ -19,10 +19,17 @@ import {
   walletErrorCode,
 } from '@/features/chats/util/execute-practice-payment'
 import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
-import { useTokenCard } from '@/features/market/data-access/token-card'
+import { type TokenCardData, useTokenCard } from '@/features/market/data-access/token-card'
 import { MarketUiLogo } from '@/features/market/ui/market-ui-parts'
-import { cardState, cardStateText, riskSignals } from '@/features/market/util/risk-signals'
-import { PayUiCheckbox, PayUiFacts, PayUiLine, useWalletConnect } from '@/features/pay/ui/pay-ui-parts'
+import { type CardState, cardState, cardStateText, riskSignals } from '@/features/market/util/risk-signals'
+import {
+  type LineTone,
+  PayUiCheckbox,
+  type PayUiFact,
+  PayUiFacts,
+  PayUiLine,
+  useWalletConnect,
+} from '@/features/pay/ui/pay-ui-parts'
 import {
   fetchOrderState,
   fetchSwapOrder,
@@ -31,7 +38,17 @@ import {
   submitSwap,
 } from '@/features/swap/data-access/swap-edge'
 import {
+  checkSwapOrder,
+  gateSwap,
+  keepLastCheck,
+  readReceived,
+  type SwapCheck,
+  type SwapCheckProblem,
+  type SwapGate,
+} from '@/features/swap/data-access/swap-guard'
+import {
   isMajor,
+  readTokenBalance,
   SOL_RESERVE,
   type SwapToken,
   useSwapBalance,
@@ -39,12 +56,16 @@ import {
 } from '@/features/swap/data-access/use-swap-token'
 import { SWAP_COPY, type SwapCopy } from '@/features/swap/swap-copy'
 import { SwapUiPicker } from '@/features/swap/ui/swap-ui-picker'
+import { type RiskTick, tickFor } from '@/features/swap/util/risk-tick'
 import { cleanAmountInput, formatUnits, toUnits, unitsToInput } from '@/features/swap/util/swap-amount'
+import { receivedEnough, scaledAmount } from '@/features/swap/util/swap-check'
+import { landingDeadline, pastDeadline } from '@/features/swap/util/swap-deadline'
+import { routeOf } from '@/features/swap/util/swap-route'
 import { SOL_MINT, startingMints, type SwapSide } from '@/features/swap/util/swap-sides'
 import { isWalletClosedByPerson } from '@/features/wallet/util/wallet-errors'
 import { formatError } from '@/features/wallet/util/format-error'
-import { formatSol } from '@/features/wallet/util/format-sol'
-import { useCopy, useUiLanguage } from '@/i18n/language'
+import { formatSol, formatSolExact } from '@/features/wallet/util/format-sol'
+import { type UiLanguage, useCopy, useUiLanguage } from '@/i18n/language'
 import { Button, IconButton, LinkText } from '@/ui/button'
 import { Icon } from '@/ui/icon'
 import { radius, space, usePalette } from '@/ui/look'
@@ -54,18 +75,26 @@ import { Txt, textStyle } from '@/ui/text'
 
 // One swap screen for buying, selling and swapping any Solana token or tokenized stock (P-15 (1)(2)):
 // the amount, then every fact before the wallet — what you pay, what you get, the least you get, the
-// network fee, the network and the risk (M-07) — and one main action that opens the wallet. The swap
-// is public on Solana and the screen says so (CLAIMS §8). LUNKO never signs: the wallet does.
+// network fee, the fee for a new token account, the network and the risk (M-07) — and one main action
+// that opens the wallet. The provider builds the transaction, so LUNKO simulates it before the facts
+// are shown and again right before the wallet, and keeps the wallet closed when it does anything the
+// screen did not show (M-07, A-06). The swap is public on Solana and the screen says so (CLAIMS §8).
+// LUNKO never signs: the wallet does.
 
-type Stage = 'idle' | 'quoting' | 'signing' | 'sending' | 'confirming' | 'pending' | 'placed' | 'unsure' | 'done'
-type Outcome = 'confirmed' | 'failed' | 'expired' | 'placed' | 'unknown'
+type Stage =
+  'idle' | 'quoting' | 'signing' | 'sending' | 'confirming' | 'pending' | 'placed' | 'unsure' | 'closed' | 'done'
+type Outcome = 'confirmed' | 'closed' | 'failed' | 'expired' | 'placed' | 'unknown'
 type ProblemKey = 'declined' | 'noRoute' | 'expired' | 'unavailable' | 'failed' | 'notEnough' | 'unknown'
+type Problem = { text: string; tone: LineTone }
+/** What the screen knows of the bought token's risk; a token whose signals cannot be read asks for a tick. */
+type RiskView = 'none' | 'checking' | 'unknown' | CardState
 
 const QUOTE_DELAY = 450
 /** An order on screen this recent is signed as shown; an older one is asked for again first. */
 const FRESH_FOR = 25_000
 const POLL_EVERY = 1_500
-const POLL_FOR = 90_000
+/** Long enough for a swap's last valid block to pass and be finalized. */
+const POLL_FOR = 120_000
 
 function sleep(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms))
@@ -90,6 +119,15 @@ function ownSignature(transaction: Transaction): string | null {
   }
 }
 
+function riskView(watch: boolean, card: { data?: TokenCardData; isError: boolean }, lang: UiLanguage): RiskView {
+  if (!watch) return 'none'
+  if (card.data) {
+    const signals = riskSignals(card.data, lang)
+    return signals.every((signal) => signal.missing) ? 'unknown' : cardState(signals)
+  }
+  return card.isError ? 'unknown' : 'checking'
+}
+
 export function SwapFeatureScreen() {
   const copy = useCopy(SWAP_COPY)
   const lang = useUiLanguage()
@@ -103,9 +141,15 @@ export function SwapFeatureScreen() {
   const [amountText, setAmountText] = useState('')
   const [picking, setPicking] = useState<'from' | 'to' | null>(null)
   const [stage, setStage] = useState<Stage>('idle')
-  const [problem, setProblem] = useState<string | null>(null)
-  const [ack, setAck] = useState(false)
-  const [result, setResult] = useState<{ order: SwapOrder; signature: string | null } | null>(null)
+  const [problem, setProblem] = useState<Problem | null>(null)
+  const [tick, setTick] = useState<RiskTick<RiskView>>({ given: false, line: 'none' })
+  const [result, setResult] = useState<{
+    before: bigint | null
+    deadline: bigint | null
+    order: SwapOrder
+    signature: string | null
+  } | null>(null)
+  const [received, setReceived] = useState<bigint | null>(null)
 
   const wallet = useMobileWallet()
   const { account } = wallet
@@ -117,10 +161,10 @@ export function SwapFeatureScreen() {
   const balance = useSwapBalance(account?.address, fromMint)
   const units = from ? toUnits(amountText, from.decimals) : null
   const settledUnits = useSettled(units, QUOTE_DELAY)
-  const busy = stage !== 'idle' && stage !== 'done'
+  const busy = stage !== 'idle' && stage !== 'done' && stage !== 'closed'
 
-  // With a wallet connected the order carries its transaction and the network fee, so the facts on
-  // screen are exactly what the wallet is asked to sign.
+  // With a wallet connected the order carries its transaction, so the facts on screen are about
+  // exactly what the wallet is asked to sign.
   const quoteKey = ['swap-quote', fromMint, toMint, settledUnits?.toString() ?? null, account?.address ?? null]
   const quote = useQuery({
     enabled: settledUnits !== null && fromMint !== toMint && stage === 'idle',
@@ -136,14 +180,45 @@ export function SwapFeatureScreen() {
   })
   const order = quote.data && units !== null && quote.data.inAmount === units ? quote.data : null
 
+  // The transaction is simulated before its facts are shown: the network fee and the fee for a new
+  // token account come from that simulation, and a transaction that does more than shown never unlocks.
+  const check = useQuery({
+    enabled: Boolean(account && order?.transaction) && stage === 'idle',
+    placeholderData: keepLastCheck(account?.address ?? null),
+    queryFn: () => {
+      if (!account || !order) throw new SwapProblem('unavailable', 'no_order')
+      return checkSwapOrder(client, order, account.address)
+    },
+    queryKey: ['swap-check', order?.transaction ?? null, account?.address ?? null],
+    retry: 1,
+    staleTime: 10_000,
+  })
+  const checked = check.data && !check.isPlaceholderData ? check.data : null
+  const shown = checked?.ok ? checked : null
+
   // Signals for what is being bought: majors have none to read; a stock's issuer is named on its page.
   const stockTrade = order
     ? order.stock !== null
     : params.kind === 'stock' && (fromMint === params.mint || toMint === params.mint)
   const watchRisk = !isMajor(toMint) && !stockTrade
+  const card = useTokenCard(toMint, watchRisk)
+  const risk = riskView(watchRisk, card, lang)
+  const needsTick = risk === 'danger' || risk === 'unknown'
+  // The tick belongs to the risk line it was given under: any change of the line takes it away (A-11).
+  const riskTick = tickFor(tick, risk)
+  if (riskTick !== tick) setTick(riskTick)
+  const ack = riskTick.given
   const available = balance.data ?? null
   const spendable = available === null ? null : fromMint === SOL_MINT ? available - SOL_RESERVE : available
   const tooMuch = units !== null && spendable !== null && units > spendable
+  const checkLine: Problem | null =
+    !order?.transaction || !account || quote.isError
+      ? null
+      : check.isError
+        ? { text: copy.checkFailed, tone: 'caution' }
+        : checked && !checked.ok
+          ? checkProblem(checked.problem, copy)
+          : null
 
   function choose(mint: string) {
     if (picking === 'from') {
@@ -155,7 +230,7 @@ export function SwapFeatureScreen() {
       setToMint(mint)
     }
     setPicking(null)
-    setAck(false)
+    setTick({ given: false, line: risk })
     setProblem(null)
   }
 
@@ -163,7 +238,7 @@ export function SwapFeatureScreen() {
     setFromMint(toMint)
     setToMint(fromMint)
     setAmountText('')
-    setAck(false)
+    setTick({ given: false, line: risk })
     setProblem(null)
   }
 
@@ -172,25 +247,41 @@ export function SwapFeatureScreen() {
     setAmountText(unitsToInput(spendable, from.decimals, lang))
   }
 
-  async function readStatus(signature: string): Promise<'missing' | 'seen' | 'confirmed' | 'failed'> {
-    const { value } = await client.rpc.getSignatureStatuses([signature as Signature]).send()
+  async function readStatus(
+    signature: string,
+    everywhere = false,
+  ): Promise<'missing' | 'seen' | 'confirmed' | 'failed'> {
+    const { value } = await client.rpc
+      .getSignatureStatuses([signature as Signature], { searchTransactionHistory: everywhere })
+      .send()
     const status = value[0]
     if (!status) return 'missing'
     if (status.err) return 'failed'
     return status.confirmationStatus === 'confirmed' || status.confirmationStatus === 'finalized' ? 'confirmed' : 'seen'
   }
 
-  async function waitForNetwork(signature: string, lastValidBlockHeight: number | null): Promise<Outcome> {
+  /** The chain's height now, read when the wallet returns; null when it cannot be read. */
+  async function heightNow(): Promise<bigint | null> {
+    try {
+      return await client.rpc.getBlockHeight({ commitment: 'processed' }).send()
+    } catch (error) {
+      console.warn('Block height read failed:', formatError(error))
+      return null
+    }
+  }
+
+  async function waitForNetwork(signature: string, deadline: bigint | null): Promise<Outcome> {
     const until = Date.now() + POLL_FOR
     while (Date.now() < until) {
       await sleep(POLL_EVERY)
       try {
         const status = await readStatus(signature)
         if (status === 'confirmed' || status === 'failed') return status
-        if (status === 'missing' && lastValidBlockHeight !== null) {
-          const height = await client.rpc.getBlockHeight({ commitment: 'confirmed' }).send()
-          // Past its last valid block the swap can no longer land; one more look rules out a late landing.
-          if (height > BigInt(lastValidBlockHeight) && (await readStatus(signature)) === 'missing') return 'expired'
+        if (status === 'missing' && deadline !== null) {
+          // A node behind the network may not have seen the swap yet: "it can no longer land" waits
+          // until the block past the deadline is finalized, then the whole history is searched once more.
+          const height = await client.rpc.getBlockHeight({ commitment: 'finalized' }).send()
+          if (pastDeadline(height, deadline) && (await readStatus(signature, true)) === 'missing') return 'expired'
         }
       } catch (error) {
         console.warn('Swap status check failed:', formatError(error))
@@ -199,72 +290,135 @@ export function SwapFeatureScreen() {
     return 'unknown'
   }
 
-  async function waitForStockOrder(signature: string, lastValidBlockHeight: number | null): Promise<Outcome> {
+  async function waitForStockOrder(signature: string, deadline: bigint | null): Promise<Outcome> {
     const until = Date.now() + POLL_FOR
     let placed = false
     while (Date.now() < until) {
       await sleep(POLL_EVERY * 2)
-      const state = await fetchOrderState(signature, lastValidBlockHeight)
-      if (state === 'closed') return 'confirmed'
-      if (state === 'failed' || state === 'expired') return state
+      const state = await fetchOrderState(signature, deadline === null ? null : Number(deadline))
+      if (state === 'closed' || state === 'failed' || state === 'expired') return state
       if (state === 'open' || state === 'pendingClose') placed = true
     }
     return placed ? 'placed' : 'unknown'
   }
 
+  /** What a confirmed swap brought, read from its transaction; null when it cannot be read. */
+  async function swapReceived(placed: SwapOrder, signature: string | null): Promise<bigint | null> {
+    if (!signature || !account) return null
+    try {
+      return await readReceived(client, signature, placed, account.address)
+    } catch (error) {
+      console.warn('Swap result read failed:', formatError(error))
+      return null
+    }
+  }
+
+  /** What a closed stock order brought: the asset's balance now against the one before signing. */
+  async function orderReceived(placed: SwapOrder, before: bigint | null): Promise<bigint | null> {
+    if (before === null || !account) return null
+    // The network may show the balance a moment after the provider closes the order.
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      try {
+        const raw = (await readTokenBalance(client, account.address, placed.outputMint)) - before
+        const got = scaledAmount(raw, placed.uiMultiplier)
+        if (raw > 0n && receivedEnough(got, placed.minOutAmount)) return got
+      } catch (error) {
+        console.warn('Order result read failed:', formatError(error))
+      }
+      await sleep(POLL_EVERY)
+    }
+    return null
+  }
+
   /** Watches a sent swap until the network answers; a sent swap is never called failed before that. */
-  async function settle(placed: SwapOrder, signature: string | null) {
+  async function settle(placed: SwapOrder, signature: string | null, before: bigint | null, deadline: bigint | null) {
     setStage(placed.execution === 'async' ? 'pending' : 'confirming')
     let outcome: Outcome = 'unknown'
     if (signature) {
       outcome =
         placed.execution === 'async'
-          ? await waitForStockOrder(signature, placed.lastValidBlockHeight)
-          : await waitForNetwork(signature, placed.lastValidBlockHeight)
+          ? await waitForStockOrder(signature, deadline)
+          : await waitForNetwork(signature, deadline)
     }
     void queryClient.invalidateQueries({ queryKey: ['swap-balance'] })
     void queryClient.invalidateQueries({ queryKey: ['get-balance'] })
     if (outcome === 'confirmed') {
+      setReceived(await swapReceived(placed, signature))
       setStage('done')
+    } else if (outcome === 'closed') {
+      // A closed order may also have been returned: "done" only with the bought asset on the balance.
+      const got = await orderReceived(placed, before)
+      setReceived(got)
+      setStage(got === null ? 'closed' : 'done')
     } else if (outcome === 'placed' || outcome === 'unknown') {
       setStage(outcome === 'placed' ? 'placed' : 'unsure')
     } else {
       setStage('idle')
-      setProblem(outcome === 'failed' ? copy.failedOnChain : copy.failed)
+      setProblem({ text: outcome === 'failed' ? copy.failedOnChain : copy.failed, tone: 'caution' })
     }
   }
 
   async function swap() {
-    if (!account || !order || busy) return
+    if (!account || !order || !shown || busy) return
     setProblem(null)
     setStage('quoting')
-    let placed = order
+    // The last look before the wallet: the order to sign is simulated now and held to the screen.
+    let gate: SwapGate
+    try {
+      gate = await gateSwap({
+        client,
+        fetchFresh: () =>
+          fetchSwapOrder({
+            amount: order.inAmount,
+            inputMint: fromMint,
+            outputMint: toMint,
+            userPublicKey: account.address,
+          }),
+        shown: order,
+        shownCheck: shown,
+        stale: Date.now() - quote.dataUpdatedAt > FRESH_FOR,
+        wallet: account.address,
+      })
+    } catch (error) {
+      setStage('idle')
+      setProblem({
+        text: error instanceof SwapProblem ? copy[problemKey(error, false)] : copy.checkFailed,
+        tone: 'caution',
+      })
+      return
+    }
+    if (gate.kind === 'blocked') {
+      setStage('idle')
+      setProblem(checkProblem(gate.problem, copy))
+      return
+    }
+    if (gate.kind === 'changed') {
+      // The new terms go on screen first; the person reads them and presses again.
+      queryClient.setQueryData(quoteKey, gate.order)
+      queryClient.setQueryData(['swap-check', gate.order.transaction, account.address], gate.check)
+      setStage('idle')
+      setProblem({ text: copy.termsChanged, tone: 'caution' })
+      return
+    }
+    const placed = gate.order
     let signature: string | null = null
+    let before: bigint | null = null
+    // The wallet may sign with a newer blockhash than the provider's: the chain's height when it returns
+    // sets how long the swap can still land (see swap-deadline).
+    let heightOnReturn: bigint | null = null
     // From the moment the wallet may send it, only the network can say the swap did not happen.
     let handedOver = false
     try {
-      if (!placed.transaction || Date.now() - quote.dataUpdatedAt > FRESH_FOR) {
-        const fresh = await fetchSwapOrder({
-          amount: order.inAmount,
-          inputMint: fromMint,
-          outputMint: toMint,
-          userPublicKey: account.address,
-        })
-        // The least the person gets was on screen: a worse price is shown again before the wallet opens.
-        if (fresh.minOutAmount < order.minOutAmount) {
-          queryClient.setQueryData(quoteKey, fresh)
-          setStage('idle')
-          setProblem(copy.priceMoved)
-          return
-        }
-        placed = fresh
-      }
       if (!placed.transaction) throw new SwapProblem('unavailable', 'no_transaction')
+      // A stock order settles later: the bought asset's balance now tells afterwards what arrived.
+      if (placed.execution === 'async')
+        before = await readTokenBalance(client, account.address, placed.outputMint).catch(() => null)
       const transaction = getTransactionDecoder().decode(getBase64Encoder().encode(placed.transaction))
       setStage('signing')
       if (placed.submit === 'edge') {
         // A stock order is signed by the wallet only; the market maker adds its signature (contract).
         const signed = await wallet.signTransactions(transaction)
+        heightOnReturn = await heightNow()
         signature = ownSignature(signed)
         setStage('sending')
         handedOver = true
@@ -272,22 +426,24 @@ export function SwapFeatureScreen() {
       } else {
         handedOver = true
         const bytes = await wallet.signAndSendTransaction(transaction, BigInt(placed.contextSlot ?? 0))
+        heightOnReturn = await heightNow()
         signature = getBase58Decoder().decode(bytes)
       }
     } catch (error) {
       const key = problemKey(error, handedOver)
       if (key !== 'unknown') {
         setStage('idle')
-        setProblem(copy[key])
+        setProblem({ text: copy[key], tone: 'caution' })
         return
       }
     }
-    setResult({ order: placed, signature })
-    await settle(placed, signature)
+    const deadline = landingDeadline(placed.lastValidBlockHeight, heightOnReturn)
+    setResult({ before, deadline, order: placed, signature })
+    await settle(placed, signature, before, deadline)
   }
 
   function recheck() {
-    if (result) void settle(result.order, result.signature)
+    if (result) void settle(result.order, result.signature, result.before, result.deadline)
   }
 
   const title =
@@ -297,7 +453,14 @@ export function SwapFeatureScreen() {
 
   if (stage === 'done' && result && to) {
     return (
-      <Done cluster={cluster} onDone={() => router.back()} order={result.order} signature={result.signature} to={to} />
+      <Done
+        cluster={cluster}
+        onDone={() => router.back()}
+        order={result.order}
+        received={received}
+        signature={result.signature}
+        to={to}
+      />
     )
   }
 
@@ -368,9 +531,11 @@ export function SwapFeatureScreen() {
       {tooMuch ? <PayUiLine text={copy.notEnough} tone="caution" /> : null}
       {quote.isError && units !== null ? <PayUiLine text={quoteProblem(quote.error, copy)} tone="caution" /> : null}
 
-      {order && from && to ? <Facts from={from} order={order} to={to} /> : null}
+      {order && from && to ? (
+        <Facts check={check.data} connected={Boolean(account)} from={from} order={order} to={to} />
+      ) : null}
 
-      {watchRisk && order ? <Risk ack={ack} mint={toMint} onAck={setAck} /> : null}
+      {order ? <Risk ack={ack} card={card.data} onAck={(given) => setTick({ given, line: risk })} risk={risk} /> : null}
 
       <View style={styles.publicLine}>
         <View style={styles.flex}>
@@ -378,21 +543,37 @@ export function SwapFeatureScreen() {
         </View>
         <InfoButton body={copy.publicInfo} size={18} title={copy.publicInfoTitle} />
       </View>
-      {stockTrade ? <PayUiLine text={copy.stockSteps} tone="quiet" /> : null}
+      {order?.execution === 'async' ? <PayUiLine text={copy.stockSteps} tone="quiet" /> : null}
 
-      {stage !== 'idle' && stage !== 'unsure' ? (
+      {stage !== 'idle' && stage !== 'unsure' && stage !== 'closed' ? (
         <PayUiLine icon="clock" text={stageText(stage, copy)} tone="quiet" />
       ) : null}
-      {problem ? <PayUiLine text={problem} tone="caution" /> : null}
+      {problem ? (
+        <PayUiLine text={problem.text} tone={problem.tone} />
+      ) : checkLine && stage === 'idle' ? (
+        <PayUiLine text={checkLine.text} tone={checkLine.tone} />
+      ) : null}
 
-      {stage === 'unsure' || stage === 'placed' ? (
+      {stage === 'closed' ? (
+        <>
+          <PayUiLine text={copy.closedNeutral} tone="quiet" />
+          <Button icon="wallet" kind="secondary" onPress={() => router.dismissTo('/')}>
+            {copy.myFunds}
+          </Button>
+        </>
+      ) : stage === 'unsure' || stage === 'placed' ? (
         <>
           {stage === 'unsure' ? <PayUiLine text={copy.unknown} tone="caution" /> : null}
           {result?.signature ? (
             <Button icon="arrow-clockwise" kind="secondary" onPress={recheck}>
               {copy.checkAgain}
             </Button>
-          ) : null}
+          ) : (
+            // Without a signature there is nothing to check again: the person looks at their money.
+            <Button icon="wallet" kind="secondary" onPress={() => router.dismissTo('/')}>
+              {copy.myFunds}
+            </Button>
+          )}
         </>
       ) : practice ? (
         <PayUiLine text={copy.practice} tone="caution" />
@@ -404,15 +585,15 @@ export function SwapFeatureScreen() {
           </Button>
         </>
       ) : (
-        <TradeButton
-          action={action}
-          busy={busy}
-          disabled={!order || tooMuch || fromMint === toMint}
-          mint={toMint}
-          needsAck={watchRisk}
-          ack={ack}
+        <Button
+          disabled={!order || !shown || tooMuch || fromMint === toMint || risk === 'checking' || (needsTick && !ack)}
+          icon="arrows-down-up"
+          kind="money"
+          loading={busy}
           onPress={() => void swap()}
-        />
+        >
+          {action}
+        </Button>
       )}
 
       <SwapUiPicker
@@ -441,6 +622,14 @@ function problemKey(error: unknown, handedOver: boolean): ProblemKey {
   if (code === WALLET_NOT_SUBMITTED) return 'failed'
   if (/insufficient|not enough/i.test(formatError(error))) return 'notEnough'
   return handedOver ? 'unknown' : 'failed'
+}
+
+/** Why the wallet stays closed after the simulation; a transaction unlike the screen is a danger. */
+function checkProblem(problem: SwapCheckProblem, copy: SwapCopy): Problem {
+  if (problem === 'mismatch') return { text: copy.mismatch, tone: 'danger' }
+  if (problem === 'notEnough') return { text: copy.notEnoughFee, tone: 'caution' }
+  if (problem === 'wouldFail') return { text: copy.wouldFail, tone: 'caution' }
+  return { text: copy.checkFailed, tone: 'caution' }
 }
 
 function quoteProblem(error: unknown, copy: SwapCopy): string {
@@ -517,73 +706,93 @@ function SwitchButton({ disabled, label, onPress }: { disabled: boolean; label: 
   )
 }
 
-function Facts({ from, order, to }: { from: SwapToken; order: SwapOrder; to: SwapToken }) {
+/** The facts before the wallet; both fees come from the simulation, the route sits under its info. */
+function Facts({
+  check,
+  connected,
+  from,
+  order,
+  to,
+}: {
+  check: SwapCheck | undefined
+  connected: boolean
+  from: SwapToken
+  order: SwapOrder
+  to: SwapToken
+}) {
   const copy = useCopy(SWAP_COPY)
   const lang = useUiLanguage()
-  // Base fee for one signature plus the priority fee the provider set; known once the wallet asked.
-  const fee = order.priorityFeeLamports !== null ? formatSol(order.priorityFeeLamports + 5_000n, lang) : copy.feeLater
-  return (
-    <PayUiFacts
-      rows={[
-        { label: copy.factPay, value: `${formatUnits(order.inAmount, from.decimals, lang)} ${from.symbol}` },
-        { label: copy.factGet, value: `${formatUnits(order.outAmount, to.decimals, lang)} ${to.symbol}` },
-        { label: copy.factAtLeast, value: `${formatUnits(order.minOutAmount, to.decimals, lang)} ${to.symbol}` },
-        { label: copy.factFee, value: fee },
-        { label: copy.factNetwork, value: 'Solana' },
-      ]}
-    />
-  )
+  // With no wallet or no transaction nothing was simulated, so neither fee shows a figure.
+  const simulated = connected && order.transaction ? check : undefined
+  const fee =
+    !connected || !order.transaction
+      ? copy.feeLater
+      : simulated === undefined
+        ? copy.feeChecking
+        : simulated.ok
+          ? formatSolExact(simulated.fee, lang)
+          : '—'
+  const rows: PayUiFact[] = [
+    { label: copy.factPay, value: `${formatUnits(order.inAmount, from.decimals, lang)} ${from.symbol}` },
+    { label: copy.factGet, value: `${formatUnits(order.outAmount, to.decimals, lang)} ${to.symbol}` },
+    { label: copy.factAtLeast, value: `${formatUnits(order.minOutAmount, to.decimals, lang)} ${to.symbol}` },
+    { label: copy.factFee, value: fee },
+  ]
+  if (simulated?.ok && simulated.newAccountFee > 0n) {
+    rows.push({
+      info: { body: copy.newAccountInfo, title: copy.factNewAccount },
+      label: copy.factNewAccount,
+      value: formatSolExact(simulated.newAccountFee, lang),
+    })
+  }
+  // The route is shown before signing (CLAIMS section 8) under the network's info, not as a sixth row.
+  rows.push({
+    info: { body: `${copy.factRoute}: ${routeOf(order.venues)}`, title: copy.factNetwork },
+    label: copy.factNetwork,
+    value: 'Solana',
+  })
+  return <PayUiFacts rows={rows} />
 }
 
-/** The bought token's Living Card state in one line; a danger needs the person's own tick (A-11). */
-function Risk({ ack, mint, onAck }: { ack: boolean; mint: string; onAck: (value: boolean) => void }) {
+/**
+ * The bought token's Living Card state in one line. A danger needs the person's own tick (A-11), and
+ * so do signals that could not be read: the button never unlocks on a check that did not happen.
+ */
+function Risk({
+  ack,
+  card,
+  onAck,
+  risk,
+}: {
+  ack: boolean
+  card: TokenCardData | undefined
+  onAck: (value: boolean) => void
+  risk: RiskView
+}) {
   const copy = useCopy(SWAP_COPY)
   const lang = useUiLanguage()
-  const card = useTokenCard(mint)
-  if (!card.data) return null
-  const signals = riskSignals(card.data, lang)
-  const state = cardState(signals)
+  if (risk === 'none') return null
+  if (risk === 'checking') return <PayUiLine text={copy.riskChecking} tone="quiet" />
+  const signals = card ? riskSignals(card, lang) : []
+  const tone: LineTone = risk === 'unknown' ? 'caution' : risk
   return (
     <>
       <View style={styles.publicLine}>
         <View style={styles.flex}>
-          <PayUiLine text={cardStateText(state, lang)} tone={state === 'calm' ? 'calm' : state} />
+          <PayUiLine text={risk === 'unknown' ? copy.riskUnknown : cardStateText(risk, lang)} tone={tone} />
         </View>
-        <InfoButton
-          rows={signals.map((signal) => ({ label: signal.label, value: signal.note }))}
-          size={18}
-          title={copy.riskTitle}
-        />
+        {signals.length > 0 ? (
+          <InfoButton
+            rows={signals.map((signal) => ({ label: signal.label, value: signal.note }))}
+            size={18}
+            title={copy.riskTitle}
+          />
+        ) : null}
       </View>
-      {state === 'danger' ? <PayUiCheckbox checked={ack} label={copy.riskAck} onChange={onAck} /> : null}
+      {risk === 'danger' || risk === 'unknown' ? (
+        <PayUiCheckbox checked={ack} label={risk === 'unknown' ? copy.riskAckUnknown : copy.riskAck} onChange={onAck} />
+      ) : null}
     </>
-  )
-}
-
-function TradeButton({
-  ack,
-  action,
-  busy,
-  disabled,
-  mint,
-  needsAck,
-  onPress,
-}: {
-  ack: boolean
-  action: string
-  busy: boolean
-  disabled: boolean
-  mint: string
-  needsAck: boolean
-  onPress: () => void
-}) {
-  const card = useTokenCard(mint, needsAck)
-  const lang = useUiLanguage()
-  const danger = needsAck && card.data ? cardState(riskSignals(card.data, lang)) === 'danger' : false
-  return (
-    <Button disabled={disabled || (danger && !ack)} icon="arrows-down-up" kind="money" loading={busy} onPress={onPress}>
-      {action}
-    </Button>
   )
 }
 
@@ -591,19 +800,25 @@ function Done({
   cluster,
   onDone,
   order,
+  received,
   signature,
   to,
 }: {
   cluster: { id: SolanaClusterId; url: string }
   onDone: () => void
   order: SwapOrder
+  received: bigint | null
   signature: string | null
   to: SwapToken
 }) {
   const copy = useCopy(SWAP_COPY)
   const lang = useUiLanguage()
   const palette = usePalette()
-  const amount = `${formatUnits(order.outAmount, to.decimals, lang)} ${to.symbol}`
+  // What arrived as the network says; the quote's "≈" only when the transaction cannot be read.
+  const got =
+    received !== null
+      ? copy.doneGot(`${formatUnits(received, to.decimals, lang)} ${to.symbol}`)
+      : copy.doneGotAbout(`${formatUnits(order.outAmount, to.decimals, lang)} ${to.symbol}`)
   return (
     <Screen>
       <View style={styles.done}>
@@ -616,7 +831,7 @@ function Done({
         <View style={styles.doneLine}>
           <MarketUiLogo image={to.image} seed={to.mint} size={28} symbol={to.symbol} />
           <Txt tabular variant="title3">
-            {copy.doneGot(amount)}
+            {got}
           </Txt>
         </View>
         {signature ? (

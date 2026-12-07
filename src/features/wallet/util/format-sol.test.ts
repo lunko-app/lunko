@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@jest/globals'
 
-import { formatSol, solAmount } from './format-sol'
+import { formatSol, formatSolExact, solAmount } from './format-sol'
 
 describe('SOL balance', () => {
   it('keeps at most four decimals and never rounds up', () => {
@@ -22,5 +22,13 @@ describe('SOL balance', () => {
   it('gives the exact decimal amount for an estimate', () => {
     expect(solAmount(521_398_712n)).toBe('0.521398712')
     expect(solAmount(3_000_000_000n)).toBe('3')
+  })
+})
+
+describe('SOL cost', () => {
+  it('shows a fee to the last lamport', () => {
+    expect(formatSolExact(5_261n)).toBe('0.000005261 SOL')
+    expect(formatSolExact(1_559_560n, 'uk')).toBe('0,00155956 SOL')
+    expect(formatSolExact(2_000_000_000n)).toBe('2 SOL')
   })
 })

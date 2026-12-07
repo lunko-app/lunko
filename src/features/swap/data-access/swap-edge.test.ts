@@ -35,20 +35,29 @@ describe('swap orders', () => {
     expect(order?.venues).toEqual(['Raydium CLMM', 'Orca Whirlpool'])
     expect(order?.execution).toBe('sync')
     expect(order?.submit).toBe('rpc')
+    expect(order?.uiMultiplier).toBeNull()
   })
 
   it('reads a stock order that settles in two steps', () => {
     const order = parseSwapOrder({
       ...ORDER,
-      data: { ...ORDER.data, transaction: 'AQAB' },
+      data: { ...ORDER.data, scaledUiMultiplier: 1.0011170045787927, transaction: 'AQAB' },
       execution: 'async',
-      stock: { provider: 'xstocks', ticker: 'NVDA' },
+      stock: { provider: 'backpack', ticker: 'NVDA' },
       submit: 'edge',
     })
     expect(order?.execution).toBe('async')
     expect(order?.submit).toBe('edge')
-    expect(order?.stock).toEqual({ provider: 'xstocks', ticker: 'NVDA' })
+    expect(order?.stock).toEqual({ provider: 'backpack', ticker: 'NVDA' })
     expect(order?.transaction).toBe('AQAB')
+    // A scaled token pays raw units below its quote; the multiplier puts them back in its terms.
+    expect(order?.uiMultiplier).toBe(1.0011170045787927)
+  })
+
+  it('ignores a multiplier that is not a positive number', () => {
+    for (const scaledUiMultiplier of [0, -1, 'abc', null]) {
+      expect(parseSwapOrder({ ...ORDER, data: { ...ORDER.data, scaledUiMultiplier } })?.uiMultiplier).toBeNull()
+    }
   })
 
   it('refuses an answer without amounts', () => {

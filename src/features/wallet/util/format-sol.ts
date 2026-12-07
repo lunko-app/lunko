@@ -18,6 +18,15 @@ export function formatSol(lamports: bigint, lang: UiLanguage = 'en'): string {
   return `${negative ? '−' : ''}${grouped}${fraction ? `${point}${fraction}` : ''} SOL`
 }
 
+/** A cost in SOL to the last lamport: a network fee is shown exactly, never cut (M-07). */
+export function formatSolExact(lamports: bigint, lang: UiLanguage = 'en'): string {
+  const whole = lamports / LAMPORTS_PER_SOL
+  const fraction = (lamports % LAMPORTS_PER_SOL).toString().padStart(9, '0').replace(/0+$/, '')
+  const point = lang === 'uk' ? ',' : '.'
+  const grouped = whole.toString().replace(/\B(?=(\d{3})+(?!\d))/g, lang === 'uk' ? THIN : ',')
+  return `${grouped}${fraction ? `${point}${fraction}` : ''} SOL`
+}
+
 /** The balance in SOL as a decimal string, for an estimate in hryvnias. */
 export function solAmount(lamports: bigint): string {
   const whole = lamports / LAMPORTS_PER_SOL

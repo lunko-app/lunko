@@ -26,6 +26,8 @@ export interface SwapOrder {
   execution: SwapExecution
   submit: SwapSubmit
   stock: { ticker: string; provider: string } | null
+  /** A token with a scaled amount pays out its quote divided by this; null when it has none. */
+  uiMultiplier: number | null
   asOf: string
 }
 
@@ -60,6 +62,7 @@ export function parseSwapOrder(body: unknown): SwapOrder | null {
   const stock = objectOf(answer.stock)
   const ticker = textOf(stock.ticker)
   const impact = Number(data.priceImpactPct)
+  const multiplier = Number(data.scaledUiMultiplier)
   return {
     asOf: textOf(answer.asOf) ?? new Date().toISOString(),
     contextSlot: numberOf(data.contextSlot),
@@ -76,6 +79,8 @@ export function parseSwapOrder(body: unknown): SwapOrder | null {
     stock: ticker ? { provider: textOf(stock.provider) ?? '', ticker } : null,
     submit: answer.submit === 'edge' ? 'edge' : 'rpc',
     transaction: textOf(data.transaction),
+    uiMultiplier:
+      data.scaledUiMultiplier !== undefined && Number.isFinite(multiplier) && multiplier > 0 ? multiplier : null,
     venues: arrayOf(data.routePlan)
       .map((step) => textOf(objectOf(step).venue))
       .filter((venue): venue is string => venue !== null),
