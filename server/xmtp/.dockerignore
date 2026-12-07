@@ -1,7 +1,10 @@
 # Build context for Mia's image (deploy/mia.Dockerfile): only what the image needs.
 # Keys and databases in .local/ never leave this machine.
+# Every file the Dockerfile copies is named here (test/image.test.ts checks it).
 *
 !package.json
 !package-lock.json
 !mia.ts
 !pay-request.ts
+!refund.ts
+!retention.ts
