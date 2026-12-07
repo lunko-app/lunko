@@ -2,6 +2,9 @@ import { describe, expect, it } from '@jest/globals'
 import { getAddressEncoder, getU32Encoder, getU64Encoder } from '@solana/kit'
 
 import {
+  NETWORK_FEE_CAP,
+  NEW_ACCOUNT_FEE_CAP,
+  NEW_ACCOUNTS_FEE_CAP,
   type NetworkRun,
   readTokenRights,
   receivedAmount,
@@ -185,6 +188,46 @@ describe('swapMismatch', () => {
     expect(swapMismatch(USDC_TO_STOCK, changes)).toBe('costs_more')
     // Opening one account, extensions included, stays well under the cap.
     expect(walletChanges(usdcToStock(), WALLET).largestNewAccountFee).toBe(1_559_560n)
+  })
+
+  it('stops SOL parked across many new token accounts, each under the cap for one', () => {
+    /** The stock swap through middle tokens, each leaving the wallet a new, empty token account. */
+    function throughMiddle(openings: bigint[]): NetworkRun {
+      const run = usdcToStock()
+      for (const opening of openings) {
+        run.keys.push(`middle${run.keys.length}`)
+        run.preBalances.push(0n)
+        run.postBalances.push(opening)
+        run.postTokens.push({ accountIndex: run.keys.length - 1, amount: 0n, mint: BONK, owner: WALLET })
+        run.postBalances[0] = (run.postBalances[0] ?? 0n) - opening
+      }
+      return run
+    }
+    // A route through one middle token opens its account too: about 0.002 SOL more, shown as the fee.
+    const middle = walletChanges(throughMiddle([2_039_280n]), WALLET)
+    expect(middle.newAccountFee).toBe(1_559_560n + 2_039_280n)
+    expect(swapMismatch(USDC_TO_STOCK, middle)).toBeNull()
+    // Three accounts at 0.0099 SOL each pass the cap for one account, not the cap for all of them.
+    const parked = walletChanges(throughMiddle([9_900_000n, 9_900_000n, 9_900_000n]), WALLET)
+    expect(parked.largestNewAccountFee).toBeLessThan(NEW_ACCOUNT_FEE_CAP)
+    expect(parked.newAccountFee).toBeGreaterThan(NEW_ACCOUNTS_FEE_CAP)
+    expect(swapMismatch(USDC_TO_STOCK, parked)).toBe('costs_more')
+  })
+
+  it('stops a network fee no swap pays', () => {
+    /** The real SOL to USDC swap with another network fee: the wallet's SOL falls by exactly the difference. */
+    function withFee(fee: bigint): NetworkRun {
+      const run = solToUsdc()
+      run.postBalances[0] = (run.postBalances[0] ?? 0n) - (fee - run.fee)
+      run.fee = fee
+      return run
+    }
+    // Nothing else differs from the swap shown, so only the cap stops these.
+    expect(swapMismatch(SOL_TO_USDC, walletChanges(withFee(1_000_000_000n), WALLET))).toBe('costs_more')
+    expect(swapMismatch(SOL_TO_USDC, walletChanges(withFee(NETWORK_FEE_CAP + 1n), WALLET))).toBe('costs_more')
+    expect(swapMismatch(SOL_TO_USDC, walletChanges(withFee(NETWORK_FEE_CAP), WALLET))).toBeNull()
+    // The real fees, the stock order's priority fee included, stay far below it.
+    expect(swapMismatch(SOL_TO_USDC, walletChanges(withFee(51_755n), WALLET))).toBeNull()
   })
 
   it('checks SOL received when selling for SOL', () => {

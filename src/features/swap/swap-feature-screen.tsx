@@ -30,13 +30,8 @@ import {
   PayUiLine,
   useWalletConnect,
 } from '@/features/pay/ui/pay-ui-parts'
-import {
-  fetchOrderState,
-  fetchSwapOrder,
-  type SwapOrder,
-  SwapProblem,
-  submitSwap,
-} from '@/features/swap/data-access/swap-edge'
+import { orderStateQuery, waitForOrder } from '@/features/swap/data-access/order-wait'
+import { fetchSwapOrder, type SwapOrder, SwapProblem, submitSwap } from '@/features/swap/data-access/swap-edge'
 import {
   checkSwapOrder,
   gateSwap,
@@ -62,6 +57,7 @@ import { receivedEnough, scaledAmount } from '@/features/swap/util/swap-check'
 import { landingDeadline, pastDeadline } from '@/features/swap/util/swap-deadline'
 import { routeOf } from '@/features/swap/util/swap-route'
 import { SOL_MINT, startingMints, type SwapSide } from '@/features/swap/util/swap-sides'
+import { within } from '@/features/swap/util/time-limit'
 import { isWalletClosedByPerson } from '@/features/wallet/util/wallet-errors'
 import { formatError } from '@/features/wallet/util/format-error'
 import { formatSol, formatSolExact } from '@/features/wallet/util/format-sol'
@@ -83,7 +79,7 @@ import { Txt, textStyle } from '@/ui/text'
 
 type Stage =
   'idle' | 'quoting' | 'signing' | 'sending' | 'confirming' | 'pending' | 'placed' | 'unsure' | 'closed' | 'done'
-type Outcome = 'confirmed' | 'closed' | 'failed' | 'expired' | 'placed' | 'unknown'
+type Outcome = 'confirmed' | 'closed' | 'returned' | 'failed' | 'expired' | 'placed' | 'unknown'
 type ProblemKey = 'declined' | 'noRoute' | 'expired' | 'unavailable' | 'failed' | 'notEnough' | 'unknown'
 type Problem = { text: string; tone: LineTone }
 /** What the screen knows of the bought token's risk; a token whose signals cannot be read asks for a tick. */
@@ -95,6 +91,8 @@ const FRESH_FOR = 25_000
 const POLL_EVERY = 1_500
 /** Long enough for a swap's last valid block to pass and be finalized. */
 const POLL_FOR = 120_000
+/** Once the wallet may have sent the swap, no single read holds the screen longer than this. */
+const READ_LIMIT = 15_000
 
 function sleep(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms))
@@ -146,6 +144,8 @@ export function SwapFeatureScreen() {
   const [result, setResult] = useState<{
     before: bigint | null
     deadline: bigint | null
+    /** A stock order seen open: "Check again" keeps knowing it. */
+    opened: boolean
     order: SwapOrder
     signature: string | null
   } | null>(null)
@@ -263,7 +263,7 @@ export function SwapFeatureScreen() {
   /** The chain's height now, read when the wallet returns; null when it cannot be read. */
   async function heightNow(): Promise<bigint | null> {
     try {
-      return await client.rpc.getBlockHeight({ commitment: 'processed' }).send()
+      return await within(client.rpc.getBlockHeight({ commitment: 'processed' }).send(), READ_LIMIT, null)
     } catch (error) {
       console.warn('Block height read failed:', formatError(error))
       return null
@@ -288,18 +288,6 @@ export function SwapFeatureScreen() {
       }
     }
     return 'unknown'
-  }
-
-  async function waitForStockOrder(signature: string, deadline: bigint | null): Promise<Outcome> {
-    const until = Date.now() + POLL_FOR
-    let placed = false
-    while (Date.now() < until) {
-      await sleep(POLL_EVERY * 2)
-      const state = await fetchOrderState(signature, deadline === null ? null : Number(deadline))
-      if (state === 'closed' || state === 'failed' || state === 'expired') return state
-      if (state === 'open' || state === 'pendingClose') placed = true
-    }
-    return placed ? 'placed' : 'unknown'
   }
 
   /** What a confirmed swap brought, read from its transaction; null when it cannot be read. */
@@ -330,26 +318,50 @@ export function SwapFeatureScreen() {
     return null
   }
 
-  /** Watches a sent swap until the network answers; a sent swap is never called failed before that. */
-  async function settle(placed: SwapOrder, signature: string | null, before: bigint | null, deadline: bigint | null) {
+  /**
+   * Watches a sent swap until the network answers; a sent swap is never called failed before that.
+   * Every wait ends: what goes wrong while waiting is "not known yet", with "Check again".
+   */
+  async function settle(
+    placed: SwapOrder,
+    signature: string | null,
+    before: bigint | null,
+    deadline: bigint | null,
+    opened: boolean,
+  ) {
     setStage(placed.execution === 'async' ? 'pending' : 'confirming')
     let outcome: Outcome = 'unknown'
-    if (signature) {
-      outcome =
-        placed.execution === 'async'
-          ? await waitForStockOrder(signature, deadline)
-          : await waitForNetwork(signature, deadline)
+    try {
+      if (signature && placed.execution === 'async') {
+        const waited = await waitForOrder(orderStateQuery(placed, signature, deadline), {
+          every: POLL_EVERY * 2,
+          limit: POLL_FOR,
+          opened,
+          sleep,
+        })
+        outcome = waited.end
+        setResult((current) => (current ? { ...current, opened: waited.opened } : current))
+      } else if (signature) {
+        outcome = await within(waitForNetwork(signature, deadline), POLL_FOR + READ_LIMIT, 'unknown')
+      }
+    } catch (error) {
+      console.warn('Swap wait failed:', formatError(error))
+      outcome = 'unknown'
     }
     void queryClient.invalidateQueries({ queryKey: ['swap-balance'] })
     void queryClient.invalidateQueries({ queryKey: ['get-balance'] })
     if (outcome === 'confirmed') {
-      setReceived(await swapReceived(placed, signature))
+      setReceived(await within(swapReceived(placed, signature), READ_LIMIT, null))
       setStage('done')
     } else if (outcome === 'closed') {
       // A closed order may also have been returned: "done" only with the bought asset on the balance.
-      const got = await orderReceived(placed, before)
+      const got = await within(orderReceived(placed, before), READ_LIMIT * 2, null)
       setReceived(got)
       setStage(got === null ? 'closed' : 'done')
+    } else if (outcome === 'returned') {
+      // Nothing was bought and the whole input came back: closed, with nothing to show as received.
+      setReceived(null)
+      setStage('closed')
     } else if (outcome === 'placed' || outcome === 'unknown') {
       setStage(outcome === 'placed' ? 'placed' : 'unsure')
     } else {
@@ -438,12 +450,12 @@ export function SwapFeatureScreen() {
       }
     }
     const deadline = landingDeadline(placed.lastValidBlockHeight, heightOnReturn)
-    setResult({ before, deadline, order: placed, signature })
-    await settle(placed, signature, before, deadline)
+    setResult({ before, deadline, opened: false, order: placed, signature })
+    await settle(placed, signature, before, deadline, false)
   }
 
   function recheck() {
-    if (result) void settle(result.order, result.signature, result.before, result.deadline)
+    if (result) void settle(result.order, result.signature, result.before, result.deadline, result.opened)
   }
 
   const title =

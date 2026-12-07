@@ -6,8 +6,8 @@ import { SOL_MINT } from '@/features/swap/util/swap-sides'
 // wallet opens, or the confirmed transaction afterwards. The provider builds the swap transaction, and
 // LUNKO never lets the wallet sign what the screen did not show (M-07, A-06): the asset given goes down
 // no more than shown, the asset received goes up at least by "At least", no other asset of the wallet
-// goes down, a new token account costs no more than opening one does, and nobody else gets a right over
-// the wallet or its token accounts.
+// goes down, a new token account costs no more than opening one does, the network fee is one a swap
+// pays, and nobody else gets a right over the wallet or its token accounts.
 
 /** Lamports a check lets pass unexplained: the network rounds its fee, this is never a cost. */
 export const SOL_SLACK = 1_000n
@@ -17,6 +17,19 @@ export const SOL_SLACK = 1_000n
  * more with token extensions; anything above 0.01 SOL is not that fee.
  */
 export const NEW_ACCOUNT_FEE_CAP = 10_000_000n
+
+/**
+ * The most all new token accounts of one swap may cost together. A route through a middle token opens
+ * two or three at about 0.002 SOL each; many accounts each just under the cap for one would otherwise
+ * show SOL parked in them as the fee for opening them.
+ */
+export const NEW_ACCOUNTS_FEE_CAP = 20_000_000n
+
+/**
+ * The most the network fee of one swap may be. A swap pays 5,000 lamports a signature and a priority
+ * fee; anything above 0.01 SOL is not that fee.
+ */
+export const NETWORK_FEE_CAP = 10_000_000n
 
 export const SYSTEM_PROGRAM = '11111111111111111111111111111111'
 
@@ -114,8 +127,14 @@ export type SwapMismatch = 'gives_more' | 'gets_less' | 'takes_other' | 'costs_m
 
 /** Null when the transaction does to the wallet what the screen showed; otherwise what differs. */
 export function swapMismatch(shown: ShownSwap, changes: WalletChanges): SwapMismatch | null {
-  // SOL parked in a new token account of the wallet would show up as the fee for opening it.
-  if (changes.largestNewAccountFee > NEW_ACCOUNT_FEE_CAP) return 'costs_more'
+  // SOL parked in new token accounts of the wallet would show up as the fee for opening them, and a fee
+  // no swap pays would leave the wallet as if it were the network's.
+  if (
+    changes.fee > NETWORK_FEE_CAP ||
+    changes.largestNewAccountFee > NEW_ACCOUNT_FEE_CAP ||
+    changes.newAccountFee > NEW_ACCOUNTS_FEE_CAP
+  )
+    return 'costs_more'
   const give = shown.inputMint
   const get = shown.outputMint
   const checksGet = !shown.settlesLater
