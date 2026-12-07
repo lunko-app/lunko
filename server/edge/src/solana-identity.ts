@@ -60,6 +60,9 @@ function addressAt(data: Buffer, offset: number): string {
   return addressDecoder.decode(data, offset)
 }
 
+/** How long a mainnet call may take before it counts as not answered, unless the caller says less. */
+const MAINNET_TIMEOUT_MS = 10_000
+
 /** Minimal JSON-RPC reader for the mainnet upstream. */
 export class SolanaReader {
   calls = 0
@@ -71,7 +74,7 @@ export class SolanaReader {
     this.fetchImpl = fetchImpl
   }
 
-  async call<T>(method: string, params: unknown[]): Promise<T> {
+  async call<T>(method: string, params: unknown[], timeoutMs = MAINNET_TIMEOUT_MS): Promise<T> {
     this.calls += 1
     let response: Response
     try {
@@ -79,7 +82,7 @@ export class SolanaReader {
         body: JSON.stringify({ id: 1, jsonrpc: '2.0', method, params }),
         headers: { accept: 'application/json', 'content-type': 'application/json' },
         method: 'POST',
-        signal: AbortSignal.timeout(10_000),
+        signal: AbortSignal.timeout(timeoutMs),
       })
     } catch {
       throw new HttpError(504, 'upstream_timeout', 'mainnet RPC did not answer')
@@ -90,11 +93,12 @@ export class SolanaReader {
     return body.result as T
   }
 
-  async accountData(address: string): Promise<{ owner: string; data: Buffer } | null> {
-    const answer = await this.call<{ value: { owner: string; data: [string, string] } | null }>('getAccountInfo', [
-      address,
-      { commitment: 'confirmed', encoding: 'base64' },
-    ])
+  async accountData(address: string, timeoutMs?: number): Promise<{ owner: string; data: Buffer } | null> {
+    const answer = await this.call<{ value: { owner: string; data: [string, string] } | null }>(
+      'getAccountInfo',
+      [address, { commitment: 'confirmed', encoding: 'base64' }],
+      timeoutMs,
+    )
     return answer.value ? { owner: answer.value.owner, data: Buffer.from(answer.value.data[0], 'base64') } : null
   }
 }
@@ -189,13 +193,21 @@ async function pda(programAddress: Address, seeds: (string | Uint8Array)[]): Pro
   return found
 }
 
-/** The current owner of a `.skr` name, or null when it is not registered, expired or wrapped as an NFT. */
-export async function resolveSkrName(reader: SolanaReader, name: string, nowSeconds: number): Promise<string | null> {
+/**
+ * The current owner of a `.skr` name, or null when it is not registered, expired or wrapped as an
+ * NFT. One mainnet call, given up after `timeoutMs` when the caller sets it.
+ */
+export async function resolveSkrName(
+  reader: SolanaReader,
+  name: string,
+  nowSeconds: number,
+  timeoutMs?: number,
+): Promise<string | null> {
   const label = skrLabel(name)
   if (!label) return null
   const hashed = createHash('sha256').update(`ALT Name Service${label}`).digest()
   const nameAccount = await pda(ANS_PROGRAM, [hashed, new Uint8Array(32), addressBytes(SKR_PARENT)])
-  const account = await reader.accountData(nameAccount)
+  const account = await reader.accountData(nameAccount, timeoutMs)
   if (!account || account.data.length < NAME_RECORD_HEADER_LENGTH) return null
   const { data } = account
   if (addressAt(data, 8) !== SKR_PARENT) return null

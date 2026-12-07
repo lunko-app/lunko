@@ -161,10 +161,11 @@ function readKeySet(value: string | undefined): string {
   return set
 }
 
+/** A whole-number setting: digits only (no sign, exponent or hex), within its range; empty takes the default. */
 function readInteger(name: string, value: string | undefined, fallback: number, min: number, max: number): number {
   const raw = value?.trim()
   if (!raw) return fallback
-  const number = Number(raw)
+  const number = /^[0-9]{1,15}$/.test(raw) ? Number(raw) : Number.NaN
   if (!Number.isInteger(number) || number < min || number > max) throw new Error(`${name} must be an integer ${min}–${max}`)
   return number
 }
@@ -216,18 +217,33 @@ function readSwitch(name: string, value: string | undefined, fallback: boolean):
   throw new Error(`${name} must be on or off`)
 }
 
+/** An ISO time with its zone, such as 2027-01-31T00:00:00Z or 2027-01-31T02:00+02:00. */
+const ISO_TIME = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,3})?)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/
+
+/**
+ * A moment given as an ISO time with its zone; empty is null. Date.parse alone also reads "12" as
+ * a year, 2027-02-30 as 2 March and 24:00 as the next day: such a value stops the start instead.
+ */
 function readTime(name: string, value: string | undefined): number | null {
   const raw = value?.trim()
   if (!raw) return null
-  const time = Date.parse(raw)
-  if (Number.isNaN(time)) throw new Error(`${name} must be an ISO time`)
-  return time
-}
-
-function readPort(value: string | undefined): number {
-  const port = Number.parseInt(value ?? '8787', 10)
-  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('PORT must be 1–65535')
-  return port
+  const fields = ISO_TIME.exec(raw)
+    ?.slice(1, 7)
+    .map((field) => Number(field ?? 0))
+  if (fields) {
+    const [year = 0, month = 0, day = 0, hour = 0, minute = 0, second = 0] = fields
+    const read = new Date(Date.UTC(year, month - 1, day, hour, minute, second))
+    const time = Date.parse(raw)
+    const same =
+      read.getUTCFullYear() === year &&
+      read.getUTCMonth() === month - 1 &&
+      read.getUTCDate() === day &&
+      read.getUTCHours() === hour &&
+      read.getUTCMinutes() === minute &&
+      read.getUTCSeconds() === second
+    if (same && !Number.isNaN(time)) return time
+  }
+  throw new Error(`${name} must be an ISO time with its zone, such as 2027-01-31T00:00:00Z`)
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): EdgeConfig {
@@ -245,14 +261,19 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): EdgeConfig {
   if (production && !databaseUrl) {
     throw new Error('NAMES_DATABASE_URL is required in production: names must outlive an instance')
   }
+  const mainnetUrl = env.RPC_MAINNET_URL?.trim() || undefined
+  if (production && !mainnetUrl) {
+    // The public endpoint is rate-limited: Seeker checks and the .skr hold would fail under load.
+    throw new Error('RPC_MAINNET_URL is required in production: Seeker checks and the .skr hold read mainnet')
+  }
   return {
     host: env.HOST?.trim() || '127.0.0.1',
-    port: readPort(env.PORT),
+    port: readInteger('PORT', env.PORT, 8787, 1, 65_535),
     production,
     coingecko: { apiKey, plan: readPlan(env.COINGECKO_PLAN?.trim(), apiKey) },
     rpc: {
       devnet: env.RPC_DEVNET_URL?.trim() || 'https://api.devnet.solana.com',
-      mainnet: env.RPC_MAINNET_URL?.trim() || 'https://api.mainnet-beta.solana.com',
+      mainnet: readUpstream('RPC_MAINNET_URL', mainnetUrl, 'https://api.mainnet-beta.solana.com'),
     },
     spr: {
       heliusApiKey: env.HELIUS_API_KEY?.trim() || undefined,
@@ -277,10 +298,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): EdgeConfig {
       devIssuance,
       issuer: env.XMTP_JWT_ISSUER?.trim() || 'lunko-edge',
       audience: env.XMTP_JWT_AUDIENCE?.trim() || 'xmtp',
-      ttlSeconds: Number.parseInt(env.XMTP_JWT_TTL_SECONDS ?? '600', 10),
+      ttlSeconds: readInteger('XMTP_JWT_TTL_SECONDS', env.XMTP_JWT_TTL_SECONDS, 600, 60, 86_400),
       privateKeyPem: env.EDGE_JWT_PRIVATE_KEY?.replace(/\\n/g, '\n') || undefined,
     },
-    rateLimitPerMinute: Number.parseInt(env.RATE_LIMIT_PER_MINUTE ?? '120', 10),
+    rateLimitPerMinute: readInteger('RATE_LIMIT_PER_MINUTE', env.RATE_LIMIT_PER_MINUTE, 120, 1, 1_000_000),
     trustProxy: env.TRUST_PROXY === '1' || env.VERCEL === '1',
     auth: {
       challengeSecret: readChallengeSecret(env.AUTH_CHALLENGE_SECRET, production),

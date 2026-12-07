@@ -45,6 +45,11 @@ export const TOTALS_OFF_SIGNATURE = 'D'.repeat(88)
 export const ONE_SIDED_SIGNATURE = 'E'.repeat(88)
 export const UNKNOWN_STATUS_SIGNATURE = 'F'.repeat(88)
 export const EXPIRED_MOVED_SIGNATURE = 'G'.repeat(88)
+/** Entries in a token that is not the order's: a revert of the output, a fill into another token
+ * beside the order's own, a failed order that returned another token. */
+export const FOREIGN_REVERT_SIGNATURE = 'H'.repeat(88)
+export const FOREIGN_FILL_SIGNATURE = 'J'.repeat(88)
+export const FAILED_FOREIGN_SIGNATURE = 'K'.repeat(88)
 /** A signed transaction as the wallet returns it, in base64. */
 export const SIGNED_TX = Buffer.alloc(300, 7).toString('base64')
 export const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/
@@ -61,7 +66,30 @@ export interface ProviderState {
   /** Status of the stock list; anything but 200 fails it. */
   equitiesStatus: number
   /** How the stock submit endpoint answers. */
-  submit: 'ok' | 'invalid_signatures' | 'blockhash' | 'reason' | 'unknown' | 'timeout'
+  submit:
+    | 'ok'
+    | 'invalid_params'
+    | 'invalid_signatures'
+    | 'blockhash'
+    | 'reason'
+    | 'other_reason'
+    | 'rejected_plain'
+    | 'unknown'
+    | 'no_code'
+    | 'string_code'
+    | 'other_code'
+    | 'reason_unknown_code'
+    | 'internal'
+    | 'timeout'
+    | 'error_500'
+    | 'error_502'
+    | 'error_503'
+    | 'garbled'
+    | 'empty'
+    | 'bad_result'
+    | 'network'
+    | 'rate_limited'
+    | 'forbidden'
 }
 
 const ROWS = {
@@ -448,6 +476,30 @@ function dflowTrade(state: ProviderState, url: URL): Response {
         return json(200, { status: 'settling', inAmount: '1000000', outAmount: '4000' })
       case EXPIRED_MOVED_SIGNATURE:
         return json(200, { status: 'expired', inAmount: '1000000', outAmount: '4000', fills: [{ ...fill, inAmount: '1000000', outAmount: '4000' }] })
+      case FOREIGN_REVERT_SIGNATURE:
+        return json(200, {
+          status: 'closed',
+          inAmount: '600000',
+          outAmount: '2400',
+          fills: [fill],
+          reverts: [
+            { signature: '3'.repeat(88), mint: USDC, amount: '400000' },
+            { signature: '6'.repeat(88), mint: TSLA, amount: '2400' },
+          ],
+        })
+      case FOREIGN_FILL_SIGNATURE:
+        // The totals are those of the order's own fill: only the token tells the other one apart.
+        return json(200, {
+          status: 'closed',
+          inAmount: '1000000',
+          outAmount: '4000',
+          fills: [
+            { ...fill, inAmount: '1000000', outAmount: '4000' },
+            { ...fill, signature: '7'.repeat(88), inAmount: '5', outputMint: JUP, outAmount: '7' },
+          ],
+        })
+      case FAILED_FOREIGN_SIGNATURE:
+        return json(200, { status: 'failed', inAmount: '0', outAmount: '0', reverts: [{ signature: '3'.repeat(88), mint: TSLA, amount: '5' }] })
       default:
         return json(200, {
           status: 'closed',
@@ -467,16 +519,50 @@ function dflowSubmit(state: ProviderState, body: string | undefined): Response {
   switch (state.submit) {
     case 'ok':
       return json(200, { jsonrpc: '2.0', id: request.id, result: SIGNATURE })
+    case 'invalid_params':
+      return error(-32602, 'Invalid params: could not decode the transaction')
     case 'invalid_signatures':
       return error(-32003, 'Transaction signature verification failure')
     case 'blockhash':
       return error(-32002, 'Transaction simulation failed: Blockhash not found')
     case 'reason':
+      return error(-32002, 'Provider wording', { reason: 'quote_expired' })
+    case 'other_reason':
       return error(-32002, 'Provider wording', { reason: 'market_closed' })
+    case 'rejected_plain':
+      return error(-32002, 'Provider wording')
     case 'unknown':
       return error(-32000, 'Failed to confirm transaction')
+    case 'no_code':
+      return json(200, { jsonrpc: '2.0', id: request.id, error: { message: 'Provider wording' } })
+    case 'string_code':
+      return json(200, { jsonrpc: '2.0', id: request.id, error: { code: '-32002', message: 'Provider wording' } })
+    case 'other_code':
+      return error(-32005, 'Node is unhealthy')
+    case 'reason_unknown_code':
+      return error(-32000, 'Provider wording', { reason: 'declined' })
+    case 'internal':
+      return error(-32603, 'Internal error')
     case 'timeout':
       return json(504, { message: 'gateway timeout' })
+    case 'error_500':
+      return json(500, { message: 'internal server error' })
+    case 'error_502':
+      return new Response('<html>bad gateway</html>', { status: 502, headers: { 'content-type': 'text/html' } })
+    case 'error_503':
+      return json(503, { message: 'service unavailable' })
+    case 'garbled':
+      return new Response('<html>accepted</html>', { status: 200, headers: { 'content-type': 'text/html' } })
+    case 'empty':
+      return json(200, { jsonrpc: '2.0', id: request.id })
+    case 'bad_result':
+      return json(200, { jsonrpc: '2.0', id: request.id, result: 'not a signature' })
+    case 'network':
+      throw new TypeError('fetch failed')
+    case 'rate_limited':
+      return json(429, { message: 'too many requests' })
+    case 'forbidden':
+      return json(403, { message: 'forbidden' })
   }
 }
 

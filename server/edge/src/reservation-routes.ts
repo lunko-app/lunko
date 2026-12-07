@@ -9,7 +9,7 @@ import type { AuthenticationResponseJSON } from '@simplewebauthn/server'
 import { checkChallenge, checkSignature, keySubject, parsePublicKey, SIGNED_MESSAGE } from './auth.ts'
 import { TtlCache } from './cache.ts'
 import type { EdgeConfig } from './config.ts'
-import { HttpError, readJsonBody, sendJson } from './http.ts'
+import { HttpError, readJsonBody, sendJson, UpstreamError } from './http.ts'
 import { handleRule, isReserved, parseHandle, parseNewHandle, type NameStore } from './names.ts'
 import {
   authenticationOptions,
@@ -59,6 +59,8 @@ export interface RegistryDeps {
   wallets: WalletStore
   mainnet: SolanaReader
   clientIp: (req: IncomingMessage) => string
+  /** One line per event: never a name, an address, a code or a key. */
+  log: (line: string) => void
   /** Checks the challenge and the device signature over `message(nonce)`; returns the device key. */
   signedKey: (body: SignedBody, message: (nonce: string) => string) => { publicKey: Buffer; hex: string }
 }
@@ -80,9 +82,36 @@ interface Proven {
 
 /** A `.skr` name held back for its owner: cached ten minutes per name. */
 const SKR_HOLD_TTL_MS = 10 * 60_000
+/** A `.skr` lookup that failed is not tried again for a minute, and the answer says so. */
+const SKR_FAILURE_TTL_MS = 60_000
+/**
+ * A `.skr` lookup that has no answer by then counts as failed: well inside the app's own 10 s limit,
+ * so the app hears "try again in a minute" rather than "offline".
+ */
+export const SKR_LOOKUP_TIMEOUT_MS = 5_000
 const ACTIONS_WITH_PASSKEY: ReservationAction[] = ['status', 'delete', 'transfer_code', 'seeker_code', 'seeker', 'transfer']
 
 const conflict = (code: string, message: string) => new HttpError(409, code, message)
+
+/** The one answer for "mainnet cannot be read right now": the app says "try again in a minute". */
+const nameCheckUnavailable = () =>
+  new HttpError(503, 'name_check_unavailable', 'the name cannot be checked right now; try again in a minute', {
+    headers: { 'retry-after': String(SKR_FAILURE_TTL_MS / 1000) },
+  })
+const heldForSkrConflict = () => conflict('held_for_skr', 'this name is held for the owner of the same .skr name')
+const isProof = (value: unknown) => value !== null && typeof value === 'object'
+
+/** A failure named by its kind, never its message: `upstream_timeout`, `upstream_unavailable 429`, `SyntaxError`. */
+function failureKind(error: unknown): string {
+  if (error instanceof UpstreamError) return `${error.code} ${error.upstreamStatus}`
+  if (error instanceof HttpError) return error.code
+  return error instanceof Error ? error.name : 'unknown'
+}
+
+/** Whether names equal to `.skr` names are held at `now`: until `SKR_HOLD_UNTIL`, for good while it is unset. */
+export function skrHoldOn(until: number | null, now: number): boolean {
+  return until === null || now < until
+}
 
 /** The expiry (ms) written at the start of a device challenge. */
 const challengeExpiry = (nonce: string) => Number(nonce.slice(0, 10)) * 1000
@@ -94,29 +123,40 @@ export function registryRoutes(deps: RegistryDeps): Route[] {
   const now = () => deps.now()
   const nowSeconds = () => Math.floor(now() / 1000)
   const skrHolds = new TtlCache<boolean>(5000, deps.now)
+  const skrFailures = new TtlCache<true>(5000, deps.now)
   const spend = (id: string, expiresAt: number) => reservations.spend(id, expiresAt)
 
-  function holdActive(): boolean {
-    const until = config.reservations.skrHoldUntil
-    return until === null || now() < until
+  /**
+   * The wallet that owns `<handle>.skr` now, or null. When mainnet cannot be read, however it fails,
+   * the answer is `503 name_check_unavailable`, and the name is not looked up again for a minute.
+   */
+  async function skrOwner(handle: string): Promise<string | null> {
+    if (skrFailures.peek(handle)) throw nameCheckUnavailable()
+    try {
+      return await resolveSkrName(mainnet, handle, nowSeconds(), SKR_LOOKUP_TIMEOUT_MS)
+    } catch (error) {
+      deps.log(`skr lookup failed ${failureKind(error)}`)
+      skrFailures.set(handle, true, SKR_FAILURE_TTL_MS)
+      throw nameCheckUnavailable()
+    }
   }
 
   /** Whether `handle` equals a registered `.skr` name while the hold lasts. */
   async function heldForSkr(handle: string): Promise<boolean> {
-    if (!holdActive()) return false
-    const held = await skrHolds.get(handle, SKR_HOLD_TTL_MS, async () => (await resolveSkrName(mainnet, handle, nowSeconds())) !== null)
+    if (!skrHoldOn(config.reservations.skrHoldUntil, now())) return false
+    const held = await skrHolds.get(handle, SKR_HOLD_TTL_MS, async () => (await skrOwner(handle)) !== null)
     return held.value
   }
 
   /** A held name goes only to the wallet that owns `<name>.skr` now; the address is checked and forgotten. */
   async function requireSkrOwner(handle: string, proof: unknown): Promise<void> {
     if (!(await heldForSkr(handle))) return
-    if (!proof || typeof proof !== 'object') throw conflict('held_for_skr', 'this name is held for the owner of the same .skr name')
+    if (!isProof(proof)) throw heldForSkrConflict()
     const signIn = verifyWalletSignIn(proof as WalletSignIn, secret, site, now(), 'seeker')
     if (!(await wallets.spendNonce(signIn.nonce, signIn.nonceExpiresAt))) {
       throw conflict('nonce_used', 'this sign-in was used already; start again')
     }
-    const owner = await resolveSkrName(mainnet, handle, nowSeconds())
+    const owner = await skrOwner(handle)
     if (owner === null) return
     if (owner !== signIn.address) throw new HttpError(403, 'skr_not_owner', 'this wallet does not own the .skr name')
   }
@@ -236,10 +276,12 @@ export function registryRoutes(deps: RegistryDeps): Route[] {
         const handle = parseNewHandle(body.handle)
         const { publicKey, hex } = deps.signedKey(body, (nonce) => SIGNED_MESSAGE.nameClaim(handle, nonce))
         const service = config.auth.serviceKeys.has(hex)
+        const subject = keySubject(publicKey)
         // Reserved names are kept for our own services (the demo bot's `mia_demo`).
         if (isReserved(handle) && !service) throw conflict('reserved', 'this name is reserved')
-        if (!service) await requireSkrOwner(handle, body.skr)
-        const result = await names.claim(handle, keySubject(publicKey))
+        // A name this key already holds answers `already_yours`, whatever the .skr hold says.
+        if (!service && (await names.ownerOf(handle)) !== subject) await requireSkrOwner(handle, body.skr)
+        const result = await names.claim(handle, subject)
         if (result.status === 'taken') throw conflict('taken', 'this name is taken')
         if (result.status === 'look_alike') throw conflict('look_alike', 'this name looks like a taken one')
         if (result.status === 'key_has_name') {
@@ -293,6 +335,9 @@ export function registryRoutes(deps: RegistryDeps): Route[] {
         const state = await names.state(handle)
         if (state === 'taken') throw conflict('taken', 'this name is taken')
         if (state === 'look_alike') throw conflict('look_alike', 'this name looks like a taken one')
+        // The .skr hold too: a name that cannot be checked right now (503), or one held for a .skr
+        // owner without the owner's sign-in, spends none of them.
+        if ((await heldForSkr(handle)) && !isProof(body.skr)) throw heldForSkrConflict()
 
         const pow = await checkPow(secret, body.pow, now())
         if (!(await spend(spentId('pow', pow.nonce), pow.expiresAt))) {

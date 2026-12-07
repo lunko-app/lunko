@@ -94,6 +94,22 @@ export interface OrderStatus {
 
 const CODE = /^[a-z][a-z0-9_]{0,63}$/
 const SIGNATURE = /^[1-9A-HJ-NP-Za-km-z]{64,90}$/
+/**
+ * Submit errors the provider documents as refusals: the request or the transaction is invalid
+ * (-32602), its signatures are wrong (-32003), or it was rejected (-32002, with a reason or an
+ * expired blockhash). Every other answer leaves the outcome unknown.
+ */
+const REFUSED_SUBMIT_CODES = new Set<unknown>([-32602, -32003, -32002])
+/** The reasons the provider documents for a rejection (-32002); any other is reported as `rejected`. */
+const REJECTION_REASONS = new Set<unknown>([
+  'quote_expired',
+  'quote_unknown',
+  'quote_already_used',
+  'terms_mismatch',
+  'transaction_not_allowed',
+  'simulation_failed',
+  'declined',
+])
 const AMOUNT = /^[1-9][0-9]{0,19}$/
 /** An amount the provider reports: an integer string in the smallest units, zero allowed. */
 const UNITS = /^(0|[1-9][0-9]{0,38})$/
@@ -133,6 +149,9 @@ export function parseOrderRequest(body: unknown): OrderQuery {
 /** Checks the body of `POST /swap/order-status`: a signature leads to the wallet, so it is never in a query. */
 export interface OrderStatusRequest {
   signature: string
+  /** The order's mints as the app made it: only entries in them are summed. */
+  inputMint: string
+  outputMint: string
   /** The order's input in the smallest units: the outcome is decided against it. */
   inAmount: bigint
   lastValidBlockHeight: number | null
@@ -140,17 +159,20 @@ export interface OrderStatusRequest {
 
 export function parseOrderStatusRequest(body: unknown): OrderStatusRequest {
   const input = fields(body)
-  const { signature, inAmount } = input
+  const { signature, inputMint, outputMint, inAmount } = input
   const height = input.lastValidBlockHeight ?? null
   const invalid = (message: string) => new HttpError(400, 'invalid_request', message)
   if (typeof signature !== 'string' || !SIGNATURE.test(signature)) throw invalid('signature: a transaction signature')
+  if (!isWalletAddress(inputMint) || !isWalletAddress(outputMint) || inputMint === outputMint) {
+    throw invalid("inputMint and outputMint: the order's two Solana mints")
+  }
   if (typeof inAmount !== 'string' || !AMOUNT.test(inAmount)) {
     throw invalid("inAmount: the order's input, an integer string in the smallest units")
   }
   if (height !== null && !(Number.isSafeInteger(height) && Number(height) >= 0)) {
     throw invalid('lastValidBlockHeight: a whole number')
   }
-  return { signature, inAmount: BigInt(inAmount), lastValidBlockHeight: height as number | null }
+  return { signature, inputMint, outputMint, inAmount: BigInt(inAmount), lastValidBlockHeight: height as number | null }
 }
 
 export class DflowClient {
@@ -242,7 +264,13 @@ export class DflowClient {
       this.failures += 1
       return { signature: null }
     }
-    if (response.status === 504) return { signature: null }
+    // A 5xx can come after the provider passed the transaction on, so its fate is unknown: "try again"
+    // could make the wallet sign a second one. A 4xx refuses the HTTP request; Edge reports it as the
+    // provider being unavailable.
+    if (response.status >= 500) {
+      this.failures += 1
+      return { signature: null }
+    }
     if (!response.ok) {
       this.failures += 1
       throw new UpstreamError(response.status)
@@ -253,8 +281,13 @@ export class DflowClient {
     } | null
     if (typeof body?.result === 'string' && SIGNATURE.test(body.result)) return { signature: body.result }
     const error = body?.error
-    if (!error) throw new UpstreamError(0)
-    if (error.code === -32000) return { signature: null }
+    // Only an error the provider documents as a refusal says the transaction was not taken. A 200
+    // nobody can read, "failed to confirm", an internal error or a code Edge does not know may follow
+    // a transaction that is already on its way.
+    if (!error || typeof error !== 'object' || !REFUSED_SUBMIT_CODES.has(error.code)) {
+      this.failures += 1
+      return { signature: null }
+    }
     throw new HttpError(422, 'submit_rejected', 'the transaction was not accepted', {
       details: { reason: submitReason(error) },
     })
@@ -264,7 +297,7 @@ export class DflowClient {
   async orderStatus(input: OrderStatusRequest): Promise<OrderStatus> {
     const search = new URLSearchParams({ signature: input.signature })
     if (input.lastValidBlockHeight !== null) search.set('lastValidBlockHeight', String(input.lastValidBlockHeight))
-    return parseOrderStatus(await this.getJson('/order-status', search, { notFound: 'no_order' }), input.inAmount)
+    return parseOrderStatus(await this.getJson('/order-status', search, { notFound: 'no_order' }), input)
   }
 
   private requireOn(): void {
@@ -312,16 +345,13 @@ export class DflowClient {
   }
 }
 
+/** The reason of a refusal: one of REFUSED_SUBMIT_CODES, never the provider's text. */
 function submitReason(error: { code?: unknown; message?: unknown; data?: { reason?: unknown } }): string {
-  const reason = error.data?.reason
-  if (typeof reason === 'string' && CODE.test(reason)) return reason
   if (error.code === -32602) return 'invalid_transaction'
   if (error.code === -32003) return 'invalid_signatures'
-  if (error.code === -32002) {
-    return typeof error.message === 'string' && /blockhash not found/i.test(error.message)
-      ? 'blockhash_expired'
-      : 'rejected'
-  }
+  const reason = error.data?.reason
+  if (REJECTION_REASONS.has(reason)) return reason as string
+  if (typeof error.message === 'string' && /blockhash not found/i.test(error.message)) return 'blockhash_expired'
   return 'rejected'
 }
 
@@ -331,7 +361,7 @@ function submitReason(error: { code?: unknown; message?: unknown; data?: { reaso
  * never from how many entries there are. A status Edge does not know claims nothing (`unknown`, ask
  * again later); anything else malformed is a provider failure, never a guess about the money.
  */
-function parseOrderStatus(raw: unknown, orderIn: bigint): OrderStatus {
+function parseOrderStatus(raw: unknown, order: Pick<OrderStatusRequest, 'inputMint' | 'outputMint' | 'inAmount'>): OrderStatus {
   const body = fields(raw)
   const status = ORDER_STATUSES.find((known) => known === body.status)
   if (!status) {
@@ -371,13 +401,19 @@ function parseOrderStatus(raw: unknown, orderIn: bigint): OrderStatus {
   )
   const moved = fills.filter((fill) => fill.inAmount !== '0' || fill.outAmount !== '0')
   const back = reverts.filter((revert) => revert.amount !== '0')
+  // Only entries in the order's own mints are summed: amounts of another token never add up with
+  // them, and an entry in another token means the answer is not understood (`mismatch`).
+  const own = moved.filter((fill) => fill.inputMint === order.inputMint && fill.outputMint === order.outputMint)
+  const ownBack = back.filter((revert) => revert.mint === order.inputMint)
   const sum = (values: string[]) => values.reduce((total, value) => total + BigInt(value), 0n)
   const sums = {
-    spent: sum(moved.map((fill) => fill.inAmount)),
-    received: sum(moved.map((fill) => fill.outAmount)),
-    returned: sum(back.map((revert) => revert.amount)),
+    spent: sum(own.map((fill) => fill.inAmount)),
+    received: sum(own.map((fill) => fill.outAmount)),
+    returned: sum(ownBack.map((revert) => revert.amount)),
   }
   const agree =
+    own.length === moved.length &&
+    ownBack.length === back.length &&
     BigInt(body.inAmount) === sums.spent &&
     BigInt(body.outAmount) === sums.received &&
     moved.every((fill) => fill.inAmount !== '0' && fill.outAmount !== '0')
@@ -389,7 +425,7 @@ function parseOrderStatus(raw: unknown, orderIn: bigint): OrderStatus {
     reverts: back,
     received: sums.received.toString(),
     returned: sums.returned.toString(),
-    outcome: outcomeOf(status, sums, agree, orderIn),
+    outcome: outcomeOf(status, sums, agree, order.inAmount, moved.length > 0 || back.length > 0),
   }
 }
 
@@ -399,9 +435,9 @@ function outcomeOf(
   sums: { spent: bigint; received: bigint; returned: bigint },
   agree: boolean,
   orderIn: bigint,
+  movedAny: boolean,
 ): OrderStatus['outcome'] {
-  const movedAny = sums.spent > 0n || sums.received > 0n || sums.returned > 0n
-  // `failed` and `expired` mean the order never ran: anything moved contradicts them.
+  // `failed` and `expired` mean the order never ran: anything moved, in any token, contradicts them.
   if (status === 'failed' || status === 'expired') return movedAny ? 'mismatch' : null
   if (status !== 'closed') return null
   // A closed order spent or returned all of its input, and the totals are the sum of the fills.

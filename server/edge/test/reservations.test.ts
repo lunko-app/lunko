@@ -30,6 +30,7 @@ import {
   type ReservationAction,
   type ReservationStore,
 } from '../src/reservations.ts'
+import { SKR_LOOKUP_TIMEOUT_MS } from '../src/reservation-routes.ts'
 import { SEEKER_STATEMENT, signInMessageText, type WalletChallenge } from '../src/siws.ts'
 import { MemoryWalletStore } from '../src/wallets.ts'
 import { fakeMainnet, MAINNET, newKeys, signWith, type Keys } from './fake-mainnet.ts'
@@ -115,15 +116,14 @@ async function keyProof(edge: Edge, key: Keys, action: ReservationAction) {
   return signedProof(key, action, await deviceChallenge(edge))
 }
 
-async function reserve(edge: Edge, handle: string, key: Keys, extra: Record<string, unknown> = {}) {
+/** The body of a reservation: a fresh proof-of-work and the key's signature over a fresh challenge. */
+async function reservationBody(edge: Edge, handle: string, key: Keys, extra: Record<string, unknown> = {}) {
   const nonce = await deviceChallenge(edge)
-  return post(`${edge.base}/reservations`, {
-    handle,
-    color: 'lime',
-    pow: await pow(edge),
-    key: signedProof(key, 'reserve', nonce, { handle }),
-    ...extra,
-  })
+  return { handle, color: 'lime', pow: await pow(edge), key: signedProof(key, 'reserve', nonce, { handle }), ...extra }
+}
+
+async function reserve(edge: Edge, handle: string, key: Keys, extra: Record<string, unknown> = {}) {
+  return post(`${edge.base}/reservations`, await reservationBody(edge, handle, key, extra))
 }
 
 async function registerPasskey(edge: Edge, passkey: SoftPasskey, handle: string) {
@@ -592,6 +592,31 @@ describe('Lunko Edge · name reservations on the site', () => {
     assert.equal((await claimInApp(edge, newKeys(), 'halyna', await seekerSignIn(edge, owner))).status, 201)
   })
 
+  it('looks at the .skr hold before it spends the visitor’s proofs', async () => {
+    const owner = newKeys()
+    await edge.chain.registerSkr('vasylyna', owner.address)
+    const body = await reservationBody(edge, 'vasylyna', newKeys())
+    const held = await post(`${edge.base}/reservations`, body)
+    assert.equal(held.status, 409)
+    assert.equal((await json(held)).error, 'held_for_skr')
+    // The same proof-of-work and key challenge, now with the owner's sign-in: none of them was spent.
+    const reserved = await post(`${edge.base}/reservations`, { ...body, skr: await seekerSignIn(edge, owner) })
+    assert.equal(reserved.status, 201)
+  })
+
+  it('gives a key back the name it holds, even one equal to a .skr name, and still holds it from others', async () => {
+    const owner = newKeys()
+    await edge.chain.registerSkr('stepan', owner.address)
+    const device = newKeys()
+    assert.equal((await claimInApp(edge, device, 'stepan', await seekerSignIn(edge, owner))).status, 201)
+    const again = await claimInApp(edge, device, 'stepan')
+    assert.equal(again.status, 200)
+    assert.deepEqual(await json(again), { handle: 'stepan', status: 'already_yours' })
+    const stranger = await claimInApp(edge, newKeys(), 'stepan')
+    assert.equal(stranger.status, 409)
+    assert.equal((await json(stranger)).error, 'held_for_skr')
+  })
+
   it('reports the reservation store on health and logs routes, never names, codes or keys', async () => {
     const health = await json(await fetch(`${edge.base}/health`))
     assert.deepEqual(health.reservations, { switch: 'on', openWave: 3, store: 'memory' })
@@ -735,6 +760,104 @@ describe('Lunko Edge · reservation limits and waves', () => {
       edge.close()
     }
   })
+
+  it('says on /health whether the .skr hold is on and until when', async () => {
+    const ends = new Date(clock + 60 * 60_000).toISOString()
+    const ended = new Date(clock - 1000).toISOString()
+    for (const [until, expected] of [
+      [undefined, { on: true, until: null }],
+      [ends, { on: true, until: ends }],
+      [ended, { on: false, until: ended }],
+    ] as const) {
+      const edge = await startEdge(until ? { SKR_HOLD_UNTIL: until } : {})
+      try {
+        assert.deepEqual((await json(await fetch(`${edge.base}/health`))).names.skrHold, expected)
+      } finally {
+        edge.close()
+      }
+    }
+  })
+
+  it('answers one code however mainnet fails, and does not look the name up again for a minute', async () => {
+    const edge = await startEdge()
+    try {
+      for (const mode of ['network', 'busy', 'down', 'garbled', 'rpc_error'] as const) {
+        const handle = `taras_${mode.replace('_', '')}`
+        edge.chain.fail(mode)
+        const check = await fetch(`${edge.base}/names/${handle}`)
+        const text = await check.text()
+        assert.equal(check.status, 503, mode)
+        assert.equal(check.headers.get('retry-after'), '60', mode)
+        assert.equal(JSON.parse(text).error, 'name_check_unavailable', mode)
+        assert.ok(!/behind|maintenance|fetch failed|too many requests|service unavailable/i.test(text), text)
+
+        // The app's claim and the site's reservation get the same answer, without a new lookup.
+        const calls = edge.chain.calls()
+        const claim = await claimInApp(edge, newKeys(), handle)
+        assert.equal(claim.status, 503, mode)
+        assert.equal((await json(claim)).error, 'name_check_unavailable', mode)
+        const body = await reservationBody(edge, handle, newKeys())
+        const reserved = await post(`${edge.base}/reservations`, body)
+        assert.equal(reserved.status, 503, mode)
+        assert.equal((await json(reserved)).error, 'name_check_unavailable', mode)
+        edge.chain.fail(null)
+        assert.equal((await fetch(`${edge.base}/names/${handle}`)).status, 503, `${mode}: still within the minute`)
+        assert.equal(edge.chain.calls(), calls, `${mode}: no lookup within the minute`)
+
+        clock += 61_000
+        assert.deepEqual(await json(await fetch(`${edge.base}/names/${handle}`)), { handle, available: true })
+        assert.ok(edge.chain.calls() > calls, `${mode}: looked up again after the minute`)
+        // The 503 spent none of the visitor's proofs: the same body reserves the name now.
+        assert.equal((await post(`${edge.base}/reservations`, body)).status, 201, `${mode}: proofs kept`)
+      }
+
+      // A name known to be held, claimed by its owner while mainnet is down: the owner lookup gives
+      // the same answer.
+      const owner = newKeys()
+      await edge.chain.registerSkr('taras_held', owner.address)
+      assert.equal((await json(await fetch(`${edge.base}/names/taras_held`))).reason, 'held_for_skr')
+      const proof = await seekerSignIn(edge, owner)
+      edge.chain.fail('down')
+      const claim = await claimInApp(edge, newKeys(), 'taras_held', proof)
+      assert.equal(claim.status, 503)
+      assert.equal((await json(claim)).error, 'name_check_unavailable')
+      edge.chain.fail(null)
+
+      // Each failed lookup is logged once, by its kind: never the name.
+      assert.deepEqual(
+        edge.logs.filter((line) => line.startsWith('skr lookup failed')),
+        [
+          'skr lookup failed upstream_timeout',
+          'skr lookup failed upstream_unavailable 429',
+          'skr lookup failed upstream_unavailable 503',
+          'skr lookup failed SyntaxError',
+          'skr lookup failed upstream_unavailable 502',
+          'skr lookup failed upstream_unavailable 503',
+        ],
+      )
+      for (const line of edge.logs) assert.ok(!/taras/.test(line), line)
+    } finally {
+      edge.close()
+    }
+  })
+
+  it('gives up a .skr lookup that mainnet does not answer after 5 s, well before the app does', async () => {
+    assert.equal(SKR_LOOKUP_TIMEOUT_MS, 5_000)
+    const edge = await startEdge()
+    try {
+      edge.chain.fail('hang')
+      const started = performance.now()
+      const check = await fetch(`${edge.base}/names/taras_hang`)
+      const took = performance.now() - started
+      assert.equal(check.status, 503)
+      assert.equal((await json(check)).error, 'name_check_unavailable')
+      assert.ok(took >= 4_500 && took < 8_000, `answered after ${Math.round(took)} ms`)
+      assert.ok(edge.logs.includes('skr lookup failed upstream_timeout'))
+    } finally {
+      edge.chain.fail(null)
+      edge.close()
+    }
+  })
 })
 
 describe('Lunko Edge · the reservation switch', () => {
@@ -743,6 +866,7 @@ describe('Lunko Edge · the reservation switch', () => {
     AUTH_CHALLENGE_SECRET: 'A'.repeat(43),
     EDGE_JWT_PRIVATE_KEY: 'x',
     NAMES_DATABASE_URL: 'postgres://edge@127.0.0.1:5432/edge',
+    RPC_MAINNET_URL: MAINNET,
   }
   const reservationRoutes = [
     ['GET', '/reservations/pow'],

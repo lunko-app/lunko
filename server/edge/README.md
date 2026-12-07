@@ -10,6 +10,24 @@ This file is the contract. A route is described here before it is built, and the
 
 One line per change, newest first.
 
+- 2026-12-07 · v0.2 · Fourth review: `POST /swap/submit` answers `422 submit_rejected` only for the
+  refusals the provider documents (`-32602`, `-32003`, `-32002` with its reasons); any other error,
+  a code Edge does not know included, is `202` unknown. A `.skr` lookup gives up after 5 s, so the
+  app hears `503 name_check_unavailable` before its own time limit, and a failed one is logged by
+  its kind; `POST /reservations` looks at the `.skr` hold before it spends the proof-of-work and
+  the key challenge. The name rules say when the `.skr` hold ends: `SKR_HOLD_UNTIL` stays unset
+  until the date the first wave opens is known, and is then that date plus 30 days. Set, it must be
+  an ISO time with its zone, and whole-number settings, `PORT` included, take digits only: anything
+  else stops the start, naming the variable.
+- 2026-12-07 · v0.2 · Third review: `POST /swap/submit` answers `202` unknown also on a provider
+  `5xx`, an internal error or a `200` nobody can read (only a refusal before the provider took the
+  transaction says `502`/`503`); a `.skr` lookup that cannot read mainnet answers
+  `503 name_check_unavailable` with `retry-after: 60` and is not tried again for that minute;
+  production needs `RPC_MAINNET_URL`; `GET /health` shows the `.skr` hold (`names.skrHold`);
+  `POST /swap/order-status` takes the order's `inputMint` and `outputMint` and sums only entries in
+  them (an entry in another token gives `mismatch`); a key that already holds a name equal to a
+  `.skr` name gets `200 already_yours`; `RATE_LIMIT_PER_MINUTE` and `XMTP_JWT_TTL_SECONDS` stop the
+  start when they are not a usable integer.
 - 2026-12-07 · v0.2 · Second review: reservation routes are off and no wave is open unless
   `RESERVATIONS=on` and `OPEN_WAVE` say so, whatever `NODE_ENV` says, and `GET /health` shows both;
   the `.skr` hold stays with the switch off; `POST /swap/order-status` takes the order's `inAmount`
@@ -195,7 +213,8 @@ phone number, a wallet address, an X account, or the secret key itself.
 
 Reservation is switched off until `RESERVATIONS=on` and no wave is open until `OPEN_WAVE` names one,
 whatever `NODE_ENV` says: a deploy that leaves them out opens nothing. `GET /health` shows what the
-instance read (`reservations.switch`, `reservations.openWave`). While it is off, every route under
+instance read (`reservations.switch`, `reservations.openWave`, and the `.skr` hold as
+`names.skrHold`: `on`, and `until`, `null` while it does not end). While it is off, every route under
 `/reservations/`, `/seeker/` and `/cards/` answers `404 not_found` as if it did not exist, preflight
 included; `/names` answers either way, the `.skr` hold included (see the name rules).
 
@@ -207,12 +226,21 @@ included; `/names` answers either way, the `.skr` hold included (see the name ru
   refused.
 - Kept back: system and brand words (`admin`, `support`, `help`, `security`, `official`, anything
   with `lunko`, and others), also in look-alike spellings.
-- While the `.skr` hold lasts (`SKR_HOLD_UNTIL`), a name equal to an existing `<name>.skr` goes only
-  to the wallet that owns that `.skr` right now, on the site and in the app. The hold does not
-  follow the reservation switch: with reservations off, `GET /names/:handle` still answers
-  `held_for_skr` and `POST /names` `409 held_for_skr`, and as the owner's sign-in comes from
-  `POST /seeker/challenge`, a reservation route, nobody takes such a name until reservations are on.
-  A name reserved before such a `.skr` existed stays with its owner.
+- While the `.skr` hold lasts, a name equal to an existing `<name>.skr` goes only to the wallet that
+  owns that `.skr` right now, on the site and in the app. The hold lasts until 30 days after the
+  first wave (wave 1) opens; after that, such a name is reserved like any other. Until the date the
+  first wave opens is known, `SKR_HOLD_UNTIL` stays unset and the hold does not end; then it is set
+  to that date plus 30 days. The hold does not follow the reservation switch: with reservations
+  off, `GET /names/:handle` still answers `held_for_skr` and `POST /names` `409 held_for_skr`, and
+  as the owner's sign-in comes from `POST /seeker/challenge`, a reservation route, nobody takes such
+  a name until reservations are on. A name reserved before such a `.skr` existed stays with its
+  owner, and a key claiming again the name it already holds gets `200 already_yours` without the
+  `.skr` check.
+- When mainnet cannot be read for the `.skr` check (an error, or no answer within 5 s),
+  `GET /names/:handle`, `POST /names` and `POST /reservations` answer `503 name_check_unavailable`
+  with `retry-after: 60`: the app and the site say "try again in a minute", and Edge does not look
+  the name up again before then. `POST /reservations` looks at the hold before it spends the
+  proof-of-work and the key challenge, so such an answer costs the visitor none of them.
 - One reservation per Name Key. Reserving is free.
 
 ### Founder numbers and waves
@@ -277,7 +305,8 @@ another action).
 `taken` covers both reservations and app names. `400 invalid_handle` with
 `"rule": "length" | "characters" | "start" | "double_underscore" | "end"`. While the `.skr` hold
 lasts, a name that looks free is checked on Solana mainnet (cached 10 minutes per name); when mainnet
-cannot be read the answer is `502`/`503`/`504` — ask again. A name is never given out unchecked.
+cannot be read the answer is `503 name_check_unavailable` with `retry-after: 60` — try again in a
+minute. A name is never given out unchecked.
 
 #### `GET /reservations/pow`
 
@@ -322,7 +351,8 @@ Errors: `400 invalid_handle` (with `rule`), `invalid_color`, `invalid_key`, `inv
 `401 invalid_signature`, `expired_nonce`, `passkey_failed` · `403 bot_check_failed`, `skr_not_owner` ·
 `409 taken`, `reserved`, `look_alike`, `held_for_skr`, `key_has_reservation`, `nonce_used` ·
 `429 limit_reached` (more than `RESERVATION_LIMIT_PER_DAY` reservations a day from one address,
-counted by a keyed hash of the address kept 7 days) · `503 try_again` (rare: ask again).
+counted by a keyed hash of the address kept 7 days) · `503 name_check_unavailable` (mainnet cannot be
+read for the `.skr` check: try again in a minute) · `503 try_again` (rare: ask again).
 
 #### `POST /reservations/status`
 
@@ -466,12 +496,21 @@ Errors: `400 invalid_request` · `422 order_rejected` with `reason` (a short cod
 Body `{ "transaction": "<base64 signed transaction>" }` (at most 8 KB).
 
 - `200 { "signature": "<base58>" }` — accepted, not yet confirmed: follow it with `POST /swap/order-status`.
-- `202 { "signature": null, "outcome": "unknown" }` — the provider did not say. The transaction may
-  still land until its blockhash expires: the screen says "Pending", never "Failed", and checks the
-  order status; it does not ask the wallet to sign again before the order is known to have failed.
-- `422 submit_rejected` with `reason`: `invalid_transaction`, `invalid_signatures`,
-  `blockhash_expired` (quote again), `rejected`, or the provider's own short code.
-- `400 invalid_transaction` · `502`/`503` as above.
+- `422 submit_rejected` with `reason` — only for the refusals the provider documents:
+  `invalid_transaction` (`-32602`), `invalid_signatures` (`-32003`), or a rejection (`-32002`) with
+  its reason: `quote_expired`, `quote_unknown`, `quote_already_used`, `terms_mismatch`,
+  `transaction_not_allowed`, `simulation_failed`, `declined`, `blockhash_expired` (quote again), or
+  `rejected` for any other. A new order may be signed.
+- `202 { "signature": null, "outcome": "unknown" }` — any other answer: no answer in time, no
+  connection, a `5xx`, "failed to confirm" (`-32000`), an internal error, an error without a code or
+  with one Edge does not know, a reason under any code but `-32002`, or a `200` nobody can read. The
+  transaction may still land until its blockhash expires: the screen says "Pending", never "Failed"
+  or "Try again", and checks the order status; it does not ask the wallet to sign again before the
+  order is known to have failed.
+- `502`/`503 upstream_unavailable` — the provider refused the HTTP request with a `4xx` (`503` for
+  `429`). That is all Edge knows: the same signed transaction may be sent again, and a new
+  signature waits as after a `202`.
+- `400 invalid_transaction`.
 
 #### `POST /swap/order-status`
 
@@ -480,6 +519,7 @@ Body (JSON, at most 512 bytes):
 | Field | Values |
 |---|---|
 | `signature` | The order's transaction signature |
+| `inputMint`, `outputMint` | The order's two mints, as sent to `POST /swap/order`. Only entries in them are summed; Edge does not send them on |
 | `inAmount` | The order's input in the token's smallest units, an integer string: the `amount` sent to `POST /swap/order`. Edge checks the outcome against it and does not send it on |
 | `lastValidBlockHeight` | Optional: the block height after which the swap can no longer go through; not lower than the height from the order. Without it the provider never answers `pending` or `expired` |
 
@@ -493,25 +533,29 @@ Body (JSON, at most 512 bytes):
 | `inAmount`, `outAmount` | The provider's totals filled so far, integer strings in the smallest units of the input and output tokens |
 | `fills` | `[{ "signature", "inputMint", "inAmount", "outputMint", "outAmount" }]`, one per fill transaction that moved something, amounts including fees. Entries of zero are left out |
 | `reverts` | `[{ "signature", "mint", "amount" }]`, one per transaction that returned input to the person. Entries of zero are left out |
-| `received`, `returned` | What the screen shows: the sum of `fills[].outAmount` and the sum of `reverts[].amount` |
+| `received`, `returned` | What the screen shows: the sum of `fills[].outAmount` of the fills from `inputMint` into `outputMint`, and the sum of `reverts[].amount` of the reverts in `inputMint`. An entry in another token is listed and never added in |
 | `outcome` | Only once the status is final, from the sums: `filled` (the whole `inAmount` filled), `filled_partly` (part filled, the rest came back), `returned` (nothing filled, all of it came back) or `mismatch`. `null` before that, and for `failed` or `expired` when nothing moved |
 
 `mismatch` means the numbers do not add up: the provider's totals differ from the sums of the
-entries, a fill moved one side only, filled and returned input do not make `inAmount`, or a `failed`
-or `expired` order moved something. The screen then shows the transactions and no result. `failed`:
+entries, a fill moved one side only, an entry is in a token that is not the order's, filled and
+returned input do not make `inAmount`, or a `failed` or `expired` order moved something. The screen
+then shows the transactions and no result. `failed`:
 the network fee was paid and nothing else moved; `expired`: nothing was executed. A provider answer
 that does not read field by field gives `502 upstream_unavailable`: Edge never guesses what the person
 received.
+
+These rules are checked against a fake provider built from the documented answer, not yet against a
+real one: the answer to the first real order becomes a test fixture, and the rules follow it.
 
 ## Other routes
 
 | Route | What |
 |---|---|
-| `GET /health` | Status, version, whether it runs as production, the reservation switch and open wave, counters; no secrets |
+| `GET /health` | Status, version, whether it runs as production, the reservation switch and open wave, the `.skr` hold and when it ends, counters; no secrets |
 | `POST /rpc/:cluster` | Solana JSON-RPC for `devnet` or `mainnet`, allow-listed methods |
 | `POST /spr/:cluster/rpc`, `POST /spr/:cluster/indexer/:method`, `GET /spr/keys/proving-keys/:set/:file` | Private-ring practice money on devnet |
 | `POST /auth/challenge` | Device challenge (120 s) |
-| `POST /names` | The app claims a @name: `{ "handle", "publicKey", "nonce", "signature", "skr"? }`, signature over `LUNKO name claim v1\nhandle: <name>\nnonce: <nonce>`. `201`/`200 { "handle", "status": "claimed" \| "already_yours" }`; `409 taken`, `reserved`, `look_alike`, `held_for_skr`, `key_has_name` (with `handle`) |
+| `POST /names` | The app claims a @name: `{ "handle", "publicKey", "nonce", "signature", "skr"? }`, signature over `LUNKO name claim v1\nhandle: <name>\nnonce: <nonce>`. `201`/`200 { "handle", "status": "claimed" \| "already_yours" }` (a key's own name comes back `already_yours` without the `.skr` check); `409 taken`, `reserved`, `look_alike`, `held_for_skr`, `key_has_name` (with `handle`); `503 name_check_unavailable` |
 | `POST /names/:handle/wallet` | Body `{ "address" }` (at most 256 bytes): `{ "handle", "bound": true \| false }` — never the address. `400 invalid_address` |
 | `GET /names/:handle/wallet?address=` | The same answer. Kept only until Mia and the app send the `POST`, then removed: a query sits in hosting logs |
 | `GET /names/:handle/seeker` | `{ "handle", "seeker", "skr", "checkedAt" }`, checked on mainnet within the last minute |
@@ -521,23 +565,26 @@ received.
 ## Configuration
 
 Environment only; `.env.example` lists every variable. Secrets never go into the repository, a log or
-an answer.
+an answer. A whole-number setting takes digits only: one that is set to anything else, or out of its
+range, stops the start and names the variable; an empty one takes the default.
 
 | Variable | Use |
 |---|---|
+| `HOST`, `PORT` | Where Edge listens (default `127.0.0.1` and 8787); `PORT` is an integer 1–65 535 |
 | `COINGECKO_API_KEY`, `COINGECKO_PLAN` | Market data |
 | `DFLOW_API_KEY` | Swap. Without it development uses DFlow's developer endpoints, which have no stock list (`/swap/equities` then answers `502`), and production answers `503 swap_unavailable` |
-| `RPC_MAINNET_URL`, `RPC_DEVNET_URL` | Solana RPC upstreams; mainnet also checks Seeker and `.skr` |
+| `RPC_MAINNET_URL`, `RPC_DEVNET_URL` | Solana RPC upstreams; mainnet also checks Seeker and `.skr`. `RPC_MAINNET_URL` is required in production (a keyed provider URL, `https`); development falls back to the public endpoints |
 | `NAMES_DATABASE_URL` | Postgres of the registry (schema `edge`); required in production |
 | `AUTH_CHALLENGE_SECRET` | HMAC key of challenges, sessions, codes and keyed hashes; required in production |
 | `PASSKEY_RP_ID`, `PASSKEY_ORIGINS` | WebAuthn relying party (default `lunko.app`) and accepted origins (default `https://lunko.app`; add the app's `android:apk-key-hash:…`). Local passkeys need `localhost`, never `127.0.0.1` |
 | `CORS_ORIGINS` | Origins allowed to call Edge from a browser |
 | `RESERVATIONS` | `on` or `off`: the reservation, Seeker and card routes. Default `off` everywhere, development included |
 | `OPEN_WAVE` | 0–3: the highest open wave. Default 0 everywhere |
-| `SKR_HOLD_UNTIL` | ISO time when the `.skr` hold ends; empty means it holds |
+| `SKR_HOLD_UNTIL` | When the `.skr` hold ends: the date the first wave opens plus 30 days (see the name rules), as an ISO time with its zone, in the form `YYYY-MM-DDThh:mm:ssZ` or with `+hh:mm`; anything else stops the start. Unset until that date is known, and the hold does not end |
 | `RESERVATION_LIMIT_PER_DAY` | Reservations per client address a day (default 20) |
 | `POW_COST`, `POW_COUNTER_MAX` | Proof-of-work difficulty (defaults 5000 and 600) |
-| `RATE_LIMIT_PER_MINUTE` | Requests per client address a minute (default 120) |
+| `RATE_LIMIT_PER_MINUTE` | Requests per client address a minute: an integer 1–1 000 000, default 120 |
+| `XMTP_JWT_TTL_SECONDS` | Lifetime of a messaging token: an integer 60–86 400, default 600 |
 | `SERVICE_KEYS` | Device keys (hex, comma-separated) of our own services, which may claim kept-back names such as `mia_demo` |
 | `TRUST_PROXY` | `1` behind a proxy that sets the client address (always on Vercel) |
 

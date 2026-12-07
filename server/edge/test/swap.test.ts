@@ -9,6 +9,9 @@ import {
   DFLOW_KEY,
   EMPTY_CLOSED_SIGNATURE,
   EXPIRED_MOVED_SIGNATURE,
+  FAILED_FOREIGN_SIGNATURE,
+  FOREIGN_FILL_SIGNATURE,
+  FOREIGN_REVERT_SIGNATURE,
   getJson,
   ISO,
   JUP,
@@ -199,22 +202,58 @@ describe('Lunko Edge · swap', () => {
       params: [SIGNED_TX, { encoding: 'base64' }],
     })
 
+    // Only the refusals the provider documents say the transaction was not taken.
     for (const [mode, reason] of [
+      ['invalid_params', 'invalid_transaction'],
       ['invalid_signatures', 'invalid_signatures'],
       ['blockhash', 'blockhash_expired'],
-      ['reason', 'market_closed'],
+      ['reason', 'quote_expired'],
+      ['other_reason', 'rejected'],
+      ['rejected_plain', 'rejected'],
     ] as const) {
       edge.state.submit = mode
       const { status, body, text } = await post(edge, '/swap/submit', { transaction: SIGNED_TX })
       assert.equal(status, 422, mode)
-      assert.deepEqual({ error: body.error, reason: body.reason }, { error: 'submit_rejected', reason })
-      assert.ok(!/verification failure|Blockhash not found|Provider wording/.test(text), text)
+      assert.deepEqual({ error: body.error, reason: body.reason }, { error: 'submit_rejected', reason }, mode)
+      assert.ok(!/decode|verification failure|Blockhash not found|Provider wording|market_closed/.test(text), text)
     }
-    for (const mode of ['unknown', 'timeout'] as const) {
+    // Any other answer, after which the transaction may already be on its way, is "unknown", never
+    // "try again": an error without a code, with a code given as text, with a code Edge does not know,
+    // or with a known reason under "failed to confirm".
+    const unknown = [
+      'unknown',
+      'no_code',
+      'string_code',
+      'other_code',
+      'reason_unknown_code',
+      'internal',
+      'timeout',
+      'error_500',
+      'error_502',
+      'error_503',
+      'garbled',
+      'empty',
+      'bad_result',
+      'network',
+    ] as const
+    const failuresBefore = (await getJson(edge, '/health')).body.swap.failures as number
+    for (const mode of unknown) {
       edge.state.submit = mode
       const { status, body } = await post(edge, '/swap/submit', { transaction: SIGNED_TX })
       assert.equal(status, 202, mode)
       assert.deepEqual(body, { signature: null, outcome: 'unknown' })
+    }
+    const failuresAfter = (await getJson(edge, '/health')).body.swap.failures as number
+    assert.equal(failuresAfter - failuresBefore, unknown.length, 'each unknown answer counts as a provider failure')
+    // Only a refusal before the provider took the transaction may say "try again later".
+    for (const [mode, status] of [
+      ['rate_limited', 503],
+      ['forbidden', 502],
+    ] as const) {
+      edge.state.submit = mode
+      const refused = await post(edge, '/swap/submit', { transaction: SIGNED_TX })
+      assert.equal(refused.status, status, mode)
+      assert.equal(refused.body.error, 'upstream_unavailable', mode)
     }
     edge.state.submit = 'ok'
 
@@ -229,7 +268,7 @@ describe('Lunko Edge · swap', () => {
 
   it('tracks an asynchronous order: what was filled, what came back, and the outcome from the sums', async () => {
     const ask = (signature: string, extra: Record<string, unknown> = {}) =>
-      orderStatus(edge, { signature, inAmount: '1000000', ...extra })
+      orderStatus(edge, { signature, inputMint: USDC, outputMint: TSLA, inAmount: '1000000', ...extra })
     const tracked = await ask(SIGNATURE, { lastValidBlockHeight: 350_000_000 })
     assert.equal(tracked.status, 200)
     assert.deepEqual(tracked.body.data, {
@@ -243,7 +282,7 @@ describe('Lunko Edge · swap', () => {
       outcome: 'filled',
     })
     const query = new URL(edge.calls.at(-1)?.url ?? '').searchParams
-    assert.deepEqual(Object.fromEntries(query), { signature: SIGNATURE, lastValidBlockHeight: '350000000' }, "the order's input stays with Edge")
+    assert.deepEqual(Object.fromEntries(query), { signature: SIGNATURE, lastValidBlockHeight: '350000000' }, "the order's mints and input stay with Edge")
 
     const part = (await ask(PART_SIGNATURE)).body.data
     assert.deepEqual([part.outcome, part.received, part.returned], ['filled_partly', '2400', '400000'])
@@ -269,6 +308,26 @@ describe('Lunko Edge · swap', () => {
     }
     assert.equal((await ask(SIGNATURE, { inAmount: '2000000' })).body.data.outcome, 'mismatch', 'filled against a larger order')
 
+    // Only entries in the order's own mints are summed; an entry in another token claims nothing.
+    const foreignRevert = (await ask(FOREIGN_REVERT_SIGNATURE)).body.data
+    assert.deepEqual(
+      [foreignRevert.outcome, foreignRevert.received, foreignRevert.returned, foreignRevert.reverts.length],
+      ['mismatch', '2400', '400000', 2],
+      'a revert of the output token is listed, never added to what came back',
+    )
+    assert.equal((await ask(FOREIGN_FILL_SIGNATURE)).body.data.outcome, 'mismatch', 'a fill into another token')
+    const foreignFill = (await ask(FOREIGN_FILL_SIGNATURE)).body.data
+    assert.deepEqual([foreignFill.received, foreignFill.fills.length], ['4000', 2], 'listed, not counted as received')
+    assert.equal((await ask(FAILED_FOREIGN_SIGNATURE)).body.data.outcome, 'mismatch', 'failed, yet another token came back')
+    for (const [extra, why] of [
+      [{ outputMint: JUP }, 'filled into a token the order did not ask for'],
+      [{ inputMint: TSLA, outputMint: USDC }, 'the order the other way round'],
+    ] as const) {
+      assert.equal((await ask(SIGNATURE, extra)).body.data.outcome, 'mismatch', why)
+    }
+    const otherInput = (await ask(RETURNED_SIGNATURE, { inputMint: JUP })).body.data
+    assert.deepEqual([otherInput.outcome, otherInput.returned], ['mismatch', '0'], 'a revert of a token the order did not spend')
+
     const open = (await ask(OPEN_SIGNATURE)).body.data
     assert.deepEqual(open, { status: 'open', inAmount: '0', outAmount: '0', fills: [], reverts: [], received: '0', returned: '0', outcome: null })
 
@@ -291,15 +350,20 @@ describe('Lunko Edge · swap', () => {
     const broken = await ask(BROKEN_SIGNATURE)
     assert.equal(broken.status, 502, 'a malformed answer is never read as money received')
     assert.equal(broken.body.error, 'upstream_unavailable')
+    const mints = { inputMint: USDC, outputMint: TSLA }
     for (const request of [
-      { signature: 'abc', inAmount: '1000000' },
-      { signature: SIGNATURE },
-      { signature: SIGNATURE, inAmount: '0' },
-      { signature: SIGNATURE, inAmount: 1000000 },
-      { signature: SIGNATURE, inAmount: '1.5' },
-      { signature: SIGNATURE, inAmount: '1000000', lastValidBlockHeight: 'soon' },
-      { signature: SIGNATURE, inAmount: '1000000', lastValidBlockHeight: -1 },
-      { signature: SIGNATURE, inAmount: '1000000', lastValidBlockHeight: 1.5 },
+      { ...mints, signature: 'abc', inAmount: '1000000' },
+      { ...mints, signature: SIGNATURE },
+      { ...mints, signature: SIGNATURE, inAmount: '0' },
+      { ...mints, signature: SIGNATURE, inAmount: 1000000 },
+      { ...mints, signature: SIGNATURE, inAmount: '1.5' },
+      { ...mints, signature: SIGNATURE, inAmount: '1000000', lastValidBlockHeight: 'soon' },
+      { ...mints, signature: SIGNATURE, inAmount: '1000000', lastValidBlockHeight: -1 },
+      { ...mints, signature: SIGNATURE, inAmount: '1000000', lastValidBlockHeight: 1.5 },
+      { signature: SIGNATURE, inAmount: '1000000' },
+      { signature: SIGNATURE, inAmount: '1000000', inputMint: USDC },
+      { signature: SIGNATURE, inAmount: '1000000', inputMint: USDC, outputMint: 'not a mint' },
+      { signature: SIGNATURE, inAmount: '1000000', inputMint: USDC, outputMint: USDC },
       {},
       null,
     ]) {
@@ -404,7 +468,7 @@ describe('Lunko Edge · swap without the provider', () => {
       for (const answer of [
         await getJson(edge, '/swap/equities'),
         await order(edge, { inputMint: USDC, outputMint: JUP, amount: '1000' }),
-        await orderStatus(edge, { signature: SIGNATURE, inAmount: '1000000' }),
+        await orderStatus(edge, { signature: SIGNATURE, inputMint: USDC, outputMint: TSLA, inAmount: '1000000' }),
         await getJson(edge, '/market/list?section=stocks'),
       ]) {
         assert.equal(answer.status, 503, answer.text)

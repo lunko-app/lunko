@@ -25,7 +25,7 @@ import {
 } from './market.ts'
 import { RateLimiter } from './rate-limit.ts'
 import { createPostgresNameStore, MemoryNameStore, parseHandle, type NameStore } from './names.ts'
-import { registryRoutes } from './reservation-routes.ts'
+import { registryRoutes, skrHoldOn } from './reservation-routes.ts'
 import { createPostgresReservationStore, MemoryReservationStore, type ReservationStore } from './reservations.ts'
 import type { Route } from './route.ts'
 import { parseCluster, RpcProxy } from './rpc.ts'
@@ -123,7 +123,14 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
           rpc: { calls: rpc.calls, failures: rpc.failures },
           privateRings: { configured: spr.configured, calls: spr.calls, failures: spr.failures },
           messagingTokens: { kid: tokens.kid, devIssuance: config.xmtpTokens.devIssuance },
-          names: { store: names.kind },
+          names: {
+            store: names.kind,
+            // The .skr hold as this instance read it: `until: null` means it does not end.
+            skrHold: {
+              on: skrHoldOn(config.reservations.skrHoldUntil, now()),
+              until: config.reservations.skrHoldUntil === null ? null : new Date(config.reservations.skrHoldUntil).toISOString(),
+            },
+          },
           // The reservation switch as this instance read it: checked right after a deploy.
           reservations: {
             switch: config.reservations.enabled ? 'on' : 'off',
@@ -458,6 +465,7 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
       wallets,
       mainnet,
       clientIp: (req) => clientIp(req, config.trustProxy),
+      log,
       signedKey,
     }).filter((route) => config.reservations.enabled || !RESERVATION_ROUTE.test(route.name)),
     {

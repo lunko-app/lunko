@@ -232,7 +232,7 @@ describe('Lunko Edge · client address behind a proxy', () => {
 })
 
 describe('Lunko Edge · production configuration', () => {
-  const base = { EDGE_JWT_PRIVATE_KEY: 'x', NODE_ENV: 'production' }
+  const base = { EDGE_JWT_PRIVATE_KEY: 'x', NODE_ENV: 'production', RPC_MAINNET_URL: 'https://rpc.example/' }
 
   it('requires the challenge secret and the name registry', () => {
     assert.throws(() => loadConfig({ ...base, NAMES_DATABASE_URL: 'postgres://h/db' }), /AUTH_CHALLENGE_SECRET/)
@@ -242,5 +242,59 @@ describe('Lunko Edge · production configuration', () => {
     )
     assert.throws(() => loadConfig({ AUTH_CHALLENGE_SECRET: 'short' }), /32 bytes/)
     assert.throws(() => loadConfig({ SERVICE_KEYS: 'not-a-key' }), /SERVICE_KEYS/)
+  })
+
+  it('requires a mainnet RPC of its own, and keeps the public one for development', () => {
+    const ready = { ...base, AUTH_CHALLENGE_SECRET: Buffer.alloc(32).toString('base64url'), NAMES_DATABASE_URL: 'postgres://h/db' }
+    assert.equal(loadConfig(ready).rpc.mainnet, 'https://rpc.example/')
+    for (const missing of [undefined, '', '  ']) {
+      assert.throws(() => loadConfig({ ...ready, RPC_MAINNET_URL: missing }), /RPC_MAINNET_URL is required in production/)
+    }
+    assert.throws(() => loadConfig({ ...ready, RPC_MAINNET_URL: 'not a url' }), /RPC_MAINNET_URL must be a URL/)
+    assert.throws(() => loadConfig({ ...ready, RPC_MAINNET_URL: 'http://rpc.example/' }), /RPC_MAINNET_URL must use https/)
+    assert.equal(loadConfig({}).rpc.mainnet, 'https://api.mainnet-beta.solana.com')
+  })
+
+  it('reads a number it can use or refuses to start: never NaN', () => {
+    const unset = loadConfig({ RATE_LIMIT_PER_MINUTE: '', XMTP_JWT_TTL_SECONDS: ' ' })
+    assert.equal(unset.rateLimitPerMinute, 120)
+    assert.equal(unset.xmtpTokens.ttlSeconds, 600)
+    const set = loadConfig({ RATE_LIMIT_PER_MINUTE: '300', XMTP_JWT_TTL_SECONDS: '900' })
+    assert.equal(set.rateLimitPerMinute, 300)
+    assert.equal(set.xmtpTokens.ttlSeconds, 900)
+    assert.equal(loadConfig({}).port, 8787)
+    assert.equal(loadConfig({ PORT: ' 8080 ' }).port, 8080)
+    for (const name of ['RATE_LIMIT_PER_MINUTE', 'XMTP_JWT_TTL_SECONDS', 'PORT']) {
+      for (const value of ['abc', '12abc', 'NaN', '0', '-5', '1.5', '1e9', '0x10', '1e3', '+5', '1_000', '8 080']) {
+        assert.throws(() => loadConfig({ [name]: value }), new RegExp(`${name} must be an integer`), `${name}=${value}`)
+      }
+    }
+    assert.throws(() => loadConfig({ PORT: '65536' }), /PORT must be an integer 1–65535$/)
+  })
+
+  it('reads the end of the .skr hold only as an ISO time with its zone, and never repeats the value', () => {
+    assert.equal(loadConfig({}).reservations.skrHoldUntil, null)
+    assert.equal(loadConfig({ SKR_HOLD_UNTIL: ' ' }).reservations.skrHoldUntil, null)
+    const end = Date.parse('2027-01-31T00:00:00Z')
+    for (const value of ['2027-01-31T00:00:00Z', '2027-01-31T00:00Z', '2027-01-31T02:00:00+02:00', '2027-01-30T19:00:00.000-05:00']) {
+      assert.equal(loadConfig({ SKR_HOLD_UNTIL: value }).reservations.skrHoldUntil, end, value)
+    }
+    const refusal = 'SKR_HOLD_UNTIL must be an ISO time with its zone, such as 2027-01-31T00:00:00Z'
+    for (const value of [
+      '12',
+      '2027',
+      '2027-01-31',
+      '2027-01-31T00:00:00',
+      '2027-02-30T00:00:00Z',
+      '2027-01-31T24:00:00Z',
+      '2027-01-31T00:60:00Z',
+      '2027-01-31T00:00:60Z',
+      '2027-01-31T00:00:00+25:00',
+      '0012-01-31T00:00:00Z',
+      '31.01.2027',
+      'tomorrow',
+    ]) {
+      assert.throws(() => loadConfig({ SKR_HOLD_UNTIL: value }), (error: Error) => error.message === refusal, value)
+    }
   })
 })

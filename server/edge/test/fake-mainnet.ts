@@ -77,14 +77,33 @@ function mainDomainData(label: string): Buffer {
   return Buffer.concat([MAIN_DOMAIN_DISCRIMINATOR, Buffer.alloc(32, 9), text('.skr'), text(label)])
 }
 
+/** How mainnet fails: unreachable, rate-limited, down, an unreadable 200, an RPC error, or no answer at all. */
+export type Outage = 'network' | 'busy' | 'down' | 'garbled' | 'rpc_error' | 'hang'
+
 export function fakeMainnet() {
   const holdings = new Map<string, string[]>()
   const mints = new Map<string, Buffer>()
   const accounts = new Map<string, { owner: string; data: Buffer }>()
   let calls = 0
+  let outage: Outage | null = null
   const fetchImpl = (async (url: string | URL | Request, init?: RequestInit) => {
     if (String(url) !== MAINNET) return new Response('not found', { status: 404 })
     calls += 1
+    if (outage === 'network') throw new TypeError('fetch failed')
+    if (outage === 'hang') {
+      // Answers nothing until the caller gives up.
+      return new Promise<Response>((_, reject) => {
+        init?.signal?.addEventListener('abort', () => reject(init.signal?.reason), { once: true })
+      })
+    }
+    if (outage === 'busy') return new Response('too many requests', { status: 429 })
+    if (outage === 'down') return new Response('service unavailable', { status: 503 })
+    if (outage === 'garbled') return new Response('<html>maintenance</html>', { status: 200 })
+    if (outage === 'rpc_error') {
+      return new Response(JSON.stringify({ id: 1, jsonrpc: '2.0', error: { code: -32005, message: 'Node is behind' } }), {
+        status: 200,
+      })
+    }
     const { method, params } = JSON.parse(String(init?.body)) as { method: string; params: unknown[] }
     let result: unknown
     if (method === 'getTokenAccountsByOwner') {
@@ -119,6 +138,10 @@ export function fakeMainnet() {
     accounts,
     /** RPC calls made so far. */
     calls: () => calls,
+    /** Makes every later call fail one way, or answer again with `null`. */
+    fail(mode: Outage | null): void {
+      outage = mode
+    },
     /** Gives `wallet` a new Seeker Genesis Token; returns its mint. */
     giveGenesisToken(wallet: string): string {
       const mint = newKeys().address
