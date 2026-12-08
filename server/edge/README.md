@@ -10,6 +10,11 @@ This file is the contract. A route is described here before it is built, and the
 
 One line per change, newest first.
 
+- 2026-12-08 · v0.3.4 · The operator panel (see «Operator panel»): `POST /admin/challenge`,
+  `/admin/session`, `/admin/overview`, `/admin/names` and `/admin/traffic`, read-only, opened with a
+  wallet listed in `ADMIN_WALLETS`; without one they do not exist. Traffic comes from the site's Web
+  Analytics through Edge (`VERCEL_ANALYTICS_*`). `/health` gains `admin: { on, traffic }`. No new
+  table: the panel reads the ones Edge has.
 - 2026-12-08 · v0.3.3 · Pools come with their composition (`include_composition=true`: the balance
   and dollar liquidity of each side) on `GET /market/token/solana/:mint` and
   `GET /market/pools/solana/multi`. `total_reserve_in_usd` is the token's own side, which a pool of a
@@ -938,11 +943,144 @@ not exist and when its inbox is another. `400 invalid_handle`, `400 invalid_inbo
 `400`/`401`, `403 no_name`, `429 rate_limited` with `retry-after` (the account's limit, then the
 address's).
 
+## Operator panel
+
+`https://lunko.app/admin/` shows the owner how reservations, names and traffic go. It only reads: no
+route here changes a reservation, a name or a setting. The routes exist only while `ADMIN_WALLETS`
+names at least one wallet; otherwise every `/admin/*` path answers `404 not_found`, its preflight too.
+
+Sign-in is a wallet signature (SIWS), as for the app's wallet binding: `POST /admin/challenge` gives the
+fields, the wallet signs the text, `POST /admin/session` checks it and gives a session token for 30
+minutes. The token is stateless (an HMAC with `AUTH_CHALLENGE_SECRET` and its own label) and carries the
+wallet's address. Every call checks again that the address is still in `ADMIN_WALLETS`: taking an
+address out ends its sessions at the next call. Every answer carries `cache-control: no-store`; a body
+is at most 4 KB; the per-address limit, `CORS_ORIGINS` and the log rule apply as on every route.
+
+| Route | Body | Answer |
+|---|---|---|
+| `POST /admin/challenge` | none (`{}` is fine) | The SIWS fields, as from `POST /wallet/challenge`: statement `Sign in to the LUNKO operator panel. This is a signature, not a transfer.`, `uri` the origin of `WALLET_SIGN_IN_URI` with `/admin/` (`https://lunko.app/admin/`), a nonce that works once within 10 minutes |
+| `POST /admin/session` | `{ "wallet": { "address", "message", "signature" } }` | `200 { "token", "expiresAt" }`. `400 invalid_address`, `invalid_sign_in`, `invalid_nonce`; `401 invalid_sign_in`, `invalid_signature`, `invalid_nonce`, `expired_nonce`; `409 nonce_used`; `403 not_admin` for a wallet outside `ADMIN_WALLETS`, whose nonce is spent all the same |
+| `POST /admin/overview` | `{ "token" }` | The figures (Overview below) |
+| `POST /admin/names` | `{ "token", "q"?, "cursor"?, "limit"? }` | The names, newest first (Names below) |
+| `POST /admin/traffic` | `{ "token", "days": 1 \| 7 \| 30 \| 90 }` | The site's traffic (Traffic below) |
+
+A token that is missing, malformed or not made by this Edge answers `401 invalid_session`, an old one
+`401 expired_session`, one whose wallet has left `ADMIN_WALLETS` `403 not_admin`.
+
+### Overview
+
+Each figure counts what the database holds at `asOf`; a day is a UTC day. A reservation that was
+deleted or lapsed leaves nothing behind, so it counts nowhere.
+
+```json
+{
+  "asOf": "2026-12-08T12:00:00.000Z",
+  "switches": { "reservations": "on", "openWave": 0 },
+  "waves": [{ "wave": 1, "openedAt": "2026-12-20T00:00:00.000Z" }],
+  "reservations": {
+    "active": 120, "today": 14, "last7d": 96, "founders": 131, "highestNumber": 140,
+    "byWave": { "1": 8, "2": 30, "3": 82 },
+    "seekerVerified": 6, "telegramWaiting": 40, "invitesCounted": 51, "movedToApp": 11
+  },
+  "names": { "total": 150, "app": 30 },
+  "inboxes": 25,
+  "walletsLinked": 9,
+  "daily": [{ "day": "2026-11-09", "reservations": 0, "appNames": 0 }]
+}
+```
+
+| Field | What it counts |
+|---|---|
+| `switches` | `RESERVATIONS` (`on` or `off`) and `OPEN_WAVE` as this instance read them |
+| `waves` | Each wave Edge has seen open and when it first did, by wave; empty before the first |
+| `reservations.active` | Reservations on the site, not moved to the app |
+| `reservations.today`, `last7d` | Reservations made today, and in the 7 days up to today, that are still held: on the site or moved to the app |
+| `reservations.founders` | Founder numbers (1–10 000) still held: by reservations on the site and by names that moved with theirs |
+| `reservations.highestNumber` | The highest member number still held, `null` before the first. Not the last number given out: a deleted reservation's number is not kept anywhere, and a number is never given twice |
+| `reservations.byWave` | Reservations on the site by the wave they expect: 1 with a Seeker check or three invites, 2 with one invite, 3 the rest |
+| `reservations.seekerVerified` | Reservations on the site that passed the Seeker check |
+| `reservations.telegramWaiting` | Telegram chats waiting for the one message about their wave |
+| `reservations.invitesCounted` | Invites counted to reservations on the site (one from the inviter's own network never counts) |
+| `reservations.movedToApp` | Reserved names now in the app with the founder number they brought |
+| `names.total`, `names.app` | Every @name; the ones an app account holds (moved from a reservation or claimed in the app) |
+| `inboxes` | Accounts with a linked messaging inbox |
+| `walletsLinked` | Accounts with a linked wallet |
+| `daily` | The 30 days up to today, oldest first: reservations made that day and still held, names claimed straight in the app that day |
+
+When a name moved to the app is not recorded, so no figure counts moves by day.
+
+### Names
+
+`q` is the start of a name: `a–z`, `0–9` and `_`, up to 20, a leading `@` dropped; empty or absent
+lists every name. `limit` is 1–200, default 50. `cursor` is the `next` of the page before; `next` is
+`null` on the last page. `total` counts every name that matches `q`. `400 invalid_query`,
+`invalid_cursor`, `invalid_limit`.
+
+```json
+{
+  "total": 2,
+  "items": [
+    { "handle": "olena_k", "number": 12, "color": "iris", "createdAt": "2026-12-08T09:12:44.512Z",
+      "status": "reserved", "wave": 2, "invites": 1, "telegram": true, "seeker": false },
+    { "handle": "taras", "number": null, "color": null, "createdAt": "2026-12-07T18:03:10.020Z",
+      "status": "app", "wave": null, "invites": null, "telegram": false, "seeker": true }
+  ],
+  "next": null
+}
+```
+
+| Field | `reserved` (on the site) | `app` (an app account holds it) |
+|---|---|---|
+| `number` | Its member number | The founder number it brought from its reservation; `null` when claimed in the app |
+| `color` | Its card's colour | `null` |
+| `createdAt` | When it was reserved | When it was reserved or claimed |
+| `wave`, `invites` | The wave it expects and its invites | `null` |
+| `telegram` | A chat waits for the message about its wave | `false` |
+| `seeker` | It passed the Seeker check | The account shows a Seeker badge |
+
+An answer never holds a key, a passkey or its id, a key subject, a wallet address, a network hash, a
+Telegram chat, a Genesis Token or its hash, a card code or an inbox.
+
+### Traffic
+
+The site's Web Analytics from the hosting provider, read by Edge: the panel never holds the
+provider's token. `days` counts UTC days up to today (1 is today alone); `since` and `until` are the
+start of the first day and of the day after the last. Production pageviews only, the provider's
+default. Edge asks only these and keeps the answer for 60 seconds; each request waits at most 10
+seconds.
+
+| Field | Provider route (`https://api.vercel.com`, the project and team of the `VERCEL_ANALYTICS_*`) |
+|---|---|
+| `totals` | `GET /v1/query/web-analytics/visits/count` |
+| `daily` | `GET /v1/query/web-analytics/visits/aggregate?by=day` |
+| `referrers`, `countries`, `devices`, `pages` | The same with `by=referrerHostname`, `country`, `deviceType`, `requestPath`: the top 10 of each. In `pages` every card page (`/c/<code>/`) is one row `/c/…` with the sums of their pageviews and visitors, so no card code leaves Edge |
+| `events` | `GET /v1/query/web-analytics/events/aggregate?by=eventName`: the top 20 |
+| `utm.sources`, `utm.campaigns` | `visits/aggregate` with `by=utmSource`, `utmCampaign`: the top 10 of each |
+
+```json
+{
+  "days": 7, "since": "2026-12-02T00:00:00.000Z", "until": "2026-12-09T00:00:00.000Z",
+  "asOf": "2026-12-08T12:00:00.000Z",
+  "totals": { "visitors": 310, "pageviews": 912 },
+  "daily": [{ "day": "2026-12-02", "visitors": 40, "pageviews": 101 }],
+  "referrers": [{ "value": "t.co", "visitors": 120, "pageviews": 300 }],
+  "countries": [], "devices": [], "pages": [],
+  "events": [{ "name": "Reserve", "count": 14, "visitors": 14 }], "eventsAvailable": true,
+  "utm": null, "utmAvailable": false
+}
+```
+
+An empty `value` groups the visits that have none (no referrer: typed in or from an app). A section the
+plan does not include (the provider answers `402`; UTM on our plan) comes back `null` with its
+`…Available: false`, which is not an error. `400 invalid_days`; `503 traffic_not_configured`
+without the three `VERCEL_ANALYTICS_*`; `502 traffic_unavailable` when the provider fails or is late.
+The provider's token never appears in an answer, an error or a log.
+
 ## Other routes
 
 | Route | What |
 |---|---|
-| `GET /health` | Status, version, whether it runs as production, the reservation switch and open wave, the stores, whether the Telegram bot is `ready` and the sweep `scheduled` (a `CRON_SECRET` is set), the `.skr` hold and when it ends, counters; no secrets |
+| `GET /health` | Status, version, whether it runs as production, the reservation switch and open wave, the stores, whether the Telegram bot is `ready` and the sweep `scheduled` (a `CRON_SECRET` is set), the `.skr` hold and when it ends, whether the operator panel is on and can show traffic (`admin: { on, traffic }`), counters; no secrets, no addresses |
 | `POST /rpc/:cluster` | Solana JSON-RPC for `devnet` or `mainnet`, allow-listed methods |
 | `POST /spr/:cluster/rpc`, `POST /spr/:cluster/indexer/:method`, `GET /spr/keys/proving-keys/:set/:file` | Private-ring practice money on devnet |
 | `POST /auth/challenge` | Device challenge (120 s) |
@@ -989,6 +1127,8 @@ range, stops the start and names the variable; an empty one takes the default.
 | `XMTP_JWT_TTL_SECONDS` | Lifetime of a messaging token: an integer 60–86 400, default 600 |
 | `SERVICE_KEYS` | Device keys (hex, comma-separated) of our own services, which may claim kept-back names such as `mia_demo` |
 | `TRUST_PROXY` | `1` behind a proxy that sets the client address (always on Vercel) |
+| `ADMIN_WALLETS` | Wallets that may open the operator panel: base58 Solana addresses, comma-separated. Unset or empty: the panel is off and every `/admin/*` path answers `404`. An entry that is not an address of 32 bytes stops the start |
+| `VERCEL_ANALYTICS_TOKEN`, `VERCEL_ANALYTICS_PROJECT_ID`, `VERCEL_ANALYTICS_TEAM_ID` | `/admin/traffic`: a token that may read the site's Web Analytics (best one scoped to the site's project), the site's project id (`prj_…`) and its team id (`team_…`). All three or none: a part of them stops the start; none, and `/admin/traffic` answers `503 traffic_not_configured` |
 
 ### Database
 

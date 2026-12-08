@@ -85,6 +85,11 @@ export class MemoryWalletStore implements WalletStore {
     const binding = this.bindings.get(subject)
     if (binding) binding.sgtMint = null
   }
+
+  /** Every account with a linked wallet and whether it shows a Seeker badge, never the address; for the operator panel in memory. */
+  entries(): { subject: string; seeker: boolean }[] {
+    return [...this.bindings].map(([subject, binding]) => ({ subject, seeker: binding.sgtMint !== null }))
+  }
 }
 
 const UNIQUE_VIOLATION = '23505'

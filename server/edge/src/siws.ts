@@ -22,8 +22,11 @@ export const SIGN_IN_STATEMENT = 'Link this wallet to your LUNKO account.'
  */
 export const seekerStatement = (handle: string) => `Verify Seeker for @${handle} on LUNKO. This is a signature, not a transfer.`
 
+/** The operator panel's sign-in (README «Operator panel»): a signature, never a transfer. */
+export const ADMIN_STATEMENT = 'Sign in to the LUNKO operator panel. This is a signature, not a transfer.'
+
 /** What a wallet sign-in is for: each purpose has its own nonce and its own statement. */
-export type SignInPurpose = 'bind' | 'seeker'
+export type SignInPurpose = 'bind' | 'seeker' | 'admin'
 
 /** The name and the key subject a Seeker sign-in is bound to. */
 export interface SignInBinding {
@@ -31,10 +34,11 @@ export interface SignInBinding {
   subject: string
 }
 
-const PURPOSE_MAC = { bind: 'wallet-sign-in-v1', seeker: 'seeker-verify-v2' } as const
+const PURPOSE_MAC = { bind: 'wallet-sign-in-v1', seeker: 'seeker-verify-v2', admin: 'operator-sign-in-v1' } as const
 
 function statementOf(purpose: SignInPurpose, binding: SignInBinding | undefined): string {
   if (purpose === 'bind') return SIGN_IN_STATEMENT
+  if (purpose === 'admin') return ADMIN_STATEMENT
   if (!binding) throw new Error('a Seeker sign-in is always bound to a name and a key')
   return seekerStatement(binding.handle)
 }

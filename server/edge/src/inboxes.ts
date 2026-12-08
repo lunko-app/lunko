@@ -66,6 +66,11 @@ export class MemoryInboxStore implements InboxStore {
     const binding = this.bySubject.get(subject)
     return binding ? { ...binding } : null
   }
+
+  /** How many accounts have an inbox bound; for the operator panel in memory. */
+  count(): number {
+    return this.bySubject.size
+  }
 }
 
 const UNIQUE_VIOLATION = '23505'

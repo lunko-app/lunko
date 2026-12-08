@@ -35,6 +35,7 @@ import {
 } from './market.ts'
 import { RateLimiter } from './rate-limit.ts'
 import { createPostgresNameStore, MemoryNameStore, parseHandle, type NameStore } from './names.ts'
+import { createOperatorStore, operatorRoutes, TrafficClient, type OperatorStore } from './operator.ts'
 import { registryRoutes, skrHoldOn } from './reservation-routes.ts'
 import { createPostgresReservationStore, MemoryReservationStore, type ReservationStore } from './reservations.ts'
 import type { Route } from './route.ts'
@@ -48,7 +49,7 @@ import { telegramReady, telegramRoutes } from './telegram.ts'
 import { inboxIdOf, parseInboxId, signerAddress } from './xmtp-identity.ts'
 import { createTokenIssuer } from './xmtp-tokens.ts'
 
-export const VERSION = '0.3.3'
+export const VERSION = '0.3.4'
 
 /**
  * "Is this inbox @handle's?" per account (a device key with a @name, or a service key), on top of the
@@ -66,6 +67,8 @@ export interface EdgeDeps {
   reservations?: ReservationStore
   wallets?: WalletStore
   inboxes?: InboxStore
+  /** The operator panel's figures; by default read from the stores above. */
+  operator?: OperatorStore
 }
 
 /** What mainnet says about a bound wallet, cached for a minute: badges are checked at every display (H-07). */
@@ -109,7 +112,7 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
   const tokens = createTokenIssuer(config.xmtpTokens, now)
   const limiter = new RateLimiter(config.rateLimitPerMinute, 60_000, now)
   const names =
-    deps.names ?? (config.names.databaseUrl ? createPostgresNameStore(config.names.databaseUrl) : new MemoryNameStore())
+    deps.names ?? (config.names.databaseUrl ? createPostgresNameStore(config.names.databaseUrl) : new MemoryNameStore(now))
   const reservations = deps.reservations ?? createReservationStore(config, names, now)
   const wallets =
     deps.wallets ??
@@ -117,6 +120,12 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
   const inboxes =
     deps.inboxes ??
     (config.names.databaseUrl ? createPostgresInboxStore(config.names.databaseUrl, now) : new MemoryInboxStore(now))
+  // The operator panel exists only with a wallet that may open it (README «Operator panel»).
+  const adminOn = config.admin.wallets.size > 0
+  const operator = adminOn
+    ? (deps.operator ?? createOperatorStore(config.names.databaseUrl, { names, reservations, wallets, inboxes }))
+    : null
+  const traffic = new TrafficClient(config.admin.traffic, deps.fetchImpl, now, log)
   const inboxChecksMinute = new RateLimiter(INBOX_CHECKS_PER_MINUTE, 60_000, now)
   const inboxChecksDay = new RateLimiter(INBOX_CHECKS_PER_DAY, 86_400_000, now)
   const mainnet = new SolanaReader(config.rpc.mainnet, deps.fetchImpl)
@@ -216,6 +225,8 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
           },
           wallets: { store: wallets.kind, mainnetCalls: mainnet.calls },
           inboxes: { store: inboxes.kind },
+          // Whether the operator panel's routes exist and can show traffic; never its wallets or token.
+          admin: { on: adminOn, traffic: adminOn && traffic.configured },
         }),
     },
     {
@@ -606,6 +617,7 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
       signedKey,
     }),
     ...telegramRoutes({ config, reservations, log }),
+    ...(operator ? operatorRoutes({ config, now, wallets, operator, traffic }) : []),
     {
       method: 'GET',
       name: '/cron/sweep',
@@ -736,7 +748,7 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
     }
   }
 
-  return { handle, sweep, tokens, market, rpc, spr, names, reservations, dflow, inboxes }
+  return { handle, sweep, tokens, market, rpc, spr, names, reservations, dflow, inboxes, operator }
 }
 
 /** Reservations share the registry: in Postgres the same database, in memory the same name store. */

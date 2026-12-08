@@ -911,6 +911,16 @@ export class MemoryReservationStore implements ReservationStore {
     const wait = this.waits.get(subject)
     if (wait) wait.claimedAt = null
   }
+
+  /** Every reservation on the site, as `bySubject` gives it; for the operator panel in memory. */
+  entries(): Reservation[] {
+    return [...this.rows.values()].map((row) => this.public(row))
+  }
+
+  /** When each wave first opened (ms since epoch), by wave; for the operator panel in memory. */
+  waveTimes(): { wave: number; openedAt: number }[] {
+    return [...this.waves].sort(([a], [b]) => a - b).map(([wave, openedAt]) => ({ wave, openedAt }))
+  }
 }
 
 // ---------------------------------------------------------------------------------------------

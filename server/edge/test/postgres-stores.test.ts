@@ -26,7 +26,9 @@ import {
   type SweepCounts,
 } from '../src/reservations.ts'
 import { createPostgresInboxStore } from '../src/inboxes.ts'
+import { createPostgresOperatorStore, parseNamesQuery, type OverviewFigures } from '../src/operator.ts'
 import { createPostgresWalletStore } from '../src/wallets.ts'
+import { newKeys } from './fake-mainnet.ts'
 
 const url = process.env.EDGE_TEST_DATABASE_URL ?? ''
 
@@ -1143,6 +1145,120 @@ describe('Postgres stores', { skip }, () => {
         (error: { code?: string }) => error.code === '23514',
       )
     } finally {
+      await inboxes.close?.()
+    }
+  })
+
+  it('counts the operator figures and lists the names from the tables, with nothing private in them', async () => {
+    const operator = createPostgresOperatorStore(url)
+    const wallets = createPostgresWalletStore(url)
+    const inboxes = createPostgresInboxStore(url)
+    try {
+      const earlier = await operator.overview(Date.now())
+      // Two reservations, the second invited by the first from another network, a third that moves
+      // to the app, and a name claimed straight in the app.
+      const prefix = `o${randomBytes(4).toString('hex')}`
+      const first = await created(reservation(`${prefix}a`, { network: 'a'.repeat(64) }))
+      const second = await created(reservation(`${prefix}b`, { referrer: first.card, network: 'b'.repeat(64), color: 'iris' }))
+      const third = await created(reservation(`${prefix}c`))
+      const token = randomBytes(32).toString('hex')
+      assert.equal((await store.verifySeeker({ subject: first.subject, tokenHashes: [token], codeHash: null })).status, 'verified')
+      const link = await code('telegram', second, 30 * 60_000)
+      const chat = chatId()
+      assert.equal(await store.telegramStart({ codeHash: link.codeHash, chatId: chat, consent: 'one-wave-message-v1' }), 'connected')
+      const device = subject('k1')
+      assert.equal((await store.transfer({ subject: third.subject, device })).status, 'transferred')
+      const app = subject('k1')
+      assert.equal((await names.claim(`${prefix}d`, app)).status, 'claimed')
+      const wallet = newKeys().address
+      const mint = newKeys().address
+      await wallets.bind(device, wallet)
+      assert.equal(await wallets.showBadge(device, mint), 'shown')
+      const inbox = randomBytes(32).toString('hex')
+      assert.equal((await inboxes.bind(app, inbox)).status, 'bound')
+
+      const later = await operator.overview(Date.now())
+      const change = (pick: (figures: OverviewFigures) => number) => pick(later) - pick(earlier)
+      assert.equal(change((figures) => figures.reservations.active), 2)
+      assert.equal(change((figures) => figures.reservations.today), 3, 'the moved one still counts on its day')
+      assert.equal(change((figures) => figures.reservations.last7d), 3)
+      assert.equal(change((figures) => figures.reservations.movedToApp), 1)
+      assert.equal(change((figures) => figures.reservations.seekerVerified), 1)
+      assert.equal(change((figures) => figures.reservations.telegramWaiting), 1)
+      assert.equal(change((figures) => figures.reservations.invitesCounted), 1)
+      assert.equal(change((figures) => figures.reservations.byWave[1]), 1)
+      assert.equal(change((figures) => figures.reservations.byWave[2]), 0)
+      assert.equal(change((figures) => figures.reservations.byWave[3]), 1)
+      assert.equal(
+        change((figures) => figures.reservations.founders),
+        [first, second, third].filter((mine) => mine.memberNo <= 10_000).length,
+      )
+      assert.equal(later.reservations.highestNumber, third.memberNo, 'the moved name holds the newest number')
+      const { 1: one, 2: two, 3: three } = later.reservations.byWave
+      assert.equal(one + two + three, later.reservations.active)
+      assert.equal(change((figures) => figures.names.total), 4)
+      assert.equal(change((figures) => figures.names.app), 2)
+      assert.equal(change((figures) => figures.inboxes), 1)
+      assert.equal(change((figures) => figures.walletsLinked), 1)
+      assert.equal(later.daily.length, 30)
+      assert.equal(later.daily.at(-1)?.day, dayOf(Date.now()))
+      assert.equal(change((figures) => figures.daily.at(-1)?.reservations ?? 0), 3)
+      assert.equal(change((figures) => figures.daily.at(-1)?.appNames ?? 0), 1)
+
+      const page = await operator.names({ q: prefix, cursor: null, limit: 2 })
+      assert.equal(page.total, 4)
+      const [claimed, moved] = page.items
+      assert.ok(claimed && Date.parse(claimed.createdAt) >= Date.parse(third.createdAt), 'newest first')
+      assert.deepEqual(
+        { ...claimed, createdAt: undefined },
+        { handle: `${prefix}d`, number: null, color: null, createdAt: undefined, status: 'app', wave: null, invites: null, telegram: false, seeker: false },
+      )
+      assert.deepEqual(moved, {
+        handle: `${prefix}c`,
+        number: third.memberNo,
+        color: null,
+        createdAt: third.createdAt,
+        status: 'app',
+        wave: null,
+        invites: null,
+        telegram: false,
+        seeker: true,
+      })
+      assert.ok(page.next)
+      const rest = await operator.names({ q: prefix, cursor: parseNamesQuery({ cursor: page.next }).cursor, limit: 2 })
+      assert.equal(rest.next, null)
+      assert.deepEqual(rest.items, [
+        {
+          handle: `${prefix}b`,
+          number: second.memberNo,
+          color: 'iris',
+          createdAt: second.createdAt,
+          status: 'reserved',
+          wave: 3,
+          invites: 0,
+          telegram: true,
+          seeker: false,
+        },
+        {
+          handle: `${prefix}a`,
+          number: first.memberNo,
+          color: 'lime',
+          createdAt: first.createdAt,
+          status: 'reserved',
+          wave: 1,
+          invites: 1,
+          telegram: false,
+          seeker: true,
+        },
+      ])
+      assert.equal((await operator.names({ q: `${prefix}b`, cursor: null, limit: 50 })).total, 1)
+      const text = JSON.stringify([page, rest])
+      for (const secret of [first, second, third].flatMap((mine) => [mine.subject, mine.card]).concat([device, app, wallet, mint, inbox, token, String(chat)])) {
+        assert.ok(!text.includes(secret), 'no key subject, card, address, hash, chat or inbox')
+      }
+    } finally {
+      await operator.close?.()
+      await wallets.close?.()
       await inboxes.close?.()
     }
   })

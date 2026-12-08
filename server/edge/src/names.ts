@@ -87,13 +87,30 @@ export interface NameStore {
   close?(): Promise<void>
 }
 
+/** A name as the operator panel counts it in memory (src/operator.ts). */
+export interface NameEntry {
+  handle: string
+  /** The owner: a device key (`k1_…`) in the app, a Name Key (`n1_…`, `p1_…`) on the site. */
+  subject: string
+  /** The founder number a moved name brought from its reservation, or null. */
+  memberNo: number | null
+  /** When the name was claimed or reserved (ms since epoch); a move keeps it. */
+  createdAt: number
+}
+
 /** For tests and local development: names live as long as the process. */
 export class MemoryNameStore implements NameStore {
   readonly kind = 'memory'
+  private readonly now: () => number
   private readonly bySubject = new Map<string, string>()
   private readonly owners = new Map<string, string>()
   private readonly skeletons = new Map<string, string>()
   private readonly members = new Map<string, number>()
+  private readonly created = new Map<string, number>()
+
+  constructor(now: () => number = Date.now) {
+    this.now = now
+  }
 
   async claim(handle: string, subject: string): Promise<ClaimResult> {
     const own = this.bySubject.get(subject)
@@ -103,7 +120,18 @@ export class MemoryNameStore implements NameStore {
     this.owners.set(handle, subject)
     this.bySubject.set(subject, handle)
     this.skeletons.set(skeleton(handle), handle)
+    this.created.set(handle, this.now())
     return { status: 'claimed', handle }
+  }
+
+  /** Every name with its owner, founder number and time; for the operator panel in memory. */
+  entries(): NameEntry[] {
+    return [...this.owners].map(([handle, subject]) => ({
+      handle,
+      subject,
+      memberNo: this.members.get(handle) ?? null,
+      createdAt: this.created.get(handle) ?? 0,
+    }))
   }
 
   async state(handle: string): Promise<HandleState> {
@@ -136,6 +164,7 @@ export class MemoryNameStore implements NameStore {
     this.bySubject.delete(subject)
     this.skeletons.delete(skeleton(handle))
     this.members.delete(handle)
+    this.created.delete(handle)
     return true
   }
 

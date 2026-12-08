@@ -3,6 +3,8 @@
 
 import { randomBytes } from 'node:crypto'
 
+import { isWalletAddress } from './solana-identity.ts'
+
 export interface EdgeConfig {
   host: string
   port: number
@@ -100,6 +102,20 @@ export interface EdgeConfig {
   telegram: TelegramConfig
   /** The shared secret the scheduler sends to `/cron/sweep`; without it the route does not exist. */
   cron: { secret: string | null }
+  /** The operator panel (README «Operator panel»): read-only figures for the wallets listed here. */
+  admin: {
+    /** Wallets that may sign in. Empty: every `/admin/*` path answers 404, as if it did not exist. */
+    wallets: ReadonlySet<string>
+    /** Read access to the site's Web Analytics for `/admin/traffic`; null answers 503 there. */
+    traffic: AnalyticsAccess | null
+  }
+}
+
+/** The hosting provider's Web Analytics of the site: the token is a secret and never leaves Edge. */
+export interface AnalyticsAccess {
+  token: string
+  projectId: string
+  teamId: string
 }
 
 export interface TelegramConfig {
@@ -217,6 +233,35 @@ function readTelegram(env: NodeJS.ProcessEnv): TelegramConfig {
     username,
     apiBase: readUpstream('TELEGRAM_API_URL', env.TELEGRAM_API_URL, 'https://api.telegram.org').replace(/\/+$/, ''),
   }
+}
+
+/** The operator panel's wallets: base58 addresses of 32 bytes. An error names the variable, never a value. */
+function readAdminWallets(value: string | undefined): ReadonlySet<string> {
+  const wallets = (value ?? '')
+    .split(',')
+    .map((wallet) => wallet.trim())
+    .filter(Boolean)
+  for (const wallet of wallets) {
+    if (!isWalletAddress(wallet)) throw new Error('ADMIN_WALLETS: Solana addresses (base58, 32 bytes), comma-separated')
+  }
+  return new Set(wallets)
+}
+
+/** All three or none: a token without its project, or the reverse, is a mistake that stops the start. */
+function readAnalytics(env: NodeJS.ProcessEnv): AnalyticsAccess | null {
+  const token = readSecret('VERCEL_ANALYTICS_TOKEN', env.VERCEL_ANALYTICS_TOKEN, /^[A-Za-z0-9_.-]{16,512}$/, 'a Vercel access token')
+  const projectId = readSecret(
+    'VERCEL_ANALYTICS_PROJECT_ID',
+    env.VERCEL_ANALYTICS_PROJECT_ID,
+    /^prj_[A-Za-z0-9]{8,64}$/,
+    'a project id such as prj_…',
+  )
+  const teamId = readSecret('VERCEL_ANALYTICS_TEAM_ID', env.VERCEL_ANALYTICS_TEAM_ID, /^team_[A-Za-z0-9]{8,64}$/, 'a team id such as team_…')
+  if (token && projectId && teamId) return { token, projectId, teamId }
+  if (token || projectId || teamId) {
+    throw new Error('VERCEL_ANALYTICS_TOKEN, VERCEL_ANALYTICS_PROJECT_ID and VERCEL_ANALYTICS_TEAM_ID go together: all three or none')
+  }
+  return null
 }
 
 function readInteger(name: string, value: string | undefined, fallback: number, min: number, max: number): number {
@@ -395,5 +440,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): EdgeConfig {
     cron: {
       secret: readSecret('CRON_SECRET', env.CRON_SECRET, /^[!-~]{16,256}$/, '16–256 printable characters'),
     },
+    admin: { wallets: readAdminWallets(env.ADMIN_WALLETS), traffic: readAnalytics(env) },
   }
 }
