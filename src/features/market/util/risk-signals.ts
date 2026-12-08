@@ -1,4 +1,5 @@
 import type { TokenCardData } from '@/features/market/data-access/token-card'
+import type { HolderRole, TopHolder } from '@/features/market/data-access/token-details'
 import { formatAge, formatPercent, formatScore, formatUsd, groupDigits, noData } from '@/features/market/util/format'
 import { isRegulatedIssuer } from '@/features/market/util/regulated-issuers'
 import type { UiLanguage } from '@/i18n/language'
@@ -8,8 +9,10 @@ import type { UiLanguage } from '@/i18n/language'
 // concentration, the developer's share and the token's age. It runs on the phone over the data every
 // reader fetches. It gives signals, never a verdict, and never calls a token safe. Missing data is
 // shown as "No data", never as zero, and counts as a caution with a "little data" note; only a
-// honeypot check without a result is left out of the state, because the provider answers "unknown"
-// for nearly every Solana token. The words come in English or Ukrainian; the rules are one.
+// honeypot check or a developer share without a result is left out of the state, because the
+// provider has neither for most Solana tokens. The top-10 share counts ordinary holders only
+// (calibration v0.2): pools, exchanges, a regulated issuer's own accounts and burn addresses are
+// left out. The words come in English or Ukrainian; the rules are one.
 
 /** `unknown`: the check has no result and is not counted in the card's state. */
 export type SignalLevel = 'ok' | 'caution' | 'danger' | 'unknown'
@@ -39,7 +42,7 @@ export const RISK_THRESHOLDS = {
    * worth about the same, so one threshold fits both.
    */
   liquidityUsd: { caution: 10_000, danger: 1_000 },
-  /** Share of the 10 largest holders, %: caution above 50, danger above 80. */
+  /** Share of the 10 largest ordinary holders, %: caution above 50, danger above 80. */
   top10Percent: { caution: 50, danger: 80 },
   /** The developer's share of the supply, %: caution above 10, danger above 30. */
   developerPercent: { caution: 10, danger: 30 },
@@ -50,8 +53,8 @@ export const RISK_THRESHOLDS = {
 interface RiskCopy {
   labels: Record<SignalId, string>
   littleData: (note: string) => string
-  /** Why a fact is missing; a honeypot check without a result has its own words and is not counted. */
-  missingNotes: Record<Exclude<SignalId, 'honeypot'>, string>
+  /** Why a fact is missing; a honeypot check or developer share without a result has its own words and is not counted. */
+  missingNotes: Record<Exclude<SignalId, 'honeypot' | 'developer'>, string>
   score: (shown: number, level: SignalLevel) => string
   liquidity: (usd: string, level: SignalLevel) => string
   /** Why liquidity is missing when the answer has the pools' composition but no pool against money. */
@@ -60,7 +63,12 @@ interface RiskCopy {
   mint: { active: string; activeValue: string; closed: string; closedValue: string }
   freeze: { active: string; activeValue: string; closed: string; closedValue: string; regulated: string }
   concentration: (share: string, level: SignalLevel) => string
+  /** The top-10 label when the share counts every holder (no holder list): the number says what it counts. */
+  concentrationAllLabel: string
+  /** The share of the 10 largest ordinary holders; `issuer`: a regulated issuer's own accounts are left out too. */
+  concentrationOrdinary: (share: string, level: SignalLevel, issuer: boolean) => string
   developer: (share: string, level: SignalLevel) => string
+  developerUnknown: string
   age: (age: string, level: SignalLevel) => string
   states: Record<CardState, string>
   and: string
@@ -92,6 +100,12 @@ const EN: RiskCopy = {
     const text = `The 10 largest holders have ${share} of the supply`
     return level === 'danger' ? `${text}: most of it` : level === 'caution' ? `${text} and can move the price` : text
   },
+  concentrationAllLabel: 'Top 10, all holders',
+  concentrationOrdinary: (share, level, issuer) => {
+    const others = issuer ? 'pools, exchanges and the issuer' : 'pools and exchanges'
+    const text = `The 10 largest holders other than ${others} have ${share} of the supply`
+    return level === 'danger' ? `${text}: most of it` : level === 'caution' ? `${text} and can move the price` : text
+  },
   developer: (share, level) => {
     const text = `The developer holds ${share} of the supply`
     return level === 'danger'
@@ -100,6 +114,7 @@ const EN: RiskCopy = {
         ? `${text} and can move the price`
         : text
   },
+  developerUnknown: "There is no data on the developer's share, so it is not counted",
   facts: {
     holders: (count, value) => `${count} ${value === 1 ? 'holder' : 'holders'}`,
     liquidity: (usd) => `${usd} of SOL, USDC and USDT in its pools`,
@@ -150,7 +165,6 @@ const EN: RiskCopy = {
   missingNotes: {
     age: 'no dates of its pools or first holders',
     concentration: 'there is no holder data yet',
-    developer: "no data on the developer's share",
     freeze: "no data on who can freeze holders' tokens",
     liquidity: 'there is no pool data for this token',
     mint: 'no data on who can create new tokens',
@@ -194,6 +208,12 @@ const UK: RiskCopy = {
     const text = `10 найбільших власників мають ${share} усіх токенів`
     return level === 'danger' ? `${text}: більшу частину` : level === 'caution' ? `${text} і можуть зрушити ціну` : text
   },
+  concentrationAllLabel: 'Топ-10 усіх власників',
+  concentrationOrdinary: (share, level, issuer) => {
+    const others = issuer ? 'пулів, бірж і емітента' : 'пулів і бірж'
+    const text = `10 найбільших власників, крім ${others}, мають ${share} усіх токенів`
+    return level === 'danger' ? `${text}: більшу частину` : level === 'caution' ? `${text} і можуть зрушити ціну` : text
+  },
   developer: (share, level) => {
     const text = `Розробник тримає ${share} усіх токенів`
     return level === 'danger'
@@ -202,6 +222,7 @@ const UK: RiskCopy = {
         ? `${text} і може зрушити ціну`
         : text
   },
+  developerUnknown: 'Даних про частку розробника немає, тож її не враховано',
   facts: {
     holders: (count, value) => `${count} ${holdersUk(value)}`,
     liquidity: (usd) => `${usd} SOL, USDC і USDT у пулах`,
@@ -252,7 +273,6 @@ const UK: RiskCopy = {
   missingNotes: {
     age: 'немає дат його пулів чи перших власників',
     concentration: 'ще немає даних про власників',
-    developer: 'немає даних про частку розробника',
     freeze: 'немає даних, хто може заморожувати токени власників',
     liquidity: 'немає даних про пули цього токена',
     mint: 'немає даних, хто може випускати нові токени',
@@ -279,7 +299,7 @@ const COPY: Record<UiLanguage, RiskCopy> = { en: EN, uk: UK }
 /** A percentage as shown (one decimal), so the level always matches the number on screen. */
 const shownPercent = (value: number) => Number(value.toFixed(1))
 
-function missing(id: Exclude<SignalId, 'honeypot'>, lang: UiLanguage): RiskSignal {
+function missing(id: Exclude<SignalId, 'honeypot' | 'developer'>, lang: UiLanguage): RiskSignal {
   const copy = COPY[lang]
   return {
     id,
@@ -394,7 +414,42 @@ function freezeSignal(card: TokenCardData, lang: UiLanguage): RiskSignal {
   }
 }
 
-function concentrationSignal(top10: number | null, lang: UiLanguage): RiskSignal {
+/** How many of the largest ordinary holders the top-10 signal adds up. */
+const TOP_HOLDERS = 10
+
+export interface HolderConcentration {
+  /** The share the top-10 signal reads, %; null without holder data. */
+  top10: number | null
+  /** True when the holder list came and pools, exchanges, the issuer and burn addresses were left out. */
+  ordinary: boolean
+  /** What the listed holders left out hold, % of the supply; null without the list. */
+  excluded: { poolsAndExchanges: number; issuer: number; burned: number } | null
+}
+
+/**
+ * The top-10 share of the rules (calibration v0.2): the 10 largest ordinary holders in the
+ * provider's list of 40, without pools, exchanges, a regulated issuer's own accounts and burn
+ * addresses; a holder the provider does not label stays. Without the list, or with a share missing
+ * in it, the provider's own top-10 share, every holder included.
+ */
+export function holderConcentration(card: TokenCardData): HolderConcentration {
+  const list = card.holderList?.holders ?? []
+  const fallback: HolderConcentration = { excluded: null, ordinary: false, top10: card.holders.top10 }
+  if (list.length === 0) return fallback
+  const ordinary = list.filter((holder) => holder.role === null).slice(0, TOP_HOLDERS)
+  if (ordinary.some((holder) => holder.sharePercent === null)) return fallback
+  const sum = (holders: TopHolder[]) => holders.reduce((total, holder) => total + (holder.sharePercent ?? 0), 0)
+  const held = (...roles: HolderRole[]) =>
+    sum(list.filter((holder) => holder.role !== null && roles.includes(holder.role)))
+  return {
+    excluded: { burned: held('burn'), issuer: held('issuer'), poolsAndExchanges: held('pool', 'exchange') },
+    ordinary: true,
+    top10: sum(ordinary),
+  }
+}
+
+function concentrationSignal(card: TokenCardData, lang: UiLanguage): RiskSignal {
+  const { ordinary, top10 } = holderConcentration(card)
   if (top10 === null) return missing('concentration', lang)
   const shown = shownPercent(top10)
   const { caution, danger } = RISK_THRESHOLDS.top10Percent
@@ -403,20 +458,36 @@ function concentrationSignal(top10: number | null, lang: UiLanguage): RiskSignal
   const share = formatPercent(top10, lang)
   return {
     id: 'concentration',
-    label: copy.labels.concentration,
+    // Without the holder list the provider's share counts every holder, and the label says so.
+    label: ordinary ? copy.labels.concentration : copy.concentrationAllLabel,
     level,
     missing: false,
-    note: copy.concentration(share, level),
+    note: ordinary
+      ? copy.concentrationOrdinary(share, level, isRegulatedIssuer(card.mint))
+      : copy.concentration(share, level),
     value: share,
   }
 }
 
+/**
+ * The developer's share. Most tokens name no developer at the provider: a missing share is not
+ * counted, like a honeypot check without a result (calibration v0.2).
+ */
 function developerSignal(share: number | null, lang: UiLanguage): RiskSignal {
-  if (share === null) return missing('developer', lang)
+  const copy = COPY[lang]
+  if (share === null) {
+    return {
+      id: 'developer',
+      label: copy.labels.developer,
+      level: 'unknown',
+      missing: true,
+      note: copy.developerUnknown,
+      value: noData(lang),
+    }
+  }
   const shown = shownPercent(share)
   const { caution, danger } = RISK_THRESHOLDS.developerPercent
   const level: SignalLevel = shown > danger ? 'danger' : shown > caution ? 'caution' : 'ok'
-  const copy = COPY[lang]
   const text = formatPercent(share, lang)
   return {
     id: 'developer',
@@ -451,6 +522,9 @@ export function tokenAgeMs(card: TokenCardData): number | null {
   return seen.length === 0 ? null : reference - Math.min(...seen)
 }
 
+/** Native SOL (wrapped, by mint): no one developed it, so its card has no developer row. */
+const NATIVE_SOL = 'So11111111111111111111111111111111111111112'
+
 export function riskSignals(card: TokenCardData, lang: UiLanguage = 'en'): RiskSignal[] {
   return [
     scoreSignal(card.gtScore, lang),
@@ -458,8 +532,8 @@ export function riskSignals(card: TokenCardData, lang: UiLanguage = 'en'): RiskS
     honeypotSignal(card.honeypot, lang),
     mintSignal(card.mintAuthority, lang),
     freezeSignal(card, lang),
-    concentrationSignal(card.holders.top10, lang),
-    developerSignal(card.developerSharePercent, lang),
+    concentrationSignal(card, lang),
+    ...(card.mint === NATIVE_SOL ? [] : [developerSignal(card.developerSharePercent, lang)]),
     ageSignal(tokenAgeMs(card), lang),
   ]
 }

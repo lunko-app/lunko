@@ -1,22 +1,24 @@
-import Ionicons from '@expo/vector-icons/Ionicons'
 import { useQuery } from '@tanstack/react-query'
 import { useRouter } from 'expo-router'
-import { Button } from 'heroui-native/button'
-import { Input } from 'heroui-native/input'
-import { useEffect, useRef, useState } from 'react'
-import { Text, View } from 'react-native'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { StyleSheet, TextInput, View } from 'react-native'
 
 import { MIA_INBOX } from '@/core/config'
+import { EdgeUnreachableError } from '@/features/account/data-access/edge-account'
 import { $cardForMia } from '@/features/chats/data-access/card-for-mia'
 import { ChatUiLivingCard } from '@/features/chats/ui/chat-ui-living-card'
 import { classifyAddresses } from '@/features/lens/data-access/classify-addresses'
 import { $lensShare } from '@/features/lens/data-access/lens-share'
+import { LENS_COPY, type LensCopy } from '@/features/lens/lens-copy'
 import { LensUiScanner } from '@/features/lens/ui/lens-ui-scanner'
 import { type LensInput, readLensInput } from '@/features/lens/util/lens-input'
 import { appRunningMs } from '@/features/lens/util/startup-timing'
-import { useTheme } from '@/features/shell/data-access/use-theme'
-import { ShellUiNotice } from '@/features/shell/ui/shell-ui-notice'
-import { ShellUiPage } from '@/features/shell/ui/shell-ui-page'
+import { useCopy } from '@/i18n/language'
+import { Button, IconButton } from '@/ui/button'
+import { Icon, type IconName } from '@/ui/icon'
+import { radius, space, usePalette } from '@/ui/look'
+import { Card, Screen } from '@/ui/surface'
+import { Txt, textStyle } from '@/ui/text'
 
 // The Lens (UX_FLOWS F-04, S-05, S-06): a share from another app, a pasted text and a scanned QR code
 // are read the same way, on the phone, and open the same Living Card.
@@ -42,7 +44,7 @@ function logShareTiming(step: string, receivedAt: number) {
 }
 
 export function LensFeature() {
-  const { tintColor } = useTheme()
+  const copy = useCopy(LENS_COPY)
   const [draft, setDraft] = useState('')
   const [reading, setReading] = useState<Reading | null>(null)
   const [scanning, setScanning] = useState(false)
@@ -80,28 +82,23 @@ export function LensFeature() {
   }, [reading])
 
   return (
-    <ShellUiPage contentClassName="gap-4">
-      <View className="gap-3">
-        <Input
-          autoCapitalize="none"
-          autoCorrect={false}
-          onChangeText={(value) => {
+    <Screen title={copy.title}>
+      <View style={styles.top}>
+        <LensField
+          copy={copy}
+          onChange={(value) => {
             // A paste arrives in one change and opens at once; typed text waits for the keyboard's Go.
             const pasted = value.length - draft.length > 1
             setDraft(value)
             if (pasted && readLensInput(value).kind !== 'nothing') open(value, 'paste')
           }}
-          onSubmitEditing={() => open(draft, 'paste')}
-          placeholder="Paste a token address or a link"
-          returnKeyType="go"
+          onClear={() => setDraft('')}
+          onSubmit={() => open(draft, 'paste')}
           value={draft}
         />
         {scanning ? null : (
-          <Button variant="outline" onPress={() => setScanning(true)}>
-            <View className="flex-row items-center justify-center gap-2">
-              <Ionicons color={tintColor} name="qr-code-outline" size={18} />
-              <Button.Label>Scan a QR code</Button.Label>
-            </View>
+          <Button icon="scan" kind="secondary" onPress={() => setScanning(true)}>
+            {copy.scanQr}
           </Button>
         )}
       </View>
@@ -109,44 +106,101 @@ export function LensFeature() {
       {scanning ? (
         <LensUiScanner onClose={() => setScanning(false)} onScanned={(data) => open(data, 'qr')} />
       ) : reading ? (
-        <LensResult key={reading.id} reading={reading} />
+        <LensResult copy={copy} key={reading.id} reading={reading} />
       ) : (
-        <Text className="text-center text-sm leading-5 text-neutral-600 dark:text-neutral-400">
-          Seen a token in Telegram, X or any app? Share it to LUNKO, paste its address here or scan its QR code.
-        </Text>
+        <Txt align="center" style={styles.hint} tone="secondary" variant="subhead">
+          {copy.hint}
+        </Txt>
       )}
-    </ShellUiPage>
+    </Screen>
   )
 }
 
-function LensResult({ reading }: { reading: Reading }) {
+function LensField({
+  copy,
+  onChange,
+  onClear,
+  onSubmit,
+  value,
+}: {
+  copy: LensCopy
+  onChange: (value: string) => void
+  onClear: () => void
+  onSubmit: () => void
+  value: string
+}) {
+  const palette = usePalette()
+  const [focused, setFocused] = useState(false)
+  return (
+    <View
+      style={[
+        styles.field,
+        { backgroundColor: palette.surface, borderColor: focused ? palette.accent : palette.border },
+      ]}
+    >
+      <Icon color={focused ? palette.accentText : palette.text3} name="magnifying-glass" size={20} />
+      <TextInput
+        accessibilityLabel={copy.placeholder}
+        autoCapitalize="none"
+        autoCorrect={false}
+        onBlur={() => setFocused(false)}
+        onChangeText={onChange}
+        onFocus={() => setFocused(true)}
+        onSubmitEditing={onSubmit}
+        placeholder={copy.placeholder}
+        placeholderTextColor={palette.text3}
+        returnKeyType="go"
+        selectionColor={palette.accent}
+        style={[styles.input, textStyle('body', 500), { color: palette.text }]}
+        value={value}
+      />
+      {value ? <IconButton accessibilityLabel={copy.clear} icon="x" onPress={onClear} /> : null}
+    </View>
+  )
+}
+
+/** Why the Lens cannot open a card: what happened in the title, what to do under it (B-09). */
+function LensNotice({
+  body,
+  children,
+  icon = 'warning-circle',
+  title,
+}: {
+  body: string
+  children?: ReactNode
+  icon?: IconName
+  title: string
+}) {
+  const palette = usePalette()
+  return (
+    <Card style={styles.notice}>
+      <Icon color={palette.mood.caution.text} filled name={icon} size={28} />
+      <Txt variant="title3">{title}</Txt>
+      <Txt tone="secondary" variant="body">
+        {body}
+      </Txt>
+      {children}
+    </Card>
+  )
+}
+
+function LensResult({ copy, reading }: { copy: LensCopy; reading: Reading }) {
   const { input } = reading
   switch (input.kind) {
     case 'addresses':
-      return <LensTokens addresses={input.addresses} receivedAt={reading.receivedAt} />
+      return <LensTokens addresses={input.addresses} copy={copy} receivedAt={reading.receivedAt} />
     case 'pool':
-      return (
-        <ShellUiNotice
-          description="A pool page carries the pool's address, not the token's. Paste the token's contract address."
-          status="warning"
-          title="This link is a trading pool"
-        />
-      )
+      return <LensNotice body={copy.poolBody} title={copy.poolTitle} />
     case 'ticker':
-      return (
-        <ShellUiNotice
-          description="Paste the contract address to open the right one."
-          status="warning"
-          title={`Many tokens are called $${input.symbol}`}
-        />
-      )
+      return <LensNotice body={copy.tickerBody} title={copy.tickerTitle(input.symbol)} />
     case 'nothing':
-      return <ShellUiNotice description="Paste the token's contract address." status="warning" title="Nothing found" />
+      return <LensNotice body={copy.nothingBody} title={copy.nothingTitle} />
   }
 }
 
-function LensTokens({ addresses, receivedAt }: { addresses: string[]; receivedAt?: number }) {
+function LensTokens({ addresses, copy, receivedAt }: { addresses: string[]; copy: LensCopy; receivedAt?: number }) {
   const router = useRouter()
+  const palette = usePalette()
   const [index, setIndex] = useState(0)
   // The chain tells a token from a wallet before a card opens (market data is mainnet, H-04).
   const kinds = useQuery({
@@ -162,25 +216,27 @@ function LensTokens({ addresses, receivedAt }: { addresses: string[]; receivedAt
 
   if (kinds.isPending) {
     return (
-      <View className="flex-row items-center gap-2 rounded-2xl border border-neutral-200 p-4 dark:border-neutral-700">
-        <Ionicons color="#0EA5E9" name="sparkles-outline" size={16} />
-        <Text className="text-sm text-sky-700 dark:text-sky-300">Lunko is thinking…</Text>
-      </View>
+      <Card level={1} style={styles.thinking}>
+        <Icon color={palette.accentText} filled name="sparkle" size={20} />
+        <Txt tone="secondary" variant="subhead">
+          {copy.thinking}
+        </Txt>
+      </Card>
     )
   }
   if (kinds.isError) {
-    // What was pasted stays in the field, so trying again needs no new paste.
+    // Edge out of reach is the phone being offline; an answer with an error status is the
+    // service's. What was pasted stays in the field for the retry.
+    const offline = kinds.error instanceof EdgeUnreachableError
     return (
-      <View className="gap-3">
-        <ShellUiNotice
-          description="Check your internet connection and try again."
-          status="warning"
-          title="The Lens needs the internet"
-        />
-        <Button variant="outline" onPress={() => void kinds.refetch()}>
-          Try again
+      <LensNotice
+        body={offline ? copy.offlineBody : copy.failedBody}
+        title={offline ? copy.offlineTitle : copy.failedTitle}
+      >
+        <Button icon="arrow-clockwise" kind="secondary" onPress={() => void kinds.refetch()}>
+          {copy.tryAgain}
         </Button>
-      </View>
+      </LensNotice>
     )
   }
 
@@ -189,44 +245,58 @@ function LensTokens({ addresses, receivedAt }: { addresses: string[]; receivedAt
   if (!mint) {
     const empty = kinds.data.every((kind) => kind.kind === 'empty')
     return empty ? (
-      <ShellUiNotice
-        description="Check the address and paste it again."
-        status="warning"
-        title="Nothing is at this address"
-      />
+      <LensNotice body={copy.emptyBody} title={copy.emptyTitle} />
     ) : (
-      <ShellUiNotice
-        description="Paste the token's contract address."
-        status="warning"
-        title="This address is not a token"
-      />
+      <LensNotice body={copy.notTokenBody} title={copy.notTokenTitle} />
     )
   }
 
   return (
-    <View className="gap-3">
+    <View style={styles.tokens}>
       <ChatUiLivingCard layout="screen" mint={mint} />
       {mints.length > 1 ? (
-        <View className="flex-row items-center justify-between gap-3">
-          <Text className="flex-1 text-sm text-neutral-600 dark:text-neutral-400">
-            Token {index + 1} of {mints.length} found here
-          </Text>
-          <Button size="sm" variant="outline" onPress={() => setIndex((value) => (value + 1) % mints.length)}>
-            Next token
+        <View style={styles.next}>
+          <Txt style={styles.flex} tone="secondary" variant="subhead">
+            {copy.tokenOf(index + 1, mints.length)}
+          </Txt>
+          <Button kind="secondary" onPress={() => setIndex((value) => (value + 1) % mints.length)} size="small">
+            {copy.nextToken}
           </Button>
         </View>
       ) : null}
       {MIA_INBOX ? (
         <Button
+          icon="paper-plane-tilt"
           onPress={() => {
             // Mia's chat sends the card once it is open; the message carries only the address (A-10).
             $cardForMia.set(mint)
             router.navigate('/chats/mia', { withAnchor: true })
           }}
         >
-          Send to Mia
+          {copy.sendToMia}
         </Button>
       ) : null}
     </View>
   )
 }
+
+const styles = StyleSheet.create({
+  field: {
+    alignItems: 'center',
+    borderRadius: radius.sm,
+    borderWidth: 1,
+    flexDirection: 'row',
+    gap: space[2],
+    minHeight: 52,
+    paddingLeft: space[3],
+    paddingRight: space[1],
+  },
+  flex: { flex: 1 },
+  hint: { paddingHorizontal: space[4], paddingTop: space[2] },
+  input: { flex: 1, minHeight: 48, paddingVertical: 0 },
+  next: { alignItems: 'center', flexDirection: 'row', gap: space[3] },
+  notice: { gap: space[3] },
+  thinking: { alignItems: 'center', flexDirection: 'row', gap: space[2] },
+  tokens: { gap: space[3] },
+  top: { gap: space[3] },
+})

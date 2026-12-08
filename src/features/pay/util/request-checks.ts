@@ -14,6 +14,8 @@ export interface RequestCheckInput {
   proofValid: boolean
   /** Edge's answer to "is this address bound to @handle": null while it could not be asked. */
   bound: boolean | null
+  /** Edge could not be asked because the phone could not reach it: the sentence names the missing internet. */
+  offline?: boolean
   /** The `.skr` name the request carries, if any. */
   requestSkr: string | undefined
   /** The primary `.skr` name of @handle's wallet as Edge resolves it now; undefined while unknown. */
@@ -59,7 +61,7 @@ export function checkRequest(input: RequestCheckInput, words: CheckWords = PAY_C
       blocks: true,
       check: 'unchecked',
       state: 'caution',
-      text: words.unchecked(name),
+      text: input.offline ? words.offline(name) : words.unchecked(name),
     })
   }
   if (input.requestSkr && input.currentSkr !== undefined && input.currentSkr !== input.requestSkr) {

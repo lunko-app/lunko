@@ -89,6 +89,31 @@ const info = {
 }
 
 describe('Living Card data', () => {
+  it("puts the holder list on the card, a holder at one of the card's pools as a pool", () => {
+    const holders = {
+      asOf: '2026-12-06T02:10:00.000Z',
+      attribution: [],
+      data: {
+        data: {
+          attributes: {
+            holders: [
+              { address: POOL_A, label: null, percentage: '30.3', rank: 1 },
+              { address: 'Wa11et2xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx', label: null, percentage: '9.2', rank: 2 },
+            ],
+          },
+        },
+      },
+    }
+    expect(toTokenCard(MINT, token, info).holderList).toBeNull()
+    expect(toTokenCard(MINT, token, info, null, holders).holderList).toEqual({
+      asOf: '2026-12-06T02:10:00.000Z',
+      holders: [
+        { label: { kind: 'pool' }, rank: 1, role: 'pool', sharePercent: 30.3 },
+        { label: { kind: 'wallet' }, rank: 2, role: null, sharePercent: 9.2 },
+      ],
+    })
+  })
+
   it('reads the provider fields and keeps missing data as null', () => {
     const card = toTokenCard(MINT, token, info)
     expect(card).toMatchObject({
@@ -320,7 +345,7 @@ describe('fetching a card', () => {
     jest.useRealTimers()
   })
 
-  it('reads the card through Edge and still answers when holder history fails', async () => {
+  it('reads the card through Edge and still answers when holder history and the holder list fail', async () => {
     const answers: Record<string, unknown> = {
       [`http://edge.test/market/token/solana/${MINT}`]: token,
       [`http://edge.test/market/token/solana/${MINT}/info`]: info,
@@ -332,12 +357,13 @@ describe('fetching a card', () => {
     )
     global.fetch = fetchMock as unknown as typeof fetch
     const card = await fetchTokenCard(MINT)
-    expect(card).toMatchObject({ holdersSeenBy: null, name: 'Bonk' })
+    expect(card).toMatchObject({ holderList: null, holdersSeenBy: null, name: 'Bonk' })
     expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
       `http://edge.test/market/token/solana/${MINT}/holders-chart?days=max`,
       `http://edge.test/market/token/solana/${MINT}`,
       `http://edge.test/market/token/solana/${MINT}/info`,
       `http://edge.test/market/token/solana/${MINT}/pools`,
+      `http://edge.test/market/token/solana/${MINT}/holders`,
     ])
   })
 

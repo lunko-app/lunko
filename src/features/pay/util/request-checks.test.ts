@@ -1,5 +1,7 @@
 import { describe, expect, it } from '@jest/globals'
 
+import { PAY_COPY } from '@/features/pay/pay-copy'
+
 import { checkRequest, looksLike, type RequestCheckInput, strongestState } from './request-checks'
 
 const RECIPIENT = 'J9X2VCoCdxtF19mMvD6DDyUBd4e451dHCD97VFSSFeCh'
@@ -31,6 +33,22 @@ describe('Verified Request checks (FINANCE 1–8)', () => {
 
   it('blocks while the binding could not be checked', () => {
     expect(checks({ bound: null })[0]).toMatchObject({ blocks: true, check: 'unchecked', state: 'caution' })
+  })
+
+  // Seeker, 08.12 (TC-11): offline, the request said "try again in a minute" without naming the cause.
+  it('names the missing internet and what to do when the phone is offline', () => {
+    expect(checks({ bound: null, offline: true })[0]).toMatchObject({
+      blocks: true,
+      check: 'unchecked',
+      text: 'No internet, so the address of @olena_k could not be checked. Check your connection and try again.',
+    })
+    expect(checkRequest({ ...clean, bound: null, offline: true }, PAY_COPY.uk.checks)[0]?.text).toBe(
+      'Немає інтернету, тож адресу @olena_k не перевірено. Перевір з’єднання й спробуй ще раз.',
+    )
+    // Edge answered with an error: the phone is online, so the sentence keeps "try again in a moment".
+    expect(checks({ bound: null, offline: false })[0]?.text).toBe(
+      'Could not check that this address belongs to @olena_k. Try again in a moment.',
+    )
   })
 
   it('blocks a request whose signature does not match', () => {

@@ -10,6 +10,8 @@ export interface CheckWords {
   proof: (name: string) => string
   bound: (name: string) => string
   unchecked: (name: string) => string
+  /** The name could not be checked because the phone could not reach the network. */
+  offline: (name: string) => string
   skr: (skr: string) => string
   lookalike: string
   first: (name: string) => string
@@ -101,6 +103,8 @@ const EN: PayCopy = {
     lookalike: 'This address looks like another one in your history.',
     proof: (name) => `This request is not signed by ${name}.`,
     skr: (skr) => `The name ${skr} changed owner.`,
+    offline: (name) =>
+      `No internet, so the address of ${name} could not be checked. Check your connection and try again.`,
     unchecked: (name) => `Could not check that this address belongs to ${name}. Try again in a moment.`,
   },
   confirmed: 'Confirmed',
@@ -185,6 +189,7 @@ const UK: PayCopy = {
     lookalike: 'Ця адреса схожа на іншу з твоєї історії.',
     proof: (name) => `Цей запит не підписано гаманцем ${name}.`,
     skr: (skr) => `Ім'я ${skr} змінило власника.`,
+    offline: (name) => `Немає інтернету, тож адресу ${name} не перевірено. Перевір з’єднання й спробуй ще раз.`,
     unchecked: (name) => `Не вдалося перевірити, що адреса належить ${name}. Спробуй ще раз за хвилину.`,
   },
   confirmed: 'Підтверджено',

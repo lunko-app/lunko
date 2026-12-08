@@ -10,6 +10,7 @@ import {
   type Attribution,
   type EdgeAnswer,
 } from '@/features/market/data-access/market-edge'
+import { toTopHolders, type TopHolder } from '@/features/market/data-access/token-details'
 
 export type { Attribution } from '@/features/market/data-access/market-edge'
 
@@ -79,6 +80,12 @@ export interface TokenCardData {
   honeypot: 'yes' | 'no' | null
   /** The developer's holding as a percentage of the total supply. */
   developerSharePercent: number | null
+  /**
+   * The largest holders (up to 40) with each one's role, as the top-10 signal reads them (A-11), and
+   * when Edge fetched them. Null when the list did not come in time: then the signal falls back to
+   * the provider's own top-10 share, pools and exchanges included.
+   */
+  holderList: { asOf: string; holders: TopHolder[] } | null
   /** The token's largest pools, largest first, without pools whose figures cannot be right. */
   pools: TokenPool[]
   /**
@@ -183,6 +190,9 @@ const HISTORY_STEP_MS = 7 * 24 * 3_600_000
 /** Holder history only sharpens the age: once prices and risk data are in, the card waits this long more. */
 export const HISTORY_GRACE_MS = 1_500
 
+/** The top-10 signal needs the holder list to leave pools and exchanges out: the card waits this long more for it. */
+export const HOLDERS_GRACE_MS = 2_500
+
 function authorityOf(value: unknown): 'renounced' | 'active' | null {
   if (value === 'no') return 'renounced'
   if (typeof value === 'string' && value.length > 0) return 'active'
@@ -239,11 +249,29 @@ export function holdersSeenBy(history: EdgeAnswer | null): string | null {
   return Number.isFinite(first) ? new Date(first + HISTORY_STEP_MS).toISOString() : null
 }
 
+/** The addresses of pool records: a holder at one of them is the token's pool. */
+function addressesOf(items: Record<string, unknown>[]): Set<string> {
+  return new Set(
+    items.flatMap((item) => {
+      const address = textOf(objectOf(item.attributes).address)
+      return address === null ? [] : [address]
+    }),
+  )
+}
+
+/** The holder list with roles, told apart by the pools the card knows; null when it did not come. */
+function holderListOf(mint: string, holders: EdgeAnswer | null, pools: Record<string, unknown>[]) {
+  return holders === null
+    ? null
+    : { asOf: holders.asOf, holders: toTopHolders(holders, { mint, pools: addressesOf(pools) }) }
+}
+
 export function toTokenCard(
   mint: string,
   token: EdgeAnswer,
   info: EdgeAnswer,
   history: EdgeAnswer | null = null,
+  topHolders: EdgeAnswer | null = null,
 ): TokenCardData {
   const tokenAttributes = objectOf(objectOf(objectOf(token.data).data).attributes)
   const infoAttributes = objectOf(objectOf(objectOf(info.data).data).attributes)
@@ -274,6 +302,7 @@ export function toTokenCard(
       top11to20: numberOf(distribution['11_20']),
       top21to40: numberOf(distribution['21_40']),
     },
+    holderList: holderListOf(mint, topHolders, poolRecords(token)),
     holdersSeenBy: holdersSeenBy(history),
     honeypot: honeypotOf(infoAttributes.is_honeypot),
     liquidityUsd,
@@ -337,9 +366,15 @@ export async function fetchTokenCard(mint: string): Promise<TokenCardData> {
   // The busiest pools are asked for at once too. Without them (a failure, a slow answer) the money
   // side comes from the largest pools alone.
   const busiest = busiestMoneyPools(mint).catch(() => null)
+  // So is the holder list (beta at the provider): without it the top-10 signal counts every holder.
+  const holders = getEdge(`/market/token/solana/${mint}/holders`).catch(() => null)
   const [token, info] = await answers
-  const [past, pools] = await Promise.all([within(history, HISTORY_GRACE_MS), within(busiest, MONEY_GRACE_MS)])
-  const card = toTokenCard(mint, token, info, past)
+  const [past, pools, top] = await Promise.all([
+    within(history, HISTORY_GRACE_MS),
+    within(busiest, MONEY_GRACE_MS),
+    within(holders, HOLDERS_GRACE_MS),
+  ])
+  const card = toTokenCard(mint, token, info, past, top)
   if (pools === null || pools.length === 0) return card
   // Each pool once, by address; the busiest pools' records come later and win.
   const merged = [
@@ -361,6 +396,8 @@ export async function fetchTokenCard(mint: string): Promise<TokenCardData> {
     .slice(0, POOL_ROWS)
   return {
     ...card,
+    // Every pool the card has seen tells a pool among the holders apart, not only the listed ones.
+    holderList: holderListOf(mint, top, merged),
     pairedLiquidity: moneyOf(mint, merged) ?? card.pairedLiquidity,
     pools: rows.length > 0 ? rows : card.pools,
   }

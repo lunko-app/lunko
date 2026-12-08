@@ -26,10 +26,13 @@ export interface MarketCopy {
   rangeLabel: (range: string) => string
   span: (range: '7' | '30' | 'max', since: number) => string
   holdersChartLabel: (summary: string, from: string, to: string) => string
-  distribution: { top10: string; top11to20: string; top21to40: string; rest: string }
+  /** `top10All` names the top 10 when the signal above counts only ordinary holders, so the two numbers differ. */
+  distribution: { top10: string; top10All: string; top11to20: string; top21to40: string; rest: string }
   largestHolders: string
   /** A holder without a real name, by kind (P-17). */
-  holderKinds: { wallet: string; pool: string; burn: string }
+  holderKinds: { wallet: string; pool: string; burn: string; issuer: string }
+  /** What the top-10 signal leaves out, each on its own line under the distribution (calibration v0.2). */
+  excluded: { poolsAndExchanges: string; issuer: string; burned: string }
   showAll: (count: number) => string
   /** The folded line under the signals that need a look: "6 more signals are OK". */
   calmMore: (count: number) => string
@@ -67,7 +70,14 @@ const EN: MarketCopy = {
   buys: 'buys',
   details: 'Details',
   detailsAsOf: (time) => `Holder and pool data as of ${time}`,
-  distribution: { rest: 'Everyone else', top10: 'Top 10', top11to20: '11–20', top21to40: '21–40' },
+  distribution: {
+    rest: 'Everyone else',
+    top10: 'Top 10',
+    top10All: 'Top 10, all holders',
+    top11to20: '11–20',
+    top21to40: '21–40',
+  },
+  excluded: { burned: 'Burned', issuer: 'Issuer', poolsAndExchanges: 'Pools and exchanges' },
   gtScore: 'GT Score',
   gtScoreParts: {
     holders: 'Holders',
@@ -81,7 +91,7 @@ const EN: MarketCopy = {
   holders: 'Holders',
   holdersChartLabel: (summary, from, to) => `Holders ${summary}: from ${from} to ${to}`,
   holdersInfo:
-    'The wallets that hold the most of this token and their share of all tokens; exchanges and protocols are named when known.',
+    'The wallets that hold the most of this token and their share of all tokens; exchanges and protocols are named when known. The Top 10 holders signal leaves out pools, exchanges, the issuer of a regulated token and burned tokens; their share is shown separately.',
   in24h: '24h',
   largestHolders: 'Largest holders',
   level: { caution: 'Caution', danger: 'Danger', ok: 'OK', unknown: 'Not counted' },
@@ -122,7 +132,7 @@ const EN: MarketCopy = {
   unavailable: 'Market data is not available right now.',
   unnamedToken: 'Unnamed token',
   volume24h: '24h volume',
-  holderKinds: { burn: 'Burned', pool: 'Liquidity pool', wallet: 'Wallet' },
+  holderKinds: { burn: 'Burned', issuer: 'Issuer', pool: 'Liquidity pool', wallet: 'Wallet' },
 }
 
 /** "сигнал у нормі", "сигнали в нормі" or "сигналів у нормі" after a number (plural, then у/в). */
@@ -140,7 +150,14 @@ const UK: MarketCopy = {
   buys: 'купівлі',
   details: 'Детально',
   detailsAsOf: (time) => `Дані власників і пулів станом на ${time}`,
-  distribution: { rest: 'Решта', top10: 'Топ-10', top11to20: '11–20', top21to40: '21–40' },
+  distribution: {
+    rest: 'Решта',
+    top10: 'Топ-10',
+    top10All: 'Топ-10 усіх власників',
+    top11to20: '11–20',
+    top21to40: '21–40',
+  },
+  excluded: { burned: 'Спалено', issuer: 'Емітент', poolsAndExchanges: 'Пули й біржі' },
   gtScore: 'GT Score',
   gtScoreParts: {
     holders: 'Власники',
@@ -154,7 +171,7 @@ const UK: MarketCopy = {
   holders: 'Власники',
   holdersChartLabel: (summary, from, to) => `Власники ${summary}: від ${from} до ${to}`,
   holdersInfo:
-    'Гаманці, що тримають найбільше цього токена, і їхня частка від усіх токенів; біржі й протоколи названо, коли це відомо.',
+    'Гаманці, що тримають найбільше цього токена, і їхня частка від усіх токенів; біржі й протоколи названо, коли це відомо. Сигнал «Топ-10 власників» не рахує пули, біржі, емітента регульованого токена й спалені токени; їхню частку показано окремо.',
   in24h: 'за добу',
   largestHolders: 'Найбільші власники',
   level: { caution: 'Увага', danger: 'Ризик', ok: 'Норма', unknown: 'Не враховано' },
@@ -195,7 +212,7 @@ const UK: MarketCopy = {
   unavailable: 'Дані ринку зараз недоступні.',
   unnamedToken: 'Токен без назви',
   volume24h: 'Обсяг за добу',
-  holderKinds: { burn: 'Спалено', pool: 'Пул ліквідності', wallet: 'Гаманець' },
+  holderKinds: { burn: 'Спалено', issuer: 'Емітент', pool: 'Пул ліквідності', wallet: 'Гаманець' },
 }
 
 export const MARKET_COPY: Record<UiLanguage, MarketCopy> = { en: EN, uk: UK }

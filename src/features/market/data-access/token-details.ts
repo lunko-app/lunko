@@ -9,6 +9,7 @@ import {
   type EdgeAnswer,
 } from '@/features/market/data-access/market-edge'
 import type { TokenPool } from '@/features/market/data-access/token-card'
+import { isIssuerAccount } from '@/features/market/util/regulated-issuers'
 
 // "Details" of a Living Card (P-17): the largest holders, the number of holders over time and the
 // locked share of the largest pools, read through Lunko Edge. Holder data at the provider is in
@@ -16,7 +17,14 @@ import type { TokenPool } from '@/features/market/data-access/token-card'
 // no screen can show one or match it to a LUNKO @name.
 
 /** A holder without a real name: the screen words the kind in the reader's language. */
-export type HolderKind = 'wallet' | 'pool' | 'burn'
+export type HolderKind = 'wallet' | 'pool' | 'burn' | 'issuer'
+
+/**
+ * Why a holder is not an ordinary one, so the top-10 signal leaves it out (A-11): a liquidity pool,
+ * an exchange or custodian holding tokens for many people, a regulated issuer holding its own supply,
+ * or a burn address. Every holder the provider does not label stays an ordinary one.
+ */
+export type HolderRole = 'pool' | 'exchange' | 'issuer' | 'burn'
 
 /** What a holder is called: a kind, or the exchange's or protocol's own name as the provider gives it. */
 export type HolderLabel = { kind: HolderKind } | { name: string }
@@ -26,6 +34,14 @@ export interface TopHolder {
   label: HolderLabel
   /** Share of the total supply, %. */
   sharePercent: number | null
+  /** Null for an ordinary holder. */
+  role: HolderRole | null
+}
+
+/** What tells a holder's role apart: the token, and the addresses of its pools that the card knows. */
+export interface HolderContext {
+  mint: string
+  pools: ReadonlySet<string>
 }
 
 export type HoldersRange = '7' | '30' | 'max'
@@ -52,6 +68,11 @@ const ADDRESS_LIKE = /[1-9A-HJ-NP-Za-km-z]{32,44}/
 /** Words of a pool's own accounts: "LP", "Pool Authority", "Raydium Authority V4", "Vault". */
 const POOL_WORDS = /\b(lp|pool|amm|liquidity|authority|vault|bonding curve)\b/i
 const BURN_WORDS = /\b(burn|burned|burnt|dead|incinerator)\b/i
+/** Exchanges and custodians by the names the provider labels them with: they hold tokens for many people. */
+const EXCHANGE_WORDS =
+  /\b(binance|coinbase|kraken|okx|okex|bybit|bitget|kucoin|gate\.io|gate|htx|huobi|crypto\.com|mexc|upbit|bithumb|robinhood|gemini|bitfinex|bitstamp|bitpanda|bingx|bitvavo|whitebit|exchange|custody|custodian)\b/i
+/** Solana's burn address: tokens sent here can never move again. */
+const INCINERATOR = '1nc1nerator11111111111111111111111111111111'
 /** English words that name no one: a label made only of them, and digits, is a plain wallet. */
 const GENERIC_WORDS = new Set(
   'wallet team treasury dev developer deployer creator owner marketing reserve holder account main hot cold deposit user multisig staking stake rewards airdrop fee fees program contract unknown whale fund'.split(
@@ -77,15 +98,38 @@ export function holderLabel(label: unknown): HolderLabel {
   return { name: name.length > 32 ? name.slice(0, 31) + '…' : name }
 }
 
-export function toTopHolders(answer: EdgeAnswer): TopHolder[] {
+/**
+ * A holder's role (A-11): a regulated issuer's own account or one of the token's pools by address,
+ * else a pool, a burn address or an exchange by the provider's label; null for an ordinary holder.
+ */
+export function holderRole(label: unknown, address: string | null, context: HolderContext): HolderRole | null {
+  if (isIssuerAccount(context.mint, address)) return 'issuer'
+  if (address !== null && context.pools.has(address)) return 'pool'
+  const text = textOf(label) ?? ''
+  if (POOL_WORDS.test(text)) return 'pool'
+  if (BURN_WORDS.test(text) || address === INCINERATOR) return 'burn'
+  if (EXCHANGE_WORDS.test(text)) return 'exchange'
+  return null
+}
+
+const NO_CONTEXT: HolderContext = { mint: '', pools: new Set() }
+
+/**
+ * The largest holders by rank, each with its role. A holder the provider leaves unnamed is shown by
+ * its role when it has one ("Liquidity pool", "Issuer"); its address is used here and then dropped.
+ */
+export function toTopHolders(answer: EdgeAnswer, context: HolderContext = NO_CONTEXT): TopHolder[] {
   // A token without holder data comes back as `{ data: [] }`.
   const holders = arrayOf(objectOf(objectOf(objectOf(answer.data).data).attributes).holders).map(objectOf)
   return holders
     .flatMap((holder): TopHolder[] => {
       const rank = numberOf(holder.rank)
-      return rank === null
-        ? []
-        : [{ label: holderLabel(holder.label), rank, sharePercent: numberOf(holder.percentage) }]
+      if (rank === null) return []
+      const role = holderRole(holder.label, textOf(holder.address), context)
+      const label = holderLabel(holder.label)
+      const shown: HolderLabel =
+        'kind' in label && label.kind === 'wallet' && role !== null && role !== 'exchange' ? { kind: role } : label
+      return [{ label: shown, rank, role, sharePercent: numberOf(holder.percentage) }]
     })
     .sort((a, b) => a.rank - b.rank)
     .slice(0, MAX_HOLDERS)
@@ -157,14 +201,17 @@ export function poolAddresses(pools: TokenPool[]): string[] {
 // Edge keeps holder and lock data for an hour; a failed beta answer is retried once, then "No data".
 const DETAIL_QUERY = { retry: 1, staleTime: 5 * 60_000 } as const
 
-export function useTopHolders(mint: string) {
+/** The holder list when the card came without it; the card's own pools tell pools apart. */
+export function useTopHolders(mint: string, pools: TokenPool[], enabled: boolean) {
+  const addresses = poolAddresses(pools)
   return useQuery({
     ...DETAIL_QUERY,
+    enabled,
     queryFn: async () => {
       const answer = await getEdge(`/market/token/solana/${mint}/holders`)
-      return { asOf: answer.asOf, holders: toTopHolders(answer) }
+      return { asOf: answer.asOf, holders: toTopHolders(answer, { mint, pools: new Set(addresses) }) }
     },
-    queryKey: ['token-holders', mint],
+    queryKey: ['token-holders', mint, addresses.join(',')],
   })
 }
 

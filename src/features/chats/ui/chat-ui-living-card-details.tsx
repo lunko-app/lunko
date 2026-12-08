@@ -26,7 +26,7 @@ import {
   formatUsd,
   noData,
 } from '@/features/market/util/format'
-import { liquidityOf } from '@/features/market/util/risk-signals'
+import { holderConcentration, liquidityOf } from '@/features/market/util/risk-signals'
 import { holdersChange } from '@/features/market/util/holders-chart'
 import { type UiLanguage, useCopy, useUiLanguage } from '@/i18n/language'
 import { Button } from '@/ui/button'
@@ -50,11 +50,14 @@ export function ChatUiLivingCardDetails({ card, marketCap = true }: { card: Toke
   const copy = useCopy(MARKET_COPY)
   const lang = useUiLanguage()
   const [range, setRange] = useState<HoldersRange>('7')
-  const holders = useTopHolders(card.mint)
+  // The card brings the holder list its top-10 signal read; only a card without it asks again.
+  const fetched = useTopHolders(card.mint, card.pools, card.holderList === null)
+  const holders = card.holderList ?? fetched.data
+  const holdersPending = card.holderList === null && fetched.isPending
   const chart = useHoldersChart(card.mint, range)
   const locks = usePoolLocks(card.pools)
   // Holder and lock data can be older than the card's prices: then the section says so.
-  const detailsAsOf = [holders.data?.asOf, chart.data?.asOf, locks.data?.asOf]
+  const detailsAsOf = [holders?.asOf, chart.data?.asOf, locks.data?.asOf]
     .filter((time): time is string => time !== undefined)
     .reduce<string | null>((oldest, time) => (oldest === null ? time : olderAsOf(oldest, time)), null)
 
@@ -81,12 +84,13 @@ export function ChatUiLivingCardDetails({ card, marketCap = true }: { card: Toke
           shownRange={chart.data?.range ?? range}
         />
         <Distribution card={card} copy={copy} lang={lang} />
+        <ExcludedShares card={card} copy={copy} lang={lang} />
       </Well>
 
       {/* A block with nothing to show is left out rather than shown empty. */}
-      {holders.isPending || (holders.data?.holders.length ?? 0) > 0 ? (
+      {holdersPending || (holders?.holders.length ?? 0) > 0 ? (
         <Well style={styles.section}>
-          <LargestHolders copy={copy} holders={holders.data?.holders ?? []} lang={lang} pending={holders.isPending} />
+          <LargestHolders copy={copy} holders={holders?.holders ?? []} lang={lang} pending={holdersPending} />
         </Well>
       ) : null}
 
@@ -172,11 +176,20 @@ function HoldersTrend({
   )
 }
 
-/** One stacked bar of the holder distribution (top 10 · 11–20 · 21–40 · everyone else) with a legend. */
+/**
+ * One stacked bar of the holder distribution (top 10 · 11–20 · 21–40 · everyone else) with a legend,
+ * one line each. The bar counts every holder: when the top-10 signal counts only ordinary holders,
+ * the legend says "all holders", so the two numbers on the card never read as one.
+ */
 function Distribution({ card, copy, lang }: { card: TokenCardData; copy: MarketCopy; lang: UiLanguage }) {
   const palette = usePalette()
+  const { ordinary } = holderConcentration(card)
   const parts = [
-    { color: palette.accents.iris.fill, label: copy.distribution.top10, value: card.holders.top10 },
+    {
+      color: palette.accents.iris.fill,
+      label: ordinary ? copy.distribution.top10All : copy.distribution.top10,
+      value: card.holders.top10,
+    },
     { color: palette.accents.pulse.fill, label: copy.distribution.top11to20, value: card.holders.top11to20 },
     { color: palette.accents.sun.fill, label: copy.distribution.top21to40, value: card.holders.top21to40 },
     { color: palette.accents.quiet.fill, label: copy.distribution.rest, value: card.holders.rest },
@@ -206,6 +219,36 @@ function Distribution({ card, copy, lang }: { card: TokenCardData; copy: MarketC
           </View>
         ))}
       </View>
+    </View>
+  )
+}
+
+/**
+ * What the top-10 signal left out among the listed holders (calibration v0.2): pools and exchanges,
+ * the issuer of a regulated token, burned tokens, each on its own line when it holds anything. It
+ * shows why the signal's top 10 can be lower than the distribution's, which counts every holder.
+ */
+function ExcludedShares({ card, copy, lang }: { card: TokenCardData; copy: MarketCopy; lang: UiLanguage }) {
+  const { excluded } = holderConcentration(card)
+  if (excluded === null) return null
+  const rows = [
+    { label: copy.excluded.poolsAndExchanges, value: excluded.poolsAndExchanges },
+    { label: copy.excluded.issuer, value: excluded.issuer },
+    { label: copy.excluded.burned, value: excluded.burned },
+  ].filter((row) => row.value > 0)
+  if (rows.length === 0) return null
+  return (
+    <View style={styles.excluded}>
+      {rows.map((row) => (
+        <View key={row.label} style={styles.excludedRow}>
+          <Txt numberOfLines={1} style={styles.flex} tone="secondary" variant="footnote">
+            {row.label}
+          </Txt>
+          <Txt tabular variant="footnote" weight={700}>
+            {formatPercent(row.value, lang)}
+          </Txt>
+        </View>
+      ))}
     </View>
   )
 }
@@ -366,14 +409,16 @@ const styles = StyleSheet.create({
   details: { gap: space[3] },
   distribution: { gap: space[3] },
   dot: { borderRadius: 4, height: 8, width: 8 },
+  excluded: { gap: space[1] },
+  excludedRow: { alignItems: 'center', flexDirection: 'row', gap: space[2] },
   fact: { flex: 1, gap: 2 },
   facts: { flexDirection: 'row', gap: space[3] },
   fill: { borderRadius: radius.pill, height: 8 },
   flex: { flex: 1 },
   headRow: { alignItems: 'center', flexDirection: 'row', gap: space[2] },
   holder: { alignItems: 'center', flexDirection: 'row', gap: space[3], minHeight: 28 },
-  legend: { columnGap: space[4], flexDirection: 'row', flexWrap: 'wrap', rowGap: space[2] },
-  legendItem: { alignItems: 'center', flexDirection: 'row', gap: space[2], width: '46%' },
+  legend: { gap: space[2] },
+  legendItem: { alignItems: 'center', flexDirection: 'row', gap: space[2] },
   pool: { gap: 2, paddingTop: space[1] },
   rank: { width: 22 },
   section: { gap: space[2] + 2, padding: space[4] },

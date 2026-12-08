@@ -1,5 +1,6 @@
 import { describe, expect, it } from '@jest/globals'
 import type { TokenCardData, TokenPool } from '@/features/market/data-access/token-card'
+import type { HolderRole, TopHolder } from '@/features/market/data-access/token-details'
 
 import { formatAge, formatPercent, formatScore, formatUsd } from './format'
 import {
@@ -7,6 +8,7 @@ import {
   cardState,
   cardStateText,
   explainCard,
+  holderConcentration,
   liquidityOf,
   RISK_THRESHOLDS,
   riskSignals,
@@ -43,6 +45,7 @@ const calm: TokenCardData = {
   freezeAuthority: 'renounced',
   gtScore: 75.58,
   gtScoreParts: { holders: 68.75, info: 100, pool: 62.857, transaction: 80 },
+  holderList: null,
   holders: { count: 1_015_134, rest: 38.09, top10: 40.78, top11to20: 9.77, top21to40: 11.36 },
   holdersSeenBy: '2024-10-14T00:00:00.000Z',
   honeypot: 'no',
@@ -284,7 +287,8 @@ describe('risk engine (A-11, thresholds v0.2)', () => {
     expect(signals).toHaveLength(8)
     for (const item of signals) {
       expect(item).toMatchObject({ missing: true, value: 'No data' })
-      if (item.id === 'honeypot') {
+      // A honeypot check or a developer share without a result is not counted (calibration v0.2).
+      if (item.id === 'honeypot' || item.id === 'developer') {
         expect(item.level).toBe('unknown')
       } else {
         expect(item.level).toBe('caution')
@@ -378,9 +382,7 @@ describe('explanation (templates, two sentences)', () => {
 
   it('says when data is missing instead of inventing a reason, and leaves out a check without a result', () => {
     const card = { ...calm, developerSharePercent: null, gtScore: null, honeypot: null }
-    expect(explainCard(card, riskSignals(card))[1]).toBe(
-      'Little data on GT Score and developer share, so read the signals with care.',
-    )
+    expect(explainCard(card, riskSignals(card))[1]).toBe('Little data on GT Score, so read the signals with care.')
   })
 
   it('says a calm card had a check without a result, rather than keep quiet about it', () => {
@@ -437,8 +439,8 @@ describe('Ukrainian words (the same rules)', () => {
     const en = riskSignals(card)
     const uk = riskSignals(card, 'uk')
     expect(uk.map((item) => item.level)).toEqual(en.map((item) => item.level))
-    expect(signal(card, 'developer', 'uk')).toMatchObject({ missing: true, value: 'Немає даних' })
-    expect(signal(card, 'developer', 'uk').note).toMatch(/^Мало даних: /)
+    expect(signal(card, 'developer', 'uk')).toMatchObject({ level: 'unknown', missing: true, value: 'Немає даних' })
+    expect(signal(card, 'developer', 'uk').note).toBe('Даних про частку розробника немає, тож її не враховано')
     expect(signal(card, 'honeypot', 'uk')).toMatchObject({ level: 'unknown', value: 'Немає даних' })
   })
 
@@ -475,9 +477,9 @@ describe('Ukrainian words (the same rules)', () => {
   it('names the strongest signal and missing data in Ukrainian', () => {
     const young = agedCard(3 * DAY)
     expect(explainCard(young, riskSignals(young, 'uk'), 'uk')[1]).toBe('Новий токен: на ринку 3+ дн.')
-    const card = { ...calm, developerSharePercent: null, honeypot: null }
+    const card = { ...calm, developerSharePercent: null, gtScore: null, honeypot: null }
     expect(explainCard(card, riskSignals(card, 'uk'), 'uk')[1]).toBe(
-      'Для частини перевірок мало даних (частка розробника), тож читай сигнали уважно.',
+      'Для частини перевірок мало даних (GT Score), тож читай сигнали уважно.',
     )
   })
 
@@ -493,6 +495,159 @@ describe('Ukrainian words (the same rules)', () => {
     })
     texts.push(cardStateText('calm', 'uk'), cardStateText('caution', 'uk'), cardStateText('danger', 'uk'))
     expect(texts.join(' ')).not.toMatch(/безпечн|перевірен|аудит|надійн|скам/i)
+  })
+})
+
+// Calibration v0.2 (08.12): the top-10 share counts ordinary holders; a missing developer share is not
+// counted; native SOL has no developer row. The four tokens are as Lunko Edge gave them on 08.12.
+describe('calibration v0.2 on four tokens of 08.12', () => {
+  const ROLES: Record<string, HolderRole> = { b: 'burn', e: 'exchange', i: 'issuer', p: 'pool' }
+  /** The largest holders by rank: "30.3479p" is a pool with 30.3479 %, a bare number an ordinary holder. */
+  const listed = (spec: string): { asOf: string; holders: TopHolder[] } => ({
+    asOf: AS_OF,
+    holders: spec.split(' ').map((item, index) => {
+      const role = ROLES[item.at(-1) ?? ''] ?? null
+      return {
+        label: { kind: 'wallet' },
+        rank: index + 1,
+        role,
+        sharePercent: Number(role === null ? item : item.slice(0, -1)),
+      }
+    }),
+  })
+  const token = (overrides: Partial<TokenCardData>): TokenCardData => ({
+    ...calm,
+    developerSharePercent: null,
+    honeypot: null,
+    ...overrides,
+  })
+  const usdc = token({
+    freezeAuthority: 'active',
+    gtScore: 79.22,
+    holderList: listed(
+      '14.6143 14.0138 1.8164 1.7014 1.4994 1.2363 1.1909 1.1692 1.0070 0.8492 0.8346 0.6454 0.6113 0.5274 0.4784',
+    ),
+    holders: { ...calm.holders, count: 9_679_053, top10: 39.0979 },
+    mint: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',
+    mintAuthority: 'active',
+    name: 'USD Coin',
+    pairedLiquidity: { pools: 6, usd: 22_330_000 },
+    symbol: 'USDC',
+  })
+  const sol = token({
+    gtScore: 89.61,
+    holderList: listed(
+      '30.3479p 9.2089 3.6307 3.3758 2.7521 2.6133 2.0490 1.9803 1.7541 1.4902p 1.0028 0.6495p 0.5794 0.4992p 0.4334 0.3397 0.3058p',
+    ),
+    holders: { ...calm.holders, count: 4_367_773, top10: 59.2263 },
+    mint: 'So11111111111111111111111111111111111111112',
+    name: 'Wrapped SOL',
+    pairedLiquidity: { pools: 5, usd: 3_230_000 },
+    symbol: 'SOL',
+  })
+  const wif = token({
+    developerSharePercent: 0,
+    gtScore: 84,
+    holderList: listed(
+      '17.6092 10.9229 4.0047 2.2918 2.2573 1.7238 1.7069 1.5814 1.4010p 1.3679 1.3207 1.3176 1.3157 1.1311 1.0422',
+    ),
+    holders: { ...calm.holders, count: 264_981, top10: 44.8669 },
+    mint: 'EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm',
+    name: 'dogwifhat',
+    pairedLiquidity: { pools: 3, usd: 1_720_000 },
+    symbol: '$WIF',
+  })
+  const aaplx = token({
+    developerSharePercent: 0,
+    freezeAuthority: 'active',
+    gtScore: 65.3,
+    holderList: listed(
+      '78.5376i 6.0688 3.0924 2.2715 0.9034 0.8732 0.8588 0.6673 0.5320 0.5264 0.3736 0.2568 0.2382 0.2011p 0.1842 0.1741 0.1735p',
+    ),
+    holders: { ...calm.holders, count: 54_859, top10: 94.3314 },
+    mint: 'XsbEhLAtcf6HdfpFZ5xEMdqW8nfAvcsP5bdudRLJzJp',
+    mintAuthority: 'active',
+    name: 'Apple xStock',
+    pairedLiquidity: { pools: 3, usd: 422_600 },
+    symbol: 'AAPLx',
+  })
+  const state = (card: TokenCardData) => cardState(riskSignals(card))
+
+  it('reads USDC and AAPLx as worth a look, SOL and WIF as calm', () => {
+    expect([usdc, aaplx, sol, wif].map(state)).toEqual(['caution', 'caution', 'calm', 'calm'])
+    expect(cardStateText(state(usdc), 'uk')).toBe('Деякі сигнали варто перевірити')
+    expect(cardStateText(state(sol), 'uk')).toBe('Помітних сигналів ризику немає')
+  })
+
+  it('adds up the 10 largest ordinary holders: pools and the issuer are left out, an unlabelled holder stays', () => {
+    expect([usdc, sol, wif, aaplx].map((card) => signal(card, 'concentration').value)).toEqual([
+      '39.1%',
+      '28.9%',
+      '44.8%',
+      '16.2%',
+    ])
+    expect(holderConcentration(sol)).toMatchObject({ ordinary: true })
+    expect(holderConcentration(aaplx).excluded).toEqual({
+      burned: 0,
+      issuer: 78.5376,
+      poolsAndExchanges: expect.closeTo(0.3746, 4),
+    })
+    expect(signal(sol, 'concentration', 'uk').note).toBe(
+      `10 найбільших власників, крім пулів і бірж, мають ${formatPercent(28.9464, 'uk')} усіх токенів`,
+    )
+    expect(signal(aaplx, 'concentration', 'uk').note).toBe(
+      `10 найбільших власників, крім пулів, бірж і емітента, мають ${formatPercent(16.1674, 'uk')} усіх токенів`,
+    )
+  })
+
+  it("keeps a regulated issuer's issue and freeze rights as a caution that says why", () => {
+    for (const card of [usdc, aaplx]) {
+      expect(signal(card, 'mint').level).toBe('caution')
+      expect(signal(card, 'freeze', 'uk')).toMatchObject({
+        level: 'caution',
+        note: 'Емітент може заморозити токен. Так працюють регульовані стейблкоїни й токенізовані акції',
+      })
+    }
+  })
+
+  it('shows a missing developer share grey, "No data · Not counted", and leaves the state alone', () => {
+    expect(signal(usdc, 'developer')).toMatchObject({ level: 'unknown', missing: true, value: 'No data' })
+    expect(state({ ...wif, developerSharePercent: null })).toBe('calm')
+  })
+
+  it('gives native SOL no developer row', () => {
+    expect(riskSignals(sol).map((item) => item.id)).not.toContain('developer')
+    expect(riskSignals(sol)).toHaveLength(7)
+    expect(riskSignals(wif).map((item) => item.id)).toContain('developer')
+  })
+
+  it("falls back to the provider's own top-10 share without the list or with a share missing", () => {
+    const without = { ...sol, holderList: null }
+    expect(signal(without, 'concentration')).toMatchObject({
+      label: 'Top 10, all holders',
+      level: 'caution',
+      note: 'The 10 largest holders have 59.2% of the supply and can move the price',
+      value: '59.2%',
+    })
+    // The number on the card always says what it counts: every holder here, ordinary holders with the list.
+    expect(signal(without, 'concentration', 'uk').label).toBe('Топ-10 усіх власників')
+    expect(signal(sol, 'concentration').label).toBe('Top 10 holders')
+    expect(signal(sol, 'concentration', 'uk').label).toBe('Топ-10 власників')
+    const gap = {
+      ...sol,
+      holderList: { asOf: AS_OF, holders: [{ ...sol.holderList!.holders[1]!, sharePercent: null }] },
+    }
+    expect(holderConcentration(gap)).toMatchObject({ excluded: null, ordinary: false, top10: 59.2263 })
+    expect(holderConcentration({ ...sol, holderList: { asOf: AS_OF, holders: [] } }).ordinary).toBe(false)
+  })
+
+  it('leaves burned tokens and exchanges out of the top 10 too', () => {
+    const card = token({ holderList: listed('40b 20e 5 4 3 2 1 1 1 1 1 1 1') })
+    expect(holderConcentration(card)).toMatchObject({
+      excluded: { burned: 40, issuer: 0, poolsAndExchanges: 20 },
+      top10: 20,
+    })
+    expect(signal(card, 'concentration').level).toBe('ok')
   })
 })
 

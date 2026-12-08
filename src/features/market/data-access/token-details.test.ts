@@ -1,6 +1,14 @@
 import { describe, expect, it, jest } from '@jest/globals'
 import type { TokenPool } from './token-card'
-import { holderLabel, lockedShare, poolAddresses, toHoldersPoints, toPoolLocks, toTopHolders } from './token-details'
+import {
+  holderLabel,
+  holderRole,
+  lockedShare,
+  poolAddresses,
+  toHoldersPoints,
+  toPoolLocks,
+  toTopHolders,
+} from './token-details'
 
 // The app config needs the Expo manifest; these tests only read data shapes.
 jest.mock('@/core/config', () => ({ EDGE_URL: 'http://edge.test', MARKET_EDGE_URL: 'http://edge.test' }))
@@ -46,13 +54,13 @@ describe('top holders', () => {
     },
   }
 
-  it('keeps rank, a kind or a real name and the share, ordered by rank', () => {
+  it('keeps rank, a kind or a real name, the share and the role, ordered by rank', () => {
     expect(toTopHolders(answer)).toEqual([
-      { label: { kind: 'wallet' }, rank: 1, sharePercent: 31.0041 },
-      { label: { kind: 'wallet' }, rank: 2, sharePercent: 8.7543 },
-      { label: { kind: 'pool' }, rank: 3, sharePercent: 4.1 },
-      { label: { kind: 'wallet' }, rank: 4, sharePercent: 2.2 },
-      { label: { name: 'Binance' }, rank: 5, sharePercent: 1.9 },
+      { label: { kind: 'wallet' }, rank: 1, role: null, sharePercent: 31.0041 },
+      { label: { kind: 'wallet' }, rank: 2, role: null, sharePercent: 8.7543 },
+      { label: { kind: 'pool' }, rank: 3, role: 'pool', sharePercent: 4.1 },
+      { label: { kind: 'wallet' }, rank: 4, role: null, sharePercent: 2.2 },
+      { label: { name: 'Binance' }, rank: 5, role: 'exchange', sharePercent: 1.9 },
     ])
   })
 
@@ -92,6 +100,67 @@ describe('top holders', () => {
     const long = holderLabel('A Very Long Exchange Name That Goes On And On')
     expect('name' in long && long.name.length).toBe(32)
     expect('name' in long && long.name.endsWith('…')).toBe(true)
+  })
+
+  // Calibration v0.2 (08.12): the top-10 signal counts ordinary holders only.
+  describe('roles for the top-10 signal', () => {
+    const AAPLX = 'XsbEhLAtcf6HdfpFZ5xEMdqW8nfAvcsP5bdudRLJzJp'
+    const WIF = 'EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm'
+    // xStocks' scaled-amount authority: AAPLx's largest holder on 08.12 (78.5 %), with no label.
+    const XSTOCKS = 'S7vYFFWH6BjJyEsdrPQpqpYTqLTrPRK6KW3VwsJuRaS'
+    const token = (mint: string) => ({ mint, pools: new Set([POOL_A]) })
+
+    it('takes pools, burn addresses and exchanges from the label', () => {
+      for (const label of ['LP', 'Pool Authority', 'Raydium Authority V4', 'Pump.fun Bonding Curve'])
+        expect(holderRole(label, wallet(1), token(WIF))).toBe('pool')
+      for (const label of ['Burn', 'Dead Wallet']) expect(holderRole(label, wallet(1), token(WIF))).toBe('burn')
+      for (const label of ['Binance Hot Wallet 2', 'Coinbase Prime Custody', 'OKX', 'Kraken', 'Crypto.com 3'])
+        expect(holderRole(label, wallet(1), token(WIF))).toBe('exchange')
+      expect(holderRole(null, '1nc1nerator11111111111111111111111111111111', token(WIF))).toBe('burn')
+    })
+
+    it('keeps every holder the provider does not label, and plain names, as ordinary', () => {
+      for (const label of [null, '', '1', 'Wallet 3', 'Team Wallet', 'Dev', 'Jupiter', 'Wintermute'])
+        expect(holderRole(label, wallet(1), token(WIF))).toBeNull()
+    })
+
+    it("knows a pool by the card's pool addresses even without a label", () => {
+      expect(holderRole(null, POOL_A, token(WIF))).toBe('pool')
+      expect(holderRole(null, POOL_B, token(WIF))).toBeNull()
+    })
+
+    it("leaves a regulated issuer's own account out only on its regulated token", () => {
+      expect(holderRole(null, XSTOCKS, token(AAPLX))).toBe('issuer')
+      // On any other token the same account is a holder like everyone else.
+      expect(holderRole(null, XSTOCKS, token(WIF))).toBeNull()
+    })
+
+    it('shows an unnamed holder by its role, and drops the address', () => {
+      const listed = {
+        ...answer,
+        data: {
+          data: {
+            attributes: {
+              holders: [
+                { ...holder(1, null, '78.5376'), address: XSTOCKS },
+                { ...holder(2, null, '6.0688') },
+                { ...holder(14, 'LP', '0.2011'), address: POOL_A },
+                { ...holder(15, null, '0.1735'), address: POOL_A },
+              ],
+            },
+          },
+        },
+      }
+      const holders = toTopHolders(listed, token(AAPLX))
+      expect(holders.map((item) => [item.rank, item.label, item.role])).toEqual([
+        [1, { kind: 'issuer' }, 'issuer'],
+        [2, { kind: 'wallet' }, null],
+        [14, { kind: 'pool' }, 'pool'],
+        [15, { kind: 'pool' }, 'pool'],
+      ])
+      expect(JSON.stringify(holders)).not.toContain(XSTOCKS)
+      expect(JSON.stringify(holders)).not.toContain(POOL_A)
+    })
   })
 
   it('shows at most 40 holders', () => {

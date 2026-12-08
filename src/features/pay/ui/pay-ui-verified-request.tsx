@@ -3,7 +3,7 @@ import { useMobileWallet } from '@wallet-ui/react-native-kit'
 import { useEffect, useRef, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 
-import { fetchSeekerIdentity, isWalletBoundTo } from '@/features/account/data-access/edge-account'
+import { EdgeUnreachableError, fetchSeekerIdentity, isWalletBoundTo } from '@/features/account/data-access/edge-account'
 import { BotPill } from '@/features/chats/ui/chat-ui-bot-pill'
 import { waitForConfirmation } from '@/features/chats/util/practice-receipt'
 import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
@@ -99,6 +99,8 @@ export function PayUiVerifiedRequest({
     : checkRequest(
         {
           bound: bound.isError ? null : (bound.data ?? null),
+          // A request that never reached Edge is the phone being offline, not Edge refusing.
+          offline: bound.error instanceof EdgeUnreachableError,
           currentSkr: request.skr === undefined || skr.isError ? undefined : (skr.data?.skr ?? null),
           expired,
           handle: request.handle,

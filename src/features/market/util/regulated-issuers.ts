@@ -245,3 +245,32 @@ export const TOKENIZED_STOCKS: ReadonlySet<string> = new Set([
 export function isRegulatedIssuer(mint: string): boolean {
   return REGULATED_STABLECOINS.has(mint) || TOKENIZED_STOCKS.has(mint)
 }
+
+/**
+ * The issuers' own accounts, by address: the authorities their mints share, read on chain on
+ * 2026-12-08 (`getMultipleAccounts`, jsonParsed, every mint above). The provider labels none of
+ * them. xStocks' scaled-amount authority is the largest holder of 20 of its 21 stocks (AAPLx
+ * 78.5 %, TSLAx 40.2 %); Tether's authority is USDT's 4th. Backpack's per-mint authorities are left
+ * out: none of them was among the largest holders.
+ */
+export const ISSUER_ACCOUNTS: ReadonlyMap<string, string> = new Map([
+  ['BJE5MMbqXjVwjAF7oxwPYXnTXDyspzZyt4vwenNw5ruG', 'Circle'], // USDC mint
+  ['7dGbd2QZcCKcTndnHcTL8q7SMVXAkp688NTQYwrRCrar', 'Circle'], // USDC freeze
+  ['Q6XprfkF8RQQKoQVG33xT88H7wi8Uk1B1CC7YAs69Gi', 'Tether'], // USDT mint and freeze
+  ['DRXA1H9SjZPyPCEeuAWpfwk8GqVW6dZsKFAtdfpFwApX', 'Paxos'], // PYUSD mint
+  ['2apBGMsS6ti9RyF5TwQTDswXBWskiJP2LD4cUEDqYJjk', 'Paxos'], // PYUSD freeze, permanent delegate
+  ['2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a', 'Backpack'], // freeze, permanent delegate (194 mints)
+  ['7pt9tkctJPK7PPNQJ77GKg8ZffSF6QxoMiCFYHxrtaCj', 'xStocks'], // mint (21 mints)
+  ['JDq14BWvqCRFNu1krb12bcRpbGtJZ1FLEakMw6FdxJNs', 'xStocks'], // freeze, pause
+  ['5aMNNLQJwAEeoemTEMkv5NVjqKwvvefRYCQ5Z67HFvEq', 'xStocks'], // permanent delegate, metadata
+  ['S7vYFFWH6BjJyEsdrPQpqpYTqLTrPRK6KW3VwsJuRaS', 'xStocks'], // scaled amount
+])
+
+/**
+ * Whether a holder of this mint is a regulated issuer holding its own supply, not a holder in the
+ * market. On any other token the same account counts like everyone else: a developer who keeps a
+ * mint right and most of the supply is the very risk the top-10 signal is for.
+ */
+export function isIssuerAccount(mint: string, address: string | null): boolean {
+  return address !== null && isRegulatedIssuer(mint) && ISSUER_ACCOUNTS.has(address)
+}
