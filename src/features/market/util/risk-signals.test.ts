@@ -15,6 +15,7 @@ import {
   type RiskSignal,
   type SignalId,
 } from './risk-signals'
+import { TOKENIZED_STOCKS } from './regulated-issuers'
 
 const AS_OF = '2026-12-06T02:02:50.562Z'
 const HOUR = 3_600_000
@@ -26,6 +27,7 @@ const pool = (overrides: Partial<TokenPool> = {}): TokenPool => ({
   createdAt: '2026-05-01T00:00:04Z',
   dex: 'orca',
   liquidityUsd: 186_442,
+  money: null,
   name: 'Bonk / SOL',
   sells24h: 9133,
   volume24hUsd: 317_080,
@@ -49,7 +51,7 @@ const calm: TokenCardData = {
   mint: 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263',
   mintAuthority: 'renounced',
   name: 'Bonk',
-  pairedLiquidity: null,
+  pairedLiquidity: { pools: 2, usd: 1_280_079.39 },
   pools: [pool(), pool({ createdAt: '2026-05-01T01:00:00Z', liquidityUsd: 61_063, name: 'Bonk / USDC' })],
   priceUsd: 0.000001765,
   symbol: 'Bonk',
@@ -116,7 +118,7 @@ describe('risk engine (A-11, thresholds v0.2)', () => {
   })
 
   it("grades the token's liquidity across all pools: caution under $10K, danger under $1K", () => {
-    const liquidity = (liquidityUsd: number) => ({ ...calm, liquidityUsd })
+    const liquidity = (usd: number) => ({ ...calm, pairedLiquidity: { pools: 1, usd } })
     expect(level(liquidity(999.99), 'liquidity')).toBe('danger')
     expect(level(liquidity(1_000), 'liquidity')).toBe('caution')
     expect(level(liquidity(9_999.99), 'liquidity')).toBe('caution')
@@ -124,17 +126,17 @@ describe('risk engine (A-11, thresholds v0.2)', () => {
     // The shown amount never rounds up across the threshold.
     expect(signal(liquidity(9_999.99), 'liquidity').value).toBe('$9.9K')
     expect(signal(liquidity(999.99), 'liquidity').note).toBe(
-      'Its pools hold only $999.99 of this token: even a small trade can move the price a lot',
+      'Its pools hold only $999.99 of SOL, USDC and USDT: even a small trade can move the price a lot',
     )
   })
 
-  it('reads the total across pools, not one pool', () => {
-    // A pool priced off a token with a wrong price can look huge; the token's own total stays honest.
-    const thin = { ...calm, liquidityUsd: 6_200, pools: [pool({ liquidityUsd: 5_900_000_000 })] }
+  it('reads the money across pools, not one pool', () => {
+    // A pool priced off a token with a wrong price can look huge; the money against the token stays honest.
+    const thin = { ...calm, pairedLiquidity: { pools: 1, usd: 6_200 }, pools: [pool({ liquidityUsd: 5_900_000_000 })] }
     expect(signal(thin, 'liquidity')).toMatchObject({ level: 'caution', value: '$6.2K' })
     const spread = {
       ...calm,
-      liquidityUsd: 40_000,
+      pairedLiquidity: { pools: 2, usd: 40_000 },
       pools: [pool({ liquidityUsd: 4_000 }), pool({ liquidityUsd: 2_500 })],
     }
     expect(signal(spread, 'liquidity')).toMatchObject({ level: 'ok', value: '$40.0K' })
@@ -160,6 +162,50 @@ describe('risk engine (A-11, thresholds v0.2)', () => {
     expect(cardState(riskSignals({ ...calm, mintAuthority: 'active' }))).toBe('caution')
     expect(level({ ...calm, freezeAuthority: 'active' }, 'freeze')).toBe('danger')
     expect(cardState(riskSignals({ ...calm, freezeAuthority: 'active' }))).toBe('danger')
+  })
+
+  // Regulated stablecoins and tokenized stocks: their issuers freeze by design, matched by mint.
+  it('makes a regulated issuer’s freeze right a caution, in plain words', () => {
+    const regulated = [
+      'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v', // USDC
+      'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB', // USDT
+      '2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo', // PYUSD
+      'AAPLEDt8RpzPgXyhvFzkMBofvFSQw9gpeMCoUdPdLnB8', // AAPL, Backpack
+      'XsbEhLAtcf6HdfpFZ5xEMdqW8nfAvcsP5bdudRLJzJp', // AAPL, xStocks
+    ]
+    for (const mint of regulated) {
+      const card = { ...calm, freezeAuthority: 'active' as const, mint }
+      expect(level(card, 'freeze')).toBe('caution')
+      expect(cardState(riskSignals(card))).toBe('caution')
+      expect(signal(card, 'freeze').note).toBe(
+        'The issuer can freeze this token. Regulated stablecoins and tokenized stocks work this way',
+      )
+      expect(signal(card, 'freeze', 'uk').note).toBe(
+        'Емітент може заморозити токен. Так працюють регульовані стейблкоїни й токенізовані акції',
+      )
+      expect(explainCard(card, riskSignals(card))[1]).toBe(
+        'The issuer can freeze this token. Regulated stablecoins and tokenized stocks work this way.',
+      )
+    }
+    // A closed freeze right reads the same for everyone.
+    expect(level({ ...calm, mint: regulated[0] }, 'freeze')).toBe('ok')
+  })
+
+  it('knows the stocks the app trades by mint: DFlow’s list of 08.12', () => {
+    expect(TOKENIZED_STOCKS.size).toBe(215)
+    for (const mint of TOKENIZED_STOCKS) expect(mint).toMatch(/^[1-9A-HJ-NP-Za-km-z]{32,44}$/)
+  })
+
+  it('keeps the freeze right a danger for a token that only takes a regulated name', () => {
+    const fake = {
+      ...calm,
+      freezeAuthority: 'active' as const,
+      mint: 'FakeUsdc11111111111111111111111111111111111',
+      name: 'USD Coin',
+      symbol: 'USDC',
+    }
+    expect(level(fake, 'freeze')).toBe('danger')
+    expect(signal(fake, 'freeze').note).toBe("The issuer can freeze holders' tokens")
   })
 
   it('grades the top 10 holders as shown: caution above 50%, danger above 80%', () => {
@@ -230,6 +276,7 @@ describe('risk engine (A-11, thresholds v0.2)', () => {
       honeypot: null,
       liquidityUsd: null,
       mintAuthority: null,
+      pairedLiquidity: null,
       pools: [],
       volume24hUsd: null,
     }
@@ -260,7 +307,13 @@ describe('risk engine (A-11, thresholds v0.2)', () => {
     const cards: TokenCardData[] = [
       calm,
       { ...calm, freezeAuthority: 'active', honeypot: 'yes', mintAuthority: 'active' },
-      { ...calm, gtScore: 20, developerSharePercent: 45, holders: { ...calm.holders, top10: 91 }, liquidityUsd: 500 },
+      {
+        ...calm,
+        gtScore: 20,
+        developerSharePercent: 45,
+        holders: { ...calm.holders, top10: 91 },
+        pairedLiquidity: { pools: 1, usd: 500 },
+      },
       { ...agedCard(HOUR / 2), honeypot: null, gtScore: null, developerSharePercent: null },
     ]
     const texts = cards.flatMap((card) => {
@@ -297,15 +350,15 @@ describe('how the card lists the signals', () => {
 describe('explanation (templates, two sentences)', () => {
   it('explains a calm card in two sentences', () => {
     expect(explainCard(calm, riskSignals(calm))).toEqual([
-      'Bonk has $1.28M in its pools, $645.7K traded in 24 hours and 1,015,134 holders.',
+      'Bonk has $1.28M of SOL, USDC and USDT in its pools, $645.7K traded in 24 hours and 1,015,134 holders.',
       'None of the checks below shows a notable risk signal.',
     ])
   })
 
   it('gives the same liquidity as the signal', () => {
-    const young = { ...calm, liquidityUsd: 5_300, pools: [pool({ liquidityUsd: 9_000 })] }
+    const young = { ...calm, pairedLiquidity: { pools: 1, usd: 5_300 }, pools: [pool({ liquidityUsd: 9_000 })] }
     const [first] = explainCard(young, riskSignals(young))
-    expect(first).toContain('$5.3K in its pools')
+    expect(first).toContain('$5.3K of SOL, USDC and USDT in its pools')
     expect(signal(young, 'liquidity').value).toBe('$5.3K')
   })
 
@@ -353,7 +406,7 @@ describe('explanation (templates, two sentences)', () => {
   })
 
   it('leaves out facts it does not have', () => {
-    const card = { ...calm, holders: { ...calm.holders, count: null }, liquidityUsd: null }
+    const card = { ...calm, holders: { ...calm.holders, count: null }, pairedLiquidity: null }
     expect(explainCard(card, riskSignals(card))[0]).toBe('Bonk has $645.7K traded in 24 hours.')
     const bare = { ...card, volume24hUsd: null }
     expect(explainCard(bare, riskSignals(bare))[0]).toBe('There is little market data on Bonk yet.')
@@ -397,14 +450,14 @@ describe('Ukrainian words (the same rules)', () => {
 
   it('explains a calm card in two Ukrainian sentences', () => {
     expect(explainCard(calm, riskSignals(calm, 'uk'), 'uk')).toEqual([
-      'Bonk: $1,28 млн у пулах, $645,7 тис. торгів за добу і 1 015 134 власники.',
+      'Bonk: $1,28 млн SOL, USDC і USDT у пулах, $645,7 тис. торгів за добу і 1 015 134 власники.',
       'Жодна з перевірок нижче не показує помітного сигналу ризику.',
     ])
   })
 
   it('agrees the holder count with its number', () => {
     const holders = (count: number, lang: 'en' | 'uk') => {
-      const card = { ...calm, holders: { ...calm.holders, count }, liquidityUsd: null, volume24hUsd: null }
+      const card = { ...calm, holders: { ...calm.holders, count }, pairedLiquidity: null, volume24hUsd: null }
       return explainCard(card, riskSignals(card, lang), lang)[0]
     }
     expect([1, 21, 3, 12, 111, 5, 1_015_134].map((count) => holders(count, 'uk'))).toEqual([
@@ -461,7 +514,8 @@ describe('liquidity: SOL, USDC and USDT against the token', () => {
   it('sees through a fake token’s inflated pool', () => {
     // MONERO on 08.12: $28.4K of its own side (enough under the old rule), $7,080 of USDC against it.
     const monero = { ...calm, liquidityUsd: 28_422, pairedLiquidity: { pools: 1, usd: 7_080 } }
-    expect(signal({ ...monero, pairedLiquidity: null }, 'liquidity').level).toBe('ok')
+    // Without the composition its own side is never taken: little data, not "OK".
+    expect(signal({ ...monero, pairedLiquidity: null }, 'liquidity')).toMatchObject({ level: 'caution', missing: true })
     expect(signal(monero, 'liquidity')).toMatchObject({ level: 'caution', value: '$7.0K' })
     expect(signal({ ...monero, pairedLiquidity: { pools: 1, usd: 700 } }, 'liquidity').level).toBe('danger')
   })
@@ -478,9 +532,11 @@ describe('liquidity: SOL, USDC and USDT against the token', () => {
     expect(explainCard(card, riskSignals(card))[0]).toBe('Bonk has $645.7K traded in 24 hours and 1,015,134 holders.')
   })
 
-  it('keeps the token’s own side until the answer gives the composition', () => {
-    expect(liquidityOf(calm)).toEqual({ paired: false, usd: 1_280_079.39 })
-    expect(signal(calm, 'liquidity').note).toBe('Its pools hold $1.28M of this token')
+  it('reads an answer without the pools’ composition as little data, never the token’s own side', () => {
+    const card = { ...calm, pairedLiquidity: null }
+    expect(liquidityOf(card)).toEqual({ paired: false, usd: null })
+    expect(signal(card, 'liquidity')).toMatchObject({ level: 'caution', missing: true, value: 'No data' })
+    expect(explainCard(card, riskSignals(card))[0]).toBe('Bonk has $645.7K traded in 24 hours and 1,015,134 holders.')
   })
 
   it('says the same in Ukrainian', () => {

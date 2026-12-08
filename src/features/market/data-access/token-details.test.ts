@@ -1,6 +1,6 @@
 import { describe, expect, it, jest } from '@jest/globals'
 import type { TokenPool } from './token-card'
-import { holderName, lockedShare, poolAddresses, toHoldersPoints, toPoolLocks, toTopHolders } from './token-details'
+import { holderLabel, lockedShare, poolAddresses, toHoldersPoints, toPoolLocks, toTopHolders } from './token-details'
 
 // The app config needs the Expo manifest; these tests only read data shapes.
 jest.mock('@/core/config', () => ({ EDGE_URL: 'http://edge.test', MARKET_EDGE_URL: 'http://edge.test' }))
@@ -46,13 +46,13 @@ describe('top holders', () => {
     },
   }
 
-  it('keeps rank, a plain name and the share, ordered by rank', () => {
+  it('keeps rank, a kind or a real name and the share, ordered by rank', () => {
     expect(toTopHolders(answer)).toEqual([
-      { name: 'Wallet', rank: 1, sharePercent: 31.0041 },
-      { name: 'Wallet', rank: 2, sharePercent: 8.7543 },
-      { name: 'Liquidity pool', rank: 3, sharePercent: 4.1 },
-      { name: 'Wallet', rank: 4, sharePercent: 2.2 },
-      { name: 'Binance', rank: 5, sharePercent: 1.9 },
+      { label: { kind: 'wallet' }, rank: 1, sharePercent: 31.0041 },
+      { label: { kind: 'wallet' }, rank: 2, sharePercent: 8.7543 },
+      { label: { kind: 'pool' }, rank: 3, sharePercent: 4.1 },
+      { label: { kind: 'wallet' }, rank: 4, sharePercent: 2.2 },
+      { label: { name: 'Binance' }, rank: 5, sharePercent: 1.9 },
     ])
   })
 
@@ -63,8 +63,35 @@ describe('top holders', () => {
   })
 
   it('never shows an address-like label', () => {
-    expect(holderName(wallet(9))).toBe('Wallet')
-    expect(holderName(`Team ${wallet(9)}`)).toBe('Wallet')
+    expect(holderLabel(wallet(9))).toEqual({ kind: 'wallet' })
+    expect(holderLabel(`Team ${wallet(9)}`)).toEqual({ kind: 'wallet' })
+  })
+
+  // Seeker, 08.12: "Liquidity pool" in English among the holders. Known labels become kinds the
+  // screen words in the reader's language; no raw English word reaches the screen.
+  it("turns the provider's pool, burn and plain-wallet labels into kinds", () => {
+    for (const label of [
+      'LP',
+      'Liquidity pool',
+      'Pool Authority',
+      'Raydium Authority V4',
+      'Meteora Vault',
+      'Pump.fun Bonding Curve',
+    ])
+      expect(holderLabel(label)).toEqual({ kind: 'pool' })
+    for (const label of ['Burn', 'Burned', 'Dead Wallet', 'Incinerator'])
+      expect(holderLabel(label)).toEqual({ kind: 'burn' })
+    for (const label of [null, '', '1', 'Wallet', 'Wallet 3', 'Team Wallet', 'Dev', 'Treasury 2', 'Hot Wallet'])
+      expect(holderLabel(label)).toEqual({ kind: 'wallet' })
+  })
+
+  it('keeps an exchange or protocol name without its generic tail', () => {
+    expect(holderLabel('Binance Hot Wallet 2')).toEqual({ name: 'Binance' })
+    expect(holderLabel('Coinbase Prime Custody')).toEqual({ name: 'Coinbase Prime Custody' })
+    expect(holderLabel('Kraken')).toEqual({ name: 'Kraken' })
+    const long = holderLabel('A Very Long Exchange Name That Goes On And On')
+    expect('name' in long && long.name.length).toBe(32)
+    expect('name' in long && long.name.endsWith('…')).toBe(true)
   })
 
   it('shows at most 40 holders', () => {
@@ -148,6 +175,7 @@ describe('locked liquidity', () => {
     buys24h: null,
     createdAt: null,
     dex: null,
+    money: null,
     liquidityUsd,
     name: 'Pool',
     sells24h: null,

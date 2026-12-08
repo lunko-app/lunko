@@ -180,7 +180,7 @@ function LoadedCard({
       >
         {details ? copy.hideDetails : copy.details}
       </Button>
-      {details ? <ChatUiLivingCardDetails card={card} /> : null}
+      {details ? <ChatUiLivingCardDetails card={card} marketCap={header} /> : null}
 
       <View style={styles.footer}>
         <Txt tone="tertiary" variant="footnote">
@@ -213,16 +213,20 @@ function SignalRow({ signal }: { signal: RiskSignal }) {
         name={signal.missing ? 'question' : LEVEL_ICON[signal.level]}
         size={18}
       />
-      <Txt numberOfLines={2} style={styles.flex} tone="secondary" variant="subhead">
+      {/* The label keeps the row's width: the value and the level stack on the right, so a word never
+          breaks in the middle on a narrow card; a label too long for two lines ends with "…". */}
+      <Txt ellipsizeMode="tail" numberOfLines={2} style={styles.flex} tone="secondary" variant="subhead">
         {signal.label}
       </Txt>
-      <Txt tabular variant="subhead" weight={700}>
-        {signal.value}
-      </Txt>
-      <View style={[styles.level, { backgroundColor: look.tint }]}>
-        <Txt color={look.text} numberOfLines={1} variant="caption">
-          {word}
+      <View style={styles.reading}>
+        <Txt numberOfLines={1} tabular variant="subhead" weight={700}>
+          {signal.value}
         </Txt>
+        <View style={[styles.level, { backgroundColor: look.tint }]}>
+          <Txt color={look.text} numberOfLines={1} variant="caption">
+            {word}
+          </Txt>
+        </View>
       </View>
     </View>
   )
@@ -243,9 +247,10 @@ const styles = StyleSheet.create({
     paddingVertical: 2,
   },
   price: { alignItems: 'flex-end', gap: 2 },
+  reading: { alignItems: 'flex-end', gap: 2, maxWidth: '45%' },
   row: { alignItems: 'center', flexDirection: 'row', gap: space[1] },
   shrink: { flexShrink: 1 },
-  signal: { alignItems: 'center', flexDirection: 'row', gap: space[2], minHeight: 28 },
+  signal: { alignItems: 'center', flexDirection: 'row', gap: space[2], minHeight: 36 },
   signals: { gap: space[1] },
   state: {
     alignItems: 'center',

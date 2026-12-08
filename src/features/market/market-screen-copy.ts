@@ -44,7 +44,6 @@ export interface MarketScreenCopy {
   riskTitle: string
   priceChange: string
   changeLabels: Record<'1h' | '24h' | '7d' | '30d' | '1y', string>
-  liquidity: string
   ranges: Record<ChartRange, string>
   rangeLong: Record<ChartRange, string>
   chartLabel: (period: string, change: string) => string
@@ -90,7 +89,6 @@ const EN: MarketScreenCopy = {
   riskTitle: 'Risk signals',
   priceChange: 'Price change',
   changeLabels: { '1h': '1h', '1y': '1y', '24h': '24h', '30d': '30d', '7d': '7d' },
-  liquidity: 'Liquidity',
   search: 'Search',
   searchPlaceholder: 'Name, ticker or address',
   sections: {
@@ -152,7 +150,6 @@ const UK: MarketScreenCopy = {
   riskTitle: 'Сигнали ризику',
   priceChange: 'Зміна ціни',
   changeLabels: { '1h': '1 год', '1y': '1 рік', '24h': '24 год', '30d': '30 днів', '7d': '7 днів' },
-  liquidity: 'Ліквідність',
   search: 'Пошук',
   searchPlaceholder: 'Назва, тікер або адреса',
   sections: {

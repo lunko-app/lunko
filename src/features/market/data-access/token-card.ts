@@ -26,6 +26,13 @@ export interface TokenPool {
   buys24h: number | null
   sells24h: number | null
   createdAt: string | null
+  /** SOL, USDC or USDT on the other side of this pool, when the answer gives the pool's composition. */
+  money: PoolMoney | null
+}
+
+export interface PoolMoney {
+  symbol: string
+  usd: number
 }
 
 /**
@@ -96,11 +103,79 @@ export const POOL_LIMIT = 2.5
  * SOL (wrapped), USDC and USDT by mint, never by symbol: a fake token can take any symbol. On 08.12
  * a fake "MONERO / USDC" pool showed $5.92B of reserve, of which $7,089 was USDC.
  */
-export const MONEY_MINTS: ReadonlySet<string> = new Set([
-  'So11111111111111111111111111111111111111112',
-  'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',
-  'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB',
+export const MONEY_TOKENS: ReadonlyMap<string, string> = new Map([
+  ['So11111111111111111111111111111111111111112', 'SOL'],
+  ['EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v', 'USDC'],
+  ['Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB', 'USDT'],
 ])
+
+/** Edge takes at most this many pools in one request for their composition. */
+const MONEY_POOLS_MAX = 30
+
+/** Once prices and risk data are in, the card waits this long more for the busiest pools' money. */
+export const MONEY_GRACE_MS = 2_500
+
+/**
+ * The sides of a provider's pool record for this token: whether the token is the first (base) one,
+ * which token is on the other side, and that side's value when the record has the composition.
+ */
+function sidesOf(mint: string, item: Record<string, unknown>) {
+  const attributes = objectOf(item.attributes)
+  const relationships = objectOf(item.relationships)
+  const own = `solana_${mint}`
+  const baseId = textOf(objectOf(objectOf(relationships.base_token).data).id)
+  const quoteId = textOf(objectOf(objectOf(relationships.quote_token).data).id)
+  const base = baseId === own
+  const other = base ? quoteId : quoteId === own ? baseId : null
+  const baseUsd = numberOf(attributes.base_token_liquidity_usd)
+  const quoteUsd = numberOf(attributes.quote_token_liquidity_usd)
+  const symbol = other === null ? undefined : MONEY_TOKENS.get(other.replace(/^solana_/, ''))
+  const usd = base ? quoteUsd : baseUsd
+  return {
+    base,
+    composition: baseUsd !== null || quoteUsd !== null,
+    /** The token is the second side of a pair whose first side is known. */
+    second: baseId !== null && !base,
+    money: symbol !== undefined && usd !== null ? { symbol, usd } : null,
+    /** The other side is SOL, USDC or USDT, whether or not its value is known. */
+    againstMoney: symbol !== undefined,
+  }
+}
+
+/**
+ * SOL, USDC and USDT against the token across pool records, each pool counted once by its address
+ * (a later record of the same pool wins); null when no record has the composition.
+ */
+function moneyOf(mint: string, items: Record<string, unknown>[]): { usd: number; pools: number } | null {
+  const byPool = new Map<string, number>()
+  let composition = false
+  items.forEach((item, index) => {
+    const side = sidesOf(mint, item)
+    composition = composition || side.composition
+    if (side.money !== null) byPool.set(textOf(objectOf(item.attributes).address) ?? `#${index}`, side.money.usd)
+  })
+  if (!composition) return null
+  const money = [...byPool.values()]
+  return { pools: money.length, usd: money.reduce((sum, usd) => sum + usd, 0) }
+}
+
+/**
+ * The token's busiest pools against SOL, USDC or USDT, with their composition: the pools route
+ * (sorted by 24-hour volume) names them, the multi-pool route gives their composition. The token
+ * route's three "largest pools" can all be against fake tokens (USDC and SOL on 08.12), and one small
+ * real pool among them would hide the rest, so the busiest ones are always asked for.
+ */
+export async function busiestMoneyPools(mint: string): Promise<Record<string, unknown>[]> {
+  const list = await getEdge(`/market/token/solana/${mint}/pools`)
+  const addresses = arrayOf(objectOf(list.data).data)
+    .map(objectOf)
+    .filter((item) => sidesOf(mint, item).againstMoney)
+    .map((item) => textOf(objectOf(item.attributes).address))
+    .filter((address): address is string => address !== null)
+    .slice(0, MONEY_POOLS_MAX)
+  if (addresses.length === 0) return []
+  return poolRecords(await getEdge(`/market/pools/solana/multi?addresses=${addresses.join(',')}`), 'data')
+}
 
 /** The provider's holder history over all time comes in weekly points, each dated by its first day. */
 const HISTORY_STEP_MS = 7 * 24 * 3_600_000
@@ -174,46 +249,13 @@ export function toTokenCard(
   const infoAttributes = objectOf(objectOf(objectOf(info.data).data).attributes)
   const liquidityUsd = numberOf(tokenAttributes.total_reserve_in_usd)
   const symbol = textOf(tokenAttributes.symbol) ?? ''
-  const listed = arrayOf(objectOf(token.data).included)
-    .map(objectOf)
-    .filter((item) => item.type === 'pool')
-    .map((item) => {
-      const attributes = objectOf(item.attributes)
-      const relationships = objectOf(item.relationships)
-      const day = objectOf(objectOf(attributes.transactions).h24)
-      // A pool's price change is that of its first (base) token, which may be the other one.
-      const baseId = textOf(objectOf(objectOf(relationships.base_token).data).id)
-      const quoteId = textOf(objectOf(objectOf(relationships.quote_token).data).id)
-      const base = baseId === `solana_${mint}`
-      // The other side of the pair, and its liquidity when the provider gives the pool's composition.
-      const other = base ? quoteId : quoteId === `solana_${mint}` ? baseId : null
-      const baseUsd = numberOf(attributes.base_token_liquidity_usd)
-      const quoteUsd = numberOf(attributes.quote_token_liquidity_usd)
-      const money = other !== null && MONEY_MINTS.has(other.replace(/^solana_/, ''))
-      const pool: TokenPool = {
-        address: textOf(attributes.address),
-        buys24h: numberOf(day.buys),
-        createdAt: textOf(attributes.pool_created_at),
-        dex: textOf(objectOf(objectOf(relationships.dex).data).id),
-        liquidityUsd: numberOf(attributes.reserve_in_usd),
-        name: poolName(textOf(attributes.name), baseId !== null && !base, symbol),
-        sells24h: numberOf(day.sells),
-        volume24hUsd: numberOf(objectOf(attributes.volume_usd).h24),
-      }
-      return {
-        base,
-        change: numberOf(objectOf(attributes.price_change_percentage).h24),
-        composition: baseUsd !== null || quoteUsd !== null,
-        paired: money ? (base ? quoteUsd : baseUsd) : null,
-        pool,
-      }
-    })
+  const listed = poolRecords(token).map((item) => poolEntry(mint, item, symbol))
   const credible = listed.filter((item) => isCrediblePool(item.pool, liquidityUsd))
   // Every listed pool counts here, credible or not: its SOL, USDC or USDT side is real either way.
-  const paired = listed.map((item) => item.paired).filter((usd): usd is number => usd !== null)
-  const pairedLiquidity = listed.some((item) => item.composition)
-    ? { pools: paired.length, usd: paired.reduce((sum, usd) => sum + usd, 0) }
-    : null
+  const pairedLiquidity = moneyOf(
+    mint,
+    listed.map((entry) => entry.item),
+  )
   const holders = objectOf(infoAttributes.holders)
   const distribution = objectOf(holders.distribution_percentage)
 
@@ -247,6 +289,37 @@ export function toTokenCard(
   }
 }
 
+/** The pool records of a provider's answer: the token route's `included`, or a pools route's `data`. */
+function poolRecords(answer: EdgeAnswer, key: 'included' | 'data' = 'included'): Record<string, unknown>[] {
+  return arrayOf(objectOf(answer.data)[key])
+    .map(objectOf)
+    .filter((item) => item.type === 'pool')
+}
+
+/** A provider's pool record as the card keeps it, with the token's side and the pool's price change. */
+function poolEntry(mint: string, item: Record<string, unknown>, symbol: string) {
+  const attributes = objectOf(item.attributes)
+  const relationships = objectOf(item.relationships)
+  const day = objectOf(objectOf(attributes.transactions).h24)
+  // A pool's price change is that of its first (base) token, which may be the other one.
+  const { base, money, second } = sidesOf(mint, item)
+  const pool: TokenPool = {
+    address: textOf(attributes.address),
+    buys24h: numberOf(day.buys),
+    createdAt: textOf(attributes.pool_created_at),
+    dex: textOf(objectOf(objectOf(relationships.dex).data).id),
+    liquidityUsd: numberOf(attributes.reserve_in_usd),
+    money,
+    name: poolName(textOf(attributes.name), second, symbol),
+    sells24h: numberOf(day.sells),
+    volume24hUsd: numberOf(objectOf(attributes.volume_usd).h24),
+  }
+  return { base, change: numberOf(objectOf(attributes.price_change_percentage).h24), item, pool }
+}
+
+/** The details list at most this many pools, as many as the token route's "largest pools". */
+export const POOL_ROWS = 3
+
 /** What a promise gives within `ms`, or null after that; a failure is null too. */
 export function within<T>(promise: Promise<T>, ms: number): Promise<T | null> {
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -260,11 +333,37 @@ export async function fetchTokenCard(mint: string): Promise<TokenCardData> {
   // Holder history is in beta at the provider: without it the age rests on the pools' dates alone.
   // It is asked for together with the other two, and its failure is caught at once.
   const history = getEdge(`/market/token/solana/${mint}/holders-chart?days=max`).catch(() => null)
-  const [token, info] = await Promise.all([
-    getEdge(`/market/token/solana/${mint}`),
-    getEdge(`/market/token/solana/${mint}/info`),
-  ])
-  return toTokenCard(mint, token, info, await within(history, HISTORY_GRACE_MS))
+  const answers = Promise.all([getEdge(`/market/token/solana/${mint}`), getEdge(`/market/token/solana/${mint}/info`)])
+  // The busiest pools are asked for at once too. Without them (a failure, a slow answer) the money
+  // side comes from the largest pools alone.
+  const busiest = busiestMoneyPools(mint).catch(() => null)
+  const [token, info] = await answers
+  const [past, pools] = await Promise.all([within(history, HISTORY_GRACE_MS), within(busiest, MONEY_GRACE_MS)])
+  const card = toTokenCard(mint, token, info, past)
+  if (pools === null || pools.length === 0) return card
+  // Each pool once, by address; the busiest pools' records come later and win.
+  const merged = [
+    ...new Map(
+      [...poolRecords(token), ...pools].map((item, index) => [
+        textOf(objectOf(item.attributes).address) ?? `#${index}`,
+        item,
+      ]),
+    ).values(),
+  ]
+  // The details list the pools with the most SOL, USDC and USDT against the token, the same measure
+  // as the total: the largest pools can all be against fake tokens (SOL on 08.12: three MONERO / SOL
+  // pools, made three days before). Their dates also date the token, so a fake pool no longer makes
+  // an old token look new while its holder history is still on the way.
+  const rows = merged
+    .map((item) => poolEntry(mint, item, card.symbol).pool)
+    .filter((pool) => (pool.money?.usd ?? 0) > 0)
+    .sort((a, b) => (b.money?.usd ?? 0) - (a.money?.usd ?? 0))
+    .slice(0, POOL_ROWS)
+  return {
+    ...card,
+    pairedLiquidity: moneyOf(mint, merged) ?? card.pairedLiquidity,
+    pools: rows.length > 0 ? rows : card.pools,
+  }
 }
 
 /** Every reader fetches fresh data; Edge caches it for minutes, well inside the provider's limit. */

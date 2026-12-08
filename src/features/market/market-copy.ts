@@ -28,7 +28,8 @@ export interface MarketCopy {
   holdersChartLabel: (summary: string, from: string, to: string) => string
   distribution: { top10: string; top11to20: string; top21to40: string; rest: string }
   largestHolders: string
-  wallet: string
+  /** A holder without a real name, by kind (P-17). */
+  holderKinds: { wallet: string; pool: string; burn: string }
   showAll: (count: number) => string
   /** The folded line under the signals that need a look: "6 more signals are OK". */
   calmMore: (count: number) => string
@@ -38,16 +39,14 @@ export interface MarketCopy {
   loading: string
   liquidity: string
   liquidityInfo: string
-  liquidityTotal: (usd: string, symbol: string) => string
-  /** SOL, USDC and USDT against the token in its largest pools: the figure of the risk signal. */
-  liquidityPaired: (usd: string) => string
-  /** Added under (i) when that figure is shown. */
-  liquidityPairedInfo: string
+  /** SOL, USDC and USDT against the token across its pools: the risk signal's figure. */
+  liquidityMoney: (usd: string) => string
+  /** Under (i): what the figures count. */
+  liquidityMoneyInfo: string
   volume24h: string
   lockedAll: (pools: number) => string
   lockedSome: (known: number, total: number) => string
   lockedNone: string
-  poolLiquidity: string
   buys: string
   sells: string
   locked: string
@@ -88,11 +87,10 @@ const EN: MarketCopy = {
   level: { caution: 'Caution', danger: 'Danger', ok: 'OK', unknown: 'Not counted' },
   liquidity: 'Liquidity',
   liquidityInfo:
-    "A pool holds this token and another one: the first figure counts only this token across all pools, each pool's figure counts both. Locked money can't be taken out by the pool's owners for now; that share updates once a day. Pools with impossible figures are left out.",
-  liquidityPaired: (usd) => `${usd} of SOL, USDC and USDT against it in the largest pools`,
-  liquidityPairedInfo:
-    'The risk signal counts only SOL, USDC and USDT against this token: anyone who can create more of a token can inflate its own side, but not the money side.',
-  liquidityTotal: (usd, symbol) => `${usd} of ${symbol} in all pools`,
+    "Locked money can't be taken out by the pool's owners for now; that share updates once a day. Pools with impossible figures are left out.",
+  liquidityMoney: (usd) => `${usd} of SOL, USDC and USDT in its pools`,
+  liquidityMoneyInfo:
+    'The figures count only SOL, USDC and USDT against this token, in all its pools and in each one: whoever can create more of a token can inflate its own side, but not the money side.',
   littleData: 'little data',
   loading: 'Loading…',
   locked: 'locked',
@@ -102,7 +100,6 @@ const EN: MarketCopy = {
   marketCap: 'Market cap',
   network: 'Network',
   notVerdict: 'Risk signals, not a verdict',
-  poolLiquidity: 'Liquidity',
   rangeLabel: (range) => `Holders over ${range}`,
   ranges: { '30': '30 days', '7': '7 days', max: 'All time' },
   sells: 'sells',
@@ -125,7 +122,7 @@ const EN: MarketCopy = {
   unavailable: 'Market data is not available right now.',
   unnamedToken: 'Unnamed token',
   volume24h: '24h volume',
-  wallet: 'Wallet',
+  holderKinds: { burn: 'Burned', pool: 'Liquidity pool', wallet: 'Wallet' },
 }
 
 /** "сигнал у нормі", "сигнали в нормі" or "сигналів у нормі" after a number (plural, then у/в). */
@@ -163,11 +160,10 @@ const UK: MarketCopy = {
   level: { caution: 'Увага', danger: 'Ризик', ok: 'Норма', unknown: 'Не враховано' },
   liquidity: 'Ліквідність',
   liquidityInfo:
-    'Пул тримає цей токен і ще один: перша цифра рахує лише цей токен в усіх пулах, цифра пулу — обидва. Заблоковані кошти власники пулу поки не можуть забрати; ця частка оновлюється раз на добу. Пули з неможливими цифрами не показано.',
-  liquidityPaired: (usd) => `SOL, USDC і USDT проти нього в найбільших пулах: ${usd}`,
-  liquidityPairedInfo:
-    'Сигнал ризику рахує лише SOL, USDC і USDT проти цього токена: хто може випускати токен, той роздує його власну сторону, але не сторону грошей.',
-  liquidityTotal: (usd, symbol) => `${symbol} в усіх пулах: ${usd}`,
+    'Заблоковані кошти власники пулу поки не можуть забрати; ця частка оновлюється раз на добу. Пули з неможливими цифрами не показано.',
+  liquidityMoney: (usd) => `SOL, USDC і USDT у пулах: ${usd}`,
+  liquidityMoneyInfo:
+    'Цифри рахують лише SOL, USDC і USDT проти цього токена — в усіх пулах і в кожному: хто може випускати токен, той роздує його власну сторону, але не сторону грошей.',
   littleData: 'мало даних',
   loading: 'Завантаження…',
   locked: 'заблоковано',
@@ -177,7 +173,6 @@ const UK: MarketCopy = {
   marketCap: 'Капіталізація',
   network: 'Мережа',
   notVerdict: 'Сигнали ризику, а не вирок',
-  poolLiquidity: 'Ліквідність',
   rangeLabel: (range) => `Власники за ${range}`,
   ranges: { '30': '30 днів', '7': '7 днів', max: 'Увесь час' },
   sells: 'продажі',
@@ -200,7 +195,7 @@ const UK: MarketCopy = {
   unavailable: 'Дані ринку зараз недоступні.',
   unnamedToken: 'Токен без назви',
   volume24h: 'Обсяг за добу',
-  wallet: 'Гаманець',
+  holderKinds: { burn: 'Спалено', pool: 'Пул ліквідності', wallet: 'Гаманець' },
 }
 
 export const MARKET_COPY: Record<UiLanguage, MarketCopy> = { en: EN, uk: UK }

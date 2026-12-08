@@ -200,11 +200,11 @@ function TokenBody({ kind, mint, symbol }: { kind: MarketKind; mint: string; sym
       {card ? (
         <>
           <SectionTitle>{copy.stats}</SectionTitle>
+          {/* Liquidity is not repeated here: the card below gives it once, with what it counts. */}
           <Stats
             rows={[
               [copy.marketCap, formatCompact(card.marketCapUsd, lang)],
               [copy.volume24h, formatCompact(card.volume24hUsd, lang)],
-              [copy.liquidity, formatCompact(card.liquidityUsd, lang)],
             ]}
           />
         </>

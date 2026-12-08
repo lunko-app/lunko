@@ -26,6 +26,7 @@ import {
   formatUsd,
   noData,
 } from '@/features/market/util/format'
+import { liquidityOf } from '@/features/market/util/risk-signals'
 import { holdersChange } from '@/features/market/util/holders-chart'
 import { type UiLanguage, useCopy, useUiLanguage } from '@/i18n/language'
 import { Button } from '@/ui/button'
@@ -41,7 +42,11 @@ import { Txt } from '@/ui/text'
 
 const FIRST_HOLDERS = 10
 
-export function ChatUiLivingCardDetails({ card }: { card: TokenCardData }) {
+/**
+ * \`marketCap\` is off where the page around the card already shows it (an asset page): the market cap
+ * is shown once, from one source.
+ */
+export function ChatUiLivingCardDetails({ card, marketCap = true }: { card: TokenCardData; marketCap?: boolean }) {
   const copy = useCopy(MARKET_COPY)
   const lang = useUiLanguage()
   const [range, setRange] = useState<HoldersRange>('7')
@@ -90,7 +95,7 @@ export function ChatUiLivingCardDetails({ card }: { card: TokenCardData }) {
       </Well>
 
       <View style={styles.facts}>
-        <Fact label={copy.marketCap} value={formatUsd(card.marketCapUsd, lang)} />
+        {marketCap ? <Fact label={copy.marketCap} value={formatUsd(card.marketCapUsd, lang)} /> : null}
         <Fact label={copy.gtScore} value={formatScore(card.gtScore, lang)} />
       </View>
       {card.gtScoreParts !== null ? <MarketUiGtScore parts={card.gtScoreParts} /> : null}
@@ -235,7 +240,7 @@ function LargestHolders({
               {holder.rank}
             </Txt>
             <Txt numberOfLines={1} style={styles.flex} variant="subhead">
-              {holder.name === 'Wallet' ? copy.wallet : holder.name}
+              {'kind' in holder.label ? copy.holderKinds[holder.label.kind] : holder.label.name}
             </Txt>
             <Txt tabular variant="subhead" weight={700}>
               {formatPercent(holder.sharePercent, lang)}
@@ -259,14 +264,18 @@ function lockedLabel(share: LockedShare, copy: MarketCopy): string {
 }
 
 function poolFigures(pool: TokenPool, lock: PoolLock | undefined, copy: MarketCopy, lang: UiLanguage): string {
+  // A pool's figure is its SOL, USDC or USDT, the same measure as the total above it. A figure the
+  // answer does not have is left out, never shown as "No data" in the middle of a line (Seeker, 08.12).
   const figures = [
-    `${copy.poolLiquidity} ${formatUsd(pool.liquidityUsd, lang)}`,
-    `${copy.volume24h} ${formatUsd(pool.volume24hUsd, lang)}`,
-    `${copy.buys} ${formatCount(pool.buys24h, lang)}`,
-    `${copy.sells} ${formatCount(pool.sells24h, lang)}`,
+    pool.money === null ? null : `${pool.money.symbol} ${formatUsd(pool.money.usd, lang)}`,
+    pool.volume24hUsd === null ? null : `${copy.volume24h} ${formatUsd(pool.volume24hUsd, lang)}`,
+    pool.buys24h === null ? null : `${copy.buys} ${formatCount(pool.buys24h, lang)}`,
+    pool.sells24h === null ? null : `${copy.sells} ${formatCount(pool.sells24h, lang)}`,
+    lock === undefined || lock.lockedPercent === null
+      ? null
+      : `${copy.locked} ${formatPercent(lock.lockedPercent, lang)}`,
   ]
-  if (lock !== undefined) figures.push(`${copy.locked} ${formatPercent(lock.lockedPercent, lang)}`)
-  return figures.join(' · ')
+  return figures.filter((figure): figure is string => figure !== null).join(' · ')
 }
 
 function LiquiditySection({
@@ -284,14 +293,10 @@ function LiquiditySection({
 }) {
   const palette = usePalette()
   const share = lockedShare(card.pools, locks)
-  // The provider's total counts only this token's side of every pool, while a pool's figure counts
-  // both tokens of the pair; the words say which is which, so one never reads as less than the other.
-  const total =
-    card.liquidityUsd === null
-      ? noData(lang)
-      : copy.liquidityTotal(formatUsd(card.liquidityUsd, lang), card.symbol || card.name || copy.unnamedToken)
-  // The risk signal's figure, said in the same words, so the card and its details never disagree.
-  const paired = card.pairedLiquidity
+  // One measure for the total and for each pool, the same as the risk signal's: SOL, USDC and USDT
+  // against the token, from the pools' composition; without it, no data.
+  const money = liquidityOf(card).usd
+  const total = money === null ? noData(lang) : copy.liquidityMoney(formatUsd(money, lang))
 
   return (
     <>
@@ -299,20 +304,11 @@ function LiquiditySection({
         <Txt accessibilityRole="header" style={styles.flex} variant="callout">
           {copy.liquidity}
         </Txt>
-        <InfoButton
-          body={paired === null ? copy.liquidityInfo : `${copy.liquidityInfo} ${copy.liquidityPairedInfo}`}
-          size={18}
-          title={copy.liquidity}
-        />
+        <InfoButton body={`${copy.liquidityMoneyInfo} ${copy.liquidityInfo}`} size={18} title={copy.liquidity} />
       </View>
       <Txt tabular variant="subhead">
         {total}
       </Txt>
-      {paired !== null && paired.pools > 0 ? (
-        <Txt tabular tone="secondary" variant="footnote">
-          {copy.liquidityPaired(formatUsd(paired.usd, lang))}
-        </Txt>
-      ) : null}
       <Txt tabular tone="secondary" variant="footnote">
         {`${copy.volume24h} ${formatUsd(card.volume24hUsd, lang)}`}
       </Txt>
@@ -343,6 +339,7 @@ function LiquiditySection({
       ) : (
         card.pools.map((pool, index) => {
           const lock = pool.address === null ? undefined : locks?.[pool.address]
+          const figures = poolFigures(pool, lock, copy, lang)
           return (
             <View key={pool.address ?? `${pool.name}:${index}`} style={styles.pool}>
               {/* The exchange's name comes from the provider; its raw id never reaches the screen (B-09). */}
@@ -350,9 +347,11 @@ function LiquiditySection({
                 {pool.name}
                 {lock?.dexName ? ` · ${lock.dexName}` : ''}
               </Txt>
-              <Txt tabular tone="secondary" variant="footnote">
-                {poolFigures(pool, lock, copy, lang)}
-              </Txt>
+              {figures === '' ? null : (
+                <Txt tabular tone="secondary" variant="footnote">
+                  {figures}
+                </Txt>
+              )}
             </View>
           )
         })

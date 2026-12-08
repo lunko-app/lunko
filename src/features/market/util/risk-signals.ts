@@ -1,5 +1,6 @@
 import type { TokenCardData } from '@/features/market/data-access/token-card'
 import { formatAge, formatPercent, formatScore, formatUsd, groupDigits, noData } from '@/features/market/util/format'
+import { isRegulatedIssuer } from '@/features/market/util/regulated-issuers'
 import type { UiLanguage } from '@/i18n/language'
 
 // The risk engine of a Living Card (A-11): fixed rules, thresholds of proposal v0.2, over GT Score,
@@ -52,19 +53,19 @@ interface RiskCopy {
   /** Why a fact is missing; a honeypot check without a result has its own words and is not counted. */
   missingNotes: Record<Exclude<SignalId, 'honeypot'>, string>
   score: (shown: number, level: SignalLevel) => string
-  liquidity: (usd: string, level: SignalLevel, paired: boolean) => string
+  liquidity: (usd: string, level: SignalLevel) => string
   /** Why liquidity is missing when the answer has the pools' composition but no pool against money. */
   noMoneyPools: string
   honeypot: { flagged: string; flaggedValue: string; clear: string; clearValue: string; unknown: string }
   mint: { active: string; activeValue: string; closed: string; closedValue: string }
-  freeze: { active: string; activeValue: string; closed: string; closedValue: string }
+  freeze: { active: string; activeValue: string; closed: string; closedValue: string; regulated: string }
   concentration: (share: string, level: SignalLevel) => string
   developer: (share: string, level: SignalLevel) => string
   age: (age: string, level: SignalLevel) => string
   states: Record<CardState, string>
   and: string
   facts: {
-    liquidity: (usd: string, paired: boolean) => string
+    liquidity: (usd: string) => string
     volume: (usd: string) => string
     holders: (count: string, value: number) => string
   }
@@ -101,7 +102,7 @@ const EN: RiskCopy = {
   },
   facts: {
     holders: (count, value) => `${count} ${value === 1 ? 'holder' : 'holders'}`,
-    liquidity: (usd, paired) => (paired ? `${usd} of SOL, USDC and USDT in its pools` : `${usd} in its pools`),
+    liquidity: (usd) => `${usd} of SOL, USDC and USDT in its pools`,
     volume: (usd) => `${usd} traded in 24 hours`,
   },
   first: (name, facts) => `${name} has ${facts}.`,
@@ -110,6 +111,7 @@ const EN: RiskCopy = {
     activeValue: 'Possible',
     closed: "No one can freeze holders' tokens",
     closedValue: 'Renounced',
+    regulated: 'The issuer can freeze this token. Regulated stablecoins and tokenized stocks work this way',
   },
   honeypot: {
     clear: 'The honeypot check found no sign that selling is blocked',
@@ -128,8 +130,8 @@ const EN: RiskCopy = {
     mint: 'Minting',
     score: 'GT Score',
   },
-  liquidity: (usd, level, paired) => {
-    const held = paired ? `${usd} of SOL, USDC and USDT` : `${usd} of this token`
+  liquidity: (usd, level) => {
+    const held = `${usd} of SOL, USDC and USDT`
     return level === 'danger'
       ? `Its pools hold only ${held}: even a small trade can move the price a lot`
       : level === 'caution'
@@ -202,7 +204,7 @@ const UK: RiskCopy = {
   },
   facts: {
     holders: (count, value) => `${count} ${holdersUk(value)}`,
-    liquidity: (usd, paired) => (paired ? `${usd} SOL, USDC і USDT у пулах` : `${usd} у пулах`),
+    liquidity: (usd) => `${usd} SOL, USDC і USDT у пулах`,
     volume: (usd) => `${usd} торгів за добу`,
   },
   first: (name, facts) => `${name}: ${facts}.`,
@@ -211,6 +213,7 @@ const UK: RiskCopy = {
     activeValue: 'Можливе',
     closed: 'Ніхто не може заморозити токени власників',
     closedValue: 'Закрито',
+    regulated: 'Емітент може заморозити токен. Так працюють регульовані стейблкоїни й токенізовані акції',
   },
   honeypot: {
     clear: 'Перевірка не знайшла ознак, що продаж заблоковано',
@@ -229,8 +232,8 @@ const UK: RiskCopy = {
     mint: 'Випуск токенів',
     score: 'GT Score',
   },
-  liquidity: (usd, level, paired) => {
-    const held = paired ? `${usd} SOL, USDC і USDT проти цього токена` : `${usd} цього токена`
+  liquidity: (usd, level) => {
+    const held = `${usd} SOL, USDC і USDT проти цього токена`
     return level === 'danger'
       ? `У пулах лише ${held}: навіть мала угода може сильно зрушити ціну`
       : level === 'caution'
@@ -305,12 +308,12 @@ function scoreSignal(score: number | null, lang: UiLanguage): RiskSignal {
 }
 
 /**
- * The liquidity the rules use: SOL, USDC and USDT against the token when the answer gives the pools'
- * composition, else the token's own side. Its own side can be inflated for free by whoever can mint
- * the token; the money side cannot. No pool against money among the listed ones reads as no data.
+ * The liquidity the rules use: SOL, USDC and USDT against the token, from the pools' composition.
+ * The token's own side is never used: whoever can mint the token inflates it for free (a fake MONERO
+ * read $28.4K that way). Without the composition, or without a pool against money, it is no data.
  */
 export function liquidityOf(card: TokenCardData): { usd: number | null; paired: boolean } {
-  if (card.pairedLiquidity === null) return { paired: false, usd: card.liquidityUsd }
+  if (card.pairedLiquidity === null) return { paired: false, usd: null }
   return { paired: true, usd: card.pairedLiquidity.pools === 0 ? null : card.pairedLiquidity.usd }
 }
 
@@ -329,7 +332,7 @@ function liquiditySignal(card: TokenCardData, lang: UiLanguage): RiskSignal {
     label: copy.labels.liquidity,
     level,
     missing: false,
-    note: copy.liquidity(usd, level, paired),
+    note: copy.liquidity(usd, level),
     value: usd,
   }
 }
@@ -371,16 +374,22 @@ function mintSignal(authority: TokenCardData['mintAuthority'], lang: UiLanguage)
   }
 }
 
-function freezeSignal(authority: TokenCardData['freezeAuthority'], lang: UiLanguage): RiskSignal {
+/**
+ * An issuer that can freeze holders' tokens is a danger, except a regulated stablecoin or tokenized
+ * stock (by mint), which works this way by design: a caution that says so.
+ */
+function freezeSignal(card: TokenCardData, lang: UiLanguage): RiskSignal {
+  const authority = card.freezeAuthority
   if (authority === null) return missing('freeze', lang)
   const copy = COPY[lang]
   const active = authority === 'active'
+  const regulated = active && isRegulatedIssuer(card.mint)
   return {
     id: 'freeze',
     label: copy.labels.freeze,
-    level: active ? 'danger' : 'ok',
+    level: active ? (regulated ? 'caution' : 'danger') : 'ok',
     missing: false,
-    note: active ? copy.freeze.active : copy.freeze.closed,
+    note: regulated ? copy.freeze.regulated : active ? copy.freeze.active : copy.freeze.closed,
     value: active ? copy.freeze.activeValue : copy.freeze.closedValue,
   }
 }
@@ -448,7 +457,7 @@ export function riskSignals(card: TokenCardData, lang: UiLanguage = 'en'): RiskS
     liquiditySignal(card, lang),
     honeypotSignal(card.honeypot, lang),
     mintSignal(card.mintAuthority, lang),
-    freezeSignal(card.freezeAuthority, lang),
+    freezeSignal(card, lang),
     concentrationSignal(card.holders.top10, lang),
     developerSignal(card.developerSharePercent, lang),
     ageSignal(tokenAgeMs(card), lang),
@@ -502,7 +511,7 @@ export function explainCard(card: TokenCardData, signals: RiskSignal[], lang: Ui
     card.symbol && card.symbol.toLowerCase() !== card.name.toLowerCase() ? `${title} (${card.symbol})` : title
   const liquidity = liquidityOf(card)
   const facts = [
-    liquidity.usd === null ? null : copy.facts.liquidity(formatUsd(liquidity.usd, lang), liquidity.paired),
+    liquidity.usd === null ? null : copy.facts.liquidity(formatUsd(liquidity.usd, lang)),
     card.volume24hUsd === null ? null : copy.facts.volume(formatUsd(card.volume24hUsd, lang)),
     card.holders.count === null ? null : copy.facts.holders(groupDigits(card.holders.count, lang), card.holders.count),
   ].filter((fact): fact is string => fact !== null)

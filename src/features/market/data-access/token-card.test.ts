@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, it, jest } from '@jest/globals'
+import { riskSignals } from '@/features/market/util/risk-signals'
+
 import {
   fetchTokenCard,
   HISTORY_GRACE_MS,
@@ -257,6 +259,7 @@ describe('pools whose figures cannot be right', () => {
       buys24h: null,
       createdAt: null,
       dex: null,
+      money: null,
       name: 'A / SOL',
       sells24h: null,
       volume24hUsd: null,
@@ -334,6 +337,7 @@ describe('fetching a card', () => {
       `http://edge.test/market/token/solana/${MINT}/holders-chart?days=max`,
       `http://edge.test/market/token/solana/${MINT}`,
       `http://edge.test/market/token/solana/${MINT}/info`,
+      `http://edge.test/market/token/solana/${MINT}/pools`,
     ])
   })
 
@@ -384,6 +388,13 @@ describe('money against the token', () => {
     const card = toTokenCard(WIF, wif, info)
     expect(card.pairedLiquidity?.pools).toBe(2)
     expect(card.pairedLiquidity?.usd).toBeCloseTo(1_729_423.3, 1)
+    // Each pool keeps its own money side, so the total is never less than any of its pools.
+    expect(card.pools.map((item) => item.money)).toEqual([
+      { symbol: 'SOL', usd: 1_708_507.72 },
+      { symbol: 'SOL', usd: 20_915.58 },
+      null,
+    ])
+    for (const item of card.pools) expect(card.pairedLiquidity?.usd ?? 0).toBeGreaterThanOrEqual(item.money?.usd ?? 0)
   })
 
   it('does not count a fake token’s inflated side', () => {
@@ -429,7 +440,217 @@ describe('money against the token', () => {
     expect(toTokenCard(MINT, fake, info).pairedLiquidity).toEqual({ pools: 0, usd: 0 })
   })
 
-  it('says null without the pools’ composition, so the rules keep the token’s own side', () => {
-    expect(toTokenCard(MINT, token, info).pairedLiquidity).toBeNull()
+  it('says null without the pools’ composition, and the rules read it as little data', () => {
+    const card = toTokenCard(MINT, token, info)
+    expect(card.pairedLiquidity).toBeNull()
+    expect(card.pools.every((item) => item.money === null)).toBe(true)
+    // The token's own side ($1.28M here) is never taken instead.
+    expect(card.liquidityUsd).toBeGreaterThan(1_000_000)
+    expect(riskSignals(card).find((signal) => signal.id === 'liquidity')).toMatchObject({
+      level: 'caution',
+      missing: true,
+    })
+  })
+
+  // USDC and SOL on 08.12: the three "largest pools" were against fake tokens, so the card also asks
+  // for the busiest pools and their composition. Figures from the live answers.
+  describe('the busiest pools', () => {
+    const realFetch = global.fetch
+    afterEach(() => {
+      global.fetch = realFetch
+    })
+    const SOL_USDC_ORCA = 'Czfq3xZZDmsdGdUyrNLtRhGc47cXcZtLG4crryfu44zE'
+    const SOL_USDC_METEORA = '5rCf1DM8LjKTw4YqhnoLcngyZYeNnQqztScTogYHAS6'
+    const USDT_USDC = '23XoPQqGw9WMsLoqTu8HMzJLD6RnXsufbKyWPLJywsCT'
+    const SOL_USDC_RAYDIUM = '3ucNos4NbumPLZNWztqGHNFFgkHeRMBQAVemeeomsUxv'
+    const USDT = 'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB'
+    const MEME = '7ECckUN8GYCqhk3ukWpR3Xisj5YaiTGQDKfqecnWpump'
+    const at = (address: string, item: ReturnType<typeof pool>) => ({
+      ...item,
+      attributes: { ...item.attributes, address },
+    })
+    /** A pool as the list sorted by volume gives it: no composition. */
+    const listed = (address: string, item: ReturnType<typeof pool>) => ({
+      ...item,
+      attributes: {
+        address,
+        name: item.attributes.name,
+        pool_created_at: item.attributes.pool_created_at,
+        reserve_in_usd: item.attributes.reserve_in_usd,
+      },
+    })
+    const orca = pool('SOL / USDC', '14293380.99', SOL, USDC, '12030476.84', '2262904.16')
+    const meteora = pool('SOL / USDC', '3487277.55', SOL, USDC, '2091351.31', '1395926.24')
+    const stable = pool('USDT / USDC', '1104416.36', USDT, USDC, '919285.79', '185130.57')
+    const raydium = pool('SOL / USDC', '5076029.17', SOL, USDC, '4051464.45', '1024564.72')
+    const meme = pool('chuchu / SOL', '12.50', MEME, SOL, '6.25', '6.25')
+    const fakeUsdc = answer('293880727.32', [
+      pool('MONERO / USDC', '5913051091.4949', MONERO, USDC, '5913044014.68', '7076.82'),
+    ])
+    const fakeSol = answer('16052040862.87', [
+      pool(
+        'MONERO / SOL',
+        '1887411956.7127',
+        '2HeAfXbSTiEhbW4ENtScdwYonXzf1CMt3NJQv4ZVtUg7',
+        SOL,
+        '1887233628.60',
+        '178328.11',
+      ),
+    ])
+    const serve = (answers: Record<string, unknown>) => {
+      const fetchMock = jest.fn(async (url: string) =>
+        url in answers
+          ? { json: async () => answers[url], ok: true, status: 200 }
+          : { json: async () => ({ error: 'upstream' }), ok: false, status: 502 },
+      )
+      global.fetch = fetchMock as unknown as typeof fetch
+      return fetchMock
+    }
+    const liquidityLevel = (card: Awaited<ReturnType<typeof fetchTokenCard>>) =>
+      riskSignals(card).find((signal) => signal.id === 'liquidity')?.level
+
+    it('reads USDC as OK: SOL and USDT against it in its busiest pools', async () => {
+      const busiest = [SOL_USDC_ORCA, SOL_USDC_METEORA, USDT_USDC, SOL_USDC_RAYDIUM]
+      const fetchMock = serve({
+        [`http://edge.test/market/token/solana/${USDC}`]: fakeUsdc,
+        [`http://edge.test/market/token/solana/${USDC}/info`]: info,
+        [`http://edge.test/market/token/solana/${USDC}/pools`]: {
+          ...token,
+          data: {
+            data: [
+              listed(SOL_USDC_ORCA, orca),
+              listed(SOL_USDC_METEORA, meteora),
+              // Against a token that is not money: not asked for.
+              listed(
+                'MoneroPoo1xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx',
+                fakeUsdc.data.included[0] as ReturnType<typeof pool>,
+              ),
+              listed(USDT_USDC, stable),
+              listed(SOL_USDC_RAYDIUM, raydium),
+            ],
+          },
+        },
+        [`http://edge.test/market/pools/solana/multi?addresses=${busiest.join(',')}`]: {
+          ...token,
+          data: {
+            data: [
+              at(SOL_USDC_ORCA, orca),
+              at(SOL_USDC_METEORA, meteora),
+              at(USDT_USDC, stable),
+              at(SOL_USDC_RAYDIUM, raydium),
+            ],
+          },
+        },
+      })
+      const card = await fetchTokenCard(USDC)
+      expect(card.pairedLiquidity?.pools).toBe(4)
+      expect(card.pairedLiquidity?.usd).toBeCloseTo(12_030_476.84 + 2_091_351.31 + 919_285.79 + 4_051_464.45, 2)
+      expect(liquidityLevel(card)).toBe('ok')
+      expect(fetchMock.mock.calls.map(([url]) => url).at(-1)).toBe(
+        `http://edge.test/market/pools/solana/multi?addresses=${busiest.join(',')}`,
+      )
+    })
+
+    it('reads SOL as OK: USDC against it in its busiest pools, a meme pool left out', async () => {
+      const busiest = [SOL_USDC_ORCA, SOL_USDC_METEORA, SOL_USDC_RAYDIUM]
+      serve({
+        [`http://edge.test/market/token/solana/${SOL}`]: fakeSol,
+        [`http://edge.test/market/token/solana/${SOL}/info`]: info,
+        [`http://edge.test/market/token/solana/${SOL}/pools`]: {
+          ...token,
+          data: {
+            data: [
+              listed(SOL_USDC_ORCA, orca),
+              listed(SOL_USDC_METEORA, meteora),
+              listed('MemePoo1xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx', meme),
+              listed(SOL_USDC_RAYDIUM, raydium),
+            ],
+          },
+        },
+        [`http://edge.test/market/pools/solana/multi?addresses=${busiest.join(',')}`]: {
+          ...token,
+          data: { data: [at(SOL_USDC_ORCA, orca), at(SOL_USDC_METEORA, meteora), at(SOL_USDC_RAYDIUM, raydium)] },
+        },
+      })
+      const card = await fetchTokenCard(SOL)
+      expect(card.pairedLiquidity?.pools).toBe(3)
+      expect(card.pairedLiquidity?.usd).toBeCloseTo(2_262_904.16 + 1_395_926.24 + 1_024_564.72, 2)
+      expect(liquidityLevel(card)).toBe('ok')
+      // The details list the pools with the most money, not the fake MONERO / SOL one.
+      expect(card.pools.map((item) => [item.address, item.money?.symbol])).toEqual([
+        [SOL_USDC_ORCA, 'USDC'],
+        [SOL_USDC_METEORA, 'USDC'],
+        [SOL_USDC_RAYDIUM, 'USDC'],
+      ])
+    })
+
+    it('dates SOL by its money pools, not by a fake pool made days before', async () => {
+      // Seen live on 08.12 before holder history arrived: "Token age 2+ days" for SOL.
+      const recent = fakeSol.data.included[0] as ReturnType<typeof pool>
+      const young = answer('16052040862.87', [
+        { ...recent, attributes: { ...recent.attributes, pool_created_at: '2026-12-05T00:00:00Z' } },
+      ])
+      serve({
+        [`http://edge.test/market/token/solana/${SOL}`]: young,
+        [`http://edge.test/market/token/solana/${SOL}/info`]: info,
+        [`http://edge.test/market/token/solana/${SOL}/pools`]: {
+          ...token,
+          data: { data: [listed(SOL_USDC_ORCA, orca)] },
+        },
+        [`http://edge.test/market/pools/solana/multi?addresses=${SOL_USDC_ORCA}`]: {
+          ...token,
+          data: { data: [at(SOL_USDC_ORCA, orca)] },
+        },
+      })
+      const ageLevel = (card: Awaited<ReturnType<typeof fetchTokenCard>>) =>
+        riskSignals(card).find((signal) => signal.id === 'age')?.level
+      expect(ageLevel(toTokenCard(SOL, young, info))).toBe('caution')
+      expect(ageLevel(await fetchTokenCard(SOL))).toBe('ok')
+    })
+
+    it('does not let one small real pool among the largest hide the busiest ones', async () => {
+      const SOL_USDC_SMALL = '8sKQHfjNhvmAw94PhfvfMcytmqW6jmxvwieYyzXCCPu'
+      const small = at(SOL_USDC_SMALL, pool('SOL / USDC', '117810.12', SOL, USDC, '58905.06', '58905.06'))
+      const largest = answer('16052040862.87', [...fakeSol.data.included, small])
+      const busiest = [SOL_USDC_ORCA, SOL_USDC_METEORA, SOL_USDC_RAYDIUM, SOL_USDC_SMALL]
+      serve({
+        [`http://edge.test/market/token/solana/${SOL}`]: largest,
+        [`http://edge.test/market/token/solana/${SOL}/info`]: info,
+        [`http://edge.test/market/token/solana/${SOL}/pools`]: {
+          ...token,
+          data: {
+            data: [
+              listed(SOL_USDC_ORCA, orca),
+              listed(SOL_USDC_METEORA, meteora),
+              listed(SOL_USDC_RAYDIUM, raydium),
+              listed(SOL_USDC_SMALL, small),
+            ],
+          },
+        },
+        [`http://edge.test/market/pools/solana/multi?addresses=${busiest.join(',')}`]: {
+          ...token,
+          data: {
+            data: [at(SOL_USDC_ORCA, orca), at(SOL_USDC_METEORA, meteora), at(SOL_USDC_RAYDIUM, raydium), small],
+          },
+        },
+      })
+      // The largest pools alone would give $58.9K; the same small pool is counted once.
+      expect(toTokenCard(SOL, largest, info).pairedLiquidity).toEqual({ pools: 1, usd: 58_905.06 })
+      const card = await fetchTokenCard(SOL)
+      expect(card.pairedLiquidity?.pools).toBe(4)
+      expect(card.pairedLiquidity?.usd).toBeCloseTo(2_262_904.16 + 1_395_926.24 + 1_024_564.72 + 58_905.06, 2)
+    })
+
+    it('keeps "little data", never a danger, when the busiest pools cannot be read', async () => {
+      serve({
+        [`http://edge.test/market/token/solana/${USDC}`]: fakeUsdc,
+        [`http://edge.test/market/token/solana/${USDC}/info`]: info,
+      })
+      const card = await fetchTokenCard(USDC)
+      expect(card.pairedLiquidity).toEqual({ pools: 0, usd: 0 })
+      expect(card.pools).toEqual(toTokenCard(USDC, fakeUsdc, info).pools)
+      const liquidity = riskSignals(card).find((signal) => signal.id === 'liquidity')
+      expect(liquidity).toMatchObject({ level: 'caution', missing: true })
+    })
   })
 })

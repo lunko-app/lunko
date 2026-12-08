@@ -15,10 +15,15 @@ import type { TokenPool } from '@/features/market/data-access/token-card'
 // beta: an empty answer means "No data", never zero. Holder addresses are dropped right here, so
 // no screen can show one or match it to a LUNKO @name.
 
+/** A holder without a real name: the screen words the kind in the reader's language. */
+export type HolderKind = 'wallet' | 'pool' | 'burn'
+
+/** What a holder is called: a kind, or the exchange's or protocol's own name as the provider gives it. */
+export type HolderLabel = { kind: HolderKind } | { name: string }
+
 export interface TopHolder {
   rank: number
-  /** The exchange or protocol name the provider gives, otherwise a plain word such as "Wallet". */
-  name: string
+  label: HolderLabel
   /** Share of the total supply, %. */
   sharePercent: number | null
 }
@@ -44,14 +49,32 @@ const MAX_HOLDERS = 40
 const MAX_POOLS = 30
 const ADDRESS_LIKE = /[1-9A-HJ-NP-Za-km-z]{32,44}/
 
-/** A holder's name for the screen: a real name from the provider, otherwise a plain word. */
-export function holderName(label: unknown): string {
-  const text = textOf(label)
-  if (text === null || ADDRESS_LIKE.test(text)) return 'Wallet'
-  if (/^lp$/i.test(text)) return 'Liquidity pool'
-  // Placeholders such as "Wallet 3" or "1" name no exchange or protocol.
-  if (/^(wallet)?\s*\d*$/i.test(text) || !/[A-Za-z]{2}/.test(text)) return 'Wallet'
-  return text.length > 32 ? `${text.slice(0, 31)}…` : text
+/** Words of a pool's own accounts: "LP", "Pool Authority", "Raydium Authority V4", "Vault". */
+const POOL_WORDS = /\b(lp|pool|amm|liquidity|authority|vault|bonding curve)\b/i
+const BURN_WORDS = /\b(burn|burned|burnt|dead|incinerator)\b/i
+/** English words that name no one: a label made only of them, and digits, is a plain wallet. */
+const GENERIC_WORDS = new Set(
+  'wallet team treasury dev developer deployer creator owner marketing reserve holder account main hot cold deposit user multisig staking stake rewards airdrop fee fees program contract unknown whale fund'.split(
+    ' ',
+  ),
+)
+
+/**
+ * A holder's label for the screen (P-17). Known kinds are worded by the screen in the reader's
+ * language; a real exchange or protocol name stays as the provider gives it, without a trailing
+ * "Hot Wallet 2"; no raw English word and no address ever reaches the screen (B-09).
+ */
+export function holderLabel(label: unknown): HolderLabel {
+  const text = textOf(label)?.trim() ?? null
+  if (text === null || ADDRESS_LIKE.test(text)) return { kind: 'wallet' }
+  if (POOL_WORDS.test(text)) return { kind: 'pool' }
+  if (BURN_WORDS.test(text)) return { kind: 'burn' }
+  const words = text.split(/[\s_-]+/).filter((word) => word.length > 0)
+  const named = words.filter((word) => !/^\d+$/.test(word) && !GENERIC_WORDS.has(word.toLowerCase()))
+  if (named.length === 0 || !/[A-Za-z]{2}/.test(named.join(''))) return { kind: 'wallet' }
+  // "Binance Hot Wallet 2" names Binance: the generic tail goes.
+  const name = words.slice(0, words.lastIndexOf(named.at(-1) ?? '') + 1).join(' ')
+  return { name: name.length > 32 ? name.slice(0, 31) + '…' : name }
 }
 
 export function toTopHolders(answer: EdgeAnswer): TopHolder[] {
@@ -60,7 +83,9 @@ export function toTopHolders(answer: EdgeAnswer): TopHolder[] {
   return holders
     .flatMap((holder): TopHolder[] => {
       const rank = numberOf(holder.rank)
-      return rank === null ? [] : [{ name: holderName(holder.label), rank, sharePercent: numberOf(holder.percentage) }]
+      return rank === null
+        ? []
+        : [{ label: holderLabel(holder.label), rank, sharePercent: numberOf(holder.percentage) }]
     })
     .sort((a, b) => a.rank - b.rank)
     .slice(0, MAX_HOLDERS)
