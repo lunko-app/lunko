@@ -35,7 +35,7 @@ export interface TokenCardData {
   priceUsd: number | null
   change24hPercent: number | null
   marketCapUsd: number | null
-  /** The token's own reserve across all its pools. */
+  /** The token's own reserve across all its pools: only this token's side of each pool. */
   liquidityUsd: number | null
   volume24hUsd: number | null
   holders: {
@@ -52,12 +52,31 @@ export interface TokenCardData {
   honeypot: 'yes' | 'no' | null
   /** The developer's holding as a percentage of the total supply. */
   developerSharePercent: number | null
-  /** The token's largest pools, largest first. */
+  /** The token's largest pools, largest first, without pools whose figures cannot be right. */
   pools: TokenPool[]
+  /**
+   * A time by which the provider had already seen holders of this token (ISO 8601): the end of the
+   * first week of its holder history. Like a pool's date, it bounds the token's age from below.
+   */
+  holdersSeenBy: string | null
   /** When Edge fetched the older of the two parts from the provider (ISO 8601). */
   asOf: string
   attribution: Attribution[]
 }
+
+/**
+ * A pool counts both of its tokens, so a fair pool holds about twice this token's own liquidity
+ * across all pools at most. A pool worth more than this many times that is priced off a token whose
+ * price is wrong: on 08.12 the provider's three largest USDC pools were $0.87–5.9B against $294M of
+ * USDC in all pools, while fair pools of young tokens stayed under 1.9 times.
+ */
+export const POOL_LIMIT = 2.5
+
+/** The provider's holder history over all time comes in weekly points, each dated by its first day. */
+const HISTORY_STEP_MS = 7 * 24 * 3_600_000
+
+/** Holder history only sharpens the age: once prices and risk data are in, the card waits this long more. */
+export const HISTORY_GRACE_MS = 1_500
 
 function authorityOf(value: unknown): 'renounced' | 'active' | null {
   if (value === 'no') return 'renounced'
@@ -71,35 +90,67 @@ function honeypotOf(value: unknown): 'yes' | 'no' | null {
   return null
 }
 
-export function toTokenCard(mint: string, token: EdgeAnswer, info: EdgeAnswer): TokenCardData {
+/** Whether a pool's figure can be right next to the token's own liquidity across all pools. */
+export function isCrediblePool(pool: TokenPool, tokenLiquidityUsd: number | null): boolean {
+  if (pool.liquidityUsd === null || tokenLiquidityUsd === null || tokenLiquidityUsd <= 0) return true
+  return pool.liquidityUsd <= POOL_LIMIT * tokenLiquidityUsd
+}
+
+/**
+ * The end of the first week of the token's holder history (ISO 8601), or null without one. A weekly
+ * point is dated by the first day of its week, which can fall before the token existed; by the end
+ * of that week the provider had seen holders, so the token existed by then.
+ */
+export function holdersSeenBy(history: EdgeAnswer | null): string | null {
+  if (history === null) return null
+  const first = arrayOf(objectOf(objectOf(objectOf(history.data).data).attributes).token_holders_list)
+    .map((item) => {
+      const [time, count] = arrayOf(item)
+      return typeof time === 'string' && (numberOf(count) ?? 0) > 0 ? Date.parse(time) : Number.NaN
+    })
+    .filter((time) => Number.isFinite(time))
+    .reduce((oldest, time) => Math.min(oldest, time), Number.POSITIVE_INFINITY)
+  return Number.isFinite(first) ? new Date(first + HISTORY_STEP_MS).toISOString() : null
+}
+
+export function toTokenCard(
+  mint: string,
+  token: EdgeAnswer,
+  info: EdgeAnswer,
+  history: EdgeAnswer | null = null,
+): TokenCardData {
   const tokenAttributes = objectOf(objectOf(objectOf(token.data).data).attributes)
   const infoAttributes = objectOf(objectOf(objectOf(info.data).data).attributes)
-  const included = arrayOf(objectOf(token.data).included).map(objectOf)
-  const pools = included
+  const liquidityUsd = numberOf(tokenAttributes.total_reserve_in_usd)
+  const listed = arrayOf(objectOf(token.data).included)
+    .map(objectOf)
     .filter((item) => item.type === 'pool')
-    .map((item): TokenPool => {
+    .map((item) => {
       const attributes = objectOf(item.attributes)
+      const relationships = objectOf(item.relationships)
       const day = objectOf(objectOf(attributes.transactions).h24)
-      return {
+      const pool: TokenPool = {
         address: textOf(attributes.address),
         buys24h: numberOf(day.buys),
         createdAt: textOf(attributes.pool_created_at),
-        dex: textOf(objectOf(objectOf(objectOf(item.relationships).dex).data).id),
+        dex: textOf(objectOf(objectOf(relationships.dex).data).id),
         liquidityUsd: numberOf(attributes.reserve_in_usd),
         name: textOf(attributes.name) ?? 'Pool',
         sells24h: numberOf(day.sells),
         volume24hUsd: numberOf(objectOf(attributes.volume_usd).h24),
       }
+      // A pool's price change is that of its first (base) token, which may be the other one.
+      const base = textOf(objectOf(objectOf(relationships.base_token).data).id) === `solana_${mint}`
+      return { base, change: numberOf(objectOf(attributes.price_change_percentage).h24), pool }
     })
-    .sort((a, b) => (b.liquidityUsd ?? 0) - (a.liquidityUsd ?? 0))
+  const credible = listed.filter((item) => isCrediblePool(item.pool, liquidityUsd))
   const holders = objectOf(infoAttributes.holders)
   const distribution = objectOf(holders.distribution_percentage)
-  const firstPool = included.find((item) => item.type === 'pool')
 
   return {
     asOf: olderAsOf(token.asOf, info.asOf),
     attribution: token.attribution,
-    change24hPercent: numberOf(objectOf(objectOf(firstPool?.attributes).price_change_percentage).h24),
+    change24hPercent: credible.find((item) => item.base)?.change ?? null,
     developerSharePercent: numberOf(infoAttributes.developer_holding_percentage),
     freezeAuthority: authorityOf(infoAttributes.freeze_authority),
     gtScore: numberOf(infoAttributes.gt_score),
@@ -110,25 +161,38 @@ export function toTokenCard(mint: string, token: EdgeAnswer, info: EdgeAnswer): 
       top11to20: numberOf(distribution['11_20']),
       top21to40: numberOf(distribution['21_40']),
     },
+    holdersSeenBy: holdersSeenBy(history),
     honeypot: honeypotOf(infoAttributes.is_honeypot),
-    liquidityUsd: numberOf(tokenAttributes.total_reserve_in_usd),
+    liquidityUsd,
     marketCapUsd: numberOf(tokenAttributes.market_cap_usd) ?? numberOf(tokenAttributes.fdv_usd),
     mint,
     mintAuthority: authorityOf(infoAttributes.mint_authority),
     name: textOf(tokenAttributes.name) ?? 'Unknown token',
-    pools,
+    pools: credible.map((item) => item.pool).sort((a, b) => (b.liquidityUsd ?? 0) - (a.liquidityUsd ?? 0)),
     priceUsd: numberOf(tokenAttributes.price_usd),
     symbol: textOf(tokenAttributes.symbol) ?? '',
     volume24hUsd: numberOf(objectOf(tokenAttributes.volume_usd).h24),
   }
 }
 
+/** What a promise gives within `ms`, or null after that; a failure is null too. */
+export function within<T>(promise: Promise<T>, ms: number): Promise<T | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const late = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), ms)
+  })
+  return Promise.race([promise.catch(() => null), late]).finally(() => clearTimeout(timer))
+}
+
 export async function fetchTokenCard(mint: string): Promise<TokenCardData> {
+  // Holder history is in beta at the provider: without it the age rests on the pools' dates alone.
+  // It is asked for together with the other two, and its failure is caught at once.
+  const history = getEdge(`/market/token/solana/${mint}/holders-chart?days=max`).catch(() => null)
   const [token, info] = await Promise.all([
     getEdge(`/market/token/solana/${mint}`),
     getEdge(`/market/token/solana/${mint}/info`),
   ])
-  return toTokenCard(mint, token, info)
+  return toTokenCard(mint, token, info, await within(history, HISTORY_GRACE_MS))
 }
 
 /** Every reader fetches fresh data; Edge caches it for minutes, well inside the provider's limit. */

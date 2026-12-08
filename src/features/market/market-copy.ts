@@ -69,10 +69,10 @@ const EN: MarketCopy = {
     'The wallets that hold the most of this token and their share of all tokens; exchanges and protocols are named when known.',
   in24h: '24h',
   largestHolders: 'Largest holders',
-  level: { caution: 'Caution', danger: 'Danger', ok: 'OK' },
+  level: { caution: 'Caution', danger: 'Danger', ok: 'OK', unknown: 'Not counted' },
   liquidity: 'Liquidity',
   liquidityInfo:
-    "A pool holds this token and another one: the first figure counts only this token across all pools, each pool's figure counts both. Locked money can't be taken out by the pool's owners for now; that share updates once a day.",
+    "A pool holds this token and another one: the first figure counts only this token across all pools, each pool's figure counts both. Locked money can't be taken out by the pool's owners for now; that share updates once a day. Pools with impossible figures are left out.",
   liquidityTotal: (usd, symbol) => `${usd} of ${symbol} in all pools`,
   littleData: 'little data',
   loading: 'Loading…',
@@ -92,7 +92,7 @@ const EN: MarketCopy = {
   calmMore: (count) => `${count} more ${count === 1 ? 'signal is' : 'signals are'} OK`,
   showFewer: 'Show fewer',
   signalsBody:
-    "Risk signals, not a verdict. Each line is one check of public market data. GT Score is GeckoTerminal's rating of a token's pools, trading, age, info and holders.",
+    "Risk signals, not a verdict. Each line is one check of public market data; a check without a result is not counted. GT Score is GeckoTerminal's rating of a token's pools, trading, age, info and holders.",
   signalsTitle: 'What the signals mean',
   span: (range, since) =>
     range === 'max'
@@ -132,10 +132,10 @@ const UK: MarketCopy = {
     'Гаманці, що тримають найбільше цього токена, і їхня частка від усіх токенів; біржі й протоколи названо, коли це відомо.',
   in24h: 'за добу',
   largestHolders: 'Найбільші власники',
-  level: { caution: 'Увага', danger: 'Ризик', ok: 'Норма' },
+  level: { caution: 'Увага', danger: 'Ризик', ok: 'Норма', unknown: 'Не враховано' },
   liquidity: 'Ліквідність',
   liquidityInfo:
-    'Пул тримає цей токен і ще один: перша цифра рахує лише цей токен в усіх пулах, цифра пулу — обидва. Заблоковані кошти власники пулу поки не можуть забрати; ця частка оновлюється раз на добу.',
+    'Пул тримає цей токен і ще один: перша цифра рахує лише цей токен в усіх пулах, цифра пулу — обидва. Заблоковані кошти власники пулу поки не можуть забрати; ця частка оновлюється раз на добу. Пули з неможливими цифрами не показано.',
   liquidityTotal: (usd, symbol) => `${symbol} в усіх пулах: ${usd}`,
   littleData: 'мало даних',
   loading: 'Завантаження…',
@@ -145,7 +145,7 @@ const UK: MarketCopy = {
   lockedSome: (known, total) => `Заблоковано в ${known} з ${total} найбільших пулів`,
   marketCap: 'Капіталізація',
   network: 'Мережа',
-  notVerdict: 'Сигнали ризику, не вердикт',
+  notVerdict: 'Сигнали ризику, а не вирок',
   poolLiquidity: 'Ліквідність',
   rangeLabel: (range) => `Власники за ${range}`,
   ranges: { '30': '30 днів', '7': '7 днів', max: 'Увесь час' },
@@ -155,7 +155,7 @@ const UK: MarketCopy = {
   calmMore: (count) => `Ще ${count} ${calmUk(count)}`,
   showFewer: 'Згорнути',
   signalsBody:
-    'Сигнали ризику, а не вердикт. Кожен рядок — одна перевірка відкритих даних ринку. GT Score — оцінка GeckoTerminal: пули, торгівля, вік, дані токена й власників.',
+    'Сигнали ризику, а не вирок. Кожен рядок — одна перевірка відкритих даних ринку; перевірку без результату не враховано. GT Score — оцінка GeckoTerminal: пули, торгівля, вік, дані токена й власників.',
   signalsTitle: 'Що означають сигнали',
   span: (range, since) =>
     range === 'max'

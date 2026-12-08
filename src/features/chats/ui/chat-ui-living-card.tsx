@@ -11,6 +11,7 @@ import {
   cardStateText,
   explainCard,
   riskSignals,
+  signalRows,
   type RiskSignal,
 } from '@/features/market/util/risk-signals'
 import { useCopy, useUiLanguage } from '@/i18n/language'
@@ -84,8 +85,7 @@ function LoadedCard({
   const [details, setDetails] = useState(false)
   const [showCalm, setShowCalm] = useState(false)
   const signals = riskSignals(card, lang)
-  const attention = signals.filter((signal) => signal.level !== 'ok')
-  const calm = signals.filter((signal) => signal.level === 'ok')
+  const { allOk, folded: calm, open: attention } = signalRows(signals)
   const state = cardState(signals)
   const tone = stateTone(palette, state)
   const [first, second] = explainCard(card, signals, lang)
@@ -164,7 +164,7 @@ function LoadedCard({
           >
             <Icon color={levelTone(palette, 'ok').text} filled name={LEVEL_ICON.ok} size={18} />
             <Txt style={styles.flex} tone="secondary" variant="subhead">
-              {attention.length === 0 ? copy.calmAll(calm.length) : copy.calmMore(calm.length)}
+              {allOk ? copy.calmAll(calm.length) : copy.calmMore(calm.length)}
             </Txt>
             <Icon color={palette.text3} name={showCalm ? 'caret-up' : 'caret-down'} size={16} />
           </Pressable>
@@ -205,9 +205,9 @@ function SignalRow({ signal }: { signal: RiskSignal }) {
   const word = copy.level[signal.level]
   return (
     <View style={styles.signal}>
-      {/* Missing data is a caution ("little data"): the same colour and word, a question mark. */}
+      {/* Missing data is a caution ("little data") with a question mark; a check without a result is quiet. */}
       <Icon
-        accessibilityLabel={signal.missing ? `${word}: ${copy.littleData}` : word}
+        accessibilityLabel={signal.missing && signal.level === 'caution' ? `${word}: ${copy.littleData}` : word}
         color={look.text}
         filled={!signal.missing}
         name={signal.missing ? 'question' : LEVEL_ICON[signal.level]}

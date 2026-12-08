@@ -2,13 +2,16 @@ import type { TokenCardData } from '@/features/market/data-access/token-card'
 import { formatAge, formatPercent, formatScore, formatUsd, groupDigits, noData } from '@/features/market/util/format'
 import type { UiLanguage } from '@/i18n/language'
 
-// The risk engine of a Living Card (A-11): fixed rules, thresholds of proposal v0.2, over GT
-// Score, the largest pool's liquidity, the honeypot check, issuer rights, holder
-// concentration, the developer's share and the token's age. It gives signals, never a verdict, and
-// never calls a token safe. Missing data is shown as "No data", never as zero, and counts as a
-// caution with a "little data" note. The words come in English or Ukrainian; the rules are one.
+// The risk engine of a Living Card (A-11): fixed rules, thresholds of proposal v0.2, over GT Score,
+// the token's liquidity across all its pools, the honeypot check, issuer rights, holder
+// concentration, the developer's share and the token's age. It runs on the phone over the data every
+// reader fetches. It gives signals, never a verdict, and never calls a token safe. Missing data is
+// shown as "No data", never as zero, and counts as a caution with a "little data" note; only a
+// honeypot check without a result is left out of the state, because the provider answers "unknown"
+// for nearly every Solana token. The words come in English or Ukrainian; the rules are one.
 
-export type SignalLevel = 'ok' | 'caution' | 'danger'
+/** `unknown`: the check has no result and is not counted in the card's state. */
+export type SignalLevel = 'ok' | 'caution' | 'danger' | 'unknown'
 export type CardState = 'calm' | 'caution' | 'danger'
 export type SignalId = 'score' | 'liquidity' | 'honeypot' | 'mint' | 'freeze' | 'concentration' | 'developer' | 'age'
 
@@ -19,7 +22,7 @@ export interface RiskSignal {
   level: SignalLevel
   /** One plain sentence about this signal for this token, without a final full stop. */
   note: string
-  /** The provider had no data: the value is "No data" and the level a caution (little data). */
+  /** The provider had no data: the value is "No data" and the level a caution (little data) or unknown. */
   missing: boolean
 }
 
@@ -29,23 +32,24 @@ const DAY = 24 * 3_600_000
 export const RISK_THRESHOLDS = {
   /** GT Score in whole points, as shown: caution 40–69, danger below 40. */
   score: { caution: 70, danger: 40 },
-  /** Liquidity of the largest pool, USD: caution below $10K, danger below $1K. */
-  largestPoolUsd: { caution: 10_000, danger: 1_000 },
+  /** The token's own liquidity across all its pools, USD: caution below $10K, danger below $1K. */
+  liquidityUsd: { caution: 10_000, danger: 1_000 },
   /** Share of the 10 largest holders, %: caution above 50, danger above 80. */
   top10Percent: { caution: 50, danger: 80 },
   /** The developer's share of the supply, %: caution above 10, danger above 30. */
   developerPercent: { caution: 10, danger: 30 },
-  /** Age of the token's oldest pool: caution under 7 days, danger under 24 hours. */
+  /** The token's age, from the oldest sign of it: caution under 7 days, danger under 24 hours. */
   ageMs: { caution: 7 * DAY, danger: DAY },
 } as const
 
 interface RiskCopy {
   labels: Record<SignalId, string>
   littleData: (note: string) => string
-  missingNotes: Record<SignalId, string>
+  /** Why a fact is missing; a honeypot check without a result has its own words and is not counted. */
+  missingNotes: Record<Exclude<SignalId, 'honeypot'>, string>
   score: (shown: number, level: SignalLevel) => string
   liquidity: (usd: string, level: SignalLevel) => string
-  honeypot: { flagged: string; flaggedValue: string; clear: string; clearValue: string }
+  honeypot: { flagged: string; flaggedValue: string; clear: string; clearValue: string; unknown: string }
   mint: { active: string; activeValue: string; closed: string; closedValue: string }
   freeze: { active: string; activeValue: string; closed: string; closedValue: string }
   concentration: (share: string, level: SignalLevel) => string
@@ -54,9 +58,9 @@ interface RiskCopy {
   states: Record<CardState, string>
   and: string
   facts: {
-    liquidity: (usd: string, pools: number) => string
+    liquidity: (usd: string) => string
     volume: (usd: string) => string
-    holders: (count: string) => string
+    holders: (count: string, value: number) => string
   }
   first: (name: string, facts: string) => string
   littleMarketData: (name: string) => string
@@ -69,12 +73,8 @@ const upper = (text: string) => `${text.charAt(0).toUpperCase()}${text.slice(1)}
 
 const EN: RiskCopy = {
   age: (age, level) => {
-    const trading = `trading for ${lower(age)}`
-    return level === 'danger'
-      ? `A very new token: ${trading}`
-      : level === 'caution'
-        ? `A new token: ${trading}`
-        : upper(trading)
+    const seen = `on the market for ${lower(age)}`
+    return level === 'danger' ? `A very new token: ${seen}` : level === 'caution' ? `A new token: ${seen}` : upper(seen)
   },
   and: 'and',
   concentration: (share, level) => {
@@ -90,9 +90,8 @@ const EN: RiskCopy = {
         : text
   },
   facts: {
-    holders: (count) => `${count} holders`,
-    liquidity: (usd, pools) =>
-      `${usd} of liquidity in ${pools === 1 ? 'its largest pool' : `its ${pools} largest pools`}`,
+    holders: (count, value) => `${count} ${value === 1 ? 'holder' : 'holders'}`,
+    liquidity: (usd) => `${usd} in its pools`,
     volume: (usd) => `${usd} traded in 24 hours`,
   },
   first: (name, facts) => `${name} has ${facts}.`,
@@ -107,6 +106,7 @@ const EN: RiskCopy = {
     clearValue: 'Not flagged',
     flagged: 'The honeypot check flags this token: selling may be blocked',
     flaggedValue: 'Flagged',
+    unknown: 'The check for blocked selling has no result for this token, so it is not counted',
   },
   labels: {
     age: 'Token age',
@@ -114,16 +114,16 @@ const EN: RiskCopy = {
     developer: 'Developer share',
     freeze: 'Freezing',
     honeypot: 'Honeypot check',
-    liquidity: 'Largest pool',
+    liquidity: 'Liquidity',
     mint: 'Minting',
     score: 'GT Score',
   },
   liquidity: (usd, level) =>
     level === 'danger'
-      ? `The largest pool holds only ${usd}: even a small trade can move the price a lot`
+      ? `Its pools hold only ${usd} of this token: even a small trade can move the price a lot`
       : level === 'caution'
-        ? `The largest pool holds ${usd}: one trade can move the price a lot`
-        : `The largest pool holds ${usd}`,
+        ? `Its pools hold ${usd} of this token: one trade can move the price a lot`
+        : `Its pools hold ${usd} of this token`,
   littleData: (note) => `Little data: ${note}`,
   littleMarketData: (name) => `There is little market data on ${name} yet.`,
   mint: {
@@ -133,11 +133,10 @@ const EN: RiskCopy = {
     closedValue: 'Renounced',
   },
   missingNotes: {
-    age: 'there are no pool dates for this token',
+    age: 'no dates of its pools or first holders',
     concentration: 'there is no holder data yet',
     developer: "no data on the developer's share",
     freeze: "no data on who can freeze holders' tokens",
-    honeypot: 'the check for blocked selling has no result',
     liquidity: 'there is no pool data for this token',
     mint: 'no data on who can create new tokens',
     score: 'there is no score for this token yet',
@@ -156,13 +155,22 @@ const EN: RiskCopy = {
   unknown: (labels) => `Little data on ${labels}, so read the signals with care.`,
 }
 
+/** "власник", "власники" or "власників" after a number. */
+function holdersUk(count: number): string {
+  const last = count % 10
+  const lastTwo = count % 100
+  if (last === 1 && lastTwo !== 11) return 'власник'
+  if (last >= 2 && last <= 4 && (lastTwo < 12 || lastTwo > 14)) return 'власники'
+  return 'власників'
+}
+
 const UK: RiskCopy = {
   age: (age, level) =>
     level === 'danger'
-      ? `Дуже новий токен: торгується ${lower(age)}`
+      ? `Дуже новий токен: на ринку ${lower(age)}`
       : level === 'caution'
-        ? `Новий токен: торгується ${lower(age)}`
-        : `Торгується ${lower(age)}`,
+        ? `Новий токен: на ринку ${lower(age)}`
+        : `На ринку ${lower(age)}`,
   and: 'і',
   concentration: (share, level) => {
     const text = `10 найбільших власників мають ${share} усіх токенів`
@@ -177,8 +185,8 @@ const UK: RiskCopy = {
         : text
   },
   facts: {
-    holders: (count) => `${count} власників`,
-    liquidity: (usd, pools) => `${usd} ліквідності в ${pools === 1 ? 'найбільшому пулі' : `${pools} найбільших пулах`}`,
+    holders: (count, value) => `${count} ${holdersUk(value)}`,
+    liquidity: (usd) => `${usd} у пулах`,
     volume: (usd) => `${usd} торгів за добу`,
   },
   first: (name, facts) => `${name}: ${facts}.`,
@@ -193,6 +201,7 @@ const UK: RiskCopy = {
     clearValue: 'Не позначено',
     flagged: 'Перевірка позначає цей токен як пастку: продаж може бути заблоковано',
     flaggedValue: 'Позначено',
+    unknown: 'Перевірка на заблокований продаж не має результату для цього токена, тож її не враховано',
   },
   labels: {
     age: 'Вік токена',
@@ -200,16 +209,16 @@ const UK: RiskCopy = {
     developer: 'Частка розробника',
     freeze: 'Заморожування',
     honeypot: 'Перевірка на пастку',
-    liquidity: 'Найбільший пул',
+    liquidity: 'Ліквідність',
     mint: 'Випуск токенів',
     score: 'GT Score',
   },
   liquidity: (usd, level) =>
     level === 'danger'
-      ? `У найбільшому пулі лише ${usd}: навіть мала угода може сильно зрушити ціну`
+      ? `У пулах лише ${usd} цього токена: навіть мала угода може сильно зрушити ціну`
       : level === 'caution'
-        ? `У найбільшому пулі ${usd}: одна угода може сильно зрушити ціну`
-        : `У найбільшому пулі ${usd}`,
+        ? `У пулах ${usd} цього токена: одна угода може сильно зрушити ціну`
+        : `У пулах ${usd} цього токена`,
   littleData: (note) => `Мало даних: ${note}`,
   littleMarketData: (name) => `Про ${name} поки мало ринкових даних.`,
   mint: {
@@ -219,11 +228,10 @@ const UK: RiskCopy = {
     closedValue: 'Закрито',
   },
   missingNotes: {
-    age: 'немає дат створення пулів цього токена',
+    age: 'немає дат його пулів чи перших власників',
     concentration: 'ще немає даних про власників',
     developer: 'немає даних про частку розробника',
     freeze: 'немає даних, хто може заморожувати токени власників',
-    honeypot: 'перевірка на заблокований продаж не дала результату',
     liquidity: 'немає даних про пули цього токена',
     mint: 'немає даних, хто може випускати нові токени',
     score: 'для цього токена ще немає оцінки',
@@ -246,7 +254,7 @@ const COPY: Record<UiLanguage, RiskCopy> = { en: EN, uk: UK }
 /** A percentage as shown (one decimal), so the level always matches the number on screen. */
 const shownPercent = (value: number) => Number(value.toFixed(1))
 
-function missing(id: SignalId, lang: UiLanguage): RiskSignal {
+function missing(id: Exclude<SignalId, 'honeypot'>, lang: UiLanguage): RiskSignal {
   const copy = COPY[lang]
   return {
     id,
@@ -274,11 +282,11 @@ function scoreSignal(score: number | null, lang: UiLanguage): RiskSignal {
   }
 }
 
-function liquiditySignal(largestPool: number | null, lang: UiLanguage): RiskSignal {
-  if (largestPool === null) return missing('liquidity', lang)
-  const { caution, danger } = RISK_THRESHOLDS.largestPoolUsd
-  const level: SignalLevel = largestPool < danger ? 'danger' : largestPool < caution ? 'caution' : 'ok'
-  const usd = formatUsd(largestPool, lang)
+function liquiditySignal(liquidity: number | null, lang: UiLanguage): RiskSignal {
+  if (liquidity === null) return missing('liquidity', lang)
+  const { caution, danger } = RISK_THRESHOLDS.liquidityUsd
+  const level: SignalLevel = liquidity < danger ? 'danger' : liquidity < caution ? 'caution' : 'ok'
+  const usd = formatUsd(liquidity, lang)
   const copy = COPY[lang]
   return {
     id: 'liquidity',
@@ -291,8 +299,17 @@ function liquiditySignal(largestPool: number | null, lang: UiLanguage): RiskSign
 }
 
 function honeypotSignal(honeypot: TokenCardData['honeypot'], lang: UiLanguage): RiskSignal {
-  if (honeypot === null) return missing('honeypot', lang)
   const copy = COPY[lang]
+  if (honeypot === null) {
+    return {
+      id: 'honeypot',
+      label: copy.labels.honeypot,
+      level: 'unknown',
+      missing: true,
+      note: copy.honeypot.unknown,
+      value: noData(lang),
+    }
+  }
   const flagged = honeypot === 'yes'
   return {
     id: 'honeypot',
@@ -375,35 +392,30 @@ function ageSignal(ageMs: number | null, lang: UiLanguage): RiskSignal {
   return { id: 'age', label: copy.labels.age, level, missing: false, note: copy.age(age, level), value: age }
 }
 
-/** Liquidity of the token's largest pool, or null when no pool has data. */
-export function largestPoolUsd(card: TokenCardData): number | null {
-  const values = card.pools.map((pool) => pool.liquidityUsd).filter((value): value is number => value !== null)
-  return values.length === 0 ? null : Math.max(...values)
-}
-
 /**
- * Age of the token's oldest pool at the card's "as of" time, or null without dates. The card
- * knows only the token's largest pools, so this is a lower bound for the token's age.
+ * The token's age at the card's "as of" time, from the oldest sign that it existed: a pool's date or
+ * the first week of its holder history. Each is a lower bound, so the age is one too; null when
+ * neither is known. A date after "as of" says nothing and is skipped; with an unreadable "as of" no
+ * date passes, so the age is unknown.
  */
-export function oldestPoolAgeMs(card: TokenCardData): number | null {
+export function tokenAgeMs(card: TokenCardData): number | null {
   const reference = Date.parse(card.asOf)
-  const created = card.pools
-    .map((pool) => (pool.createdAt === null ? Number.NaN : Date.parse(pool.createdAt)))
-    .filter((time) => Number.isFinite(time))
-  if (!Number.isFinite(reference) || created.length === 0) return null
-  return Math.max(0, reference - Math.min(...created))
+  const seen = [...card.pools.map((pool) => pool.createdAt), card.holdersSeenBy]
+    .map((time) => (time === null ? Number.NaN : Date.parse(time)))
+    .filter((time) => Number.isFinite(time) && time <= reference)
+  return seen.length === 0 ? null : reference - Math.min(...seen)
 }
 
 export function riskSignals(card: TokenCardData, lang: UiLanguage = 'en'): RiskSignal[] {
   return [
     scoreSignal(card.gtScore, lang),
-    liquiditySignal(largestPoolUsd(card), lang),
+    liquiditySignal(card.liquidityUsd, lang),
     honeypotSignal(card.honeypot, lang),
     mintSignal(card.mintAuthority, lang),
     freezeSignal(card.freezeAuthority, lang),
     concentrationSignal(card.holders.top10, lang),
     developerSignal(card.developerSharePercent, lang),
-    ageSignal(oldestPoolAgeMs(card), lang),
+    ageSignal(tokenAgeMs(card), lang),
   ]
 }
 
@@ -411,6 +423,20 @@ export function cardState(signals: RiskSignal[]): CardState {
   if (signals.some((signal) => signal.level === 'danger')) return 'danger'
   if (signals.some((signal) => signal.level === 'caution')) return 'caution'
   return 'calm'
+}
+
+/**
+ * How a card lists its signals: the ones that need a look stay open, danger first, then caution; a
+ * check without a result stays in view after them, quiet; the OK ones fold into one line.
+ */
+export function signalRows(signals: RiskSignal[]): { open: RiskSignal[]; folded: RiskSignal[]; allOk: boolean } {
+  const of = (level: SignalLevel) => signals.filter((signal) => signal.level === level)
+  const folded = of('ok')
+  return {
+    allOk: folded.length === signals.length,
+    folded,
+    open: [...of('danger'), ...of('caution'), ...of('unknown')],
+  }
 }
 
 export const CARD_STATE_TEXT: Record<CardState, string> = EN.states
@@ -424,38 +450,33 @@ function listOf(items: string[], and: string): string {
   return items.length <= 1 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} ${and} ${items.at(-1)}`
 }
 
+/** A note as a sentence: a full stop, unless it already ends with an abbreviation's ("3+ дн."). */
+const sentence = (note: string) => (note.endsWith('.') ? note : `${note}.`)
+
 /**
- * Two sentences for the reader, built from the same facts as the signals (templates, no AI). The
- * liquidity is that of the largest pools, both sides of each pair, as in the "Largest pool" signal:
- * the token's own total counts only its side of every pool and would read smaller than one pool.
+ * Two sentences for the reader, built from the same facts as the signals (templates, no AI, A-11).
+ * The first gives the token's liquidity across all its pools, its trading and its holders; the
+ * second names the strongest signal, or what has little data, or says no check shows a signal.
  */
 export function explainCard(card: TokenCardData, signals: RiskSignal[], lang: UiLanguage = 'en'): [string, string] {
   const copy = COPY[lang]
   const name =
     card.symbol && card.symbol.toLowerCase() !== card.name.toLowerCase() ? `${card.name} (${card.symbol})` : card.name
-  const pools = card.pools.map((pool) => pool.liquidityUsd).filter((value): value is number => value !== null)
   const facts = [
-    pools.length === 0
-      ? null
-      : copy.facts.liquidity(
-          formatUsd(
-            pools.reduce((sum, value) => sum + value, 0),
-            lang,
-          ),
-          pools.length,
-        ),
+    card.liquidityUsd === null ? null : copy.facts.liquidity(formatUsd(card.liquidityUsd, lang)),
     card.volume24hUsd === null ? null : copy.facts.volume(formatUsd(card.volume24hUsd, lang)),
-    card.holders.count === null ? null : copy.facts.holders(groupDigits(card.holders.count, lang)),
+    card.holders.count === null ? null : copy.facts.holders(groupDigits(card.holders.count, lang), card.holders.count),
   ].filter((fact): fact is string => fact !== null)
   const first = facts.length === 0 ? copy.littleMarketData(name) : copy.first(name, listOf(facts, copy.and))
 
   const measured = signals.filter((signal) => !signal.missing)
   const worst =
     measured.find((signal) => signal.level === 'danger') ?? measured.find((signal) => signal.level === 'caution')
+  // Only missing data that counts ("little data") is named; a check without a result is not counted.
   // A label inside a sentence: "Token age" becomes "token age", "GT Score" stays as it is.
   const unknown = signals
-    .filter((signal) => signal.missing)
+    .filter((signal) => signal.missing && signal.level === 'caution')
     .map((signal) => (/^[A-Z]{2}/.test(signal.label) ? signal.label : lower(signal.label)))
-  const second = worst ? `${worst.note}.` : unknown.length > 0 ? copy.unknown(listOf(unknown, copy.and)) : copy.none
+  const second = worst ? sentence(worst.note) : unknown.length > 0 ? copy.unknown(listOf(unknown, copy.and)) : copy.none
   return [first, second]
 }

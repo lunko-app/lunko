@@ -1,5 +1,13 @@
-import { describe, expect, it, jest } from '@jest/globals'
-import { toTokenCard } from './token-card'
+import { afterEach, describe, expect, it, jest } from '@jest/globals'
+import {
+  fetchTokenCard,
+  HISTORY_GRACE_MS,
+  holdersSeenBy,
+  isCrediblePool,
+  POOL_LIMIT,
+  toTokenCard,
+  within,
+} from './token-card'
 
 // The app config needs the Expo manifest; these tests only read data shapes.
 jest.mock('@/core/config', () => ({ EDGE_URL: 'http://edge.test', MARKET_EDGE_URL: 'http://edge.test' }))
@@ -138,5 +146,143 @@ describe('Living Card data', () => {
       data: { data: { attributes: { ...info.data.data.attributes, freeze_authority: 'Fr11', is_honeypot: true } } },
     }
     expect(toTokenCard(MINT, token, flagged)).toMatchObject({ freezeAuthority: 'active', honeypot: 'yes' })
+  })
+})
+
+const USDC = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v'
+const poolOf = (name: string, reserve: string, base: string, change: string, created = '2026-12-05T05:48:22Z') => ({
+  attributes: {
+    address: `Poo1${name.replace(/\W/g, '')}`.padEnd(44, 'x'),
+    name,
+    pool_created_at: created,
+    price_change_percentage: { h24: change },
+    reserve_in_usd: reserve,
+    transactions: { h24: { buys: 10, sells: 10 } },
+    volume_usd: { h24: '1000' },
+  },
+  relationships: {
+    base_token: { data: { id: `solana_${base}` } },
+    dex: { data: { id: 'raydium-clmm' } },
+    quote_token: { data: { id: `solana_${USDC}` } },
+  },
+  type: 'pool',
+})
+// Shaped like Lunko Edge's USDC answer on 08.12: its "largest pools" were priced off fake tokens.
+const usdc = {
+  ...token,
+  data: {
+    data: {
+      attributes: { name: 'USD Coin', price_usd: '1.0022', symbol: 'USDC', total_reserve_in_usd: '294408672.1' },
+    },
+    included: [
+      poolOf('MONERO / USDC', '5933393911', 'HmQttuEy8HNbh1111111111111111111111111111111', '0.06'),
+      poolOf('STELLAR / USDC', '1223294358', 'XLMkQjRExzes71111111111111111111111111111111', '-0.18'),
+      poolOf('USDC / SOL', '412000000', USDC, '0.02', '2024-01-01T00:00:00Z'),
+    ],
+  },
+}
+
+describe('pools whose figures cannot be right', () => {
+  it('leaves out a pool worth more than 2.5 times the token’s own liquidity in all pools', () => {
+    const card = toTokenCard(USDC, usdc, info)
+    expect(POOL_LIMIT).toBe(2.5)
+    expect(card.pools.map((pool) => pool.name)).toEqual(['USDC / SOL'])
+    expect(card.liquidityUsd).toBeCloseTo(294_408_672.1, 1)
+  })
+
+  it('keeps every pool when the total is unknown, and a fair pool at the limit', () => {
+    const fair = {
+      address: null,
+      buys24h: null,
+      createdAt: null,
+      dex: null,
+      name: 'A / SOL',
+      sells24h: null,
+      volume24hUsd: null,
+    }
+    expect(isCrediblePool({ ...fair, liquidityUsd: 250 }, 100)).toBe(true)
+    expect(isCrediblePool({ ...fair, liquidityUsd: 250.01 }, 100)).toBe(false)
+    expect(isCrediblePool({ ...fair, liquidityUsd: 5_000 }, null)).toBe(true)
+    expect(isCrediblePool({ ...fair, liquidityUsd: null }, 100)).toBe(true)
+    expect(isCrediblePool({ ...fair, liquidityUsd: 5_000 }, 0)).toBe(true)
+  })
+
+  it("takes the day's price change from a pool where the token is the first token", () => {
+    // Before, USDC showed the fake MONERO's change from the provider's first pool.
+    expect(toTokenCard(USDC, usdc, info).change24hPercent).toBe(0.02)
+    const onlyOthers = { ...usdc, data: { ...usdc.data, included: usdc.data.included.slice(0, 2) } }
+    expect(toTokenCard(USDC, onlyOthers, info).change24hPercent).toBeNull()
+  })
+})
+
+describe('holder history as a sign of age', () => {
+  const history = (points: unknown[]) => ({
+    asOf: '2026-12-08T07:08:08.435Z',
+    attribution,
+    data: { data: { attributes: { token_holders_list: points } } },
+  })
+
+  it('gives the end of the first week with holders, since a weekly point is dated by its first day', () => {
+    // Seen 08.12: a token first seen on Sunday 06.12 had its weekly point dated Monday 30.11.
+    const answer = history([
+      ['2026-12-07T00:00:00.000Z', 4563],
+      ['2026-11-30T00:00:00.000Z', 1757],
+    ])
+    expect(holdersSeenBy(answer)).toBe('2026-12-07T00:00:00.000Z')
+    expect(toTokenCard(MINT, token, info, answer).holdersSeenBy).toBe('2026-12-07T00:00:00.000Z')
+  })
+
+  it('skips points without holders or time and says null without history', () => {
+    expect(
+      holdersSeenBy(
+        history([
+          ['2024-10-07T00:00:00.000Z', 0],
+          ['bad', 5],
+          ['2025-01-06T00:00:00.000Z', '12'],
+        ]),
+      ),
+    ).toBe('2025-01-13T00:00:00.000Z')
+    expect(holdersSeenBy(history([]))).toBeNull()
+    expect(holdersSeenBy({ asOf: '2026-12-08T07:08:08.435Z', attribution, data: { data: [] } })).toBeNull()
+    expect(holdersSeenBy(null)).toBeNull()
+    expect(toTokenCard(MINT, token, info).holdersSeenBy).toBeNull()
+  })
+})
+
+describe('fetching a card', () => {
+  const realFetch = global.fetch
+  afterEach(() => {
+    global.fetch = realFetch
+    jest.useRealTimers()
+  })
+
+  it('reads the card through Edge and still answers when holder history fails', async () => {
+    const answers: Record<string, unknown> = {
+      [`http://edge.test/market/token/solana/${MINT}`]: token,
+      [`http://edge.test/market/token/solana/${MINT}/info`]: info,
+    }
+    const fetchMock = jest.fn(async (url: string) =>
+      url in answers
+        ? { json: async () => answers[url], ok: true, status: 200 }
+        : { json: async () => ({ error: 'upstream' }), ok: false, status: 502 },
+    )
+    global.fetch = fetchMock as unknown as typeof fetch
+    const card = await fetchTokenCard(MINT)
+    expect(card).toMatchObject({ holdersSeenBy: null, name: 'Bonk' })
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+      `http://edge.test/market/token/solana/${MINT}/holders-chart?days=max`,
+      `http://edge.test/market/token/solana/${MINT}`,
+      `http://edge.test/market/token/solana/${MINT}/info`,
+    ])
+  })
+
+  it('gives a value in time, and null for a failure or after the wait', async () => {
+    await expect(within(Promise.resolve(5), 10)).resolves.toBe(5)
+    await expect(within(Promise.reject(new Error('beta')), 10)).resolves.toBeNull()
+    jest.useFakeTimers()
+    const late = within(new Promise<number>(() => undefined), HISTORY_GRACE_MS)
+    jest.advanceTimersByTime(HISTORY_GRACE_MS)
+    await expect(late).resolves.toBeNull()
+    expect(HISTORY_GRACE_MS).toBe(1_500)
   })
 })
