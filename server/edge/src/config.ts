@@ -70,8 +70,8 @@ export interface EdgeConfig {
   passkey: { rpId: string; origins: string[] }
   reservations: {
     /**
-     * Whether the reservation routes (`/reservations/*`, `/seeker/*`, `/cards/*`) exist at all; off,
-     * they answer 404. Off unless `RESERVATIONS=on`, whatever NODE_ENV says; `/names` answers either way.
+     * Whether the reservation routes (`/reservations/*`, `/seeker/*`, `/cards/*`, `/telegram/*`,
+     * `/cron/*`) exist at all; off, they answer 404. Off unless `RESERVATIONS=on`, whatever NODE_ENV says; `/names` answers either way.
      */
     enabled: boolean
     /**
@@ -81,11 +81,36 @@ export interface EdgeConfig {
     openWave: number
     /** When the hold of names equal to a `.skr` ends (ms since epoch); null while it holds. */
     skrHoldUntil: number | null
-    /** Reservations per client address a day. */
-    limitPerDay: number
-    /** Proof-of-work difficulty: PBKDF2 iterations per attempt and the largest counter to find. */
-    pow: { cost: number; counterMax: number }
+    /**
+     * Reservations a UTC day from one network, each counted on its own. Only one home is refused: an
+     * IPv6 /64 past `address` (`429 limit_reached`). An IPv4 address may stand for a whole mobile
+     * carrier or relay, so past `address` it pays more work, and it is refused only past `v4Cap`. An
+     * IPv4 /24, an IPv6 /56 and an IPv6 /48 are never refused: past their number the work doubles,
+     * and doubles again every as many more, up to ×16.
+     */
+    limits: { address: number; v4Cap: number; v4Net24: number; v6Net56: number; v6Net48: number }
+    /**
+     * Proof-of-work difficulty: PBKDF2 iterations per attempt and the largest counter to find. There
+     * is no daily ceiling: once `rampFrom` reservations of the day are in, every further `rampStep`
+     * doubles the counter (up to ×16), so a flood slows itself down and nobody is refused for it.
+     */
+    pow: { cost: number; counterMax: number; rampFrom: number; rampStep: number }
   }
+  /** The bot that sends the one message about a wave (README "Telegram"). Without a token it is off. */
+  telegram: TelegramConfig
+  /** The shared secret the scheduler sends to `/cron/sweep`; without it the route does not exist. */
+  cron: { secret: string | null }
+}
+
+export interface TelegramConfig {
+  /** The bot token from BotFather; null keeps the bot off and `/telegram/link` answers 503. */
+  token: string | null
+  /** The secret Telegram sends with every webhook call (`X-Telegram-Bot-Api-Secret-Token`). */
+  webhookSecret: string | null
+  /** The bot's username, for the start link. */
+  username: string
+  /** The Bot API origin; a loopback http address only for tests. */
+  apiBase: string
 }
 
 export const DEFAULT_CORS_ORIGINS = [
@@ -162,6 +187,38 @@ function readKeySet(value: string | undefined): string {
 }
 
 /** A whole-number setting: digits only (no sign, exponent or hex), within its range; empty takes the default. */
+/** A secret is never echoed in an error: only its name and the form it must have. */
+function readSecret(name: string, value: string | undefined, pattern: RegExp, form: string): string | null {
+  const raw = value?.trim() || ''
+  if (!raw) return null
+  if (!pattern.test(raw)) throw new Error(`${name} must be ${form}`)
+  return raw
+}
+
+function readTelegram(env: NodeJS.ProcessEnv): TelegramConfig {
+  const token = readSecret('TELEGRAM_BOT_TOKEN', env.TELEGRAM_BOT_TOKEN, /^\d{5,16}:[A-Za-z0-9_-]{30,64}$/, 'the token BotFather gave')
+  const webhookSecret = readSecret(
+    'TELEGRAM_WEBHOOK_SECRET',
+    env.TELEGRAM_WEBHOOK_SECRET,
+    /^[A-Za-z0-9_-]{32,256}$/,
+    '32–256 characters of A–Z, a–z, 0–9, _ and -',
+  )
+  // Fail closed: a bot without the webhook secret would take updates from anyone; the pair is always
+  // set together, so a secret alone is a mistake too.
+  if (token && !webhookSecret) throw new Error('TELEGRAM_WEBHOOK_SECRET is required with TELEGRAM_BOT_TOKEN')
+  if (webhookSecret && !token) throw new Error('TELEGRAM_BOT_TOKEN is required with TELEGRAM_WEBHOOK_SECRET')
+  const username = env.TELEGRAM_BOT_USERNAME?.trim().replace(/^@/, '') || 'LunkoApp_bot'
+  if (!/^[A-Za-z][A-Za-z0-9_]{3,30}bot$/i.test(username)) {
+    throw new Error('TELEGRAM_BOT_USERNAME must be a bot username, such as LunkoApp_bot')
+  }
+  return {
+    token,
+    webhookSecret,
+    username,
+    apiBase: readUpstream('TELEGRAM_API_URL', env.TELEGRAM_API_URL, 'https://api.telegram.org').replace(/\/+$/, ''),
+  }
+}
+
 function readInteger(name: string, value: string | undefined, fallback: number, min: number, max: number): number {
   const raw = value?.trim()
   if (!raw) return fallback
@@ -320,11 +377,23 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): EdgeConfig {
       enabled: readSwitch('RESERVATIONS', env.RESERVATIONS, false),
       openWave: readInteger('OPEN_WAVE', env.OPEN_WAVE, 0, 0, 3),
       skrHoldUntil: readTime('SKR_HOLD_UNTIL', env.SKR_HOLD_UNTIL),
-      limitPerDay: readInteger('RESERVATION_LIMIT_PER_DAY', env.RESERVATION_LIMIT_PER_DAY, 20, 1, 100_000),
+      limits: {
+        address: readInteger('RESERVATION_LIMIT_PER_DAY', env.RESERVATION_LIMIT_PER_DAY, 20, 1, 100_000),
+        v4Cap: readInteger('RESERVATION_CAP_PER_DAY_V4', env.RESERVATION_CAP_PER_DAY_V4, 300, 1, 1_000_000),
+        v4Net24: readInteger('RESERVATION_RAMP_V4_24', env.RESERVATION_RAMP_V4_24, 100, 1, 1_000_000),
+        v6Net56: readInteger('RESERVATION_RAMP_V6_56', env.RESERVATION_RAMP_V6_56, 40, 1, 1_000_000),
+        v6Net48: readInteger('RESERVATION_RAMP_V6_48', env.RESERVATION_RAMP_V6_48, 200, 1, 1_000_000),
+      },
       pow: {
         cost: readInteger('POW_COST', env.POW_COST, 5000, 100, 1_000_000),
         counterMax: readInteger('POW_COUNTER_MAX', env.POW_COUNTER_MAX, 600, 10, 1_000_000),
+        rampFrom: readInteger('POW_RAMP_FROM', env.POW_RAMP_FROM, 5000, 1, 10_000_000),
+        rampStep: readInteger('POW_RAMP_STEP', env.POW_RAMP_STEP, 5000, 1, 10_000_000),
       },
+    },
+    telegram: readTelegram(env),
+    cron: {
+      secret: readSecret('CRON_SECRET', env.CRON_SECRET, /^[!-~]{16,256}$/, '16–256 printable characters'),
     },
   }
 }

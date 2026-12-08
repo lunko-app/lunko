@@ -1,3 +1,4 @@
+import { timingSafeEqual } from 'node:crypto'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 
 import { checkChallenge, checkSignature, createChallenge, keySubject, parsePublicKey, SIGNED_MESSAGE } from './auth.ts'
@@ -33,9 +34,11 @@ import { createWalletChallenge, verifyWalletSignIn, type WalletSignIn } from './
 import { findGenesisTokens, holdsToken, isWalletAddress, primarySkrName, SolanaReader } from './solana-identity.ts'
 import { createPostgresWalletStore, MemoryWalletStore, type WalletStore } from './wallets.ts'
 import { parseSprCluster, SprProxy } from './spr.ts'
+import { runSweep, type SweepReport } from './sweep.ts'
+import { telegramReady, telegramRoutes } from './telegram.ts'
 import { createTokenIssuer } from './xmtp-tokens.ts'
 
-export const VERSION = '0.2.0'
+export const VERSION = '0.3.2'
 
 export interface EdgeDeps {
   fetchImpl?: Fetch
@@ -55,7 +58,18 @@ interface SeekerFacts {
 const SEEKER_FACTS_TTL_MS = 60_000
 
 /** The routes that exist only while reservations are switched on (`config.reservations.enabled`). */
-const RESERVATION_ROUTE = /^\/(reservations|seeker|cards)(\/|$)/
+const RESERVATION_ROUTE = /^\/(reservations|seeker|cards|telegram|cron)(\/|$)/
+/**
+ * …but for these, which stay while reservations are off: a person can always delete a reservation and
+ * turn the Telegram message off (`/stop` in the bot too), and the sweep keeps the retention terms.
+ * The passkey challenge answers only for deleting and for Telegram then.
+ */
+const ALWAYS_ROUTE = /^\/(reservations\/delete|reservations\/passkey\/challenge|telegram\/unlink|telegram\/webhook|cron\/sweep)$/
+/**
+ * Routes called by Telegram and the scheduler: each checks its own shared secret first, and their
+ * callers share a few addresses, so the per-address limit would only slow them down.
+ */
+const SECRET_ROUTE = /^\/(telegram\/webhook|cron\/sweep)$/
 
 /** The proof a request carries: a device key and its signature over a fresh challenge. */
 interface SignedBody {
@@ -80,7 +94,7 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
   const reservations = deps.reservations ?? createReservationStore(config, names, now)
   const wallets =
     deps.wallets ??
-    (config.names.databaseUrl ? createPostgresWalletStore(config.names.databaseUrl) : new MemoryWalletStore(now))
+    (config.names.databaseUrl ? createPostgresWalletStore(config.names.databaseUrl, now) : new MemoryWalletStore(now))
   const mainnet = new SolanaReader(config.rpc.mainnet, deps.fetchImpl)
   const seekerFacts = new TtlCache<SeekerFacts>(5000, now)
   const nowSeconds = () => Math.floor(now() / 1000)
@@ -136,6 +150,9 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
             switch: config.reservations.enabled ? 'on' : 'off',
             openWave: config.reservations.openWave,
             store: reservations.kind,
+            // Whether the bot can send its one message, and whether the scheduler may call the sweep.
+            telegram: telegramReady(config.telegram) ? 'ready' : 'not_ready',
+            sweep: config.cron.secret ? 'scheduled' : 'not_scheduled',
           },
           wallets: { store: wallets.kind, mainnetCalls: mainnet.calls },
         }),
@@ -467,7 +484,22 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
       clientIp: (req) => clientIp(req, config.trustProxy),
       log,
       signedKey,
-    }).filter((route) => config.reservations.enabled || !RESERVATION_ROUTE.test(route.name)),
+    }),
+    ...telegramRoutes({ config, reservations, log }),
+    {
+      method: 'GET',
+      name: '/cron/sweep',
+      pattern: /^\/cron\/sweep$/,
+      handler: async ({ req, res }) => {
+        const secret = config.cron.secret
+        const given = Buffer.from(req.headers.authorization ?? '')
+        const expected = Buffer.from(`Bearer ${secret ?? ''}`)
+        if (!secret || given.length !== expected.length || !timingSafeEqual(given, expected)) {
+          throw new HttpError(401, 'unauthorized', 'unauthorized')
+        }
+        sendJson(res, 200, await sweep())
+      },
+    },
     {
       method: 'POST',
       name: '/auth/messaging-token',
@@ -504,6 +536,16 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
     },
   ]
 
+  // Reservation routes exist only while reservations are on; deleting, Telegram off and the sweep always.
+  const liveRoutes = routes.filter(
+    (route) => config.reservations.enabled || !RESERVATION_ROUTE.test(route.name) || ALWAYS_ROUTE.test(route.name),
+  )
+
+  /** Lapses, wave times and the one Telegram message; on Vercel from the scheduler, locally from main.ts. */
+  function sweep(): Promise<SweepReport> {
+    return runSweep({ config, reservations, now, log })
+  }
+
   async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const started = now()
     let routeName = 'unmatched'
@@ -518,20 +560,24 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
         res.setHeader('access-control-allow-origin', allowedOrigin)
         res.setHeader('access-control-expose-headers', 'retry-after')
       }
+      // Inside the `try`: a path no URL parser can read (such as `//`) is a bad request, never a crash.
+      let parsed: URL | null = null
+      try {
+        parsed = new URL(req.url ?? '/', 'http://edge.local')
+      } catch {
+        // Answered below, after the per-address limit.
+      }
+      const path = parsed?.pathname ?? ''
       const ip = clientIp(req, config.trustProxy)
-      if (!limiter.take(ip)) {
+      const secretRoute = SECRET_ROUTE.test(path) && liveRoutes.some((route) => route.pattern.test(path))
+      if (!secretRoute && !limiter.take(ip)) {
         throw new HttpError(429, 'rate_limited', 'too many requests', {
           headers: { 'retry-after': String(Math.max(1, Math.ceil(limiter.resetInMs(ip) / 1000))) },
         })
       }
-      // Inside the `try`: a path no URL parser can read (such as `//`) is a bad request, never a crash.
-      let url: URL
-      try {
-        url = new URL(req.url ?? '/', 'http://edge.local')
-      } catch {
-        throw new HttpError(400, 'invalid_path', 'the request path cannot be read')
-      }
-      const pathRoutes = routes.filter((route) => route.pattern.test(url.pathname))
+      if (parsed === null) throw new HttpError(400, 'invalid_path', 'the request path cannot be read')
+      const url = parsed
+      const pathRoutes = liveRoutes.filter((route) => route.pattern.test(path))
       if (pathRoutes.length === 0) throw new HttpError(404, 'not_found', 'no such route')
       if (req.method === 'OPTIONS') {
         routeName = pathRoutes[0]?.name ?? 'unmatched'
@@ -570,7 +616,7 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
     }
   }
 
-  return { handle, tokens, market, rpc, spr, names, reservations, dflow }
+  return { handle, sweep, tokens, market, rpc, spr, names, reservations, dflow }
 }
 
 /** Reservations share the registry: in Postgres the same database, in memory the same name store. */

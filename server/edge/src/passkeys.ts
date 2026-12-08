@@ -33,8 +33,8 @@ export type Spend = (id: string, expiresAt: number) => Promise<boolean>
 const failed = () => new HttpError(401, 'passkey_failed', 'the passkey answer was not accepted')
 
 /** The purpose a challenge is bound to: registration, or one action (and, to move a name, one device). */
-export function authPurpose(action: ReservationAction, device: string | null): string {
-  return `auth.${action}.${device ?? '-'}`
+export function authPurpose(action: ReservationAction, binding: string | null): string {
+  return `auth.${action}.${binding ?? '-'}`
 }
 
 /** A checker for the challenge in the client data: issued here, for this purpose, unexpired, used once. */
@@ -72,11 +72,11 @@ export async function authenticationOptions(
   secret: Buffer,
   now: number,
   action: ReservationAction,
-  device: string | null,
+  binding: string | null,
 ): Promise<PublicKeyCredentialRequestOptionsJSON> {
   return generateAuthenticationOptions({
     rpID: passkey.rpId,
-    challenge: createPasskeyChallenge(secret, authPurpose(action, device), now).token,
+    challenge: createPasskeyChallenge(secret, authPurpose(action, binding), now).token,
     timeout: PASSKEY_CHALLENGE_TTL_MS,
     userVerification: 'required',
   })

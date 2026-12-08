@@ -1,6 +1,6 @@
 // The registry of @names. A name is latin a–z, digits and `_`, 4–20 characters, which keeps out
 // look-alike letters; the display name can be in any language and never reaches Edge. One name
-// per key, first come first served. Brand and service words are kept back from the first day.
+// per key, first come first served. The reserve (src/reserve.ts) is kept back from the first day.
 //
 // One registry serves the app and the site: a name reserved on the site with a Name Key is owned
 // by that key's subject (`n1_…` or `p1_…`) until it moves to a device key (`k1_…`). A name that
@@ -15,50 +15,10 @@ import { HttpError } from './http.ts'
 
 export const HANDLE_PATTERN = /^[a-z0-9_]{4,20}$/
 
-/** System and brand words, kept back in every look-alike spelling too. */
-const RESERVED = [
-  'about',
-  'account',
-  'admin',
-  'administrator',
-  'android',
-  'billing',
-  'coingecko',
-  'contact',
-  'dflow',
-  'everyone',
-  'founder',
-  'founders',
-  'help',
-  'helpdesk',
-  'info',
-  'mia_demo',
-  'moderator',
-  'noreply',
-  'official',
-  'owner',
-  'payments',
-  'privacy',
-  'root',
-  'security',
-  'seeker',
-  'settings',
-  'solana',
-  'staff',
-  'support',
-  'system',
-  'team',
-  'terms',
-  'verified',
-  'wallet',
-]
-
 /** The form of a name with its look-alike letters folded: `0`→`o`, `1` and `i`→`l`, no `_`. */
 export function skeleton(handle: string): string {
   return handle.replace(/0/g, 'o').replace(/[1i]/g, 'l').replace(/_/g, '')
 }
-
-const RESERVED_SKELETONS = new Set(RESERVED.map(skeleton))
 
 export type HandleRule = 'length' | 'characters' | 'start' | 'double_underscore' | 'end'
 
@@ -95,11 +55,6 @@ export function parseNewHandle(value: unknown): string {
   return handle
 }
 
-export function isReserved(handle: string): boolean {
-  const folded = skeleton(handle)
-  return RESERVED_SKELETONS.has(folded) || folded.includes('lunko')
-}
-
 /** Whether a subject is a Name Key of a site reservation (secret key or passkey). */
 export function isNameKeySubject(subject: string): boolean {
   return /^[np]1_/.test(subject)
@@ -123,6 +78,11 @@ export interface NameStore {
   nameOf(subject: string): Promise<string | null>
   /** The subject that owns `handle`, or null. */
   ownerOf(handle: string): Promise<string | null>
+  /**
+   * The founder number a name brought from its reservation when it moved to the app, or null. Only
+   * reservations use it (column `member_no` of sql/pending/name-reservations.sql).
+   */
+  memberNo(handle: string): Promise<number | null>
   /** Closes the database connection, if any. */
   close?(): Promise<void>
 }
@@ -133,6 +93,7 @@ export class MemoryNameStore implements NameStore {
   private readonly bySubject = new Map<string, string>()
   private readonly owners = new Map<string, string>()
   private readonly skeletons = new Map<string, string>()
+  private readonly members = new Map<string, number>()
 
   async claim(handle: string, subject: string): Promise<ClaimResult> {
     const own = this.bySubject.get(subject)
@@ -154,13 +115,17 @@ export class MemoryNameStore implements NameStore {
     return this.owners.has(handle)
   }
 
-  /** Moves `handle` from one subject to another; for the reservation store in memory. */
-  reassign(handle: string, from: string, to: string): 'moved' | 'not_owner' | 'subject_has_name' {
+  /**
+   * Moves `handle` from one subject to another, with the founder number it keeps from then on; for the
+   * reservation store in memory.
+   */
+  reassign(handle: string, from: string, to: string, memberNo?: number): 'moved' | 'not_owner' | 'subject_has_name' {
     if (this.owners.get(handle) !== from) return 'not_owner'
     if (this.bySubject.has(to)) return 'subject_has_name'
     this.owners.set(handle, to)
     this.bySubject.delete(from)
     this.bySubject.set(to, handle)
+    if (memberNo !== undefined) this.members.set(handle, memberNo)
     return 'moved'
   }
 
@@ -170,6 +135,7 @@ export class MemoryNameStore implements NameStore {
     this.owners.delete(handle)
     this.bySubject.delete(subject)
     this.skeletons.delete(skeleton(handle))
+    this.members.delete(handle)
     return true
   }
 
@@ -179,6 +145,10 @@ export class MemoryNameStore implements NameStore {
 
   async ownerOf(handle: string): Promise<string | null> {
     return this.owners.get(handle) ?? null
+  }
+
+  async memberNo(handle: string): Promise<number | null> {
+    return this.members.get(handle) ?? null
   }
 }
 
@@ -229,6 +199,12 @@ export function createPostgresNameStore(databaseUrl: string): NameStore {
       const rows = await sql<{ owner_subject: string }[]>`
         select owner_subject from edge.names where handle = ${handle}`
       return rows[0]?.owner_subject ?? null
+    },
+    async memberNo(handle) {
+      const rows = await sql<{ member_no: string | number | null }[]>`
+        select member_no from edge.names where handle = ${handle}`
+      const value = rows[0]?.member_no
+      return value === undefined || value === null ? null : Number(value)
     },
     async close() {
       await sql.end({ timeout: 5 })

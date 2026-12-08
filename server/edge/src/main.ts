@@ -19,6 +19,26 @@ server.listen(config.port, config.host, () => {
   )
 })
 
+// Locally nothing calls `/cron/sweep`: while reservations are on, this Edge runs the sweep itself, at
+// start and every minute. On Vercel the scheduler calls the route (scripts/build-vercel.mjs).
+const SWEEP_EVERY_MS = 60_000
+let sweeping = false
+async function sweepNow() {
+  if (sweeping) return
+  sweeping = true
+  try {
+    await app.sweep()
+  } catch (error) {
+    console.log(`sweep failed ${error instanceof Error ? error.name : 'unknown'}`)
+  } finally {
+    sweeping = false
+  }
+}
+if (config.reservations.enabled) {
+  void sweepNow()
+  setInterval(() => void sweepNow(), SWEEP_EVERY_MS).unref()
+}
+
 function shutdown(signal: string) {
   console.log(`lunko-edge: ${signal}, closing`)
   server.close(() => process.exit(0))

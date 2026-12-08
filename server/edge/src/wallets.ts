@@ -5,9 +5,11 @@
 //
 // The address is never listed by name: Edge answers only "is this address the one @name bound?"
 // to someone who already holds the address from a request (IDENTITY "Прив'язка гаманця", step 5).
-// Spent sign-in nonces are kept until they expire (PRIVACY).
+// Spent sign-in nonces are kept until they expire, plus a few minutes (PRIVACY): a nonce replayed at the
+// very moment it expires still finds itself spent. Edge's clock decides, never the database's.
 
 import postgres from 'postgres'
+import { SPENT_GRACE_MS } from './reservations.ts'
 
 export interface WalletBinding {
   address: string
@@ -27,6 +29,8 @@ export interface WalletStore {
   get(subject: string): Promise<WalletBinding | null>
   showBadge(subject: string, mint: string): Promise<ShowBadgeResult>
   hideBadge(subject: string): Promise<void>
+  /** Ends the database connection (tests and shutdown). */
+  close?(): Promise<void>
 }
 
 /** For tests and local development: bindings live as long as the process. */
@@ -41,7 +45,7 @@ export class MemoryWalletStore implements WalletStore {
   }
 
   async spendNonce(nonce: string, expiresAt: number): Promise<boolean> {
-    for (const [spent, expiry] of this.nonces) if (expiry < this.now()) this.nonces.delete(spent)
+    for (const [spent, expiry] of this.nonces) if (expiry + SPENT_GRACE_MS < this.now()) this.nonces.delete(spent)
     if (this.nonces.has(nonce)) return false
     this.nonces.set(nonce, expiresAt)
     return true
@@ -89,7 +93,7 @@ const UNIQUE_VIOLATION = '23505'
  * Bindings in Postgres (tables `edge.wallets` and `edge.wallet_nonces`, outside the schemas the
  * data API exposes), reached through the transaction pooler like the name registry.
  */
-export function createPostgresWalletStore(databaseUrl: string): WalletStore {
+export function createPostgresWalletStore(databaseUrl: string, now: () => number = Date.now): WalletStore {
   const sql = postgres(databaseUrl, {
     connect_timeout: 10,
     idle_timeout: 20,
@@ -106,7 +110,7 @@ export function createPostgresWalletStore(databaseUrl: string): WalletStore {
   return {
     kind: 'postgres',
     async spendNonce(nonce, expiresAt) {
-      await sql`delete from edge.wallet_nonces where expires_at < now()`
+      await sql`delete from edge.wallet_nonces where expires_at < ${new Date(now() - SPENT_GRACE_MS)}`
       const rows = await sql`
         insert into edge.wallet_nonces (nonce, expires_at) values (${nonce}, ${new Date(expiresAt)})
         on conflict do nothing returning nonce`
@@ -143,6 +147,9 @@ export function createPostgresWalletStore(databaseUrl: string): WalletStore {
     },
     async hideBadge(subject) {
       await sql`update edge.wallets set sgt_mint = null where owner_subject = ${subject}`
+    },
+    async close() {
+      await sql.end({ timeout: 5 })
     },
   }
 }

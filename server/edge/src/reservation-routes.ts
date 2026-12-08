@@ -1,8 +1,9 @@
 // Routes of the @name registry that the site and the app share: availability, the app's claim,
-// site reservations with a Name Key, moving a name to the app, cards, and the Seeker check.
-// The contract is README.md, sections "Name reservation" and "Seeker verification".
+// site reservations with a Name Key, moving a name to the app, cards, the Seeker check and the
+// Telegram link. The contract is README.md, sections "Name reservation", "Seeker verification" and
+// "Telegram".
 
-import type { IncomingMessage } from 'node:http'
+import type { IncomingMessage, ServerResponse } from 'node:http'
 
 import type { AuthenticationResponseJSON } from '@simplewebauthn/server'
 
@@ -10,7 +11,7 @@ import { checkChallenge, checkSignature, keySubject, parsePublicKey, SIGNED_MESS
 import { TtlCache } from './cache.ts'
 import type { EdgeConfig } from './config.ts'
 import { HttpError, readJsonBody, sendJson, UpstreamError } from './http.ts'
-import { handleRule, isReserved, parseHandle, parseNewHandle, type NameStore } from './names.ts'
+import { handleRule, parseHandle, parseNewHandle, type NameStore } from './names.ts'
 import {
   authenticationOptions,
   authPurpose,
@@ -18,37 +19,50 @@ import {
   verifyAuthentication,
   verifyRegistration,
 } from './passkeys.ts'
-import { checkPow, createPow } from './pow.ts'
+import { checkPow, createPow, rampFactor } from './pow.ts'
+import { reserveGroup } from './reserve.ts'
 import {
   CARD_PATTERN,
   checkSession,
-  clientHash,
+  clientBuckets,
   CODE_PATTERN,
   CODE_TTL_MS,
   codeHashOf,
   COLORS,
   createSession,
+  dayOf,
+  dayTotalHash,
   deviceTag,
   isFounder,
+  moveBy,
   nameKeySubject,
   newCard,
   newCode,
+  NO_LIMIT,
   passkeySubject,
+  proofBinding,
   reservationMessage,
   spentId,
+  networkHash,
+  TELEGRAM_CODE_TTL_MS,
   tokenHash,
   transferMessage,
   WATCH_PATTERN,
   waveOf,
+  type ClientBucket,
   type CodeKind,
+  type ProofBinding,
+  type CodeRecord,
   type Color,
+  type Locale,
   type Reservation,
   type ReservationAction,
   type ReservationStore,
 } from './reservations.ts'
 import type { Route } from './route.ts'
-import { createWalletChallenge, verifyWalletSignIn, type WalletSignIn } from './siws.ts'
+import { createWalletChallenge, verifyWalletSignIn, type SignInBinding, type WalletSignIn } from './siws.ts'
 import { findGenesisTokens, primarySkrName, resolveSkrName, type SolanaReader } from './solana-identity.ts'
+import { telegramReady } from './telegram.ts'
 import type { WalletStore } from './wallets.ts'
 
 export interface RegistryDeps {
@@ -89,7 +103,22 @@ const SKR_FAILURE_TTL_MS = 60_000
  * so the app hears "try again in a minute" rather than "offline".
  */
 export const SKR_LOOKUP_TIMEOUT_MS = 5_000
-const ACTIONS_WITH_PASSKEY: ReservationAction[] = ['status', 'delete', 'transfer_code', 'seeker_code', 'seeker', 'transfer']
+const ACTIONS_WITH_PASSKEY: ReservationAction[] = [
+  'status',
+  'delete',
+  'transfer_code',
+  'transfer_confirm',
+  'seeker_code',
+  'seeker',
+  'transfer',
+  'telegram',
+  'backup_key',
+]
+/**
+ * While reservations are off, a passkey still answers for what a person may always do with their
+ * data: delete the reservation and turn the Telegram message off.
+ */
+const ACTIONS_WHILE_OFF: ReservationAction[] = ['delete', 'telegram']
 
 const conflict = (code: string, message: string) => new HttpError(409, code, message)
 
@@ -100,6 +129,17 @@ const nameCheckUnavailable = () =>
   })
 const heldForSkrConflict = () => conflict('held_for_skr', 'this name is held for the owner of the same .skr name')
 const isProof = (value: unknown) => value !== null && typeof value === 'object'
+const codeExpired = () => new HttpError(410, 'code_expired', 'this code expired; show a new QR')
+const noReservation = () => new HttpError(404, 'no_reservation', 'this key holds no reservation')
+const objectOf = (value: unknown) => (value && typeof value === 'object' ? value : {}) as Record<string, unknown>
+/** A WebAuthn credential id as the browser gives it (base64url). */
+const CREDENTIAL_ID_PATTERN = /^[A-Za-z0-9_-]{16,1366}$/
+
+/** Seconds until the next UTC midnight, when the daily counters start again. */
+function secondsToMidnight(now: number): number {
+  const midnight = Date.UTC(new Date(now).getUTCFullYear(), new Date(now).getUTCMonth(), new Date(now).getUTCDate() + 1)
+  return Math.max(1, Math.ceil((midnight - now) / 1000))
+}
 
 /** A failure named by its kind, never its message: `upstream_timeout`, `upstream_unavailable 429`, `SyntaxError`. */
 function failureKind(error: unknown): string {
@@ -148,11 +188,14 @@ export function registryRoutes(deps: RegistryDeps): Route[] {
     return held.value
   }
 
-  /** A held name goes only to the wallet that owns `<name>.skr` now; the address is checked and forgotten. */
-  async function requireSkrOwner(handle: string, proof: unknown): Promise<void> {
+  /**
+   * A held name goes only to the wallet that owns `<name>.skr` now, signing in for this very name and
+   * the key (`subject`) that takes it; the address is checked and forgotten.
+   */
+  async function requireSkrOwner(handle: string, proof: unknown, subject: string): Promise<void> {
     if (!(await heldForSkr(handle))) return
     if (!isProof(proof)) throw heldForSkrConflict()
-    const signIn = verifyWalletSignIn(proof as WalletSignIn, secret, site, now(), 'seeker')
+    const signIn = verifyWalletSignIn(proof as WalletSignIn, secret, site, now(), 'seeker', { handle, subject })
     if (!(await wallets.spendNonce(signIn.nonce, signIn.nonceExpiresAt))) {
       throw conflict('nonce_used', 'this sign-in was used already; start again')
     }
@@ -166,7 +209,7 @@ export function registryRoutes(deps: RegistryDeps): Route[] {
     value: unknown,
     action: ReservationAction,
     allowed: ProofKind[],
-    options: { device?: string; codeKind?: CodeKind; sharedNonce?: string } = {},
+    options: { bind?: ProofBinding; codeKind?: CodeKind; sharedNonce?: string } = {},
   ): Promise<Proven> {
     const proof = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>
     const kind = proof.kind as ProofKind
@@ -180,11 +223,11 @@ export function registryRoutes(deps: RegistryDeps): Route[] {
         }
         const nonce = checkChallenge(proof.nonce, secret, now())
         const publicKey = parsePublicKey(proof.publicKey)
-        checkSignature(publicKey, reservationMessage(action, nonce, { device: options.device }), proof.signature)
+        checkSignature(publicKey, reservationMessage(action, nonce, options.bind), proof.signature)
         if (options.sharedNonce === undefined && !(await spend(spentId('challenge', nonce), challengeExpiry(nonce)))) {
           throw conflict('nonce_used', 'this challenge was used already; ask for a new one')
         }
-        return { subject: nameKeySubject(publicKey), kind, codeHash: null }
+        return { subject: await nameKeyOf(publicKey), kind, codeHash: null }
       }
       case 'passkey': {
         const response = proof.response as AuthenticationResponseJSON | undefined
@@ -199,7 +242,7 @@ export function registryRoutes(deps: RegistryDeps): Route[] {
           config.passkey,
           secret,
           now(),
-          authPurpose(action, options.device ?? null),
+          authPurpose(action, proofBinding(options.bind ?? {})),
           spend,
         )
         await reservations.setPasskeyCounter(credential.id, counter)
@@ -212,37 +255,160 @@ export function registryRoutes(deps: RegistryDeps): Route[] {
           throw new HttpError(400, 'invalid_proof', 'proof.code: the code from the QR')
         }
         const codeHash = codeHashOf(proof.code)
-        const code = await reservations.code(codeHash)
-        if (!code || code.kind !== options.codeKind) throw new HttpError(410, 'code_expired', 'this code expired; show a new QR')
-        if (code.usedAt !== null) throw conflict('code_used', 'this code was used already')
-        if (code.expiresAt <= now()) throw new HttpError(410, 'code_expired', 'this code expired; show a new QR')
-        // The code proves the Name Key that asked for it, and only while that key still holds the
-        // name: a code that outlived its reservation moves nothing, not a later reservation of the name.
-        const reservation = code.handle ? await reservations.byHandle(code.handle) : null
-        if (!reservation || reservation.subject !== code.subject) {
-          throw new HttpError(404, 'no_reservation', 'this reservation no longer exists')
-        }
+        const code = await liveCode(await reservations.code(codeHash), options.codeKind)
         return { subject: code.subject, kind, codeHash }
       }
     }
   }
 
+  /**
+   * The reservation subject a secret Name Key answers for: its own, or, for the backup key of a passkey
+   * reservation, the passkey's. Once that reservation is gone (moved, deleted, lapsed) the backup key
+   * answers for nothing, as the passkey does.
+   */
+  async function nameKeyOf(publicKey: Buffer): Promise<string> {
+    const subject = nameKeySubject(publicKey)
+    return (await reservations.primaryOf(subject)) ?? subject
+  }
+
+  /**
+   * A one-time code of `kind` that still works: unused, unexpired, and the Name Key that asked for it
+   * still holds the name. A code that outlived its reservation does nothing, not for a later
+   * reservation of the same name either.
+   */
+  async function liveCode(code: CodeRecord | null, kind: CodeKind | undefined): Promise<CodeRecord & { handle: string }> {
+    if (!code || code.kind !== kind) throw codeExpired()
+    if (code.usedAt !== null || code.deviceSubject !== null) throw conflict('code_used', 'this code was used already')
+    if (code.declinedAt !== null) throw conflict('code_declined', 'the move was declined on the page')
+    if (code.expiresAt <= now()) throw codeExpired()
+    const reservation = code.handle ? await reservations.byHandle(code.handle) : null
+    if (!reservation || reservation.subject !== code.subject) {
+      throw new HttpError(404, 'no_reservation', 'this reservation no longer exists')
+    }
+    return { ...code, handle: reservation.handle }
+  }
+
   async function reservationOf(subject: string): Promise<Reservation> {
     const reservation = await reservations.bySubject(subject)
-    if (!reservation) throw new HttpError(404, 'no_reservation', 'this key holds no reservation')
+    if (!reservation) throw noReservation()
     return reservation
   }
 
-  function waveState(reservation: Reservation) {
-    const wave = waveOf(reservation)
-    return { wave, waveOpen: config.reservations.openWave > 0 && wave <= config.reservations.openWave }
+  /** The daily counters of a client: its networks, narrowest first, then the day's total. */
+  function bucketsOf(ip: string): ClientBucket[] {
+    const { pow, limits } = config.reservations
+    return [
+      ...clientBuckets(secret, ip, now(), limits),
+      { bucket: 'day', hash: dayTotalHash(secret, now()), limit: NO_LIMIT, rampFrom: pow.rampFrom, rampStep: pow.rampStep },
+    ]
   }
 
-  async function issueCode(reservation: Reservation, kind: CodeKind, path: 'move' | 'seeker') {
+  /** How many times the usual work the next reservation from these counters costs: the most any asks. */
+  async function workFor(buckets: readonly ClientBucket[], day: string): Promise<number> {
+    const counts = await Promise.all(buckets.map((bucket) => reservations.counted(bucket.hash, day)))
+    return Math.max(1, ...buckets.map((bucket, index) => rampFactor(counts[index] ?? 0, bucket.rampFrom, bucket.rampStep)))
+  }
+
+  function requireWaveOpen(reservation: Reservation): void {
+    if (!waveState(reservation).waveOpen) throw conflict('wave_not_open', 'this wave is not open yet')
+  }
+
+  /**
+   * The name and the key a Seeker sign-in is for. The page and the app say which key will use it; a
+   * session or a Seeker code brings its reservation's own name.
+   */
+  async function seekerBinding(body: Record<string, unknown>): Promise<SignInBinding> {
+    const target = objectOf(body.for)
+    switch (target.kind) {
+      case 'device':
+        return { handle: parseHandle(body.handle), subject: keySubject(parsePublicKey(target.publicKey)) }
+      case 'key':
+        return { handle: parseHandle(body.handle), subject: await nameKeyOf(parsePublicKey(target.publicKey)) }
+      case 'passkey': {
+        if (typeof target.id !== 'string' || !CREDENTIAL_ID_PATTERN.test(target.id)) {
+          throw new HttpError(400, 'invalid_for', 'for.id: the passkey credential id')
+        }
+        return { handle: parseHandle(body.handle), subject: passkeySubject(target.id) }
+      }
+      case 'session': {
+        const reservation = await reservationOf(checkSession(secret, target.token, now()))
+        return { handle: reservation.handle, subject: reservation.subject }
+      }
+      case 'code': {
+        if (typeof target.code !== 'string' || !CODE_PATTERN.test(target.code)) {
+          throw new HttpError(400, 'invalid_for', 'for.code: the code from the QR')
+        }
+        const code = await liveCode(await reservations.code(codeHashOf(target.code)), 'seeker')
+        return { handle: code.handle, subject: code.subject }
+      }
+      default:
+        throw new HttpError(400, 'invalid_for', 'for.kind: device, key, passkey, session or code')
+    }
+  }
+
+  /** The answer of a name that reached the app: its name and the founder number it keeps. */
+  async function movedAnswer(handle: string) {
+    const memberNo = await names.memberNo(handle)
+    return { handle, memberNo, founder: memberNo !== null && isFounder(memberNo), status: 'transferred' as const }
+  }
+
+  /** A wave once opened for a reservation stays open, even if its invites drop later. */
+  function waveState(reservation: Reservation) {
+    const wave = waveOf(reservation)
+    const reached = config.reservations.openWave > 0 && wave <= config.reservations.openWave
+    return { wave, waveOpen: reservation.waveOpenedAt !== null || reached }
+  }
+
+  async function issueCode(reservation: Reservation, kind: 'transfer' | 'seeker', path: 'move' | 'seeker') {
     const { code, codeHash, watch } = newCode()
     const expiresAt = now() + CODE_TTL_MS
     await reservations.addCode({ codeHash, watch, kind, handle: reservation.handle, subject: reservation.subject, expiresAt })
     return { code, url: `${site.uri}/${path}#${code}`, expiresAt: new Date(expiresAt).toISOString(), watch }
+  }
+
+  /**
+   * The app scanned a transfer code. The first scan ties the code to this device and waits for the page
+   * with the Name Key to confirm; the app repeats the same request (with a fresh challenge) and hears
+   * `waiting_confirmation` until the page answers. Only the device that scanned learns the outcome.
+   */
+  async function transferByCode(res: ServerResponse, value: unknown, device: string, tag: string): Promise<void> {
+    if (typeof value !== 'string' || !CODE_PATTERN.test(value)) {
+      throw new HttpError(400, 'invalid_proof', 'proof.code: the code from the QR')
+    }
+    const codeHash = codeHashOf(value)
+    const code = await reservations.code(codeHash)
+    if (!code || code.kind !== 'transfer') throw codeExpired()
+    if (code.deviceSubject !== null) {
+      if (code.deviceSubject !== device) throw conflict('code_used', 'this code was used already')
+      if (code.declinedAt !== null) throw conflict('code_declined', 'the move was declined on the page')
+      if (code.usedAt !== null) {
+        const handle = await names.nameOf(device)
+        if (!handle) throw codeExpired()
+        return sendJson(res, 200, await movedAnswer(handle))
+      }
+      if (code.expiresAt <= now()) throw codeExpired()
+      return sendJson(res, 202, {
+        status: 'waiting_confirmation',
+        handle: code.handle,
+        device: code.deviceTag,
+        expiresAt: new Date(code.expiresAt).toISOString(),
+      })
+    }
+    const live = await liveCode(code, 'transfer')
+    const reservation = await reservationOf(live.subject)
+    requireWaveOpen(reservation)
+    // A device that has a name already cannot take another: say so before the page is asked.
+    if ((await names.nameOf(device)) !== null) throw conflict('key_has_name', 'this device already has a name')
+    const scanned = await reservations.scan({ codeHash, subject: live.subject, handle: live.handle, device, deviceTag: tag })
+    if (scanned.status !== 'waiting') {
+      throw scanned.status === 'code_used' ? conflict('code_used', 'this code was used already') : codeExpired()
+    }
+    sendJson(res, 202, {
+      status: 'waiting_confirmation',
+      handle: live.handle,
+      device: tag,
+      expiresAt: new Date(scanned.expiresAt).toISOString(),
+    })
   }
 
   const readBody = async (req: IncomingMessage, maxBytes: number) => {
@@ -257,11 +423,13 @@ export function registryRoutes(deps: RegistryDeps): Route[] {
       pattern: /^\/names\/([^/]{1,64})$/,
       handler: async ({ res, params }) => {
         const handle = parseHandle(decodeURIComponentSafe(params[0]))
+        // The reserve answers before the registry is asked: a reserved name never costs a lookup.
+        const group = reserveGroup(handle)
+        if (group) return sendJson(res, 200, { handle, available: false, reason: 'reserved', group })
         const state = await names.state(handle)
         if (state === 'taken') return sendJson(res, 200, { handle, available: false, reason: 'taken' })
         const rule = handleRule(handle)
         if (rule) throw new HttpError(400, 'invalid_handle', 'handle: a–z, digits and _, 4–20 characters, starts with a letter', { details: { rule } })
-        if (isReserved(handle)) return sendJson(res, 200, { handle, available: false, reason: 'reserved' })
         if (state === 'look_alike') return sendJson(res, 200, { handle, available: false, reason: 'look_alike' })
         if (await heldForSkr(handle)) return sendJson(res, 200, { handle, available: false, reason: 'held_for_skr' })
         sendJson(res, 200, { handle, available: true })
@@ -277,10 +445,12 @@ export function registryRoutes(deps: RegistryDeps): Route[] {
         const { publicKey, hex } = deps.signedKey(body, (nonce) => SIGNED_MESSAGE.nameClaim(handle, nonce))
         const service = config.auth.serviceKeys.has(hex)
         const subject = keySubject(publicKey)
-        // Reserved names are kept for our own services (the demo bot's `mia_demo`).
-        if (isReserved(handle) && !service) throw conflict('reserved', 'this name is reserved')
-        // A name this key already holds answers `already_yours`, whatever the .skr hold says.
-        if (!service && (await names.ownerOf(handle)) !== subject) await requireSkrOwner(handle, body.skr)
+        // A name this key already holds answers `already_yours`, whatever the reserve or the .skr hold
+        // says. Reserved names are kept for our own services (the demo bot's `mia_demo`).
+        if (!service && (await names.ownerOf(handle)) !== subject) {
+          if (reserveGroup(handle)) throw conflict('reserved', 'this name is reserved')
+          await requireSkrOwner(handle, body.skr, subject)
+        }
         const result = await names.claim(handle, subject)
         if (result.status === 'taken') throw conflict('taken', 'this name is taken')
         if (result.status === 'look_alike') throw conflict('look_alike', 'this name looks like a taken one')
@@ -294,7 +464,11 @@ export function registryRoutes(deps: RegistryDeps): Route[] {
       method: 'GET',
       name: '/reservations/pow',
       pattern: /^\/reservations\/pow$/,
-      handler: async ({ res }) => sendJson(res, 200, await createPow(secret, config.reservations.pow, now())),
+      handler: async ({ req, res }) => {
+        // The client's networks and the day's total set the work: a crowd or a flood makes it harder.
+        const work = await workFor(bucketsOf(deps.clientIp(req)), dayOf(now()))
+        sendJson(res, 200, await createPow(secret, config.reservations.pow, now(), work))
+      },
     },
     {
       method: 'POST',
@@ -312,12 +486,16 @@ export function registryRoutes(deps: RegistryDeps): Route[] {
       pattern: /^\/reservations\/passkey\/challenge$/,
       handler: async ({ req, res }) => {
         const body = await readBody(req, 1024)
-        const action = ACTIONS_WITH_PASSKEY.find((candidate) => candidate === body.action)
-        if (!action) throw new HttpError(400, 'invalid_action', `action: ${ACTIONS_WITH_PASSKEY.join(', ')}`)
-        let device: string | null = null
-        if (action === 'transfer') device = parsePublicKey(body.device).toString('hex')
+        const allowed = config.reservations.enabled ? ACTIONS_WITH_PASSKEY : ACTIONS_WHILE_OFF
+        const action = allowed.find((candidate) => candidate === body.action)
+        if (!action) throw new HttpError(400, 'invalid_action', `action: ${allowed.join(', ')}`)
+        // A proof that moves a name is bound to the device it moves to.
+        let bind: ProofBinding = {}
+        if (action === 'transfer') bind = { device: parsePublicKey(body.device).toString('hex') }
         else if (body.device !== undefined) throw new HttpError(400, 'invalid_device', 'device: only to move a name')
-        sendJson(res, 200, { options: await authenticationOptions(config.passkey, secret, now(), action, device) })
+        sendJson(res, 200, {
+          options: await authenticationOptions(config.passkey, secret, now(), action, proofBinding(bind)),
+        })
       },
     },
     {
@@ -331,7 +509,7 @@ export function registryRoutes(deps: RegistryDeps): Route[] {
         if (!color) throw new HttpError(400, 'invalid_color', `color: ${COLORS.join(', ')}`)
         const referrer = typeof body.referrer === 'string' && CARD_PATTERN.test(body.referrer) ? body.referrer : null
         // Cheap answers first, so that a taken name does not spend the visitor's proofs.
-        if (isReserved(handle)) throw conflict('reserved', 'this name is reserved')
+        if (reserveGroup(handle)) throw conflict('reserved', 'this name is reserved')
         const state = await names.state(handle)
         if (state === 'taken') throw conflict('taken', 'this name is taken')
         if (state === 'look_alike') throw conflict('look_alike', 'this name looks like a taken one')
@@ -340,10 +518,17 @@ export function registryRoutes(deps: RegistryDeps): Route[] {
         if ((await heldForSkr(handle)) && !isProof(body.skr)) throw heldForSkrConflict()
 
         const pow = await checkPow(secret, body.pow, now())
+        const day = dayOf(now())
+        const ip = deps.clientIp(req)
+        const buckets = bucketsOf(ip)
+        // A crowd may grow while a visitor solves: one doubling of slack, then a fresh check.
+        if (pow.work * 2 < (await workFor(buckets, day))) {
+          throw new HttpError(403, 'bot_check_failed', 'this check is out of date; ask for a new one')
+        }
         if (!(await spend(spentId('pow', pow.nonce), pow.expiresAt))) {
           throw new HttpError(403, 'bot_check_failed', 'this check was used already; ask for a new one')
         }
-        const key = (body.key && typeof body.key === 'object' ? body.key : {}) as Record<string, unknown>
+        const key = objectOf(body.key)
         let subject: string
         let passkey: { id: string; publicKey: Uint8Array; counter: number } | null = null
         if (key.kind === 'key') {
@@ -360,45 +545,58 @@ export function registryRoutes(deps: RegistryDeps): Route[] {
         } else {
           throw new HttpError(400, 'invalid_key', 'key.kind: key or passkey')
         }
-        await requireSkrOwner(handle, body.skr)
-        if (!(await reservations.count(clientHash(secret, deps.clientIp(req), now()), config.reservations.limitPerDay))) {
-          throw new HttpError(429, 'limit_reached', 'too many reservations from this address today')
-        }
-        for (let attempt = 0; attempt < 3; attempt += 1) {
-          const created = await reservations.create({
-            handle,
-            subject,
-            keyKind: passkey ? 'passkey' : 'key',
-            color,
-            card: newCard(),
-            referrer,
-            passkey,
+        await requireSkrOwner(handle, body.skr, subject)
+        // Counted in every bucket, or in none.
+        const over = await reservations.admit(buckets, day)
+        if (over !== null) {
+          deps.log(`reservation limit reached ${buckets[over]?.bucket ?? 'day'}`)
+          throw new HttpError(429, 'limit_reached', 'too many reservations from this network today', {
+            headers: { 'retry-after': String(secondsToMidnight(now())) },
           })
-          switch (created.status) {
-            case 'created': {
-              const reservation = created.reservation
-              return sendJson(res, 201, {
-                handle: reservation.handle,
-                memberNo: reservation.memberNo,
-                founder: isFounder(reservation.memberNo),
-                color: reservation.color,
-                card: reservation.card,
-                keyKind: reservation.keyKind,
-                wave: waveOf(reservation),
-              })
-            }
-            case 'card_in_use':
-              continue
-            case 'taken':
-              throw conflict('taken', 'this name is taken')
-            case 'look_alike':
-              throw conflict('look_alike', 'this name looks like a taken one')
-            case 'key_has_reservation':
-            case 'passkey_in_use':
-              throw conflict('key_has_reservation', 'this key already holds a reservation')
-          }
         }
-        throw new HttpError(503, 'try_again', 'try again')
+        // A reservation that is not made gives its counts back (a gap in member numbers stays: fine).
+        let made = false
+        try {
+          for (let attempt = 0; attempt < 3; attempt += 1) {
+            const created = await reservations.create({
+              handle,
+              subject,
+              keyKind: passkey ? 'passkey' : 'key',
+              color,
+              card: newCard(),
+              referrer,
+              network: networkHash(secret, ip),
+              passkey,
+            })
+            if (created.status === 'created') made = true
+            switch (created.status) {
+              case 'created': {
+                const reservation = created.reservation
+                return sendJson(res, 201, {
+                  handle: reservation.handle,
+                  memberNo: reservation.memberNo,
+                  founder: isFounder(reservation.memberNo),
+                  color: reservation.color,
+                  card: reservation.card,
+                  keyKind: reservation.keyKind,
+                  wave: waveOf(reservation),
+                })
+              }
+              case 'card_in_use':
+                continue
+              case 'taken':
+                throw conflict('taken', 'this name is taken')
+              case 'look_alike':
+                throw conflict('look_alike', 'this name looks like a taken one')
+              case 'key_has_reservation':
+              case 'passkey_in_use':
+                throw conflict('key_has_reservation', 'this key already holds a reservation')
+            }
+          }
+          throw new HttpError(503, 'try_again', 'try again')
+        } finally {
+          if (!made) await reservations.release(buckets.map((bucket) => bucket.hash), day)
+        }
       },
     },
     {
@@ -419,7 +617,10 @@ export function registryRoutes(deps: RegistryDeps): Route[] {
           keyKind: reservation.keyKind,
           invites: reservation.invites,
           ...waveState(reservation),
+          moveBy: moveBy(reservation),
           seeker: { verified: reservation.seekerVerifiedAt !== null, verifiedAt: reservation.seekerVerifiedAt },
+          telegram: { connected: reservation.telegram },
+          backupKey: reservation.backupKey,
           createdAt: reservation.createdAt,
           ...(session ? { session } : {}),
         })
@@ -431,11 +632,44 @@ export function registryRoutes(deps: RegistryDeps): Route[] {
       pattern: /^\/reservations\/delete$/,
       handler: async ({ req, res }) => {
         const body = await readBody(req, 16 * 1024)
-        const proven = await prove(body.proof, 'delete', ['key', 'passkey', 'session'])
-        if (!(await reservations.delete(proven.subject))) {
-          throw new HttpError(404, 'no_reservation', 'this key holds no reservation')
-        }
+        // Only a fresh proof of the Name Key deletes: a session left open on a shared screen does not.
+        const proven = await prove(body.proof, 'delete', ['key', 'passkey'])
+        if (!(await reservations.delete(proven.subject))) throw noReservation()
         sendJson(res, 200, { deleted: true })
+      },
+    },
+    {
+      method: 'POST',
+      name: '/reservations/backup-key',
+      pattern: /^\/reservations\/backup-key$/,
+      handler: async ({ req, res }) => {
+        const body = await readBody(req, 16 * 1024)
+        // The key to add answers first, so a wrong one spends no passkey proof. `key: null` removes it.
+        let backup: string | null = null
+        let nonce: string | null = null
+        if (body.key !== null) {
+          const key = objectOf(body.key)
+          if (key.kind !== 'key') throw new HttpError(400, 'invalid_key', 'key.kind: key; or key: null to remove the backup key')
+          nonce = checkChallenge(key.nonce, secret, now())
+          const publicKey = parsePublicKey(key.publicKey)
+          checkSignature(publicKey, reservationMessage('backup_key', nonce), key.signature)
+          backup = nameKeySubject(publicKey)
+        }
+        // Only a fresh passkey proof: neither a session nor the backup key adds, replaces or removes it.
+        const proven = await prove(body.proof, 'backup_key', ['passkey'])
+        if (nonce !== null && !(await spend(spentId('challenge', nonce), challengeExpiry(nonce)))) {
+          throw conflict('nonce_used', 'this challenge was used already; ask for a new one')
+        }
+        switch (await reservations.setBackup({ subject: proven.subject, backup })) {
+          case 'set':
+            return sendJson(res, 200, { backupKey: true })
+          case 'removed':
+            return sendJson(res, 200, { backupKey: false })
+          case 'key_has_reservation':
+            throw conflict('key_has_reservation', 'this key already holds a reservation or backs up another one')
+          case 'no_reservation':
+            throw noReservation()
+        }
       },
     },
     {
@@ -446,7 +680,7 @@ export function registryRoutes(deps: RegistryDeps): Route[] {
         const body = await readBody(req, 16 * 1024)
         const proven = await prove(body.proof, 'transfer_code', ['key', 'passkey'])
         const reservation = await reservationOf(proven.subject)
-        if (!waveState(reservation).waveOpen) throw conflict('wave_not_open', 'this wave is not open yet')
+        requireWaveOpen(reservation)
         sendJson(res, 201, await issueCode(reservation, 'transfer', 'move'))
       },
     },
@@ -458,11 +692,21 @@ export function registryRoutes(deps: RegistryDeps): Route[] {
         const watch = params[0] ?? ''
         const code = WATCH_PATTERN.test(watch) ? await reservations.watch(watch) : null
         if (!code) throw new HttpError(404, 'not_found', 'no such code')
-        const state = code.usedAt !== null ? 'used' : code.expiresAt <= now() ? 'expired' : 'waiting'
+        const state =
+          code.usedAt !== null
+            ? 'used'
+            : code.declinedAt !== null
+              ? 'declined'
+              : code.expiresAt <= now()
+                ? 'expired'
+                : code.deviceSubject !== null
+                  ? 'confirm'
+                  : 'waiting'
         sendJson(res, 200, {
           state,
           usedAt: code.usedAt !== null ? new Date(code.usedAt).toISOString() : null,
           device: code.deviceTag,
+          expiresAt: new Date(code.expiresAt).toISOString(),
         })
       },
     },
@@ -472,25 +716,22 @@ export function registryRoutes(deps: RegistryDeps): Route[] {
       pattern: /^\/reservations\/transfer$/,
       handler: async ({ req, res }) => {
         const body = await readBody(req, 16 * 1024)
-        const device = (body.device && typeof body.device === 'object' ? body.device : {}) as SignedBody
+        const device = objectOf(body.device) as SignedBody
         const { publicKey: devicePublicKey, hex: deviceHex } = deps.signedKey(device, transferMessage)
         const nonce = device.nonce as string
         if (!(await spend(spentId('challenge', nonce), challengeExpiry(nonce)))) {
           throw conflict('nonce_used', 'this challenge was used already; ask for a new one')
         }
-        const proven = await prove(body.proof, 'transfer', ['key', 'passkey', 'code'], {
-          device: deviceHex,
-          codeKind: 'transfer',
-          sharedNonce: nonce,
-        })
+        const deviceSubject = keySubject(devicePublicKey)
+        const proof = objectOf(body.proof)
+        if (proof.kind === 'code') {
+          return transferByCode(res, proof.code, deviceSubject, deviceTag(devicePublicKey))
+        }
+        // The Name Key itself (a secret key or a passkey on this phone) moves the name at once.
+        const proven = await prove(proof, 'transfer', ['key', 'passkey'], { bind: { device: deviceHex }, sharedNonce: nonce })
         const reservation = await reservationOf(proven.subject)
-        if (!waveState(reservation).waveOpen) throw conflict('wave_not_open', 'this wave is not open yet')
-        const result = await reservations.transfer({
-          subject: proven.subject,
-          device: keySubject(devicePublicKey),
-          deviceTag: deviceTag(devicePublicKey),
-          codeHash: proven.codeHash,
-        })
+        requireWaveOpen(reservation)
+        const result = await reservations.transfer({ subject: proven.subject, device: deviceSubject })
         switch (result.status) {
           case 'transferred':
             return sendJson(res, 200, {
@@ -501,12 +742,54 @@ export function registryRoutes(deps: RegistryDeps): Route[] {
             })
           case 'key_has_name':
             throw conflict('key_has_name', 'this device already has a name')
+          case 'no_reservation':
+            throw noReservation()
+        }
+      },
+    },
+    {
+      method: 'POST',
+      name: '/reservations/transfer/confirm',
+      pattern: /^\/reservations\/transfer\/confirm$/,
+      handler: async ({ req, res }) => {
+        const body = await readBody(req, 16 * 1024)
+        if (typeof body.accept !== 'boolean') throw new HttpError(400, 'invalid_accept', 'accept: true or false')
+        const watch = typeof body.watch === 'string' && WATCH_PATTERN.test(body.watch) ? body.watch : null
+        if (!watch) throw new HttpError(400, 'invalid_watch', 'watch: the id from the transfer code')
+        // Only a fresh proof of the Name Key gives the name to a phone: a session left open does not.
+        const proven = await prove(body.proof, 'transfer_confirm', ['key', 'passkey'])
+        const reservation = await reservationOf(proven.subject)
+        requireWaveOpen(reservation)
+        const result = await reservations.confirm({
+          subject: proven.subject,
+          handle: reservation.handle,
+          watch,
+          accept: body.accept,
+        })
+        switch (result.status) {
+          case 'transferred':
+            deps.log('reservation moved by code')
+            return sendJson(res, 200, {
+              status: 'transferred',
+              handle: result.reservation.handle,
+              memberNo: result.reservation.memberNo,
+              founder: isFounder(result.reservation.memberNo),
+              device: result.deviceTag,
+            })
+          case 'declined':
+            return sendJson(res, 200, { status: 'declined', device: result.deviceTag })
+          case 'no_code':
+            throw new HttpError(404, 'not_found', 'no such code')
+          case 'not_scanned':
+            throw conflict('not_scanned', 'no phone has scanned this code yet')
           case 'code_used':
             throw conflict('code_used', 'this code was used already')
           case 'code_expired':
-            throw new HttpError(410, 'code_expired', 'this code expired; show a new QR')
+            throw codeExpired()
+          case 'key_has_name':
+            throw conflict('key_has_name', 'this device already has a name')
           case 'no_reservation':
-            throw new HttpError(404, 'no_reservation', 'this key holds no reservation')
+            throw noReservation()
         }
       },
     },
@@ -530,7 +813,10 @@ export function registryRoutes(deps: RegistryDeps): Route[] {
       method: 'POST',
       name: '/seeker/challenge',
       pattern: /^\/seeker\/challenge$/,
-      handler: async ({ res }) => sendJson(res, 200, createWalletChallenge(secret, site, now(), 'seeker')),
+      handler: async ({ req, res }) => {
+        const binding = await seekerBinding(await readBody(req, 4096))
+        sendJson(res, 200, createWalletChallenge(secret, site, now(), 'seeker', binding))
+      },
     },
     {
       method: 'POST',
@@ -538,10 +824,11 @@ export function registryRoutes(deps: RegistryDeps): Route[] {
       pattern: /^\/seeker\/verify$/,
       handler: async ({ req, res }) => {
         const body = await readBody(req, 16 * 1024)
-        const wallet = (body.wallet && typeof body.wallet === 'object' ? body.wallet : {}) as WalletSignIn
-        const signIn = verifyWalletSignIn(wallet, secret, site, now(), 'seeker')
         const proven = await prove(body.proof, 'seeker', ['key', 'passkey', 'session', 'code'], { codeKind: 'seeker' })
         const reservation = await reservationOf(proven.subject)
+        // The sign-in counts only for the name and the key it was issued for.
+        const binding = { handle: reservation.handle, subject: proven.subject }
+        const signIn = verifyWalletSignIn(objectOf(body.wallet) as WalletSignIn, secret, site, now(), 'seeker', binding)
         if (!(await wallets.spendNonce(signIn.nonce, signIn.nonceExpiresAt))) {
           throw conflict('nonce_used', 'this sign-in was used already; start again')
         }
@@ -569,9 +856,9 @@ export function registryRoutes(deps: RegistryDeps): Route[] {
           case 'code_used':
             throw conflict('code_used', 'this code was used already')
           case 'code_expired':
-            throw new HttpError(410, 'code_expired', 'this code expired; show a new QR')
+            throw codeExpired()
           case 'no_reservation':
-            throw new HttpError(404, 'no_reservation', 'this key holds no reservation')
+            throw noReservation()
         }
       },
     },
@@ -584,6 +871,50 @@ export function registryRoutes(deps: RegistryDeps): Route[] {
         const proven = await prove(body.proof, 'seeker_code', ['key', 'passkey', 'session'])
         const reservation = await reservationOf(proven.subject)
         sendJson(res, 201, await issueCode(reservation, 'seeker', 'seeker'))
+      },
+    },
+    {
+      method: 'POST',
+      name: '/telegram/link',
+      pattern: /^\/telegram\/link$/,
+      handler: async ({ req, res }) => {
+        const body = await readBody(req, 16 * 1024)
+        // Before any proof is spent: while the bot has no token, the page says "not yet".
+        if (!telegramReady(config.telegram)) {
+          throw new HttpError(503, 'telegram_not_ready', 'Telegram messages are not available yet')
+        }
+        const locale: Locale = body.locale === 'en' ? 'en' : 'uk'
+        const proven = await prove(body.proof, 'telegram', ['key', 'passkey', 'session'])
+        const reservation = await reservationOf(proven.subject)
+        // The link carries a one-time code only: never the name, never the key.
+        const { code, codeHash, watch } = newCode()
+        const expiresAt = now() + TELEGRAM_CODE_TTL_MS
+        await reservations.addCode({
+          codeHash,
+          watch,
+          kind: 'telegram',
+          handle: reservation.handle,
+          subject: reservation.subject,
+          expiresAt,
+          locale,
+        })
+        sendJson(res, 201, {
+          url: `https://t.me/${config.telegram.username}?start=${code}`,
+          expiresAt: new Date(expiresAt).toISOString(),
+          watch,
+        })
+      },
+    },
+    {
+      method: 'POST',
+      name: '/telegram/unlink',
+      pattern: /^\/telegram\/unlink$/,
+      handler: async ({ req, res }) => {
+        const body = await readBody(req, 16 * 1024)
+        const proven = await prove(body.proof, 'telegram', ['key', 'passkey', 'session'])
+        await reservationOf(proven.subject)
+        await reservations.telegramUnlink(proven.subject)
+        sendJson(res, 200, { connected: false })
       },
     },
   ]

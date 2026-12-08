@@ -23,6 +23,7 @@ import {
   SolanaReader,
   TOKEN_2022_PROGRAM,
 } from '../src/solana-identity.ts'
+import { SPENT_GRACE_MS } from '../src/reservations.ts'
 import { MemoryWalletStore } from '../src/wallets.ts'
 
 const SECRET = Buffer.alloc(32, 7)
@@ -296,6 +297,20 @@ describe('wallet bindings', () => {
     const store = new MemoryWalletStore(() => NOW)
     assert.equal(await store.spendNonce('n1', NOW + 1000), true)
     assert.equal(await store.spendNonce('n1', NOW + 1000), false)
+  })
+
+  it('keeps a spent nonce five minutes past its expiry, by its own clock: a replay at that instant fails', async () => {
+    let clock = NOW
+    const store = new MemoryWalletStore(() => clock)
+    const expiresAt = NOW + 1000
+    assert.equal(await store.spendNonce('n2', expiresAt), true)
+    clock = expiresAt
+    assert.equal(await store.spendNonce('n2', expiresAt), false, 'at the instant it expires')
+    clock = expiresAt + SPENT_GRACE_MS - 1
+    assert.equal(await store.spendNonce('n2', expiresAt), false, 'within the five minutes after')
+    clock = expiresAt + SPENT_GRACE_MS + 1
+    assert.equal(await store.spendNonce('n3', expiresAt + SPENT_GRACE_MS + 60_000), true)
+    assert.equal(await store.spendNonce('n2', expiresAt), true, 'forgotten once the five minutes are over')
   })
 
   it('keeps the badge for the same address, clears it for another, and gives one mint to one account', async () => {

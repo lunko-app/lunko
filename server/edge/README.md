@@ -10,6 +10,54 @@ This file is the contract. A route is described here before it is built, and the
 
 One line per change, newest first.
 
+- 2026-12-08 · v0.3.2 · Review of v0.3.1. `lunko` is kept back anywhere in a name again, but in a
+  surname (`lunkov…`, `lunkova…`: `olena_lunkova` stays free); the other service words also in the
+  plural (`admins`) and joined to `my`, `get`, `try`, `ai`, `id`, `app`, `hq`, `official` or a
+  two-letter country code (`getadmin`, `support_ua`). Only an address refuses at its daily limit: an
+  IPv6 /64 at `RESERVATION_LIMIT_PER_DAY` (20), an IPv4 address at `RESERVATION_CAP_PER_DAY_V4` (300),
+  since a crowd behind one carrier address must still get in. Past 20 from one IPv4 address, 100 from
+  a /24, 40 from a /56, 200 from a /48 (`RESERVATION_RAMP_V4_24`, `_V6_56`, `_V6_48`) each new proof
+  of work is harder (×2 a step, up to ×16), never refused; a `GET /reservations/pow` challenge carries
+  its difficulty, and one easier than the network now needs answers `403 bot_check_failed`.
+  `RESERVATION_LIMIT_PER_DAY_V4_24`, `_V6_56` and `_V6_48` are gone. The hardest ramp counts, never
+  their product: the proof of work is at most ×16 in all. Every request and response body of the site
+  stays as in v0.3.1 (the challenge carries its difficulty inside it). A wave once opened for a
+  reservation stays open (status `waveOpen`, the move,
+  the Telegram message), even if its invites drop. The sweep stops sending at the first send that
+  failed or may have gone out, and the rest waits for the next run without losing a try
+  (`telegram.stopped`); Telegram's `401`/`404` pause it with no try counted; its 20 s count from the
+  start of the run. A new link of the chat keeps a send in flight. An index on
+  `edge.reservation_limits (day)`.
+- 2026-12-08 · v0.3.1 · Review of v0.3. The daily limits count each network on its own: one address
+  (an IPv6 /64), an IPv4 /24, an IPv6 /56 and /48 (`RESERVATION_LIMIT_PER_DAY_V4_24`, `_V6_56`,
+  `_V6_48`), all of them or none; there is no daily ceiling and no `429 daily_ceiling` any more:
+  past `POW_RAMP_FROM` reservations of the day each new proof of work is harder (`POW_RAMP_STEP`, up
+  to ×16). A reservation that is not made gives its counts back. An invite counts only from another
+  network (/24, /48) than the card's. Service words are kept back only where they stand as a word of
+  their own (`supporter`, `badminton`, `olena_lunkova` are free). `POST /reservations/transfer/confirm`
+  takes a fresh key or passkey proof only (`400 invalid_proof` for a session). A Genesis Token gives
+  wave 1 to one reservation, ever: a move or a delete does not free it. While `RESERVATIONS=off`,
+  `POST /reservations/delete`, `POST /telegram/unlink`, the bot's `/stop`, `GET /cron/sweep` and the
+  passkey challenge for `delete` and `telegram` still answer. The sweep reports `purged` and
+  `telegram.unsure`: a send that may have gone out (no answer in time, a `5xx`) is never repeated.
+- 2026-12-08 · v0.3 · The reserve, the review items of the reservation routes, the Telegram bot of
+  one message. `GET /names/:handle` answers `reserved` with its `group` (`service`, `crypto_finance`,
+  `common_words`, `places`, `brands`) before the registry is asked; every look-alike spelling of a
+  listed name is reserved with it, and service words are kept back anywhere inside a name.
+  `POST /seeker/challenge` takes the name and the key the sign-in is for, and the statement names
+  the name; the `.skr` sign-in of `POST /reservations` and `POST /names` counts only for that name
+  and key. `POST /reservations/delete` takes a fresh key or passkey proof only. The QR move waits
+  for the page: the phone's scan answers `202 waiting_confirmation`, the page confirms or declines
+  with `POST /reservations/transfer/confirm`, and the phone, asking again, hears `200 transferred`;
+  `GET /reservations/handoff/:watch` adds the states `confirm` and `declined` and `expiresAt`. The
+  limit per address counts an IPv6 /64 as one address. A reservation lapses 30 days after its wave opened for it (status `moveBy`);
+  deleting or lapsing takes its invite back. A name moved to the app keeps its founder number. A
+  spent challenge, code or proof stays spent 5 minutes past its expiry, by Edge's clock. New:
+  `POST /telegram/link`, `POST /telegram/unlink`, `POST /telegram/webhook`, `GET /cron/sweep`, status
+  `telegram`, health `reservations.telegram` and `reservations.sweep`. A passkey reservation may hold
+  one backup Name Key: `POST /reservations/backup-key` adds, replaces or removes it with a fresh
+  passkey proof, and the backup key then answers for the reservation wherever a secret-key proof
+  works; status `backupKey`.
 - 2026-12-07 · v0.2 · Fourth review: `POST /swap/submit` answers `422 submit_rejected` only for the
   refusals the provider documents (`-32602`, `-32003`, `-32002` with its reasons); any other error,
   a code Edge does not know included, is `202` unknown. A `.skr` lookup gives up after 5 s, so the
@@ -207,16 +255,23 @@ is bound to a **Name Key**: a passkey (WebAuthn, relying party `lunko.app`) or a
 key the browser makes and the person saves as a link, QR or file). The same registry serves the site
 and the app: a reserved name is taken for everyone else, and moving it to the phone changes its
 owner from the Name Key to the device key. Edge stores the name, a hash of the secret key's public
-key (or the passkey's credential id and public key, which it needs to check the passkey), the
-founder number, the Lunko colour, the card code and an invite count. It never stores an e-mail, a
-phone number, a wallet address, an X account, or the secret key itself.
+key (or the passkey's credential id and public key, which it needs to check the passkey, and a hash
+of the public key of its backup Name Key, if it has one), the founder number, the Lunko colour, the
+card code, an invite count and a keyed hash of the network it came from (an IPv4 /24, an IPv6 /48;
+until 30 days after the last wave opened). It never stores an e-mail, a phone number, a wallet
+address, an X account, an IP address or a secret key itself.
 
 Reservation is switched off until `RESERVATIONS=on` and no wave is open until `OPEN_WAVE` names one,
 whatever `NODE_ENV` says: a deploy that leaves them out opens nothing. `GET /health` shows what the
 instance read (`reservations.switch`, `reservations.openWave`, and the `.skr` hold as
 `names.skrHold`: `on`, and `until`, `null` while it does not end). While it is off, every route under
-`/reservations/`, `/seeker/` and `/cards/` answers `404 not_found` as if it did not exist, preflight
-included; `/names` answers either way, the `.skr` hold included (see the name rules).
+`/reservations/`, `/seeker/`, `/cards/`, `/telegram/` and `/cron/` answers `404 not_found` as if it
+did not exist, preflight included, but for what a person may always do with their data and the sweep
+that keeps the terms: `POST /reservations/delete`, `POST /telegram/unlink`, `POST /telegram/webhook`
+(`/stop` forgets the chat; `/start` connects nothing), `GET /cron/sweep`, and
+`POST /reservations/passkey/challenge` for `delete` and `telegram` only (`400 invalid_action`
+otherwise). `/names` answers either way, the reserve and the `.skr` hold included (see the name
+rules).
 
 ### Name rules
 
@@ -224,8 +279,20 @@ included; `/names` answers either way, the `.skr` hold included (see the name ru
   at the end.
 - A name that differs from a taken one only by `0`/`o`, `1`/`l`/`i` or `_` is a look-alike and is
   refused.
-- Kept back: system and brand words (`admin`, `support`, `help`, `security`, `official`, anything
-  with `lunko`, and others), also in look-alike spellings.
+- The reserve (`src/reserve.ts`, lists in `src/reserved/`): names nobody takes on the site or in the
+  app, in five groups. A name is in one group only, and every look-alike spelling of it is reserved
+  with it.
+
+  | Group | What |
+  |---|---|
+  | `service` | Words of the service (`help`, `solana`, `mia_demo`, …), and a name where `admin`, `helpdesk`, `lunko`, `moderator`, `noreply`, `official`, `security`, `support` or `verified` stands as a word of its own: a `_` part (`support_team`), with digits (`admin2`), or joined only to other service words or to `app`, `team`, `help`, `real`, `the`, `bot`… (`lunkoapp`, `realadmin`), in look-alike spelling too (`adm1n`). A longer word that only contains one is an ordinary name (`badminton`, `supporter`, `unofficial`, `olena_lunkova`). Our own services (`SERVICE_KEYS`) may claim theirs |
+  | `crypto_finance` | Crypto and finance words, tickers and networks |
+  | `common_words` | Common English words of four letters or more |
+  | `places` | Countries, world cities, Ukrainian cities in Latin letters |
+  | `brands` | Brand names: such a name goes only to the brand's own owner, after a check by hand, outside these routes |
+
+  The lists never hold an ordinary first name; a test keeps it so. Each list is pinned by its count
+  and digest in `test/reserve.test.ts`, so a list changes only on purpose.
 - While the `.skr` hold lasts, a name equal to an existing `<name>.skr` goes only to the wallet that
   owns that `.skr` right now, on the site and in the app. The hold lasts until 30 days after the
   first wave (wave 1) opens; after that, such a name is reserved like any other. Until the date the
@@ -250,28 +317,47 @@ Every reservation gets the next number; a number is never reused, even after del
 2 — one invite; 3 — everyone else. Moving the name to the app opens when the person's wave is open
 (`OPEN_WAVE`, 0 = none).
 
+A reservation lasts 30 days from the moment Edge first saw its wave open (`moveBy` in the status
+answer); one that was not moved by then lapses, like a deletion: the name is free again and its number
+is not reused, nor is one taken by a reservation that failed (a gap in the numbers is fine). An invite
+counts only when the invited reservation came from another network than the card's (another IPv4
+/24 or IPv6 /48, compared by a keyed hash), and only while it exists: deleting it, or its lapse, takes
+the invite back from the card that brought it. A name moved to the app keeps its reservation's
+number as its founder number.
+
+Known limitation: "another network" is a heuristic. Two friends behind one carrier's NAT (one IPv4
+/24) bring each other no invite, and one person who reserves on Wi-Fi and again on mobile data brings
+one to themself. Edge sees no more than the address, and keeps no more.
+
 ### Reservation proofs
 
 Routes that act on a reservation take a `proof`:
 
 | Kind | Body | Where it works |
 |---|---|---|
-| Secret key | `{ "kind": "key", "publicKey", "nonce", "signature" }` | everywhere |
-| Passkey | `{ "kind": "passkey", "response": AuthenticationResponseJSON }`, the challenge from `POST /reservations/passkey/challenge` for the same action | everywhere |
-| Session | `{ "kind": "session", "token" }` from a status answer, valid 10 minutes | `status`, `delete`, `seeker_code`, `seeker` |
-| One-time code | `{ "kind": "code", "code" }` from a QR | `transfer` (transfer code), `seeker` (Seeker code) |
+| Secret key | `{ "kind": "key", "publicKey", "nonce", "signature" }` | everywhere but `backup_key`; the backup key of a passkey reservation counts as its Name Key |
+| Passkey | `{ "kind": "passkey", "response": AuthenticationResponseJSON }`, the challenge from `POST /reservations/passkey/challenge` for the same action | everywhere; the only proof for `backup_key` |
+| Session | `{ "kind": "session", "token" }` from a status answer, valid 10 minutes | `status`, `seeker_code`, `seeker`, `telegram`; never `delete`, `transfer_code` or `transfer_confirm` |
+| One-time code | `{ "kind": "code", "code" }` from a QR | `transfer` (transfer code, the app), `seeker` (Seeker code) |
 
 The secret key signs, over a challenge from `POST /auth/challenge`:
 
 ```
 LUNKO reservation v1
-action: <reserve|status|delete|transfer_code|seeker_code|seeker|transfer>
+action: <reserve|status|delete|transfer_code|seeker_code|seeker|transfer|transfer_confirm|telegram|backup_key>
 handle: <name>                (only for reserve)
 device: <device public key>   (only for transfer)
 nonce: <nonce>
 ```
 
-Every challenge, passkey challenge and code works once. Passkey `response` is what
+Known minor item, for a later version: the passkey proof for `backup_key` does not name the backup key
+it sets, and a proof for `transfer_confirm` does not name the code or the answer. Putting another key,
+code or answer under a proof takes someone who can already change the browser's request, and such a
+party controls the page anyway.
+
+Every challenge, passkey challenge and code works once, up to the instant it expires: Edge keeps what
+was spent for 5 minutes past its expiry, by its own clock, so a proof replayed at that instant is
+still refused. Passkey `response` is what
 `@simplewebauthn/browser` `startAuthentication` returns. Passkey checks require user verification.
 A code proves the Name Key that asked for it, and only while that key still holds the name: a code
 that outlived its reservation moves nothing, not even a later reservation of the same name
@@ -292,17 +378,21 @@ another action).
 | `POST /reservations/passkey/challenge` | — | Options to use a passkey for one action |
 | `POST /reservations` | key or new passkey | Reserve |
 | `POST /reservations/status` | any but code | The reservation and a 10-minute session |
-| `POST /reservations/delete` | any but code | Delete; the name is free at once |
+| `POST /reservations/delete` | key or passkey, fresh | Delete; the name is free at once |
+| `POST /reservations/backup-key` | fresh passkey, plus the backup key's signature | Add, replace or remove the backup Name Key of a passkey reservation |
 | `POST /reservations/transfer-code` | key or fresh passkey | One-time QR code to move the name, 2 minutes |
-| `GET /reservations/handoff/:watch` | — | Has the QR been used? |
-| `POST /reservations/transfer` | key, passkey or transfer code, plus the device signature | Move the name to the device key |
+| `GET /reservations/handoff/:watch` | — | What became of the QR? |
+| `POST /reservations/transfer` | key, passkey or transfer code, plus the device signature | Move the name to the device key (by code: once the page confirms) |
+| `POST /reservations/transfer/confirm` | key or passkey | The page confirms or declines the phone that scanned its QR |
 | `GET /cards/:code` | — | The public card that the person shares |
 
 #### `GET /names/:handle`
 
 `200 { "handle": "dmytro", "available": true }` or
 `200 { "handle": "dmytro", "available": false, "reason": "taken" | "reserved" | "look_alike" | "held_for_skr" }`.
-`taken` covers both reservations and app names. `400 invalid_handle` with
+`taken` covers both reservations and app names. `reserved` comes with the name's `group` (see the
+name rules), before the registry or mainnet is asked:
+`200 { "handle": "b1tc0in", "available": false, "reason": "reserved", "group": "crypto_finance" }`. `400 invalid_handle` with
 `"rule": "length" | "characters" | "start" | "double_underscore" | "end"`. While the `.skr` hold
 lasts, a name that looks free is checked on Solana mainnet (cached 10 minutes per name); when mainnet
 cannot be read the answer is `503 name_check_unavailable` with `retry-after: 60` — try again in a
@@ -323,8 +413,8 @@ the @name. The challenge lives 2 minutes.
 
 #### `POST /reservations/passkey/challenge`
 
-Body `{ "action": "status" | "delete" | "transfer_code" | "seeker_code" | "seeker" | "transfer",
-"device": "<64 hex>" }` (`device` only and always for `transfer`).
+Body `{ "action": "status" | "delete" | "transfer_code" | "seeker_code" | "seeker" | "transfer" |
+"transfer_confirm" | "telegram" | "backup_key", "device": "<64 hex>" }` (`device` only and always for `transfer`).
 `200 { "options": PublicKeyCredentialRequestOptionsJSON }` for `startAuthentication`; the challenge
 works for that action (and device) only, once, for 2 minutes.
 
@@ -343,16 +433,39 @@ works for that action (and device) only, once, for 2 minutes.
 - `key`: the secret key's proof with `action: reserve`, or `{ "kind": "passkey", "response":
   RegistrationResponseJSON }` from `startRegistration`.
 - `skr`: only for a name with `held_for_skr` — a wallet sign-in from `POST /seeker/challenge` (a
-  reservation route) by the wallet that owns `<name>.skr`. The address is checked and forgotten.
+  reservation route), asked for this name and this Name Key (`for.kind`: `key` with its public key,
+  or `passkey` with the new passkey's credential id: run `startRegistration` first), by the wallet that
+  owns `<name>.skr`. The address is checked and forgotten.
 
 `201 { "handle", "memberNo", "founder", "color", "card": "<code>", "keyKind": "key" | "passkey", "wave" }`.
 
 Errors: `400 invalid_handle` (with `rule`), `invalid_color`, `invalid_key`, `invalid_pow` ·
-`401 invalid_signature`, `expired_nonce`, `passkey_failed` · `403 bot_check_failed`, `skr_not_owner` ·
-`409 taken`, `reserved`, `look_alike`, `held_for_skr`, `key_has_reservation`, `nonce_used` ·
-`429 limit_reached` (more than `RESERVATION_LIMIT_PER_DAY` reservations a day from one address,
-counted by a keyed hash of the address kept 7 days) · `503 name_check_unavailable` (mainnet cannot be
-read for the `.skr` check: try again in a minute) · `503 try_again` (rare: ask again).
+`401 invalid_signature`, `expired_nonce`, `passkey_failed`, `invalid_nonce` (a `.skr` sign-in asked
+for another name or key) · `403 bot_check_failed`, `skr_not_owner` · `409 taken`, `reserved`,
+`look_alike`, `held_for_skr`, `key_has_reservation` (also a key that is a reservation's backup key),
+`nonce_used` · `429 limit_reached` (an address made its reservations of the day: an IPv6 /64,
+which counts as one address, `RESERVATION_LIMIT_PER_DAY` (20); an IPv4 address
+`RESERVATION_CAP_PER_DAY_V4` (300); any other address 20; each counted by a keyed hash that changes
+every day, kept 7 days; `retry-after` says when the day ends, UTC). A refused reservation counts in no
+bucket, and one that is not made gives its counts back. Nothing wider than an address ever refuses:
+many people share one carrier address and its /24, and a whole provider cannot be counted as one
+network (Vercel passes no autonomous-system number). Wider networks make the proof of work harder
+instead. Past `RESERVATION_LIMIT_PER_DAY` reservations of the day from one IPv4 address,
+`RESERVATION_RAMP_V4_24` (100) from its /24, `RESERVATION_RAMP_V6_56` (40) from an IPv6 /56,
+`RESERVATION_RAMP_V6_48` (200) from an IPv6 /48, and `POW_RAMP_FROM` (5000) of the day in all, every
+as many more again (`POW_RAMP_STEP` for the day) doubles the counter of a new `GET /reservations/pow`
+challenge; the hardest of them counts, never their product, so the proof of work is at most ×16 in
+all. The challenge carries its difficulty (signed, in
+`parameters.data.work`); the proof of a challenge more than one doubling easier than the network now
+needs answers `403 bot_check_failed` (ask for a new one). What this costs: 5 000 reservations a day from one
+IPv6 /48 need at least 250 /64s and about 70 000 usual proofs of work (some 0.8 s each on one desktop
+core), some 16 hours of one core (half of that for a sender who keeps fetching challenges from a
+network one step lower, as the one doubling of slack lets them); 300 from one IPv4 address, about
+3 800, an hour. A graphics card is many times faster than a core: the proof of work slows a flood
+down, it does not stop one. At ×16 one proof takes up to some 25 s on a desktop core (9 600 tries) ·
+`503 name_check_unavailable` (mainnet cannot be read for the `.skr` check: try again in a minute) ·
+`503 try_again` (rare: ask again). `taken`, `reserved`, `look_alike` and `held_for_skr` come before
+the proof-of-work and the key challenge are spent.
 
 #### `POST /reservations/status`
 
@@ -360,18 +473,55 @@ Body `{ "proof": … }` (`action: status`). `200`:
 
 ```json
 { "handle": "dmytro", "memberNo": 1234, "founder": true, "color": "lime", "card": "Ab3dE9xY",
-  "keyKind": "passkey", "invites": 2, "wave": 2, "waveOpen": false,
-  "seeker": { "verified": true, "verifiedAt": "…" }, "createdAt": "…",
-  "session": { "token": "…", "expiresAt": "…" } }
+  "keyKind": "passkey", "invites": 2, "wave": 2, "waveOpen": false, "moveBy": "…",
+  "seeker": { "verified": true, "verifiedAt": "…" }, "telegram": { "connected": false },
+  "backupKey": false, "createdAt": "…", "session": { "token": "…", "expiresAt": "…" } }
 ```
 
-`session` is given only for a key or passkey proof. `404 no_reservation`: this key holds no
-reservation (it was moved to the app, deleted, or never made).
+`session` is given only for a key or passkey proof. `backupKey`: a passkey reservation holds a
+backup Name Key (always `false` for a secret Name Key); either key gets the same answer. `moveBy`:
+when the reservation lapses if it is not moved (30 days after Edge first saw its wave open), `null`
+until then. `waveOpen` stays `true` once the reservation's wave opened for it, even if invites it
+had drop later. `404 no_reservation`: this key holds no reservation (it was moved to the app, deleted,
+lapsed, or never made).
 
 #### `POST /reservations/delete`
 
-Body `{ "proof": … }` (`action: delete`). `200 { "deleted": true }`. The name is free at once; its
-number is not reused; a Seeker check and any pending codes go with it.
+Body `{ "proof": … }` (`action: delete`): a fresh secret-key or passkey proof; a session answers
+`400 invalid_proof`, so a page left open on a shared screen deletes nothing. `200 { "deleted": true }`.
+The name is free at once; its number is not reused; a Seeker check, any pending codes and a waiting
+Telegram chat go with it, and the invite it brought is taken back.
+
+#### `POST /reservations/backup-key`
+
+A passkey reservation may hold one **backup Name Key**: a secret key (Ed25519) that the page makes and
+the person saves, for the day the passkey is out of reach. The backup key then answers for the
+reservation as its Name Key, wherever a secret-key proof works: status, transfer code, moving the
+name to the phone (confirming the QR, or directly), delete, Seeker, Telegram. Once the reservation is
+moved, deleted or lapses, neither the passkey nor the backup key holds anything (`404
+no_reservation`), and the backup key moves nothing a second time.
+
+```json
+{ "proof": { "kind": "passkey", "response": AuthenticationResponseJSON },
+  "key": { "kind": "key", "publicKey": "<64 hex>", "nonce": "…", "signature": "<128 hex>" } }
+```
+
+- `proof`: a fresh passkey proof with `action: backup_key`. Only the passkey adds, replaces or
+  removes the backup key: a session or a secret key (the backup key included) answers
+  `400 invalid_proof`.
+- `key`: the backup key signs `action: backup_key` (no `handle`, no `device`) over a fresh challenge
+  from `POST /auth/challenge`. It replaces the backup key the reservation had, if any.
+  `"key": null` removes it.
+
+`200 { "backupKey": true }` (set or replaced) or `200 { "backupKey": false }` (removed). Edge keeps a
+hash of the backup key's public key only (`n1_…`, as for a secret Name Key), never the key; it goes
+with the reservation.
+
+Errors: `400 invalid_proof`, `invalid_key`, `invalid_public_key`, `invalid_signature`, `invalid_nonce` ·
+`401 invalid_signature`, `invalid_nonce`, `expired_nonce`, `passkey_failed` · `404 no_reservation` ·
+`409 key_has_reservation` (this key holds a name itself, or is the backup key of another
+reservation), `nonce_used`. The backup key's signature is checked first: a key that does not check
+out spends no passkey answer.
 
 #### `POST /reservations/transfer-code`
 
@@ -381,9 +531,12 @@ The QR shows `url`; the app reads the code after `#`. `409 wave_not_open`.
 
 #### `GET /reservations/handoff/:watch`
 
-`200 { "state": "waiting" | "used" | "expired", "usedAt": "…", "device": "<8 hex>" }` — for the
-page that shows a QR. `device` is the first 8 hex characters of SHA-256 of the device public key
-that received the name. Kept 10 minutes after the code expires; then `404 not_found`.
+`200 { "state": "waiting" | "confirm" | "used" | "declined" | "expired", "usedAt": "…",
+"device": "<8 hex>", "expiresAt": "…" }` — for the page that shows a QR (or a Telegram link).
+`waiting`: nobody scanned it yet; `confirm`: a phone scanned it and the page should ask "Is this your
+phone?" with `device`; `used`, `declined`, `expired` are final. `device` is the first 8 hex
+characters of SHA-256 of the device public key that scanned the code. Kept 10 minutes after the code
+expires; then `404 not_found`.
 
 #### `POST /reservations/transfer`
 
@@ -392,13 +545,40 @@ that received the name. Kept 10 minutes after the code expires; then `404 not_fo
   "device": { "publicKey": "<64 hex>", "nonce": "<from /auth/challenge>", "signature": "<128 hex>" } }
 ```
 
-The device key signs `LUNKO name transfer v1\nnonce: <nonce>`; a secret-key proof signs the same
-nonce with `action: transfer` and `device: <device public key>`. `200 { "handle", "memberNo",
-"founder", "status": "transferred" }`. From then on the name belongs to the device key, and the Name
-Key, the passkey and any code open nothing.
+The device key signs `LUNKO name transfer v1\nnonce: <nonce>`.
+
+- With a transfer code (the app, after scanning the page's QR): the first scan ties the code to this
+  device and answers `202 { "status": "waiting_confirmation", "handle", "device": "<8 hex>",
+  "expiresAt" }`; the page has 2 minutes from the scan to confirm. The app asks again with the same
+  body and a fresh challenge every few seconds: `202` while the page decides, `200 { "handle",
+  "memberNo", "founder", "status": "transferred" }` once it confirmed, `409 code_declined` if it
+  declined, `410 code_expired` when the 2 minutes pass. Only the device that scanned hears the
+  outcome; another device gets `409 code_used`.
+- With the Name Key itself (a secret key or a passkey on this phone): the proof signs the same nonce
+  with `action: transfer` and `device: <device public key>`, and the name moves at once: `200` as
+  above.
+
+From then on the name belongs to the device key, and the Name Key, the passkey and any code open
+nothing.
 
 Errors: `404 no_reservation` · `409 key_has_name` (the device already has a name; the code stays
-usable), `wave_not_open`, `code_used`, `nonce_used` · `410 code_expired` · `401` as above.
+usable for another phone), `wave_not_open`, `code_used`, `code_declined`, `nonce_used` ·
+`410 code_expired` · `401` as above.
+
+#### `POST /reservations/transfer/confirm`
+
+```json
+{ "proof": …, "watch": "<id from the transfer code>", "accept": true }
+```
+
+The page with the Name Key (a fresh proof `key` or `passkey`, `action: transfer_confirm`; a session
+left open on a screen is not enough: `400 invalid_proof`) answers the phone that scanned its QR. `accept: true` moves the name: `200 { "status": "transferred",
+"handle", "memberNo", "founder", "device" }`; `accept: false` declines, and the code is spent:
+`200 { "status": "declined", "device" }`.
+
+Errors: `400 invalid_accept`, `invalid_watch`, `invalid_proof` · `404 not_found` (no such code for this key),
+`no_reservation` · `409 not_scanned`, `code_used`, `key_has_name`, `wave_not_open` ·
+`410 code_expired` · `401` as above.
 
 #### `GET /cards/:code`
 
@@ -409,8 +589,10 @@ also the invite link `lunko.app/c/<code>`. `404 no_card`. The card holds no key.
 
 "Verify Seeker" is a wallet signature, not a transfer. Edge checks on Solana mainnet that the wallet
 holds a Seeker Genesis Token and reads its `.skr` name. It stores only the fact and time of the
-check and a keyed hash of the Genesis Token, so that one token verifies one reservation. It never
-stores the wallet address or the `.skr` name. A verified Seeker opens the first wave.
+check and a keyed hash of the Genesis Token, so that one token gives wave 1 to one reservation,
+ever: the hash stays when the reservation moves to the app, is deleted or lapses, until 30 days after
+the last wave opened. A reservation that holds a token checks again with it and spends no other. It
+never stores the wallet address or the `.skr` name. A verified Seeker opens the first wave.
 
 | Route | Proof | Answer |
 |---|---|---|
@@ -420,9 +602,21 @@ stores the wallet address or the `.skr` name. A verified Seeker opens the first 
 
 #### `POST /seeker/challenge`
 
-`200` with the same fields as `POST /wallet/challenge` (`domain`, `statement`, `uri`, `version`,
-`chainId: solana:mainnet`, `nonce`, `issuedAt`, `expirationTime`) and the statement "Verify Seeker for
-LUNKO. This is a signature, not a transfer."
+Body: the name and the key the sign-in is for.
+
+```json
+{ "handle": "dmytro", "for": { "kind": "key", "publicKey": "<64 hex>" } }
+```
+
+`for` is one of `{ "kind": "key", "publicKey" }` (a secret Name Key, or the backup key of a passkey
+reservation), `{ "kind": "passkey", "id":
+"<credential id>" }`, `{ "kind": "session", "token" }` or `{ "kind": "code", "code" }` (a Seeker code;
+these two take the name from the reservation, `handle` is not needed), and in the app
+`{ "kind": "device", "publicKey" }`. `200` with the same fields as `POST /wallet/challenge`
+(`domain`, `statement`, `uri`, `version`, `chainId: solana:mainnet`, `nonce`, `issuedAt`,
+`expirationTime`) and the statement "Verify Seeker for @dmytro on LUNKO. This is a signature, not a
+transfer." The sign-in counts only for that name and that key: used for another, it answers
+`401 invalid_nonce`. `400 invalid_for`, `invalid_handle`.
 
 #### `POST /seeker/verify`
 
@@ -432,7 +626,8 @@ Body `{ "proof": …, "wallet": { "address", "message", "signature" } }` (`actio
   (`skr` is `null` when the wallet has no `.skr`);
 - `200 { "seeker": false, "reason": "no_token" }` — no Genesis Token on this wallet; nothing is stored
   and a Seeker code stays valid for another wallet;
-- `409 token_in_use` — this Genesis Token already verified another reservation; `409 nonce_used`,
+- `409 token_in_use` — this Genesis Token already gave wave 1 to a reservation (this one excepted),
+  even one that has since moved, been deleted or lapsed; `409 nonce_used`,
   `code_used`; `410 code_expired`; `401 invalid_sign_in`, `invalid_signature`, `invalid_nonce`,
   `expired_nonce`; `404 no_reservation`.
 
@@ -445,6 +640,90 @@ The computer page follows `GET /reservations/handoff/:watch`.
 
 Accounts in the app keep their own flow: `POST /wallet/seeker-badge` and `GET /names/:handle/seeker`
 (below), checked again at every display.
+
+## Telegram
+
+The bot of one message: a person who reserved a name may ask the bot to write once, when their wave
+opens. A conversation with the bot is a conversation with the LUNKO server, and every text of the bot
+says so; it never asks for a seed phrase, a password or money. The bot works only while Edge has
+`TELEGRAM_BOT_TOKEN` and `TELEGRAM_WEBHOOK_SECRET`; without them `POST /telegram/link` answers
+`503 telegram_not_ready` (the page says "not yet"), the webhook route does not exist, and Edge starts
+as usual.
+
+| Route | Proof | Answer |
+|---|---|---|
+| `POST /telegram/link` | key, passkey or session | A `t.me` start link with a one-time code |
+| `POST /telegram/unlink` | key, passkey or session | Forget the chat |
+| `POST /telegram/webhook` | Telegram's secret header | Telegram's updates; the reply goes back in the answer |
+
+Stored: the chat id, the language and what the person agreed to by pressing Start, until the one
+message goes out, `/stop`, unlink, or the reservation is deleted, lapses or moves to the app —
+whichever comes first. Never the name or the key in a link, never a message the person writes.
+
+#### `POST /telegram/link`
+
+Body `{ "proof": …, "locale": "uk" | "en" }` (`action: telegram`; the language of the bot's
+messages). `201 { "url": "https://t.me/LunkoApp_bot?start=<code>", "expiresAt", "watch" }`: the link
+holds a one-time code only (30 minutes), never the name or the key. The page can follow
+`GET /reservations/handoff/:watch` (`used` once the person pressed Start). `503 telegram_not_ready`
+comes before the proof is spent. A new link replaces the chat linked before.
+
+#### `POST /telegram/unlink`
+
+Body `{ "proof": … }` (`action: telegram`). `200 { "connected": false }`. The status answer shows
+`telegram.connected`.
+
+#### `POST /telegram/webhook`
+
+For Telegram only: Edge checks the header `X-Telegram-Bot-Api-Secret-Token` against
+`TELEGRAM_WEBHOOK_SECRET` (`401` otherwise) and reads private chats with text only.
+`/start <code>` links the chat to the reservation of that code (once; a used or expired code gets the
+"ask the page for a new link" text), `/stop` forgets the chat, anything else gets a short help text.
+Replies go back as the answer (`{ "method": "sendMessage", "chat_id", "text" }`), so a reply needs no
+outgoing call.
+
+#### The one message and the sweep
+
+`GET /cron/sweep`, with `Authorization: Bearer <CRON_SECRET>` (`401` otherwise), runs the sweep:
+
+1. marks when each wave first opened, and when Edge first saw each reservation's wave open (the
+   start of its 30 days), in batches of 1 000, up to 20 000 a run;
+2. lets up to 200 reservations a run that were not moved within their 30 days lapse; a lapse takes
+   only a reservation whose wave still opened before the term, never a newer one of the same key;
+3. sends the one message to every chat whose wave is open (a wave once opened for a reservation
+   stays open), then forgets the chat, up to 400 a run and within 20 s of the run's start, the time
+   checked before every send. A send is claimed before it goes out, so two sweeps never send it
+   twice, and a new link of the chat keeps the claim; a chat that blocked the bot is forgotten; a send
+   that may have gone out (no answer in time, a lost connection, a `5xx`) counts as sent (`unsure`)
+   and is never repeated; one that surely did not (no connection made, another `4xx`) counts one try,
+   and the chat is dropped after 5. After either, the run stops sending (`stopped`): Telegram may be
+   down, and the rest wait for the next sweep, unclaimed, no try counted. When Telegram asks to slow
+   down (`429`) or refuses the bot itself (`401`, `404`: a wrong or revoked token), the run stops as
+   well and nobody's try counts (`paused`);
+4. 30 days after the last wave opened, forgets the Genesis Token hashes and the network hashes
+   (`purged`).
+
+`200 { "opened", "lapsed", "purged", "telegram": { "sent", "gone", "unsure", "retried", "dropped",
+"paused", "stopped" } }`. On Vercel the scheduler calls it (`EDGE_SWEEP_SCHEDULE` at build time, every 5 minutes
+by default; the LUNKO team is on the Pro plan, which allows it: on a once-a-day plan one run would
+still open 20 000, lapse 200 and send 400); `npm run dev`/`dev:reservations` run the same sweep in
+the process, at start and every minute.
+
+#### Setting up the bot
+
+After the deploy, with the token and the secret in `.env` (the same pair as in the deployment):
+
+```sh
+npm run telegram:setup -- https://<edge host>/telegram/webhook              # webhook, /stop, check the descriptions
+npm run telegram:setup -- https://<edge host>/telegram/webhook --profile    # the same, and write our descriptions
+```
+
+It points the bot at Edge (messages only, with the secret) and sets the one command, `/stop`, in
+English and Ukrainian. The descriptions published in BotFather stay as they are: it reads them and
+reports `failed … · does not name our server` when one does not say that a conversation with the bot
+is a conversation with the LUNKO server. `--profile` replaces them with ours (`TELEGRAM_PROFILE` in
+`src/telegram.ts`), in English and Ukrainian. It prints `ok` or `failed` per step, never the token,
+the secret or the texts.
 
 ## Swap
 
@@ -551,11 +830,11 @@ real one: the answer to the first real order becomes a test fixture, and the rul
 
 | Route | What |
 |---|---|
-| `GET /health` | Status, version, whether it runs as production, the reservation switch and open wave, the `.skr` hold and when it ends, counters; no secrets |
+| `GET /health` | Status, version, whether it runs as production, the reservation switch and open wave, the stores, whether the Telegram bot is `ready` and the sweep `scheduled` (a `CRON_SECRET` is set), the `.skr` hold and when it ends, counters; no secrets |
 | `POST /rpc/:cluster` | Solana JSON-RPC for `devnet` or `mainnet`, allow-listed methods |
 | `POST /spr/:cluster/rpc`, `POST /spr/:cluster/indexer/:method`, `GET /spr/keys/proving-keys/:set/:file` | Private-ring practice money on devnet |
 | `POST /auth/challenge` | Device challenge (120 s) |
-| `POST /names` | The app claims a @name: `{ "handle", "publicKey", "nonce", "signature", "skr"? }`, signature over `LUNKO name claim v1\nhandle: <name>\nnonce: <nonce>`. `201`/`200 { "handle", "status": "claimed" \| "already_yours" }` (a key's own name comes back `already_yours` without the `.skr` check); `409 taken`, `reserved`, `look_alike`, `held_for_skr`, `key_has_name` (with `handle`); `503 name_check_unavailable` |
+| `POST /names` | The app claims a @name: `{ "handle", "publicKey", "nonce", "signature", "skr"? }` (`skr`: a sign-in from `POST /seeker/challenge` asked for this name with `for.kind: device`), signature over `LUNKO name claim v1\nhandle: <name>\nnonce: <nonce>`. `201`/`200 { "handle", "status": "claimed" \| "already_yours" }` (a key's own name comes back `already_yours` without the `.skr` check); `409 taken`, `reserved`, `look_alike`, `held_for_skr`, `key_has_name` (with `handle`); `503 name_check_unavailable` |
 | `POST /names/:handle/wallet` | Body `{ "address" }` (at most 256 bytes): `{ "handle", "bound": true \| false }` — never the address. `400 invalid_address` |
 | `GET /names/:handle/wallet?address=` | The same answer. Kept only until Mia and the app send the `POST`, then removed: a query sits in hosting logs |
 | `GET /names/:handle/seeker` | `{ "handle", "seeker", "skr", "checkedAt" }`, checked on mainnet within the last minute |
@@ -575,14 +854,23 @@ range, stops the start and names the variable; an empty one takes the default.
 | `DFLOW_API_KEY` | Swap. Without it development uses DFlow's developer endpoints, which have no stock list (`/swap/equities` then answers `502`), and production answers `503 swap_unavailable` |
 | `RPC_MAINNET_URL`, `RPC_DEVNET_URL` | Solana RPC upstreams; mainnet also checks Seeker and `.skr`. `RPC_MAINNET_URL` is required in production (a keyed provider URL, `https`); development falls back to the public endpoints |
 | `NAMES_DATABASE_URL` | Postgres of the registry (schema `edge`); required in production |
-| `AUTH_CHALLENGE_SECRET` | HMAC key of challenges, sessions, codes and keyed hashes; required in production |
+| `AUTH_CHALLENGE_SECRET` | HMAC key of challenges, sessions, codes and keyed hashes; required in production. Never rotate it while the waves run: the stored network hashes then match nothing (an invite from the card's own network counts again) and every spent Genesis Token can open wave 1 once more |
 | `PASSKEY_RP_ID`, `PASSKEY_ORIGINS` | WebAuthn relying party (default `lunko.app`) and accepted origins (default `https://lunko.app`; add the app's `android:apk-key-hash:…`). Local passkeys need `localhost`, never `127.0.0.1` |
 | `CORS_ORIGINS` | Origins allowed to call Edge from a browser |
 | `RESERVATIONS` | `on` or `off`: the reservation, Seeker and card routes. Default `off` everywhere, development included |
 | `OPEN_WAVE` | 0–3: the highest open wave. Default 0 everywhere |
 | `SKR_HOLD_UNTIL` | When the `.skr` hold ends: the date the first wave opens plus 30 days (see the name rules), as an ISO time with its zone, in the form `YYYY-MM-DDThh:mm:ssZ` or with `+hh:mm`; anything else stops the start. Unset until that date is known, and the hold does not end |
-| `RESERVATION_LIMIT_PER_DAY` | Reservations per client address a day (default 20) |
+| `RESERVATION_LIMIT_PER_DAY` | Reservations a day per IPv6 /64 (one address) before `429 limit_reached` (default 20); from one IPv4 address, where the proof of work starts to grow |
+| `RESERVATION_CAP_PER_DAY_V4` | Reservations a day per IPv4 address before `429 limit_reached` (default 300): one carrier address may carry many people, so this is a safety cap only |
+| `RESERVATION_RAMP_V4_24`, `_V6_56`, `_V6_48` | Reservations a day per IPv4 /24 (default 100), IPv6 /56 (40) and IPv6 /48 (200) past which the proof of work doubles, every as many more; never a refusal. The hardest ramp counts: ×16 in all at most |
+| `TELEGRAM_BOT_TOKEN` | The bot's token from BotFather. Unset: the bot is off and `POST /telegram/link` answers `503 telegram_not_ready`. It goes with `TELEGRAM_WEBHOOK_SECRET`: one of the pair without the other stops the start |
+| `TELEGRAM_WEBHOOK_SECRET` | 32–256 characters `A–Z a–z 0–9 _ -`, made by the owner: Telegram sends it with every update |
+| `TELEGRAM_BOT_USERNAME` | The bot's name for the `t.me` link (default `LunkoApp_bot`); it must end in `bot` |
+| `TELEGRAM_API_URL` | The Bot API origin (default `https://api.telegram.org`; tests point it at a local fake) |
+| `CRON_SECRET` | 16–256 characters: the scheduler's `Bearer` for `GET /cron/sweep`. Unset, the route answers `401` to everyone |
+| `EDGE_SWEEP_SCHEDULE` | Build time only (`npm run build:vercel`): the cron of `GET /cron/sweep`, default `*/5 * * * *`. A plan that runs crons once a day takes a daily one |
 | `POW_COST`, `POW_COUNTER_MAX` | Proof-of-work difficulty (defaults 5000 and 600) |
+| `POW_RAMP_FROM`, `POW_RAMP_STEP` | Past `POW_RAMP_FROM` reservations of the day (default 5000), every `POW_RAMP_STEP` more (5000) doubles the counter; with the network ramps, the hardest counts, ×16 in all at most |
 | `RATE_LIMIT_PER_MINUTE` | Requests per client address a minute: an integer 1–1 000 000, default 120 |
 | `XMTP_JWT_TTL_SECONDS` | Lifetime of a messaging token: an integer 60–86 400, default 600 |
 | `SERVICE_KEYS` | Device keys (hex, comma-separated) of our own services, which may claim kept-back names such as `mia_demo` |
@@ -598,7 +886,7 @@ its client goes quiet for 10 s, so it never holds Edge's queries for long.
 | Folder | What |
 |---|---|
 | `sql/` | One file per change, applied in name order. `2026-12-07-name-skeletons.sql` (the look-alike form) goes in before v0.2 |
-| `sql/pending/` | Written and tested, not applied: the reservation tables, before `RESERVATIONS=on`. A file moves into `sql/` under the date it is applied |
+| `sql/pending/` | Written and tested, not applied: the reservation tables (with the backup Name Key of a passkey reservation and the network hash), the founder number on `edge.names`, the Telegram chats, the spent Genesis Tokens and the wave times (`name-reservations.sql`, with the index on `edge.reservation_limits (day)` for the cleanup of old days), before `RESERVATIONS=on`. Apply it before the deploy that carries this code: `GET /cron/sweep` reads its tables even while reservations are off (migration before deploy). A file moves into `sql/` under the date it is applied |
 | `sql/rollback/` | The undo of a change, run only to go back: never part of the name order |
 
 ## Run and test
@@ -615,3 +903,27 @@ npm run build:vercel # one Node function for Vercel (fra1)
 `npm run test:db` needs `EDGE_TEST_DATABASE_URL`: a local Postgres with every file of `sql/` and
 `sql/pending/` applied, reached as `lunko_edge`. Without one it fails rather than skips. Its output
 is kept with the deploy.
+
+### Reservations on this computer
+
+```sh
+npm run dev:reservations     # http://127.0.0.1:8787 with dev/reservations.env: reservations on, every wave open
+npm run smoke:reservations   # the site's path against it: a reserved name and a look-alike, secret key,
+                             # passkey, status, QR move with the page's confirmation, the key again,
+                             # the Telegram link, deletion by a fresh proof only, and a passkey
+                             # reservation's backup key: status and QR move with it, then neither
+                             # key holds anything
+npm run smoke:reservations -- --move <code>   # plays the phone for a QR the page shows (<code>: after #);
+                                              # it asks again until the page confirms or declines
+```
+
+With a bot token and webhook secret in Edge's settings, `SMOKE_TELEGRAM_SECRET=<the same secret>`
+lets the smoke play Telegram too (`/start` from a made-up chat, status, unlink).
+
+The site runs at `http://localhost:5180` (dev) or `:4180` (build): a passkey needs a domain, so never
+`127.0.0.1`. `dev/reservations.env` keeps the Telegram bot off whatever `.env` holds, so a local Edge
+never reaches the real bot and the Telegram button answers "not yet"; to try the bot, set the pair in
+the shell with `TELEGRAM_API_URL` pointing at a fake, as the tests do. Names and reservations live in memory and are gone when Edge stops; `dev:reservations`
+does not watch files, so a change to the code needs a restart. Another port: `PORT=8788` in the shell.
+The smoke run refuses any address but this computer's and prints no key or code;
+`scripts/reservation-smoke.ts` is also the shortest example of every request body.
