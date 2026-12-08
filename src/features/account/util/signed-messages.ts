@@ -9,4 +9,13 @@ export const SIGNED_MESSAGE = {
   walletBind: (address: string, nonce: string) => `LUNKO wallet bind v1\naddress: ${address}\nnonce: ${nonce}`,
   walletUnbind: (nonce: string) => `LUNKO wallet unbind v1\nnonce: ${nonce}`,
   seekerBadge: (show: boolean, nonce: string) => `LUNKO seeker badge v1\nshow: ${show ? 'yes' : 'no'}\nnonce: ${nonce}`,
+  /**
+   * Signed twice, by the device key and by the messaging identity key, so that Edge links a @name
+   * only to an inbox whose key the same phone holds.
+   */
+  inboxBind: (handle: string, inboxId: string, nonce: string) =>
+    `LUNKO inbox bind v1\nhandle: ${handle}\ninbox: ${inboxId}\nnonce: ${nonce}`,
+  /** An account asks whether `inboxId` is @handle's; Edge answers only accounts, and counts them. */
+  inboxCheck: (handle: string, inboxId: string, nonce: string) =>
+    `LUNKO inbox check v1\nhandle: ${handle}\ninbox: ${inboxId}\nnonce: ${nonce}`,
 } as const

@@ -1,0 +1,39 @@
+import { useEffect } from 'react'
+import { AppState } from 'react-native'
+
+import { refreshChats } from '@/features/chats/data-access/chat-directory'
+import { subscribeMessaging } from '@/features/messaging/data-access/shared-messaging'
+
+/** After a burst of messages, one refresh of the list. */
+const SETTLE_MS = 400
+/** A broken stream closes the session; the list opens a new one after this pause. */
+const REOPEN_MS = 5_000
+
+/**
+ * Keeps the messaging session open while the app runs and the chat list current: a new message,
+ * a new chat or a request refreshes it, and so does coming back to the app, when texts that came
+ * while it was in the background are on the server only. Draws nothing.
+ */
+export function ChatsListener() {
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | null = null
+    const later = (ms: number) => {
+      if (timer) clearTimeout(timer)
+      timer = setTimeout(() => void refreshChats(), ms)
+    }
+    void refreshChats()
+    const unsubscribe = subscribeMessaging(
+      () => later(SETTLE_MS),
+      () => later(REOPEN_MS),
+    )
+    const appState = AppState.addEventListener('change', (state) => {
+      if (state === 'active') later(0)
+    })
+    return () => {
+      if (timer) clearTimeout(timer)
+      unsubscribe()
+      appState.remove()
+    }
+  }, [])
+  return null
+}

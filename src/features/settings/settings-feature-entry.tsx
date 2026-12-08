@@ -3,22 +3,25 @@ import { useRouter } from 'expo-router'
 import { StyleSheet, View } from 'react-native'
 
 import { useAccount } from '@/features/account/data-access/account-store'
+import { CHATS_COPY } from '@/features/chats/chats-copy'
 import { DevSecretTaps, DevSettingsLinks } from '@/features/dev/dev-gate'
 import { MyLunkoCard } from '@/features/my-lunko/ui/my-lunko-card'
 import { SETTINGS_COPY } from '@/features/settings/settings-copy'
 import { SettingsUiLook } from '@/features/settings/ui/settings-ui-look'
 import { useCopy } from '@/i18n/language'
 import { Avatar, initials } from '@/ui/avatar'
+import { IconButton } from '@/ui/button'
 import { Icon } from '@/ui/icon'
 import { radius, space, usePalette } from '@/ui/look'
 import { Row } from '@/ui/row'
 import { Card, Screen } from '@/ui/surface'
 import { Txt } from '@/ui/text'
 
-// The Me tab (P-03): the person, "My LUNKO", the look and the rest of the settings.
+// The Menu tab (P-03, C-97): the person and their QR code, "My LUNKO", the look and the rest of the settings.
 
 export function SettingsFeatureEntry() {
   const copy = useCopy(SETTINGS_COPY)
+  const chatsCopy = useCopy(CHATS_COPY)
   const palette = usePalette()
   const router = useRouter()
   const account = useAccount()
@@ -38,6 +41,13 @@ export function SettingsFeatureEntry() {
               @{profile.handle}
             </Txt>
           </View>
+          {/* My QR code: a friend scans it and a chat opens at once (SOCIAL «QR при зустрічі»). */}
+          <IconButton
+            accessibilityLabel={chatsCopy.myQr}
+            icon="qr-code"
+            onPress={() => router.push('/settings/qr')}
+            tinted
+          />
         </Card>
       ) : null}
       <MyLunkoCard />

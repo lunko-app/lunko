@@ -6,11 +6,26 @@ plugins {
 group = 'app.lunko.translate'
 version = '0.1.0'
 
+// The app's native architectures (gradle.properties or -PreactNativeArchitectures).
+def architectures = (findProperty('reactNativeArchitectures') ?: 'armeabi-v7a,arm64-v8a,x86,x86_64').split(',')
+
 android {
   namespace "app.lunko.translate"
+  if (rootProject.hasProperty("ndkVersion")) {
+    ndkVersion rootProject.ext.ndkVersion
+  }
   defaultConfig {
     versionCode 1
     versionName "0.1.0"
+    ndk {
+      abiFilters.addAll(architectures)
+    }
+  }
+  // The log filter that keeps ML Kit's translated text out of logcat (src/main/cpp).
+  externalNativeBuild {
+    cmake {
+      path "CMakeLists.txt"
+    }
   }
 }
 

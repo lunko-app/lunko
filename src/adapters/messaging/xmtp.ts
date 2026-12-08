@@ -5,7 +5,14 @@
 // in the secure store, and the SDK keeps its database encrypted (SQLCipher) with that key.
 // The server stores and delivers encrypted envelopes only.
 
-import { Client, LocalSigningKey, type Credential, type Message } from '@xmtp/react-native-sdk'
+import {
+  Client,
+  type ClientOptions,
+  type Credential,
+  generateInboxId,
+  LocalSigningKey,
+  type Message,
+} from '@xmtp/react-native-sdk'
 import * as SecureStore from 'expo-secure-store'
 
 const IDENTITY_KEY = 'messaging.identity-key'
@@ -15,8 +22,22 @@ export interface MessagingText {
   id: string
   text: string
   senderInboxId: string
+  /** The other person of the one-to-one chat this text belongs to; null in a group. */
+  peerInboxId: string | null
   fromMe: boolean
   sentAt: Date
+}
+
+/** XMTP consent: a chat the person accepted, one nobody decided on yet (a request), or one they hid. */
+export type ChatConsent = 'allowed' | 'unknown' | 'denied'
+
+export interface ChatSummary {
+  peerInboxId: string
+  consent: ChatConsent
+  /** The newest text of the chat, when it has one. */
+  last: MessagingText | null
+  /** When the chat started on this phone. */
+  createdAt: Date
 }
 
 export interface MessagingToken {
@@ -35,10 +56,21 @@ export interface MessagingOptions {
 
 export interface MessagingSession {
   readonly inboxId: string
-  /** Opens (or reuses) the direct conversation with `peerInboxId` and sends `text`. */
-  sendText(peerInboxId: string, text: string): Promise<void>
-  /** The latest texts of the direct conversation with `peerInboxId`, oldest first. */
-  history(peerInboxId: string, limit?: number): Promise<MessagingText[]>
+  /** Opens (or reuses) the direct conversation with `peerInboxId`, sends `text` and returns its id. */
+  sendText(peerInboxId: string, text: string): Promise<string>
+  /**
+   * The latest texts of the direct conversation with `peerInboxId`, oldest first, after a sync;
+   * with `local`, at once from the phone's copy (without a network a sync waits a long time).
+   */
+  history(peerInboxId: string, limit?: number, local?: boolean): Promise<MessagingText[]>
+  /** One-to-one chats with their newest text, newest first, after a sync; with `local`, from the phone's copy. */
+  chats(local?: boolean): Promise<ChatSummary[]>
+  /** The consent of the chat with `peerInboxId`; `unknown` when there is no chat yet. */
+  consentOf(peerInboxId: string): Promise<ChatConsent>
+  /** Accepts (`allowed`) or hides (`denied`) the chat with `peerInboxId` (SOCIAL «Запити на листування»). */
+  setConsent(peerInboxId: string, consent: Exclude<ChatConsent, 'unknown'>): Promise<void>
+  /** Signs `text` with the messaging identity key (EIP-191), so Lunko Edge can link the @name to this inbox. */
+  signWithIdentity(text: string): Promise<Uint8Array>
   disconnect(): Promise<void>
 }
 
@@ -69,6 +101,8 @@ async function loadOrCreateDatabaseKey(): Promise<Uint8Array> {
 }
 
 const READER_RETRY_MS = 5_000
+/** After the message reader gives up (no network, for example), it starts again this much later. */
+const STREAM_RETRY_MS = 15_000
 
 /** The SDK allows one default message reader per database (`ConsumerOwned`). */
 function isReaderHeldElsewhere(error: unknown): boolean {
@@ -81,14 +115,24 @@ function isReaderHeldElsewhere(error: unknown): boolean {
   )
 }
 
-function toText(message: Message, ownInboxId: string): MessagingText | undefined {
+function toText(message: Message, ownInboxId: string, peerInboxId: string | null): MessagingText | undefined {
   if (message.content.kind !== 'text') return undefined
   return {
     id: message.id,
     text: message.content.value,
     senderInboxId: message.senderInboxId,
+    peerInboxId,
     fromMe: message.senderInboxId === ownInboxId,
     sentAt: new Date(Number(message.sentAt.ns / 1_000_000n)),
+  }
+}
+
+/** Runs `work`; a failure is ignored. For syncs: the local copy is still worth showing. */
+async function quietly(work: () => Promise<unknown>): Promise<void> {
+  try {
+    await work()
+  } catch {
+    // Shown from the local copy; the next open tries again.
   }
 }
 
@@ -97,7 +141,7 @@ export async function connectMessaging(options: MessagingOptions): Promise<Messa
   const encryptionKey = await loadOrCreateDatabaseKey()
   if (encryptionKey.length !== 32) throw new Error('the messaging database key must be 32 bytes')
 
-  const client = await Client.create(signer, {
+  const clientOptions: ClientOptions = {
     backend: {
       url: options.serverUrl,
       credentials: {
@@ -108,11 +152,31 @@ export async function connectMessaging(options: MessagingOptions): Promise<Messa
       },
     },
     storage: { location: 'default', encryptionKey },
+  }
+  const client = await Client.create(signer, clientOptions).catch(async (error: unknown) => {
+    // No answer from the server (no network): open the chats this phone already keeps, encrypted.
+    // New messages wait until the network is back. A phone that never opened its chats cannot.
+    const identity = await signer.identity()
+    return Client.build(identity, { ...clientOptions, allowOffline: true }, generateInboxId(identity)).catch(() => {
+      throw error
+    })
   })
   const inboxId = client.inboxId
 
+  // The other person of each one-to-one chat, by conversation id: a stream message names only its
+  // conversation. Duplicate chats with the same person map to the same person.
+  const peers = new Map<string, string | null>()
+  async function peerOf(conversationId: string): Promise<string | null> {
+    if (peers.has(conversationId)) return peers.get(conversationId) ?? null
+    const conversation = await client.conversations.getById(conversationId)
+    const peer = conversation && 'peerInboxId' in conversation ? await conversation.peerInboxId() : null
+    peers.set(conversationId, peer)
+    return peer
+  }
+
   // One default message reader per database. A run of the app that was closed a moment ago can
-  // still hold it for a minute or two; the stream then opens again on its own.
+  // still hold it for a minute or two; the stream then opens again on its own. A reader that gave
+  // up for any other reason (no network) is reported and also starts again: the session stays.
   let closed = false
   let stream: ReturnType<typeof client.conversations.streamAllMessages> | null = null
   let receiving: Promise<void> = Promise.resolve()
@@ -122,8 +186,9 @@ export async function connectMessaging(options: MessagingOptions): Promise<Messa
     const current = client.conversations.streamAllMessages({ consentStates: ['allowed', 'unknown'] })
     stream = current
     receiving = current
-      .onValue((message) => {
-        const text = toText(message, inboxId)
+      .onValue(async (message) => {
+        if (message.content.kind !== 'text') return
+        const text = toText(message, inboxId, await peerOf(message.conversationId).catch(() => null))
         if (text) options.onText(text)
       })
       .catch((error: unknown) => {
@@ -133,6 +198,7 @@ export async function connectMessaging(options: MessagingOptions): Promise<Messa
           return
         }
         options.onError(error)
+        retry = setTimeout(listen, STREAM_RETRY_MS)
       })
   }
   listen()
@@ -141,13 +207,53 @@ export async function connectMessaging(options: MessagingOptions): Promise<Messa
     inboxId,
     async sendText(peerInboxId, text) {
       const dm = await client.conversations.createDm(peerInboxId)
-      await dm.sendText(text)
+      peers.set(dm.id, peerInboxId)
+      return dm.sendText(text)
     },
-    async history(peerInboxId, limit = 20) {
+    async history(peerInboxId, limit = 20, local = false) {
       const dm = await client.conversations.getDmByInboxId(peerInboxId)
       if (!dm) return []
+      // Texts that came while the app was closed are on the server only until a sync.
+      if (!local) await quietly(() => dm.sync())
       const messages = await dm.messages({ limit, direction: 'descending' })
-      return messages.flatMap((message) => toText(message, inboxId) ?? []).reverse()
+      return messages.flatMap((message) => toText(message, inboxId, peerInboxId) ?? []).reverse()
+    },
+    async chats(local = false) {
+      // New chats and their texts from the time the app was closed; requests included.
+      if (!local) await quietly(() => client.conversations.syncAll(['allowed', 'unknown']))
+      const dms = await client.conversations.listDms({ consentStates: ['allowed', 'unknown'] })
+      const summaries = await Promise.all(
+        dms.map(async (dm): Promise<ChatSummary | null> => {
+          const peerInboxId = await dm.peerInboxId()
+          if (!peerInboxId) return null
+          peers.set(dm.id, peerInboxId)
+          const [state, newest] = await Promise.all([dm.state(), dm.messages({ limit: 5, direction: 'descending' })])
+          const last = newest.map((message) => toText(message, inboxId, peerInboxId)).find(Boolean) ?? null
+          return {
+            consent: state.consentState,
+            createdAt: new Date(Number(dm.createdAt.ns / 1_000_000n)),
+            last,
+            peerInboxId,
+          }
+        }),
+      )
+      const newestFirst = (chat: ChatSummary) => (chat.last?.sentAt ?? chat.createdAt).getTime()
+      return summaries
+        .filter((chat): chat is ChatSummary => chat !== null)
+        .sort((a, b) => newestFirst(b) - newestFirst(a))
+    },
+    async consentOf(peerInboxId) {
+      const dm = await client.conversations.getDmByInboxId(peerInboxId)
+      return dm ? (await dm.state()).consentState : 'unknown'
+    },
+    async setConsent(peerInboxId, consent) {
+      const dm = await client.conversations.getDmByInboxId(peerInboxId)
+      if (dm) await dm.updateConsentState(consent)
+    },
+    async signWithIdentity(text) {
+      const signature = await signer.sign({ text })
+      if (signature.kind !== 'ecdsa') throw new Error('the identity key gave an unexpected signature')
+      return signature.value
     },
     async disconnect() {
       closed = true

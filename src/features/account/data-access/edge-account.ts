@@ -255,6 +255,94 @@ export async function setSeekerBadge(show: boolean): Promise<SeekerBadgeResult> 
   return answer.body.reason === 'no_token' ? { status: 'no_token' } : { status: 'hidden' }
 }
 
+const toHex = (bytes: Uint8Array) => Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
+
+/** An Edge without the route answers 404 for an unknown path, or 405 where a shorter path exists. */
+function routeMissing(answer: EdgeAnswer): boolean {
+  return (
+    (answer.status === 404 && answer.body.error === 'not_found') ||
+    (answer.status === 405 && answer.body.error === 'method_not_allowed')
+  )
+}
+
+export type InboxBinding = { status: 'bound'; boundAt: string } | { status: 'unsupported' }
+
+/**
+ * Links this account's @name to its messaging inbox on Lunko Edge (IDENTITY «Модель облікового
+ * запису»). The device key and the messaging identity key sign the same text, so Edge links a name
+ * only to an inbox whose key this phone holds. `unsupported`: this Edge has no such route yet.
+ */
+export async function bindInbox(
+  handle: string,
+  inboxId: string,
+  signWithIdentity: (text: string) => Promise<Uint8Array>,
+): Promise<InboxBinding> {
+  const key = await loadDeviceKey()
+  const challenge = await callEdge('/auth/challenge', { method: 'POST' })
+  const nonce = challenge.body.nonce
+  if (challenge.status !== 200 || typeof nonce !== 'string') throw refused(challenge)
+  const text = SIGNED_MESSAGE.inboxBind(handle, inboxId, nonce)
+  const answer = await callEdge('/inbox/bind', {
+    body: {
+      identitySignature: toHex(await signWithIdentity(text)),
+      inboxId,
+      nonce,
+      publicKey: key.publicKeyHex,
+      signature: await key.sign(text),
+    },
+    method: 'POST',
+  })
+  if (routeMissing(answer)) return { status: 'unsupported' }
+  if (answer.status !== 200 || typeof answer.body.boundAt !== 'string') throw refused(answer)
+  return { boundAt: answer.body.boundAt, status: 'bound' }
+}
+
+/** Edge's answer to "is this inbox @handle's?": yes, no, or "this Edge cannot tell yet". */
+export type InboxCheck = 'bound' | 'not_bound' | 'unsupported'
+
+/** A check does not spend its challenge, so one serves the checks of a chat list for a while. */
+const CHECK_CHALLENGE_MS = 90_000
+let checkChallenge: { nonce: string; until: number } | null = null
+
+async function checkNonce(): Promise<string> {
+  if (checkChallenge && checkChallenge.until > Date.now()) return checkChallenge.nonce
+  const challenge = await callEdge('/auth/challenge', { method: 'POST' })
+  const nonce = challenge.body.nonce
+  if (challenge.status !== 200 || typeof nonce !== 'string') throw refused(challenge)
+  checkChallenge = { nonce, until: Date.now() + CHECK_CHALLENGE_MS }
+  return nonce
+}
+
+/**
+ * Whether `inboxId` is the messaging inbox of @handle. Edge answers only yes or no, only to an
+ * account (the device key signs each question), and never says whose an inbox is, so nobody can
+ * search names this way (SOCIAL «Як знайти людину без номера»). The name and the inbox travel in the
+ * body: hosting logs keep a request's path and its address, so a path would tell who looks for whom.
+ */
+export async function checkInboxOf(handle: string, inboxId: string, signal?: AbortSignal): Promise<InboxCheck> {
+  // Signed as Edge reads the name: trimmed, without the @, lowercase.
+  const name = handle.trim().replace(/^@/, '').toLowerCase()
+  const ask = async () => {
+    const key = await loadDeviceKey()
+    const nonce = await checkNonce()
+    const signature = await key.sign(SIGNED_MESSAGE.inboxCheck(name, inboxId, nonce))
+    return callEdge('/names/inbox', {
+      body: { handle: name, inboxId, nonce, publicKey: key.publicKeyHex, signature },
+      method: 'POST',
+      signal,
+    })
+  }
+  let answer = await ask()
+  if (answer.status === 401 && answer.body.error === 'expired_nonce') {
+    checkChallenge = null
+    answer = await ask()
+  }
+  if (routeMissing(answer)) return 'unsupported'
+  if (answer.status === 400 && answer.body.error === 'invalid_handle') return 'not_bound'
+  if (answer.status !== 200 || typeof answer.body.bound !== 'boolean') throw refused(answer)
+  return answer.body.bound ? 'bound' : 'not_bound'
+}
+
 export interface SeekerIdentity {
   seeker: boolean
   skr: string | null

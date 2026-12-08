@@ -125,6 +125,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     './plugins/with-cmake-object-path-max.js',
     // R8 in release builds, with keep rules for Mobile Wallet Adapter and the messaging bridge.
     './plugins/with-release-rules.js',
+    // The wallet may take three minutes, not the adapter's 90 seconds (A-06).
+    './plugins/with-wallet-wait.js',
     ...(process.env.LUNKO_LOCAL_CLEARTEXT?.trim() === '1' ? ['./plugins/with-local-cleartext.js'] : []),
   ],
 })

@@ -43,6 +43,11 @@ class TranslateNativeModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("TranslateNative")
 
+    // Before ML Kit runs at all: its engine logs the text it translates, and the filter drops those lines.
+    OnCreate {
+      LogFilter.install()
+    }
+
     // ML Kit needs Google Play services on Android.
     Function("isAvailable") {
       GoogleApiAvailability.getInstance().isGooglePlayServicesAvailable(context) == ConnectionResult.SUCCESS

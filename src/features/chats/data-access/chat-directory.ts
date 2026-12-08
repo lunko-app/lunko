@@ -1,0 +1,228 @@
+import * as SecureStore from 'expo-secure-store'
+import { atom } from 'nanostores'
+
+import type { ChatSummary, MessagingSession } from '@/adapters/messaging/xmtp'
+import { MIA_INBOX, XMTP_TEST_BOT } from '@/core/config'
+import { checkInboxOf, EdgeBusyError } from '@/features/account/data-access/edge-account'
+import { type Contact, nameToCheck, needsCheck, pauseAfter, withCheck, withClaim } from '@/features/chats/util/contacts'
+import {
+  codeToShow,
+  type Invite,
+  liveCodes,
+  newInviteCode,
+  readHello,
+  type SavedCode,
+  scanMark,
+  type ScanMark,
+  scannedJustNow,
+} from '@/features/chats/util/invite'
+import { openSharedMessaging } from '@/features/messaging/data-access/shared-messaging'
+import { formatError } from '@/features/wallet/util/format-error'
+
+// The chats with people (SOCIAL «Як знайти людину без номера», «Запити на листування»): the
+// one-to-one chats of the messaging session, the names Lunko Edge confirmed for them and this
+// phone's own invite codes. Everything here stays on the phone, in its secure store.
+
+// ---------------------------------------------------------------- contacts
+
+const CONTACTS_KEY = 'chats.contacts'
+
+export const $contacts = atom<Record<string, Contact>>({})
+
+let contactsLoaded: Promise<void> | null = null
+
+export function loadContacts(): Promise<void> {
+  contactsLoaded ??= SecureStore.getItemAsync(CONTACTS_KEY)
+    .then((saved) => {
+      const parsed = saved ? (JSON.parse(saved) as { contacts?: Contact[] }) : {}
+      const contacts = (parsed.contacts ?? []).filter((contact) => /^[0-9a-f]{64}$/.test(contact.inboxId))
+      $contacts.set(Object.fromEntries(contacts.map((contact) => [contact.inboxId, contact])))
+    })
+    .catch(() => undefined)
+  return contactsLoaded
+}
+
+async function saveContact(contact: Contact): Promise<void> {
+  const next = { ...$contacts.get(), [contact.inboxId]: contact }
+  $contacts.set(next)
+  await SecureStore.setItemAsync(CONTACTS_KEY, JSON.stringify({ contacts: Object.values(next), v: 1 }))
+}
+
+const asking = new Set<string>()
+// Edge counts an account's checks (30 a minute, 300 a day). A check that settled nothing pauses
+// every check for a while, so a look at the list never asks again at once.
+let pausedUntil = 0
+
+/**
+ * Records the name an invite or a hello claims for `inboxId` and asks Lunko Edge whether it is that
+ * inbox's. The app shows a name only after Edge said yes (`handle`), never the claim itself; until
+ * then the chat says the name is not checked, and the check comes again by itself. A confirmed name
+ * stays while a different claim for the same inbox waits for Edge.
+ */
+export async function confirmName(inboxId: string, claimed?: string): Promise<Contact | undefined> {
+  await loadContacts()
+  let contact = $contacts.get()[inboxId]
+  if (claimed) {
+    const next = withClaim(contact, inboxId, claimed)
+    if (next !== contact) {
+      contact = next
+      await saveContact(next)
+    }
+  }
+  const name = contact && nameToCheck(contact)
+  if (!contact || !name || !needsCheck(contact, Date.now()) || asking.has(inboxId)) return contact
+  if (Date.now() < pausedUntil) return contact
+  asking.add(inboxId)
+  try {
+    const answer = await checkInboxOf(name, inboxId)
+    if (answer === 'unsupported') pausedUntil = Date.now() + pauseAfter('unsupported')
+    // Another claim may have come while Edge answered: the answer meets the contact as it is now.
+    const current = $contacts.get()[inboxId] ?? contact
+    const next = withCheck(current, name, answer, Date.now())
+    if (next !== current) await saveContact(next)
+    return next
+  } catch (error) {
+    console.warn('[contacts] name not checked:', formatError(error))
+    pausedUntil =
+      Date.now() + (error instanceof EdgeBusyError ? pauseAfter('busy', error.retryAfterSeconds) : pauseAfter('failed'))
+    return contact
+  } finally {
+    asking.delete(inboxId)
+  }
+}
+
+// ---------------------------------------------------------------- my invite codes
+
+const CODES_KEY = 'chats.invite-codes'
+
+async function savedCodes(): Promise<SavedCode[]> {
+  try {
+    const saved = await SecureStore.getItemAsync(CODES_KEY)
+    const codes = saved ? (JSON.parse(saved) as SavedCode[]) : []
+    return Array.isArray(codes)
+      ? codes.filter((entry) => typeof entry.code === 'string' && Number.isFinite(entry.at))
+      : []
+  } catch {
+    return []
+  }
+}
+
+/** The code for my QR code and link today; codes of the past week keep working. */
+export async function myInviteCode(): Promise<string> {
+  const now = Date.now()
+  const codes = await savedCodes()
+  const shown = codeToShow(codes, now)
+  if (shown) return shown
+  const code = newInviteCode((bytes) => {
+    crypto.getRandomValues(bytes as Uint8Array<ArrayBuffer>)
+    return bytes
+  })
+  await SecureStore.setItemAsync(CODES_KEY, JSON.stringify([{ at: now, code }, ...liveCodes(codes, now)]))
+  return code
+}
+
+async function isMyInviteCode(code: string): Promise<boolean> {
+  return liveCodes(await savedCodes(), Date.now()).some((entry) => entry.code === code)
+}
+
+// ---------------------------------------------------------------- invites scanned here
+
+/** The invite LUNKO's own scanner read last. A link from another app never sets it. */
+let scanned: ScanMark | null = null
+
+/** The scanner calls this before it opens an invite: pointing LUNKO's camera at a QR code is intent. */
+export function noteScannedInvite(invite: Invite): void {
+  scanned = scanMark(invite, Date.now())
+}
+
+/** Whether LUNKO's own scanner read this invite just now, rather than a link from another app. */
+export function wasScanned(invite: Invite): boolean {
+  return scannedJustNow(scanned, invite, Date.now())
+}
+
+// ---------------------------------------------------------------- the list
+
+export type ChatListState =
+  { status: 'loading' } | { status: 'ready'; chats: ChatSummary[]; requests: ChatSummary[] } | { status: 'failed' }
+
+export const $chatList = atom<ChatListState>({ status: 'loading' })
+
+/** Bot chats have their own rows: Mia says she is a demo bot on our server (H-03). */
+const BOTS = new Set([MIA_INBOX, XMTP_TEST_BOT].filter((inbox): inbox is string => Boolean(inbox)))
+
+/** Requests already looked at in this run, so a refresh does not read them again. */
+const looked = new Set<string>()
+
+/**
+ * A request whose hello carries one of my codes came from my own QR code or link: the scan was the
+ * acceptance (SOCIAL «QR при зустрічі»). Any hello's name goes to Edge for a check.
+ */
+async function acceptInvited(session: MessagingSession, chat: ChatSummary, local: boolean): Promise<ChatSummary> {
+  if (looked.has(chat.peerInboxId)) return chat
+  const theirs = (await session.history(chat.peerInboxId, 20, local)).filter((text) => !text.fromMe)
+  // A chat can arrive before its first message does: look again on the next refresh.
+  if (theirs.length === 0) return chat
+  looked.add(chat.peerInboxId)
+  const hello = theirs.map((text) => readHello(text.text)).find((found) => found !== null)
+  if (!hello) return chat
+  void confirmName(chat.peerInboxId, hello.handle)
+  if (!(await isMyInviteCode(hello.code))) return chat
+  await session.setConsent(chat.peerInboxId, 'allowed')
+  return { ...chat, consent: 'allowed' }
+}
+
+async function showChats(session: MessagingSession, local: boolean): Promise<ChatSummary[]> {
+  const people = (await session.chats(local)).filter((chat) => !BOTS.has(chat.peerInboxId))
+  const chats = await Promise.all(
+    people.map((chat) => (chat.consent === 'unknown' ? acceptInvited(session, chat, local) : chat)),
+  )
+  $chatList.set({
+    chats: chats.filter((chat) => chat.consent === 'allowed'),
+    requests: chats.filter((chat) => chat.consent === 'unknown'),
+    status: 'ready',
+  })
+  return chats
+}
+
+let refreshing: Promise<void> | null = null
+let again = false
+
+/** Reads the chats from the messaging session again. Calls that come while one runs share one more run. */
+export function refreshChats(): Promise<void> {
+  if (refreshing) {
+    again = true
+    return refreshing
+  }
+  refreshing = (async () => {
+    try {
+      const session = await openSharedMessaging()
+      await loadContacts()
+      // The phone's copy shows at once; the list then follows what the server has (without a
+      // network that sync waits a long time).
+      if ($chatList.get().status !== 'ready') await showChats(session, true)
+      const chats = await showChats(session, false)
+      // Names are checked after the list shows, one after another, so a pause stops the rest; a
+      // confirmed name appears in place.
+      void (async () => {
+        for (const chat of chats) await confirmName(chat.peerInboxId)
+      })()
+    } catch (error) {
+      console.warn('[chats] list not read:', formatError(error))
+      if ($chatList.get().status === 'loading') $chatList.set({ status: 'failed' })
+    }
+  })().finally(() => {
+    refreshing = null
+    if (again) {
+      again = false
+      void refreshChats()
+    }
+  })
+  return refreshing
+}
+
+/** After "Accept" or "Delete" of a request. */
+export async function decideRequest(peerInboxId: string, accept: boolean): Promise<void> {
+  const session = await openSharedMessaging()
+  await session.setConsent(peerInboxId, accept ? 'allowed' : 'denied')
+  await refreshChats()
+}

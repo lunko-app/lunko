@@ -1,13 +1,28 @@
-import { afterEach, describe, expect, it, jest } from '@jest/globals'
+import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals'
 
-import { checkHandle, claimHandle, EdgeBusyError, EdgeError, EdgeUnreachableError } from './edge-account'
+import {
+  bindInbox,
+  checkHandle,
+  checkInboxOf,
+  claimHandle,
+  EdgeBusyError,
+  EdgeError,
+  EdgeUnreachableError,
+} from './edge-account'
 
 // Hoisted above the imports by Jest: the account client reads the Edge address from the app config,
 // and the device key lives in the phone's secure store, which jest has not got.
 jest.mock('@/core/config', () => ({ EDGE_URL: 'http://edge.test' }))
 jest.mock('@/features/account/data-access/device-key', () => ({
-  loadDeviceKey: async () => ({ publicKeyHex: 'ab'.repeat(32), sign: async () => 'cd'.repeat(64) }),
+  loadDeviceKey: async () => ({
+    publicKeyHex: 'ab'.repeat(32),
+    sign: async (text: string) => {
+      mockSignedByDevice.push(text)
+      return 'cd'.repeat(64)
+    },
+  }),
 }))
+const mockSignedByDevice: string[] = []
 
 // Every answer here is one Lunko Edge 0.2 gives for names (server/edge/src/reservation-routes.ts):
 // the status, the body and the `retry-after` header as they come over the wire.
@@ -230,5 +245,164 @@ describe('claimHandle: POST /names', () => {
     }) as typeof fetch
 
     await expect(claimHandle('anna')).rejects.toBeInstanceOf(EdgeUnreachableError)
+  })
+})
+
+const INBOX = '0123456789abcdef'.repeat(4)
+
+describe('bindInbox: POST /inbox/bind', () => {
+  const identitySigner = async (text: string) => {
+    signedByIdentity.push(text)
+    return new Uint8Array([0x0a, 0xff, 0x1b])
+  }
+  let signedByIdentity: string[] = []
+
+  afterEach(() => {
+    signedByIdentity = []
+  })
+
+  it('has the device key and the identity key sign one text with the fresh nonce', async () => {
+    const asked = edgeAnswers({
+      body: { boundAt: '2026-12-08T10:00:00.000Z', handle: 'anna', inboxId: INBOX },
+      status: 200,
+    })
+
+    await expect(bindInbox('anna', INBOX, identitySigner)).resolves.toEqual({
+      boundAt: '2026-12-08T10:00:00.000Z',
+      status: 'bound',
+    })
+
+    expect(signedByIdentity).toEqual([
+      `LUNKO inbox bind v1
+handle: anna
+inbox: ${INBOX}
+nonce: 1765000000.challenge`,
+    ])
+    expect(asked[1]).toEqual({
+      body: {
+        identitySignature: '0aff1b',
+        inboxId: INBOX,
+        nonce: '1765000000.challenge',
+        publicKey: 'ab'.repeat(32),
+        signature: 'cd'.repeat(64),
+      },
+      method: 'POST',
+      url: 'http://edge.test/inbox/bind',
+    })
+  })
+
+  it.each([
+    [404, 'not_found'],
+    [405, 'method_not_allowed'],
+  ])('reads %i %s as an Edge without the route yet', async (status, error) => {
+    edgeAnswers({ body: { error, message: '…' }, status })
+
+    await expect(bindInbox('anna', INBOX, identitySigner)).resolves.toEqual({ status: 'unsupported' })
+  })
+
+  it('refuses an inbox Edge does not accept', async () => {
+    edgeAnswers({ body: { error: 'inbox_not_yours', message: '…' }, status: 400 })
+
+    await expect(bindInbox('anna', INBOX, identitySigner)).rejects.toMatchObject({
+      code: 'inbox_not_yours',
+      status: 400,
+    })
+  })
+})
+
+describe('checkInboxOf: POST /names/inbox', () => {
+  // Each test starts past the kept challenge of the one before.
+  let now = Date.UTC(2026, 11, 8, 10)
+  beforeEach(() => {
+    now += 600_000
+    jest.spyOn(Date, 'now').mockImplementation(() => now)
+    mockSignedByDevice.length = 0
+  })
+  afterEach(() => {
+    jest.restoreAllMocks()
+  })
+
+  it('signs the question with the device key and sends the name and the inbox in the body, never in the path', async () => {
+    const asked = edgeAnswers({ body: { bound: true, handle: 'anna' }, status: 200 })
+
+    await expect(checkInboxOf(' @Anna ', INBOX)).resolves.toBe('bound')
+
+    expect(asked).toEqual([
+      { body: undefined, method: 'POST', url: 'http://edge.test/auth/challenge' },
+      {
+        body: {
+          handle: 'anna',
+          inboxId: INBOX,
+          nonce: '1765000000.challenge',
+          publicKey: 'ab'.repeat(32),
+          signature: 'cd'.repeat(64),
+        },
+        method: 'POST',
+        url: 'http://edge.test/names/inbox',
+      },
+    ])
+    expect(mockSignedByDevice).toEqual([
+      `LUNKO inbox check v1\nhandle: anna\ninbox: ${INBOX}\nnonce: 1765000000.challenge`,
+    ])
+  })
+
+  it('asks Edge for one challenge for the checks of 90 s, then a fresh one', async () => {
+    const asked = edgeAnswers({ body: { bound: true, handle: 'anna' }, status: 200 })
+    const challenges = () => asked.filter((call) => call.url.endsWith('/auth/challenge')).length
+
+    await checkInboxOf('anna', INBOX)
+    now += 89_000
+    await checkInboxOf('boris', INBOX)
+    expect(challenges()).toBe(1)
+
+    now += 2_000
+    await checkInboxOf('anna', INBOX)
+    expect(challenges()).toBe(2)
+  })
+
+  it('takes a fresh challenge once when Edge says the kept one expired', async () => {
+    let checks = 0
+    const asked = edgeAnswers({ body: { bound: true, handle: 'anna' }, status: 200 })
+    const answering = globalThis.fetch
+    globalThis.fetch = (async (url: string, init: RequestInit) => {
+      if (url.endsWith('/inbox') && checks++ === 0) {
+        asked.push({ body: JSON.parse(String(init.body)), method: init.method, url })
+        return { headers: { get: () => null }, json: async () => ({ error: 'expired_nonce' }), ok: false, status: 401 }
+      }
+      return answering(url, init)
+    }) as typeof fetch
+
+    await expect(checkInboxOf('anna', INBOX)).resolves.toBe('bound')
+
+    expect(asked.map((call) => call.url.replace('http://edge.test', ''))).toEqual([
+      '/auth/challenge',
+      '/names/inbox',
+      '/auth/challenge',
+      '/names/inbox',
+    ])
+  })
+
+  it('reads "no" as not bound', async () => {
+    edgeAnswers({ body: { bound: false, handle: 'anna' }, status: 200 })
+
+    await expect(checkInboxOf('anna', INBOX)).resolves.toBe('not_bound')
+  })
+
+  it('reads a name that cannot exist as not bound', async () => {
+    edgeAnswers({ body: { error: 'invalid_handle', message: '…', rule: 'length' }, status: 400 })
+
+    await expect(checkInboxOf('ann', INBOX)).resolves.toBe('not_bound')
+  })
+
+  it('reads an Edge without the route as "cannot tell yet"', async () => {
+    edgeAnswers({ body: { error: 'not_found', message: 'no such route' }, status: 404 })
+
+    await expect(checkInboxOf('anna', INBOX)).resolves.toBe('unsupported')
+  })
+
+  it('reads 429 as "try again later", not as "no"', async () => {
+    edgeAnswers({ body: { error: 'rate_limited', message: '…' }, retryAfter: '30', status: 429 })
+
+    await expect(checkInboxOf('anna', INBOX)).rejects.toBeInstanceOf(EdgeBusyError)
   })
 })

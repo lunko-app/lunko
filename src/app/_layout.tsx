@@ -9,6 +9,7 @@ import { StatusBar } from 'expo-status-bar'
 import { useEffect, useRef } from 'react'
 
 import { loadAccount, useAccount } from '@/features/account/data-access/account-store'
+import { ChatsListener } from '@/features/chats/chats-listener'
 import { AppProviders } from '@/features/core/data-access/app-providers'
 import { devTabScreens } from '@/features/dev/dev-gate'
 import { useDeveloperMode } from '@/features/dev/dev-mode'
@@ -107,6 +108,8 @@ function AppTabs() {
       {/* A share from another app opens the Lens; before sign-in it waits, because the intent stays
           until it is handled. */}
       {signedIn && features.lens ? <LensShareListener /> : null}
+      {/* A messenger keeps its chats current while it runs: new messages, new chats, requests. */}
+      {signedIn ? <ChatsListener /> : null}
       <Tabs
         screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: palette.canvas } }}
         tabBar={(props) => <TabBar {...props} />}

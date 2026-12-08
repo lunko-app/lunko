@@ -1,5 +1,6 @@
 import * as SecureStore from 'expo-secure-store'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { AppState } from 'react-native'
 
 import type { MessagingSession, MessagingText } from '@/adapters/messaging/xmtp'
 import { openSharedMessaging, subscribeMessaging } from '@/features/messaging/data-access/shared-messaging'
@@ -9,9 +10,22 @@ export type ConversationState =
   { status: 'connecting' } | { status: 'ready'; inboxId: string } | { status: 'failed'; error: string }
 
 const MAX_SHOWN = 100
+/** After the message reader stops, the chat reads the phone's copy and the server again this often… */
+const CATCH_UP_EVERY_MS = 15_000
+/** …for this long after the last stop, so texts sent meanwhile appear once the network is back. */
+const CATCH_UP_FOR_MS = 120_000
 
 /** Where this phone keeps the time up to which a chat was cleared on it. */
 const clearedKey = (peerInboxId: string) => `chats.cleared.${peerInboxId}`
+
+/**
+ * Delivery timings for the device log (T-151): a message's short id and clock times, never its text.
+ * Message ids are the same on both phones, so the sender's and the reader's lines pair up.
+ */
+function logReceived(text: MessagingText, at: number) {
+  const sentAt = text.sentAt.getTime()
+  console.log(`[delivery] received ${text.id.slice(0, 12)} at ${at}; sent at ${sentAt}; ${at - sentAt} ms`)
+}
 
 /**
  * One direct conversation, end-to-end encrypted on the phone: shows the history, then new texts
@@ -38,7 +52,7 @@ export function useConversation(peerInboxId: string) {
   const add = useCallback(
     (text: MessagingText) => {
       // The stream carries every conversation; this screen shows the one with the peer.
-      if (!text.fromMe && text.senderInboxId !== peerInboxId) return
+      if (text.peerInboxId !== peerInboxId) return
       setTexts((current) =>
         current.some((shown) => shown.id === text.id)
           ? current
@@ -50,14 +64,33 @@ export function useConversation(peerInboxId: string) {
 
   useEffect(() => {
     let cancelled = false
+    let catchUp: ReturnType<typeof setInterval> | null = null
+    let catchUpUntil = 0
+    const readAgain = () => {
+      if (!session.current) return
+      void session.current
+        .history(peerInboxId, 50)
+        .then((texts) => {
+          if (!cancelled) for (const text of texts) add(text)
+        })
+        .catch(() => undefined)
+    }
     const unsubscribe = subscribeMessaging(
       (text) => {
-        if (!cancelled) add(text)
-      },
-      (error) => {
         if (cancelled) return
-        session.current = null
-        setState({ error: formatError(error), status: 'failed' })
+        if (text.peerInboxId === peerInboxId && !text.fromMe) logReceived(text, Date.now())
+        add(text)
+      },
+      () => {
+        // The reader stopped (no network, for example) and starts again by itself. The chat stays
+        // on screen from the phone's own copy and keeps looking for texts that came meanwhile.
+        if (cancelled) return
+        catchUpUntil = Date.now() + CATCH_UP_FOR_MS
+        catchUp ??= setInterval(() => {
+          if (Date.now() < catchUpUntil) return readAgain()
+          if (catchUp) clearInterval(catchUp)
+          catchUp = null
+        }, CATCH_UP_EVERY_MS)
       },
     )
     void (async () => {
@@ -65,15 +98,23 @@ export function useConversation(peerInboxId: string) {
         const opened = await openSharedMessaging()
         if (cancelled) return
         session.current = opened
-        for (const text of await opened.history(peerInboxId, 50)) add(text)
+        // The phone's copy first, at once; then what the server has (without a network that waits).
+        for (const text of await opened.history(peerInboxId, 50, true)) add(text)
         if (!cancelled) setState({ inboxId: opened.inboxId, status: 'ready' })
+        readAgain()
       } catch (error) {
         if (!cancelled) setState({ error: formatError(error), status: 'failed' })
       }
     })()
+    // Texts that came while the app was in the background are on the server until a sync.
+    const appState = AppState.addEventListener('change', (next) => {
+      if (next === 'active') readAgain()
+    })
     return () => {
       cancelled = true
+      if (catchUp) clearInterval(catchUp)
       unsubscribe()
+      appState.remove()
       session.current = null
     }
   }, [add, attempt, peerInboxId])
@@ -86,7 +127,10 @@ export function useConversation(peerInboxId: string) {
   const send = useCallback(
     async (text: string) => {
       if (!session.current) throw new Error('The chat is not connected yet.')
-      await session.current.sendText(peerInboxId, text)
+      const startedAt = Date.now()
+      const id = await session.current.sendText(peerInboxId, text)
+      const at = Date.now()
+      console.log(`[delivery] sent ${id.slice(0, 12)} at ${at}; published in ${at - startedAt} ms`)
     },
     [peerInboxId],
   )

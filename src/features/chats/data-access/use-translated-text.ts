@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 
 import { onDeviceTranslation } from '@/adapters/translate/on-device'
+import { EDGE_URL } from '@/core/config'
 import { useReaderLanguage } from '@/features/account/data-access/account-store'
 import { formatError } from '@/features/wallet/util/format-error'
 
@@ -12,6 +13,55 @@ export type Translation =
   | { status: 'needs-model'; source: string; missing: string[] }
   | { status: 'downloading'; source: string }
   | { status: 'unavailable'; reason: string }
+
+/** A model download that has not finished by then is treated as failed; ML Kit waits for a network. */
+const DOWNLOAD_TIMEOUT_MS = 120_000
+const REACH_TIMEOUT_MS = 4_000
+
+/**
+ * Whether the internet answers now: any answer from Lunko Edge's health check counts. Asked when a
+ * message needs a language model the phone does not have, before any tap, so that without the
+ * internet the reader sees one plain line instead of a download button (TC-15), and again when the
+ * reader taps to download. A plain request with no body and no account: nothing about the message.
+ */
+async function online(): Promise<boolean> {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), REACH_TIMEOUT_MS)
+  try {
+    await fetch(`${EDGE_URL}/health`, { signal: controller.signal })
+    return true
+  } catch {
+    return false
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+/** One answer about the internet serves every message on screen for a while. */
+const REACH_KEPT_MS = 15_000
+let reach: { at: number; answer: Promise<boolean> } | null = null
+
+function reachable(): Promise<boolean> {
+  if (reach && Date.now() - reach.at < REACH_KEPT_MS) return reach.answer
+  reach = { answer: online(), at: Date.now() }
+  return reach.answer
+}
+
+function withTimeout<T>(work: Promise<T>, ms: number): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`No answer in ${ms} ms`)), ms)
+    work.then(
+      (value) => {
+        clearTimeout(timer)
+        resolve(value)
+      },
+      (error: unknown) => {
+        clearTimeout(timer)
+        reject(error instanceof Error ? error : new Error(String(error)))
+      },
+    )
+  })
+}
 
 // Every text on screen re-checks the models after any download, so one download serves them all.
 let modelsVersion = 0
@@ -54,9 +104,21 @@ export function useTranslatedText(text: string, enabled: boolean): { translation
         if (source === 'und' || source === readerLanguage) return setTranslation({ status: 'same-language' })
         const downloaded = await onDeviceTranslation.downloadedModels()
         const missing = [source, readerLanguage].filter((code) => !downloaded.includes(code))
-        if (missing.length > 0) return setTranslation({ missing, source, status: 'needs-model' })
+        if (missing.length > 0) {
+          // Without the internet a model cannot arrive: the original and one plain line instead of
+          // a download button (TC-15). Opening the chat with a network offers the download again.
+          const canDownload = await reachable()
+          if (cancelled) return
+          return setTranslation(
+            canDownload
+              ? { missing, source, status: 'needs-model' }
+              : { reason: 'The language model cannot be downloaded without the internet', status: 'unavailable' },
+          )
+        }
         setTranslation({ source, status: 'translating' })
         const done = await onDeviceTranslation.translate(text, source, readerLanguage)
+        // Time only: nothing about the message goes to the device log.
+        console.info(`[translate] on device in ${done.ms} ms`)
         if (!cancelled) setTranslation({ ms: done.ms, source, status: 'translated', text: done.text })
       } catch (error) {
         // The bubble gets a plain sentence; the technical reason goes to the device log only.
@@ -76,9 +138,16 @@ export function useTranslatedText(text: string, enabled: boolean): { translation
     setTranslation({ source, status: 'downloading' })
     void (async () => {
       try {
-        for (const code of missing) await onDeviceTranslation.downloadModel(code)
-      } finally {
+        // ML Kit waits for a network without saying so: without one, say at once that it cannot translate.
+        reach = null
+        if (!(await reachable())) throw new Error('No internet connection')
+        for (const code of missing) await withTimeout(onDeviceTranslation.downloadModel(code), DOWNLOAD_TIMEOUT_MS)
         modelsChanged()
+      } catch (error) {
+        // Without the internet a model cannot arrive: the reader keeps the original and one plain
+        // line (TC-15). Opening the chat again offers the download again.
+        console.warn('[translate] language model not downloaded:', formatError(error))
+        setTranslation({ reason: 'The language model could not be downloaded', status: 'unavailable' })
       }
     })()
   }, [translation])

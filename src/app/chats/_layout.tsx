@@ -12,6 +12,10 @@ export default function ChatsLayout() {
     <Stack screenOptions={{ gestureEnabled: true, ...stackOptions(palette), headerShown: false }}>
       <Stack.Screen name="index" />
       <Stack.Screen name="mia" />
+      <Stack.Screen name="person" />
+      <Stack.Screen name="invite" />
+      <Stack.Screen name="scan" />
+      <Stack.Screen name="qr" />
     </Stack>
   )
 }

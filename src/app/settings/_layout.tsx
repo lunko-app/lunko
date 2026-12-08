@@ -16,6 +16,8 @@ export default function SettingsLayout() {
     <Stack screenOptions={{ gestureEnabled: true, ...stackOptions(palette) }}>
       <Stack.Screen name="index" options={{ headerShown: false, title: copy.title }} />
       <Stack.Screen name="about" options={{ title: copy.about }} />
+      {/* My QR code draws its own top, the same as from Chats. */}
+      <Stack.Screen name="qr" options={{ headerShown: false }} />
       {/* The network screen is a device check tool: a build for people has no such route (B-09). */}
       {devSettingsScreens(foregroundColor, tintColor)}
     </Stack>
