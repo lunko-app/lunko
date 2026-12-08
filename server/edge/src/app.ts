@@ -1,7 +1,15 @@
 import { timingSafeEqual } from 'node:crypto'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 
-import { checkChallenge, checkSignature, createChallenge, keySubject, parsePublicKey, SIGNED_MESSAGE } from './auth.ts'
+import {
+  challengeExpiresAt,
+  checkChallenge,
+  checkSignature,
+  createChallenge,
+  keySubject,
+  parsePublicKey,
+  SIGNED_MESSAGE,
+} from './auth.ts'
 import {
   CoinGeckoClient,
   isSolanaAddress,
@@ -16,6 +24,7 @@ import type { EdgeConfig } from './config.ts'
 import { DflowClient, parseOrderRequest, parseOrderStatusRequest, parseSignedTransaction } from './dflow.ts'
 import { clientIp, HttpError, readJsonBody, readJsonBodyWithRaw, sendJson, sendJsonBytes } from './http.ts'
 import { TtlCache } from './cache.ts'
+import { createPostgresInboxStore, MemoryInboxStore, type InboxStore } from './inboxes.ts'
 import {
   MarketScreen,
   parseCoinChartDays,
@@ -36,9 +45,18 @@ import { createPostgresWalletStore, MemoryWalletStore, type WalletStore } from '
 import { parseSprCluster, SprProxy } from './spr.ts'
 import { runSweep, type SweepReport } from './sweep.ts'
 import { telegramReady, telegramRoutes } from './telegram.ts'
+import { inboxIdOf, parseInboxId, signerAddress } from './xmtp-identity.ts'
 import { createTokenIssuer } from './xmtp-tokens.ts'
 
-export const VERSION = '0.3.2'
+export const VERSION = '0.3.3'
+
+/**
+ * "Is this inbox @handle's?" per account (a device key with a @name, or a service key), on top of the
+ * per-address limit: a minute, and a day from the account's first check. Counted in memory per instance.
+ * Without a limit, one known inbox would find its @name by trying every name.
+ */
+export const INBOX_CHECKS_PER_MINUTE = 30
+export const INBOX_CHECKS_PER_DAY = 300
 
 export interface EdgeDeps {
   fetchImpl?: Fetch
@@ -47,6 +65,7 @@ export interface EdgeDeps {
   names?: NameStore
   reservations?: ReservationStore
   wallets?: WalletStore
+  inboxes?: InboxStore
 }
 
 /** What mainnet says about a bound wallet, cached for a minute: badges are checked at every display (H-07). */
@@ -95,6 +114,11 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
   const wallets =
     deps.wallets ??
     (config.names.databaseUrl ? createPostgresWalletStore(config.names.databaseUrl, now) : new MemoryWalletStore(now))
+  const inboxes =
+    deps.inboxes ??
+    (config.names.databaseUrl ? createPostgresInboxStore(config.names.databaseUrl, now) : new MemoryInboxStore(now))
+  const inboxChecksMinute = new RateLimiter(INBOX_CHECKS_PER_MINUTE, 60_000, now)
+  const inboxChecksDay = new RateLimiter(INBOX_CHECKS_PER_DAY, 86_400_000, now)
   const mainnet = new SolanaReader(config.rpc.mainnet, deps.fetchImpl)
   const seekerFacts = new TtlCache<SeekerFacts>(5000, now)
   const nowSeconds = () => Math.floor(now() / 1000)
@@ -114,6 +138,16 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
     const subject = await names.ownerOf(handle)
     const binding = subject ? await wallets.get(subject) : null
     return { handle, bound: binding?.address === address }
+  }
+
+  /** Counts an inbox check against the asking account; a minute refused does not count against the day. */
+  function takeInboxCheck(subject: string): void {
+    const minute = inboxChecksMinute.take(subject)
+    if (minute && inboxChecksDay.take(subject)) return
+    const waitMs = minute ? inboxChecksDay.resetInMs(subject) : inboxChecksMinute.resetInMs(subject)
+    throw new HttpError(429, 'rate_limited', 'too many inbox checks from this account', {
+      headers: { 'retry-after': String(Math.max(1, Math.ceil(waitMs / 1000))) },
+    })
   }
 
   const routes: Route[] = [
@@ -155,6 +189,7 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
             sweep: config.cron.secret ? 'scheduled' : 'not_scheduled',
           },
           wallets: { store: wallets.kind, mainnetCalls: mainnet.calls },
+          inboxes: { store: inboxes.kind },
         }),
     },
     {
@@ -365,6 +400,28 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
       },
     },
     {
+      // POST: the inbox comes in the body, so it never sits in a path or a query that hosting logs keep.
+      // Asked with the reader's own device key, and counted per account (INBOX_CHECKS_PER_*).
+      method: 'POST',
+      name: '/names/:handle/inbox',
+      pattern: /^\/names\/([^/]{1,64})\/inbox$/,
+      handler: async ({ req, res, params }) => {
+        const handle = parseHandle(params[0])
+        const body = (await readJsonBody(req, 1024)) as SignedBody & { inboxId?: unknown }
+        const inboxId = parseInboxId(body.inboxId)
+        const { publicKey, hex } = signedKey(body, (nonce) => SIGNED_MESSAGE.inboxCheck(handle, inboxId, nonce))
+        const subject = keySubject(publicKey)
+        takeInboxCheck(subject)
+        if (!config.auth.serviceKeys.has(hex) && (await names.nameOf(subject)) === null) {
+          throw new HttpError(403, 'no_name', 'claim a @name first')
+        }
+        // One answer for a name that does not exist and for another inbox: yes or no, nothing more.
+        const owner = await names.ownerOf(handle)
+        const binding = owner ? await inboxes.get(owner) : null
+        sendJson(res, 200, { handle, bound: binding?.inboxId === inboxId })
+      },
+    },
+    {
       // The query form stays only until Mia and the app send the POST above; then it goes.
       method: 'GET',
       name: '/names/:handle/wallet',
@@ -430,6 +487,36 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
           boundAt: binding.boundAt,
           seekerBadge: binding.sgtMint !== null,
         })
+      },
+    },
+    {
+      // The device key and the messaging identity key sign one text naming the account's own @name, the
+      // inbox and a fresh challenge. Edge links the name only to the inbox it derives itself from the
+      // identity key's address; the challenge works once.
+      method: 'POST',
+      name: '/inbox/bind',
+      pattern: /^\/inbox\/bind$/,
+      handler: async ({ req, res }) => {
+        const body = (await readJsonBody(req, 2048)) as SignedBody & { inboxId?: unknown; identitySignature?: unknown }
+        const nonce = checkChallenge(body.nonce, config.auth.challengeSecret, now())
+        const publicKey = parsePublicKey(body.publicKey)
+        const claimed = parseInboxId(body.inboxId)
+        const subject = keySubject(publicKey)
+        // Only the account that holds a name binds it, and the text carries that name, as Edge reads it.
+        const handle = await names.nameOf(subject)
+        if (handle === null) throw new HttpError(403, 'no_name', 'claim a @name first')
+        const text = SIGNED_MESSAGE.inboxBind(handle, claimed, nonce)
+        checkSignature(publicKey, text, body.signature)
+        const inboxId = inboxIdOf(signerAddress(text, body.identitySignature))
+        if (inboxId !== claimed) {
+          throw new HttpError(400, 'inbox_not_yours', "the identity signature is not by this inbox's key")
+        }
+        if (!(await inboxes.spendNonce(nonce, challengeExpiresAt(nonce)))) {
+          throw new HttpError(409, 'nonce_used', 'this challenge was used already; ask for a new one')
+        }
+        const result = await inboxes.bind(subject, inboxId)
+        if (result.status === 'taken') throw new HttpError(409, 'inbox_taken', 'this inbox is bound to another @name')
+        sendJson(res, 200, { handle, inboxId: result.binding.inboxId, boundAt: result.binding.boundAt })
       },
     },
     {
@@ -616,7 +703,7 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
     }
   }
 
-  return { handle, sweep, tokens, market, rpc, spr, names, reservations, dflow }
+  return { handle, sweep, tokens, market, rpc, spr, names, reservations, dflow, inboxes }
 }
 
 /** Reservations share the registry: in Postgres the same database, in memory the same name store. */

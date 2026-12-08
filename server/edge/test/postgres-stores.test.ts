@@ -25,6 +25,7 @@ import {
   type ReservationStore,
   type SweepCounts,
 } from '../src/reservations.ts'
+import { createPostgresInboxStore } from '../src/inboxes.ts'
 import { createPostgresWalletStore } from '../src/wallets.ts'
 
 const url = process.env.EDGE_TEST_DATABASE_URL ?? ''
@@ -1071,6 +1072,78 @@ describe('Postgres stores', { skip }, () => {
       assert.equal((await timed.verifySeeker({ subject: living.subject, tokenHashes: [token], codeHash: null })).status, 'verified')
     } finally {
       await timed.close?.()
+    }
+  })
+  it('binds one inbox per account and one account per inbox, rebinds on a reinstall, and keeps the time of the same binding', async () => {
+    const inboxes = createPostgresInboxStore(url)
+    try {
+      const anna = subject('k1')
+      const roman = subject('k1')
+      assert.equal((await names.claim(handle(), anna)).status, 'claimed')
+      assert.equal((await names.claim(handle(), roman)).status, 'claimed')
+      const first = randomBytes(32).toString('hex')
+      const second = randomBytes(32).toString('hex')
+      const bound = await inboxes.bind(anna, first)
+      assert.equal(bound.status, 'bound')
+      assert.deepEqual(await inboxes.bind(anna, first), bound, 'the same inbox again keeps its time')
+      assert.deepEqual(await inboxes.bind(roman, first), { status: 'taken' })
+      const moved = await inboxes.bind(anna, second)
+      assert.equal(moved.status === 'bound' ? moved.binding.inboxId : null, second)
+      assert.equal((await inboxes.get(anna))?.inboxId, second, 'one binding per account')
+      assert.equal((await inboxes.bind(roman, first)).status, 'bound', 'the inbox she gave up')
+      assert.deepEqual(await inboxes.bind(roman, second), { status: 'taken' }, 'a rebind onto a held inbox too')
+      assert.equal((await inboxes.get(roman))?.inboxId, first)
+      assert.equal(await inboxes.get(subject('k1')), null)
+    } finally {
+      await inboxes.close?.()
+    }
+  })
+
+  it('binds an inbox only to a device key that holds a name, and Edge’s role never deletes a binding', async () => {
+    const inboxes = createPostgresInboxStore(url)
+    try {
+      const nameless = subject('k1')
+      await assert.rejects(inboxes.bind(nameless, randomBytes(32).toString('hex')), (error: { code?: string }) => error.code === '23503')
+      const reserved = await created(reservation(handle()))
+      await assert.rejects(
+        raw`insert into edge.inboxes (owner_subject, inbox_id) values (${reserved.subject}, ${randomBytes(32).toString('hex')})`,
+        (error: { code?: string }) => error.code === '23514',
+        'a Name Key of a reservation binds no inbox',
+      )
+      const owner = subject('k1')
+      await names.claim(handle(), owner)
+      assert.equal((await inboxes.bind(owner, randomBytes(32).toString('hex'))).status, 'bound')
+      await assert.rejects(raw`delete from edge.inboxes where owner_subject = ${owner}`, (error: { code?: string }) => error.code === '42501')
+      await assert.rejects(
+        raw`insert into edge.inboxes (owner_subject, inbox_id) values (${subject('k1')}, ${'AB'.repeat(32)})`,
+        (error: { code?: string }) => error.code === '23514',
+        'an inbox id is 64 lowercase hex characters',
+      )
+    } finally {
+      await inboxes.close?.()
+    }
+  })
+
+  it('keeps a spent binding challenge five minutes past its expiry, by Edge’s clock', async () => {
+    let clock = Date.now() - 3_600_000
+    const inboxes = createPostgresInboxStore(url, () => clock)
+    try {
+      const nonce = `${'1'.repeat(10)}.${randomBytes(16).toString('base64url')}.${randomBytes(32).toString('base64url')}`
+      const expiresAt = clock + 120_000
+      assert.equal(await inboxes.spendNonce(nonce, expiresAt), true)
+      assert.equal(await inboxes.spendNonce(nonce, expiresAt), false)
+      clock = expiresAt + SPENT_GRACE_MS - 1_000
+      assert.equal(await inboxes.spendNonce(nonce, expiresAt), false, 'within the five minutes after')
+      clock = expiresAt + SPENT_GRACE_MS + 1_000
+      const other = `${'1'.repeat(10)}.${randomBytes(16).toString('base64url')}.${randomBytes(32).toString('base64url')}`
+      assert.equal(await inboxes.spendNonce(other, clock + 120_000), true, 'the cleanup runs with the next spend')
+      assert.equal((await raw`select 1 from edge.inbox_nonces where nonce = ${nonce}`).length, 0, 'and forgets the old one')
+      await assert.rejects(
+        raw`insert into edge.inbox_nonces (nonce, expires_at) values (${'not a challenge'}, now())`,
+        (error: { code?: string }) => error.code === '23514',
+      )
+    } finally {
+      await inboxes.close?.()
     }
   })
 })

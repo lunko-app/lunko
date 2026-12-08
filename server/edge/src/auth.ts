@@ -19,6 +19,15 @@ export const SIGNED_MESSAGE = {
   walletBind: (address: string, nonce: string) => `LUNKO wallet bind v1\naddress: ${address}\nnonce: ${nonce}`,
   walletUnbind: (nonce: string) => `LUNKO wallet unbind v1\nnonce: ${nonce}`,
   seekerBadge: (show: boolean, nonce: string) => `LUNKO seeker badge v1\nshow: ${show ? 'yes' : 'no'}\nnonce: ${nonce}`,
+  /**
+   * Signed twice, by the device key and by the messaging identity key (EIP-191), over the account's own
+   * @name: Edge links a name only to an inbox whose key the same phone holds.
+   */
+  inboxBind: (handle: string, inboxId: string, nonce: string) =>
+    `LUNKO inbox bind v1\nhandle: ${handle}\ninbox: ${inboxId}\nnonce: ${nonce}`,
+  /** "Is this inbox @handle's?", asked by the reader's own account: the answers are counted per account. */
+  inboxCheck: (handle: string, inboxId: string, nonce: string) =>
+    `LUNKO inbox check v1\nhandle: ${handle}\ninbox: ${inboxId}\nnonce: ${nonce}`,
 } as const
 
 export interface Challenge {
@@ -34,24 +43,30 @@ export function createChallenge(secret: Buffer, now: number): Challenge {
   return { nonce: `${body}.${mac}`, expiresAt: new Date(expires * 1000).toISOString() }
 }
 
+/** Expiry in Unix seconds, 16 random bytes and a SHA-256 MAC, both base64url without padding. */
+const CHALLENGE = /^(\d{10})\.([A-Za-z0-9_-]{22})\.([A-Za-z0-9_-]{43})$/
+
 /** Accepts only a challenge this Edge issued and that has not expired. */
 export function checkChallenge(nonce: unknown, secret: Buffer, now: number): string {
-  if (typeof nonce !== 'string' || nonce.length > 128) {
-    throw new HttpError(400, 'invalid_nonce', 'nonce: the challenge from /auth/challenge')
-  }
-  const [expires, random, mac, ...rest] = nonce.split('.')
-  if (!expires || !random || !mac || rest.length > 0 || !/^\d{10}$/.test(expires)) {
-    throw new HttpError(400, 'invalid_nonce', 'nonce: the challenge from /auth/challenge')
-  }
-  const expected = createHmac('sha256', secret).update(`${expires}.${random}`).digest()
-  const given = Buffer.from(mac, 'base64url')
+  const parts = typeof nonce === 'string' ? CHALLENGE.exec(nonce) : null
+  if (!parts) throw new HttpError(400, 'invalid_nonce', 'nonce: the challenge from /auth/challenge')
+  const [, expires = '', random = '', mac = ''] = parts
+  // The MAC is compared as the exact text issued, not as decoded bytes: a decoder skips stray
+  // characters and the two unused bits of the last one, and spent challenges are kept as text.
+  const expected = Buffer.from(createHmac('sha256', secret).update(`${expires}.${random}`).digest('base64url'))
+  const given = Buffer.from(mac)
   if (given.length !== expected.length || !timingSafeEqual(given, expected)) {
     throw new HttpError(401, 'invalid_nonce', 'the challenge was not issued by this server')
   }
   if (Number(expires) * 1000 < now) {
     throw new HttpError(401, 'expired_nonce', 'the challenge expired; ask for a new one')
   }
-  return nonce
+  return parts[0]
+}
+
+/** When a challenge that `checkChallenge` accepted expires (ms since epoch). */
+export function challengeExpiresAt(nonce: string): number {
+  return Number(nonce.slice(0, nonce.indexOf('.'))) * 1000
 }
 
 // DER prefix of an Ed25519 SubjectPublicKeyInfo; the 32 key bytes follow it.

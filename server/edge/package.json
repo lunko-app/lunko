@@ -1,6 +1,6 @@
 {
   "name": "@lunko/edge",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "private": true,
   "description": "Lunko Edge: the only component that talks to third-party APIs (market data, Solana RPC) and issues messaging tokens.",
   "type": "module",
@@ -20,6 +20,8 @@
     "test:db": "node scripts/test-db.mjs"
   },
   "dependencies": {
+    "@noble/curves": "2.4.0",
+    "@noble/hashes": "2.4.0",
     "@simplewebauthn/server": "14.1.0",
     "@solana/addresses": "8.6.0",
     "altcha-lib": "2.10.0",

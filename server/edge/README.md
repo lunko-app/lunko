@@ -10,6 +10,13 @@ This file is the contract. A route is described here before it is built, and the
 
 One line per change, newest first.
 
+- 2026-12-08 · v0.3.3 · `POST /inbox/bind` and `POST /names/:handle/inbox` (see «@name ↔ inbox»): a
+  @name is linked to the XMTP inbox whose identity key the same phone holds, and an account asks only
+  "is this inbox @name's?", counted per account. New tables `edge.inboxes` and `edge.inbox_nonces`
+  (`sql/pending/inbox-bindings.sql`); `/health` names the inbox store. New dependencies `@noble/curves`
+  and `@noble/hashes` 2.4.0, the app's versions, for the secp256k1 recovery and keccak-256. A
+  challenge is accepted only as the exact text Edge issued: an edited one is `400 invalid_nonce`, not
+  a 500 from the database further on.
 - 2026-12-08 · v0.3.2 · Review of v0.3.1. `lunko` is kept back anywhere in a name again, but in a
   surname (`lunkov…`, `lunkova…`: `olena_lunkova` stays free); the other service words also in the
   plural (`admins`) and joined to `my`, `get`, `try`, `ai`, `id`, `app`, `hq`, `official` or a
@@ -121,6 +128,7 @@ joined with `\n`, no trailing newline, and always name their purpose.
 |---|---|---|
 | Challenge | — | `POST /auth/challenge` → `{ "nonce", "expiresAt" }`, valid 120 s |
 | Device signature | `publicKey` (64 lowercase hex), `nonce`, `signature` (128 lowercase hex) | Ed25519 over the route's message |
+| Messaging identity signature | `identitySignature` (130 lowercase hex: `r‖s‖v`, `v` 27 or 28, 0 or 1 also) | The phone's XMTP identity key (secp256k1) signs the same text as an Ethereum personal message (EIP-191), as the SDK's `LocalSigningKey.sign({ text })` does. Edge recovers the address and derives the inbox from it; a high `s` is refused |
 | Wallet sign-in | `wallet: { "address", "message", "signature" }` (message and signature in base64) | The fields from `POST /wallet/challenge` or `POST /seeker/challenge`, signed with wallet-standard `signIn`, or the same text built with `createSignInMessageText` and signed with `signMessage` (Seed Vault has no `signIn`). Edge accepts only the exact text it issued; each nonce works once and lives 10 minutes |
 
 ## Market
@@ -826,6 +834,71 @@ received.
 These rules are checked against a fake provider built from the documented answer, not yet against a
 real one: the answer to the first real order becomes a test fixture, and the rules follow it.
 
+## @name ↔ inbox
+
+A person's chats reach their XMTP inbox; their @name lives in this registry. Edge links the two only
+when one phone proves both: its device key, which holds the name, and its messaging identity key, from
+whose address XMTP derives the inbox. Edge never takes an inbox on the client's word: it recovers the
+address from the identity signature and derives the inbox itself, `sha256(lowercase(address) + "0")`,
+as XMTP does for an identity with nonce 0. It answers only "is this inbox @name's?", and only to an
+account: never "whose is this inbox?", never a list. An inbox never sits in a path, a query or a log.
+
+| Rule | How |
+|---|---|
+| One binding per name | The binding belongs to the account that holds the name; a new inbox replaces the old one (a reinstall) |
+| One name per inbox | An inbox another account holds answers `409 inbox_taken` |
+| Only the name's owner binds | Both signed texts carry the name Edge finds for the device key, never one the request names |
+| A challenge binds once | `409 nonce_used` on its second use; a challenge lives 120 s |
+| Checks are counted per account | 30 a minute and 300 a day from the account's first check (`INBOX_CHECKS_PER_MINUTE`, `INBOX_CHECKS_PER_DAY` in `src/app.ts`), in memory per instance, on top of the per-address limit |
+| The binding goes with its name | `on delete cascade` from `edge.names`; Edge itself never deletes a binding |
+
+#### `POST /inbox/bind`
+
+Body at most 2 KB:
+
+```json
+{
+  "publicKey": "<device key, 64 hex>",
+  "nonce": "<from POST /auth/challenge>",
+  "signature": "<the device key's Ed25519 signature over TEXT>",
+  "inboxId": "<64 lowercase hex>",
+  "identitySignature": "<the identity key's EIP-191 signature over TEXT>"
+}
+```
+
+`TEXT`, built by the app and again by Edge with the name the device key holds:
+
+```text
+LUNKO inbox bind v1
+handle: <the account's @name: lowercase, without @>
+inbox: <inboxId>
+nonce: <nonce>
+```
+
+`200 { "handle", "inboxId", "boundAt" }`; the same inbox bound again keeps its `boundAt`. Checked in
+this order: `400`/`401 invalid_nonce` or `401 expired_nonce`; `400 invalid_public_key`;
+`400 invalid_inbox`; `403 no_name`; `400`/`401 invalid_signature` (the device key); `400
+invalid_identity_signature` (not 65 bytes of lowercase hex, or `v` not 27, 28, 0 or 1); `401
+invalid_identity_signature` (no key signs this text so, or a high `s`); `400 inbox_not_yours` (the key
+that signed derives another inbox); `409 nonce_used`; `409 inbox_taken`.
+
+#### `POST /names/:handle/inbox`
+
+Body at most 1 KB: `{ "inboxId", "publicKey", "nonce", "signature" }`, the device key signing
+
+```text
+LUNKO inbox check v1
+handle: <the @name asked about: lowercase, without @>
+inbox: <inboxId>
+nonce: <nonce>
+```
+
+A check does not spend its challenge: one challenge serves several checks in its 120 s. The key holds a
+@name or is a service key. `200 { "handle", "bound": true | false }`: `false` alike when the name does
+not exist and when its inbox is another. `400 invalid_handle`, `400 invalid_inbox`, the device proof's
+`400`/`401`, `403 no_name`, `429 rate_limited` with `retry-after` (the account's limit, then the
+address's).
+
 ## Other routes
 
 | Route | What |
@@ -839,6 +912,7 @@ real one: the answer to the first real order becomes a test fixture, and the rul
 | `GET /names/:handle/wallet?address=` | The same answer. Kept only until Mia and the app send the `POST`, then removed: a query sits in hosting logs |
 | `GET /names/:handle/seeker` | `{ "handle", "seeker", "skr", "checkedAt" }`, checked on mainnet within the last minute |
 | `POST /wallet/challenge`, `/wallet/bind`, `/wallet/unbind`, `/wallet/seeker-badge` | Wallet binding of an app account (SIWS) and its Seeker badge |
+| `POST /inbox/bind`, `POST /names/:handle/inbox` | The account's messaging inbox and the yes-or-no check of it (see «@name ↔ inbox») |
 | `POST /auth/messaging-token`, `GET /.well-known/jwks.json` | Messaging-server tokens for accounts with a @name |
 
 ## Configuration
@@ -886,7 +960,7 @@ its client goes quiet for 10 s, so it never holds Edge's queries for long.
 | Folder | What |
 |---|---|
 | `sql/` | One file per change, applied in name order. `2026-12-07-name-skeletons.sql` (the look-alike form) goes in before v0.2 |
-| `sql/pending/` | Written and tested, not applied: the reservation tables (with the backup Name Key of a passkey reservation and the network hash), the founder number on `edge.names`, the Telegram chats, the spent Genesis Tokens and the wave times (`name-reservations.sql`, with the index on `edge.reservation_limits (day)` for the cleanup of old days), before `RESERVATIONS=on`. Apply it before the deploy that carries this code: `GET /cron/sweep` reads its tables even while reservations are off (migration before deploy). A file moves into `sql/` under the date it is applied |
+| `sql/pending/` | Written and tested, not applied: the reservation tables (with the backup Name Key of a passkey reservation and the network hash), the founder number on `edge.names`, the Telegram chats, the spent Genesis Tokens and the wave times (`name-reservations.sql`, with the index on `edge.reservation_limits (day)` for the cleanup of old days), before `RESERVATIONS=on`. Apply it before the deploy that carries this code: `GET /cron/sweep` reads its tables even while reservations are off (migration before deploy). The inbox bindings and their spent challenges (`inbox-bindings.sql`), before v0.3.3: it needs only the registry. A file moves into `sql/` under the date it is applied |
 | `sql/rollback/` | The undo of a change, run only to go back: never part of the name order |
 
 ## Run and test

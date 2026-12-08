@@ -9,6 +9,7 @@ import { createLocalJWKSet, jwtVerify } from 'jose'
 import { createEdgeApp } from '../src/app.ts'
 import { checkChallenge, createChallenge, keySubject, SIGNED_MESSAGE } from '../src/auth.ts'
 import { loadConfig } from '../src/config.ts'
+import { HttpError } from '../src/http.ts'
 import { MemoryNameStore } from '../src/names.ts'
 import { fakeMainnet, MAINNET } from './fake-mainnet.ts'
 
@@ -97,6 +98,21 @@ describe('Lunko Edge · sign-in challenges', () => {
     assert.throws(() => checkChallenge(later, secret, now), /not issued/)
     assert.throws(() => checkChallenge('a.b', secret, now), /nonce/)
     assert.throws(() => checkChallenge(42, secret, now), /nonce/)
+  })
+
+  it('accepts only the exact text it issued, so a spent challenge cannot come back spelled otherwise', () => {
+    const { nonce } = createChallenge(secret, now)
+    const [expires, random, mac = ''] = nonce.split('.')
+    const status = (expected: number) => (error: unknown) => error instanceof HttpError && error.status === expected
+    // Stray characters a lenient decoder skips: refused as malformed, never a 500 further on.
+    for (const edited of [`${nonce}=`, `${expires}.${random}.${mac.slice(0, 20)}!${mac.slice(20)}`, ` ${nonce}`]) {
+      assert.throws(() => checkChallenge(edited, secret, now), status(400), edited)
+    }
+    // The last character of a 32-byte MAC carries two unused bits: another spelling of the same bytes.
+    const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'
+    const twin = `${mac.slice(0, -1)}${ALPHABET[ALPHABET.indexOf(mac.at(-1) ?? 'A') ^ 1]}`
+    assert.deepEqual(Buffer.from(twin, 'base64url'), Buffer.from(mac, 'base64url'))
+    assert.throws(() => checkChallenge(`${expires}.${random}.${twin}`, secret, now), status(401))
   })
 
   it('derives a subject that is neither the key nor a name', () => {
