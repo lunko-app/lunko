@@ -1,6 +1,6 @@
 # LUNKO
 
-**Life in your colors.**
+**Private chat. One-tap stocks.**
 
 LUNKO is a social app for Android, built on Solana. This repository holds the app, its server Lunko Edge and the
 configuration of its messaging server.

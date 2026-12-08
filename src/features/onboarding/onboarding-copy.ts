@@ -63,7 +63,7 @@ const EN: OnboardingCopy = {
     too_long: 'At most 20 characters',
     too_short: 'At least 4 characters',
   },
-  tagline: 'Life in your colors.',
+  tagline: 'Private chat. One-tap stocks.',
   unavailable: {
     held_for_skr: 'Held for the owner of the same .skr name',
     look_alike: 'Too close to a taken handle',
@@ -102,7 +102,7 @@ const UK: OnboardingCopy = {
     too_long: 'Щонайбільше 20 символів',
     too_short: 'Щонайменше 4 символи',
   },
-  tagline: 'Life in your colors.',
+  tagline: 'Приватний чат. Акції в один дотик.',
   unavailable: {
     held_for_skr: 'Тримаємо для власника такого ж .skr-імені',
     look_alike: 'Надто схоже на зайняте ім’я',

@@ -274,7 +274,9 @@ function HandleStep({ copy, language, onBack }: { copy: OnboardingCopy; language
               className="flex-1 py-3 pl-1 text-lg text-neutral-900 dark:text-white"
               editable={!working}
               importantForAutofill="no"
-              keyboardType={Platform.OS === 'android' ? 'visible-password' : 'ascii-capable'}
+              // Android keeps the person's own keyboard: a password type opens a vendor's secure
+              // keyboard instead (MIUI). The hint under the field answers the first non-latin letter.
+              keyboardType={Platform.OS === 'ios' ? 'ascii-capable' : 'default'}
               maxLength={32}
               onChangeText={changeHandle}
               placeholder="handle"
