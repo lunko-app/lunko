@@ -7,7 +7,13 @@ import {
 import { PAY_COPY, type ProblemWords } from '@/features/pay/pay-copy'
 import { formatError } from '@/features/wallet/util/format-error'
 
-import { NotEnoughFunds, PaymentMissing, PaymentUnchecked, UnsupportedToken } from './execute-payment'
+import {
+  NotEnoughFunds,
+  PaymentMissing,
+  PaymentUnchecked,
+  UnsupportedToken,
+  walletNeverConnected,
+} from './execute-payment'
 import { fromBaseUnits } from './pay-request'
 
 /** The sentence for a shortfall, in the asset the person lacks (GLOSSARY «Error 0x1771»). */
@@ -33,6 +39,7 @@ export function paymentProblem(error: unknown, words: ProblemWords = PAY_COPY.en
   const reason = formatError(cause)
   console.warn('Payment failed:', missing ? 'not on the network:' : unchecked ? 'network unreachable:' : '', reason)
   if (unchecked) return words.unchecked
+  if (walletNeverConnected(cause)) return words.noConnection
   const code = walletErrorCode(cause)
   if (code === WALLET_NOT_SIGNED) return words.declined
   if (code === WALLET_AUTHORIZATION_FAILED) return words.notAllowed

@@ -3,10 +3,13 @@ import { type Address, address, getBase58Decoder, type TransactionSendingSigner 
 import type { Account } from '@wallet-ui/react-native-kit'
 
 import type { SolanaClient } from '@/features/cluster/data-access/create-solana-client'
+import { PAY_COPY } from '@/features/pay/pay-copy'
 
 import {
   executePayment,
   NotEnoughFunds,
+  PaymentMissing,
+  PaymentUnchecked,
   type PendingPayment,
   type PendingPayments,
   quotePayment,
@@ -14,6 +17,7 @@ import {
   settleSignature,
 } from './execute-payment'
 import type { PayRequest } from './pay-request'
+import { paymentProblem } from './payment-problem'
 import { TOKEN_PROGRAM } from './payment-instructions'
 
 jest.mock('@/features/cluster/data-access/create-solana-client', () => ({}))
@@ -185,6 +189,99 @@ describe('paying a Verified request', () => {
     expect(await reconcilePendingPayment(client, request(), store)).toBe('waiting')
     network.landed(REAL, tokenPayment())
     expect(await reconcilePendingPayment(client, request(), store)).toBe(REAL)
+  })
+
+  it('stops at once, nothing sent, when the wallet never opened the connection', async () => {
+    const { client } = fakeNetwork()
+    const { records, store } = memoryPending()
+    const onLookingOnNetwork = jest.fn()
+    const neverConnected = Object.assign(
+      new Error(
+        'com.solana.mobilewalletadapter.clientlib.scenario.LocalAssociationScenario$ConnectionFailedException: Unable to connect to websocket server',
+      ),
+      { code: 'EUNSPECIFIED' },
+    )
+    await expect(
+      executePayment({
+        account,
+        client,
+        getTransactionSigner: wallet(async () => {
+          throw neverConnected
+        }),
+        onLookingOnNetwork,
+        pending: store,
+        request: request(),
+        timing: { ...FAST, giveUpMs: 60_000 },
+      }),
+    ).rejects.toBe(neverConnected)
+    expect(onLookingOnNetwork).not.toHaveBeenCalled()
+    expect(records.size).toBe(0)
+    expect(paymentProblem(neverConnected, PAY_COPY.uk.problems)).toBe(PAY_COPY.uk.problems.noConnection)
+  })
+
+  it('keeps looking on the network when the wallet closed after it received the payment', async () => {
+    const { client } = fakeNetwork()
+    const { records, store } = memoryPending()
+    const onLookingOnNetwork = jest.fn()
+    const closedInSession = Object.assign(new Error('java.util.concurrent.CancellationException'), {
+      code: 'EUNSPECIFIED',
+    })
+    const failure = await executePayment({
+      account,
+      client,
+      getTransactionSigner: wallet(async () => {
+        throw closedInSession
+      }),
+      onLookingOnNetwork,
+      pending: store,
+      request: request(),
+      timing: FAST,
+    }).catch((error: unknown) => error)
+    expect(onLookingOnNetwork).toHaveBeenCalled()
+    expect(failure).toBeInstanceOf(PaymentUnchecked)
+    expect(records.size).toBe(1)
+  })
+
+  /** The wallet closed inside the session while Android paused the app past the whole watch window. */
+  async function pausedPastTheWindow(chainHeight: bigint) {
+    const { client } = fakeNetwork()
+    const { records, store } = memoryPending()
+    let clock = 0
+    client.rpc.getBlockHeight = (() => ({ send: async () => chainHeight })) as unknown as typeof client.rpc.getBlockHeight
+    const failure = await executePayment({
+      account,
+      client,
+      getTransactionSigner: wallet(async () => {
+        throw Object.assign(new Error('java.util.concurrent.CancellationException'), { code: 'EUNSPECIFIED' })
+      }),
+      pending: store,
+      request: request(),
+      timing: {
+        giveUpMs: 1_000,
+        graceMs: 5_000,
+        now: () => clock,
+        pollMs: 1,
+        // Android pauses the app while the wallet is in front: the first sleep wakes after the window.
+        sleep: async () => {
+          clock += 10_000
+        },
+      },
+    }).catch((error: unknown) => error)
+    return { failure, pendingLeft: records.size }
+  }
+
+  it('reads the network once more after a pause, and calls it unpaid only past the margin', async () => {
+    // The payment's last valid height is 100; the margin is EXPIRY_MARGIN_BLOCKS (32).
+    const past = await pausedPastTheWindow(133n)
+    expect(past.failure).toBeInstanceOf(PaymentMissing)
+    expect(past.pendingLeft).toBe(0)
+  })
+
+  it('stays unsure after a pause while the height is still within the margin', async () => {
+    // A node a few blocks behind may not show a payment that landed just before the last valid height.
+    const within = await pausedPastTheWindow(132n)
+    expect(within.failure).toBeInstanceOf(PaymentUnchecked)
+    expect(within.pendingLeft).toBe(1)
   })
 
   it('refuses before the wallet opens when the payer lacks the token', async () => {

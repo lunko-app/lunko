@@ -109,6 +109,24 @@ function walletSentNothing(error: unknown): boolean {
   return code === WALLET_NOT_SIGNED || code === WALLET_AUTHORIZATION_FAILED || code === 'ERROR_WALLET_NOT_FOUND'
 }
 
+/**
+ * What MWA reports while it opens the session, before any request reaches the wallet: the wallet never
+ * opened its side of the connection, the connection timed out, or the person left the wallet before the
+ * session began. Nothing can have been signed then. Once the session is open, a wallet that closes or goes
+ * silent may already hold the transaction, and the app keeps looking for it on the network.
+ */
+const SESSION_NEVER_OPENED = [
+  'LocalAssociationScenario$ConnectionFailedException',
+  'Timed out waiting for local association to be ready',
+  'Session not established',
+]
+
+export function walletNeverConnected(error: unknown): boolean {
+  const code = walletErrorCode(error)
+  const text = `${typeof code === 'string' ? code : ''} ${error instanceof Error ? error.message : String(error)}`
+  return SESSION_NEVER_OPENED.some((mark) => text.includes(mark))
+}
+
 /** SOL, or a token whose decimals and program are read from its mint at run time (A-06). */
 export async function resolvePaymentAsset(
   client: SolanaClient,
@@ -176,12 +194,20 @@ async function waitUntilTooLate(
     if (timing.now() >= notBefore) {
       try {
         const height = await client.rpc.getBlockHeight({ commitment: 'confirmed' }).send()
-        if (height > lastValidBlockHeight) return 'too-late'
+        if (height > lastValidBlockHeight + EXPIRY_MARGIN_BLOCKS) return 'too-late'
       } catch {
         // The next look tries again.
       }
     }
     await timing.sleep(timing.pollMs)
+  }
+  if (stop.aborted) return 'unknown'
+  // Android may pause the app while the wallet is in front, and the whole window can pass without one look.
+  try {
+    const height = await client.rpc.getBlockHeight({ commitment: 'confirmed' }).send()
+    if (height > lastValidBlockHeight + EXPIRY_MARGIN_BLOCKS) return 'too-late'
+  } catch {
+    // Still unknown: the network cannot be reached.
   }
   return 'unknown'
 }
@@ -384,7 +410,7 @@ export async function executePayment({
       return first.signature
     }
     if (first.source === 'network') return first.signature ?? (await fromWallet)
-    if (walletSentNothing(first.error)) {
+    if (walletSentNothing(first.error) || walletNeverConnected(first.error)) {
       pending.clear(request.requestId)
       throw first.error
     }

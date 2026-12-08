@@ -26,6 +26,8 @@ export interface ProblemWords {
   declined: string
   notAllowed: string
   noWallet: string
+  /** The wallet never opened the connection, so no payment reached it. */
+  noConnection: string
   notSent: (nothingPaid: string) => string
   timedOut: (nothingPaid: string) => string
   closed: (nothingPaid: string) => string
@@ -141,6 +143,7 @@ const EN: PayCopy = {
     declined: 'You declined the payment in your wallet. Nothing was sent.',
     failed: (tail) => `The payment did not go through.${tail}`,
     feeShortfall: 'Not enough SOL for the network fee. Add a little SOL and try again.',
+    noConnection: 'The wallet did not connect. Nothing was sent, so you can try again.',
     noWallet: 'No wallet on this phone can approve the payment.',
     notAllowed: 'The wallet did not allow the connection. Nothing was sent.',
     notSent: (nothingPaid) => `The wallet could not send the payment.${nothingPaid}`,
@@ -164,7 +167,7 @@ const EN: PayCopy = {
     checking: 'Checking whether the payment went through…',
     confirming: 'Sent. Waiting for the network to confirm…',
     sendingReceipt: 'Confirmed. Sending the receipt…',
-    signing: 'Approve the payment in your wallet…',
+    signing: 'Approve in your wallet within a minute…',
   },
   switchToPractice: 'Switch the network to practice in Settings to read this receipt.',
   to: 'To',
@@ -228,6 +231,7 @@ const UK: PayCopy = {
     declined: 'Оплату відхилено в гаманці. Нічого не надіслано.',
     failed: (tail) => `Оплата не пройшла.${tail}`,
     feeShortfall: 'Не вистачає SOL на комісію мережі. Додай трохи SOL і спробуй ще раз.',
+    noConnection: 'Гаманець не підключився. Нічого не надіслано — можна спробувати ще раз.',
     noWallet: 'На цьому телефоні немає гаманця, який може підтвердити оплату.',
     notAllowed: 'Гаманець не дозволив підключення. Нічого не надіслано.',
     notSent: (nothingPaid) => `Гаманець не зміг надіслати оплату.${nothingPaid}`,
@@ -250,7 +254,7 @@ const UK: PayCopy = {
     checking: 'Перевіряю, чи пройшла оплата…',
     confirming: 'Надіслано. Чекаю підтвердження мережі…',
     sendingReceipt: 'Підтверджено. Надсилаю квитанцію…',
-    signing: 'Підтверди оплату в гаманці…',
+    signing: 'Підтверди в гаманці протягом хвилини…',
   },
   switchToPractice: 'Щоб прочитати квитанцію, перемкни гроші на тренувальні в налаштуваннях.',
   to: 'Кому',

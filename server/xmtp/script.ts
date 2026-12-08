@@ -50,7 +50,7 @@ export const SCRIPTS: Readonly<Record<ScriptLanguage, Script>> = {
       ask.kind === 'practice'
         ? `Please send ${ask.amount} ${ask.currency}. This money is not real. I'll reply as soon as the payment arrives.`
         : `Please send ${ask.amount} ${ask.currency}. It is real money, and I'll send it back to your wallet. I'll reply as soon as the payment arrives.`,
-    thanks: 'Payment complete. Thank you!',
+    thanks: 'Payment received. Thank you!',
     notYet: "I can't see the money yet. The network may be busy.",
     notToMe: 'This payment was not addressed to me.',
     refunded: 'The money is back in your wallet.',
