@@ -7,6 +7,7 @@ import {
   cardState,
   cardStateText,
   explainCard,
+  liquidityOf,
   RISK_THRESHOLDS,
   riskSignals,
   signalRows,
@@ -48,6 +49,7 @@ const calm: TokenCardData = {
   mint: 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263',
   mintAuthority: 'renounced',
   name: 'Bonk',
+  pairedLiquidity: null,
   pools: [pool(), pool({ createdAt: '2026-05-01T01:00:00Z', liquidityUsd: 61_063, name: 'Bonk / USDC' })],
   priceUsd: 0.000001765,
   symbol: 'Bonk',
@@ -438,5 +440,59 @@ describe('Ukrainian words (the same rules)', () => {
     })
     texts.push(cardStateText('calm', 'uk'), cardStateText('caution', 'uk'), cardStateText('danger', 'uk'))
     expect(texts.join(' ')).not.toMatch(/безпечн|перевірен|аудит|надійн|скам/i)
+  })
+})
+
+describe('liquidity: SOL, USDC and USDT against the token', () => {
+  it('uses the money side when the answer gives the pools’ composition', () => {
+    const card = { ...calm, pairedLiquidity: { pools: 2, usd: 162_800 } }
+    expect(liquidityOf(card)).toEqual({ paired: true, usd: 162_800 })
+    expect(signal(card, 'liquidity')).toMatchObject({
+      level: 'ok',
+      note: 'Its pools hold $162.8K of SOL, USDC and USDT',
+      value: '$162.8K',
+    })
+    // The explanation gives the same figure in the same words.
+    expect(explainCard(card, riskSignals(card))[0]).toBe(
+      'Bonk has $162.8K of SOL, USDC and USDT in its pools, $645.7K traded in 24 hours and 1,015,134 holders.',
+    )
+  })
+
+  it('sees through a fake token’s inflated pool', () => {
+    // MONERO on 08.12: $28.4K of its own side (enough under the old rule), $7,080 of USDC against it.
+    const monero = { ...calm, liquidityUsd: 28_422, pairedLiquidity: { pools: 1, usd: 7_080 } }
+    expect(signal({ ...monero, pairedLiquidity: null }, 'liquidity').level).toBe('ok')
+    expect(signal(monero, 'liquidity')).toMatchObject({ level: 'caution', value: '$7.0K' })
+    expect(signal({ ...monero, pairedLiquidity: { pools: 1, usd: 700 } }, 'liquidity').level).toBe('danger')
+  })
+
+  it('reads no pool against money as little data, never as zero', () => {
+    const card = { ...calm, pairedLiquidity: { pools: 0, usd: 0 } }
+    expect(liquidityOf(card)).toEqual({ paired: true, usd: null })
+    expect(signal(card, 'liquidity')).toMatchObject({
+      level: 'caution',
+      missing: true,
+      note: 'Little data: none of its largest pools is against SOL, USDC or USDT',
+      value: 'No data',
+    })
+    expect(explainCard(card, riskSignals(card))[0]).toBe('Bonk has $645.7K traded in 24 hours and 1,015,134 holders.')
+  })
+
+  it('keeps the token’s own side until the answer gives the composition', () => {
+    expect(liquidityOf(calm)).toEqual({ paired: false, usd: 1_280_079.39 })
+    expect(signal(calm, 'liquidity').note).toBe('Its pools hold $1.28M of this token')
+  })
+
+  it('says the same in Ukrainian', () => {
+    const card = { ...calm, pairedLiquidity: { pools: 1, usd: 7_080 } }
+    expect(signal(card, 'liquidity', 'uk').note).toBe(
+      'У пулах $7,0 тис. SOL, USDC і USDT проти цього токена: одна угода може сильно зрушити ціну',
+    )
+    expect(explainCard(card, riskSignals(card, 'uk'), 'uk')[0]).toBe(
+      'Bonk: $7,0 тис. SOL, USDC і USDT у пулах, $645,7 тис. торгів за добу і 1 015 134 власники.',
+    )
+    expect(signal({ ...calm, pairedLiquidity: { pools: 0, usd: 0 } }, 'liquidity', 'uk').note).toBe(
+      'Мало даних: жоден із найбільших пулів не торгується проти SOL, USDC чи USDT',
+    )
   })
 })

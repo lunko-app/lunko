@@ -39,6 +39,10 @@ export interface MarketCopy {
   liquidity: string
   liquidityInfo: string
   liquidityTotal: (usd: string, symbol: string) => string
+  /** SOL, USDC and USDT against the token in its largest pools: the figure of the risk signal. */
+  liquidityPaired: (usd: string) => string
+  /** Added under (i) when that figure is shown. */
+  liquidityPairedInfo: string
   volume24h: string
   lockedAll: (pools: number) => string
   lockedSome: (known: number, total: number) => string
@@ -85,6 +89,9 @@ const EN: MarketCopy = {
   liquidity: 'Liquidity',
   liquidityInfo:
     "A pool holds this token and another one: the first figure counts only this token across all pools, each pool's figure counts both. Locked money can't be taken out by the pool's owners for now; that share updates once a day. Pools with impossible figures are left out.",
+  liquidityPaired: (usd) => `${usd} of SOL, USDC and USDT against it in the largest pools`,
+  liquidityPairedInfo:
+    'The risk signal counts only SOL, USDC and USDT against this token: anyone who can create more of a token can inflate its own side, but not the money side.',
   liquidityTotal: (usd, symbol) => `${usd} of ${symbol} in all pools`,
   littleData: 'little data',
   loading: 'Loading…',
@@ -157,6 +164,9 @@ const UK: MarketCopy = {
   liquidity: 'Ліквідність',
   liquidityInfo:
     'Пул тримає цей токен і ще один: перша цифра рахує лише цей токен в усіх пулах, цифра пулу — обидва. Заблоковані кошти власники пулу поки не можуть забрати; ця частка оновлюється раз на добу. Пули з неможливими цифрами не показано.',
+  liquidityPaired: (usd) => `SOL, USDC і USDT проти нього в найбільших пулах: ${usd}`,
+  liquidityPairedInfo:
+    'Сигнал ризику рахує лише SOL, USDC і USDT проти цього токена: хто може випускати токен, той роздує його власну сторону, але не сторону грошей.',
   liquidityTotal: (usd, symbol) => `${symbol} в усіх пулах: ${usd}`,
   littleData: 'мало даних',
   loading: 'Завантаження…',

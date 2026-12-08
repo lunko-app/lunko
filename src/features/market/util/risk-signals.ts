@@ -3,7 +3,7 @@ import { formatAge, formatPercent, formatScore, formatUsd, groupDigits, noData }
 import type { UiLanguage } from '@/i18n/language'
 
 // The risk engine of a Living Card (A-11): fixed rules, thresholds of proposal v0.2, over GT Score,
-// the token's liquidity across all its pools, the honeypot check, issuer rights, holder
+// the money in the token's pools (SOL, USDC and USDT against it), the honeypot check, issuer rights, holder
 // concentration, the developer's share and the token's age. It runs on the phone over the data every
 // reader fetches. It gives signals, never a verdict, and never calls a token safe. Missing data is
 // shown as "No data", never as zero, and counts as a caution with a "little data" note; only a
@@ -32,7 +32,11 @@ const DAY = 24 * 3_600_000
 export const RISK_THRESHOLDS = {
   /** GT Score in whole points, as shown: caution 40–69, danger below 40. */
   score: { caution: 70, danger: 40 },
-  /** The token's own liquidity across all its pools, USD: caution below $10K, danger below $1K. */
+  /**
+   * SOL, USDC and USDT against the token in its pools, USD (the token's own side, until the answer
+   * gives pool composition): caution below $10K, danger below $1K. In a fair pool both sides are
+   * worth about the same, so one threshold fits both.
+   */
   liquidityUsd: { caution: 10_000, danger: 1_000 },
   /** Share of the 10 largest holders, %: caution above 50, danger above 80. */
   top10Percent: { caution: 50, danger: 80 },
@@ -48,7 +52,9 @@ interface RiskCopy {
   /** Why a fact is missing; a honeypot check without a result has its own words and is not counted. */
   missingNotes: Record<Exclude<SignalId, 'honeypot'>, string>
   score: (shown: number, level: SignalLevel) => string
-  liquidity: (usd: string, level: SignalLevel) => string
+  liquidity: (usd: string, level: SignalLevel, paired: boolean) => string
+  /** Why liquidity is missing when the answer has the pools' composition but no pool against money. */
+  noMoneyPools: string
   honeypot: { flagged: string; flaggedValue: string; clear: string; clearValue: string; unknown: string }
   mint: { active: string; activeValue: string; closed: string; closedValue: string }
   freeze: { active: string; activeValue: string; closed: string; closedValue: string }
@@ -58,7 +64,7 @@ interface RiskCopy {
   states: Record<CardState, string>
   and: string
   facts: {
-    liquidity: (usd: string) => string
+    liquidity: (usd: string, paired: boolean) => string
     volume: (usd: string) => string
     holders: (count: string, value: number) => string
   }
@@ -95,7 +101,7 @@ const EN: RiskCopy = {
   },
   facts: {
     holders: (count, value) => `${count} ${value === 1 ? 'holder' : 'holders'}`,
-    liquidity: (usd) => `${usd} in its pools`,
+    liquidity: (usd, paired) => (paired ? `${usd} of SOL, USDC and USDT in its pools` : `${usd} in its pools`),
     volume: (usd) => `${usd} traded in 24 hours`,
   },
   first: (name, facts) => `${name} has ${facts}.`,
@@ -122,12 +128,15 @@ const EN: RiskCopy = {
     mint: 'Minting',
     score: 'GT Score',
   },
-  liquidity: (usd, level) =>
-    level === 'danger'
-      ? `Its pools hold only ${usd} of this token: even a small trade can move the price a lot`
+  liquidity: (usd, level, paired) => {
+    const held = paired ? `${usd} of SOL, USDC and USDT` : `${usd} of this token`
+    return level === 'danger'
+      ? `Its pools hold only ${held}: even a small trade can move the price a lot`
       : level === 'caution'
-        ? `Its pools hold ${usd} of this token: one trade can move the price a lot`
-        : `Its pools hold ${usd} of this token`,
+        ? `Its pools hold ${held}: one trade can move the price a lot`
+        : `Its pools hold ${held}`
+  },
+  noMoneyPools: 'none of its largest pools is against SOL, USDC or USDT',
   littleData: (note) => `Little data: ${note}`,
   littleMarketData: (name) => `There is little market data on ${name} yet.`,
   mint: {
@@ -193,7 +202,7 @@ const UK: RiskCopy = {
   },
   facts: {
     holders: (count, value) => `${count} ${holdersUk(value)}`,
-    liquidity: (usd) => `${usd} у пулах`,
+    liquidity: (usd, paired) => (paired ? `${usd} SOL, USDC і USDT у пулах` : `${usd} у пулах`),
     volume: (usd) => `${usd} торгів за добу`,
   },
   first: (name, facts) => `${name}: ${facts}.`,
@@ -220,12 +229,15 @@ const UK: RiskCopy = {
     mint: 'Випуск токенів',
     score: 'GT Score',
   },
-  liquidity: (usd, level) =>
-    level === 'danger'
-      ? `У пулах лише ${usd} цього токена: навіть мала угода може сильно зрушити ціну`
+  liquidity: (usd, level, paired) => {
+    const held = paired ? `${usd} SOL, USDC і USDT проти цього токена` : `${usd} цього токена`
+    return level === 'danger'
+      ? `У пулах лише ${held}: навіть мала угода може сильно зрушити ціну`
       : level === 'caution'
-        ? `У пулах ${usd} цього токена: одна угода може сильно зрушити ціну`
-        : `У пулах ${usd} цього токена`,
+        ? `У пулах ${held}: одна угода може сильно зрушити ціну`
+        : `У пулах ${held}`
+  },
+  noMoneyPools: 'жоден із найбільших пулів не торгується проти SOL, USDC чи USDT',
   littleData: (note) => `Мало даних: ${note}`,
   littleMarketData: (name) => `Про ${name} поки мало ринкових даних.`,
   mint: {
@@ -292,18 +304,32 @@ function scoreSignal(score: number | null, lang: UiLanguage): RiskSignal {
   }
 }
 
-function liquiditySignal(liquidity: number | null, lang: UiLanguage): RiskSignal {
-  if (liquidity === null) return missing('liquidity', lang)
+/**
+ * The liquidity the rules use: SOL, USDC and USDT against the token when the answer gives the pools'
+ * composition, else the token's own side. Its own side can be inflated for free by whoever can mint
+ * the token; the money side cannot. No pool against money among the listed ones reads as no data.
+ */
+export function liquidityOf(card: TokenCardData): { usd: number | null; paired: boolean } {
+  if (card.pairedLiquidity === null) return { paired: false, usd: card.liquidityUsd }
+  return { paired: true, usd: card.pairedLiquidity.pools === 0 ? null : card.pairedLiquidity.usd }
+}
+
+function liquiditySignal(card: TokenCardData, lang: UiLanguage): RiskSignal {
+  const copy = COPY[lang]
+  const { paired, usd: liquidity } = liquidityOf(card)
+  if (liquidity === null) {
+    const signal = missing('liquidity', lang)
+    return paired ? { ...signal, note: copy.littleData(copy.noMoneyPools) } : signal
+  }
   const { caution, danger } = RISK_THRESHOLDS.liquidityUsd
   const level: SignalLevel = liquidity < danger ? 'danger' : liquidity < caution ? 'caution' : 'ok'
   const usd = formatUsd(liquidity, lang)
-  const copy = COPY[lang]
   return {
     id: 'liquidity',
     label: copy.labels.liquidity,
     level,
     missing: false,
-    note: copy.liquidity(usd, level),
+    note: copy.liquidity(usd, level, paired),
     value: usd,
   }
 }
@@ -419,7 +445,7 @@ export function tokenAgeMs(card: TokenCardData): number | null {
 export function riskSignals(card: TokenCardData, lang: UiLanguage = 'en'): RiskSignal[] {
   return [
     scoreSignal(card.gtScore, lang),
-    liquiditySignal(card.liquidityUsd, lang),
+    liquiditySignal(card, lang),
     honeypotSignal(card.honeypot, lang),
     mintSignal(card.mintAuthority, lang),
     freezeSignal(card.freezeAuthority, lang),
@@ -465,7 +491,7 @@ const sentence = (note: string) => (note.endsWith('.') ? note : `${note}.`)
 
 /**
  * Two sentences for the reader, built from the same facts as the signals (templates, no AI, A-11).
- * The first gives the token's liquidity across all its pools, its trading and its holders; the
+ * The first gives the same liquidity as the signal, the token's trading and its holders; the
  * second names the strongest signal, or what has little data, or says no check shows a signal (and
  * names a check that had no result).
  */
@@ -474,8 +500,9 @@ export function explainCard(card: TokenCardData, signals: RiskSignal[], lang: Ui
   const title = card.name || copy.unnamed
   const name =
     card.symbol && card.symbol.toLowerCase() !== card.name.toLowerCase() ? `${title} (${card.symbol})` : title
+  const liquidity = liquidityOf(card)
   const facts = [
-    card.liquidityUsd === null ? null : copy.facts.liquidity(formatUsd(card.liquidityUsd, lang)),
+    liquidity.usd === null ? null : copy.facts.liquidity(formatUsd(liquidity.usd, lang), liquidity.paired),
     card.volume24hUsd === null ? null : copy.facts.volume(formatUsd(card.volume24hUsd, lang)),
     card.holders.count === null ? null : copy.facts.holders(groupDigits(card.holders.count, lang), card.holders.count),
   ].filter((fact): fact is string => fact !== null)

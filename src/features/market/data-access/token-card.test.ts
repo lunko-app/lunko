@@ -347,3 +347,89 @@ describe('fetching a card', () => {
     expect(HISTORY_GRACE_MS).toBe(1_500)
   })
 })
+
+describe('money against the token', () => {
+  const SOL = 'So11111111111111111111111111111111111111112'
+  const WIF = 'EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm'
+  const MONERO = 'HmQttuEy8HNbhtyf6dGNHSMN43hdwsEQUMgGwGcBx9Mm'
+  // Pools with their composition, trimmed from the provider's answers on 08.12.
+  const pool = (name: string, reserve: string, base: string, quote: string, baseUsd: string, quoteUsd: string) => ({
+    attributes: {
+      address: `Poo1${name.replace(/\W/g, '')}${reserve.slice(0, 6)}`.padEnd(44, 'x'),
+      base_token_liquidity_usd: baseUsd,
+      name,
+      pool_created_at: '2025-01-01T00:00:00Z',
+      quote_token_liquidity_usd: quoteUsd,
+      reserve_in_usd: reserve,
+    },
+    relationships: {
+      base_token: { data: { id: `solana_${base}` } },
+      dex: { data: { id: 'raydium' } },
+      quote_token: { data: { id: `solana_${quote}` } },
+    },
+    type: 'pool',
+  })
+  const answer = (total: string, included: unknown[]) => ({
+    ...token,
+    data: { data: { attributes: { name: 'T', symbol: 'T', total_reserve_in_usd: total } }, included },
+  })
+
+  it('counts SOL, USDC and USDT on the other side of each pool, by mint', () => {
+    const wif = answer('2401549.95', [
+      pool('$WIF / SOL', '3412672.6483', WIF, SOL, '1704164.93', '1708507.72'),
+      pool('$WIF / SOL', '87671.4827', WIF, SOL, '66755.90', '20915.58'),
+      // A meme token paired against WIF: WIF is its second side, and the other side is not money.
+      pool('chuchu / $WIF', '2440.6276', '7ECckUN8GYCqhk3ukWpR3Xisj5YaiTGQDKfqecnWpump', WIF, '2440.63', '0.00'),
+    ])
+    const card = toTokenCard(WIF, wif, info)
+    expect(card.pairedLiquidity?.pools).toBe(2)
+    expect(card.pairedLiquidity?.usd).toBeCloseTo(1_729_423.3, 1)
+  })
+
+  it('does not count a fake token’s inflated side', () => {
+    // The fake MONERO's pool showed $5.92B of reserve, of which $7,080 was USDC.
+    const monero = answer('28422.03', [
+      pool('MONERO / USDC', '5915870520.5128', MONERO, USDC, '5915863440.32', '7080.19'),
+    ])
+    const card = toTokenCard(MONERO, monero, info)
+    expect(card.pairedLiquidity).toEqual({ pools: 1, usd: 7080.19 })
+    expect(card.liquidityUsd).toBeCloseTo(28_422.03, 2)
+  })
+
+  it('finds no money when the largest pools are against fake tokens', () => {
+    // USDC and SOL on 08.12: their three "largest pools" were all against fake tokens.
+    const usdcAnswer = answer('293880727.32', [
+      pool('MONERO / USDC', '5913051091.4949', MONERO, USDC, '5913044014.68', '7076.82'),
+      pool(
+        'STELLAR / USDC',
+        '1221146242.0279',
+        'XLMkQjRExzes72gux9tGfDuNCmAuu6HWkFqdt5ZeFx8',
+        USDC,
+        '1221136291.46',
+        '9950.57',
+      ),
+    ])
+    expect(toTokenCard(USDC, usdcAnswer, info).pairedLiquidity).toEqual({ pools: 0, usd: 0 })
+    const solAnswer = answer('16052040862.87', [
+      pool(
+        'MONERO / SOL',
+        '1887411956.7127',
+        '2HeAfXbSTiEhbW4ENtScdwYonXzf1CMt3NJQv4ZVtUg7',
+        SOL,
+        '1887233628.60',
+        '178328.11',
+      ),
+    ])
+    expect(toTokenCard(SOL, solAnswer, info).pairedLiquidity).toEqual({ pools: 0, usd: 0 })
+  })
+
+  it('takes money by mint, never by symbol', () => {
+    const fakeUsdc = 'FakeUsdc11111111111111111111111111111111111'
+    const fake = answer('5000', [pool('T / USDC', '900000', MINT, fakeUsdc, '450000', '450000')])
+    expect(toTokenCard(MINT, fake, info).pairedLiquidity).toEqual({ pools: 0, usd: 0 })
+  })
+
+  it('says null without the pools’ composition, so the rules keep the token’s own side', () => {
+    expect(toTokenCard(MINT, token, info).pairedLiquidity).toBeNull()
+  })
+})

@@ -49,6 +49,12 @@ export interface TokenCardData {
   marketCapUsd: number | null
   /** The token's own reserve across all its pools: only this token's side of each pool. */
   liquidityUsd: number | null
+  /**
+   * SOL, USDC and USDT on the other side of the token's listed pools, in USD: the money a holder can
+   * sell into, which no one can inflate by minting more of a token. Null when the answer gives no
+   * pool composition; `pools` is 0 when no listed pool is against one of them.
+   */
+  pairedLiquidity: { usd: number; pools: number } | null
   volume24hUsd: number | null
   holders: {
     count: number | null
@@ -85,6 +91,16 @@ export interface TokenCardData {
  * USDC in all pools, while fair pools of young tokens stayed under 1.9 times.
  */
 export const POOL_LIMIT = 2.5
+
+/**
+ * SOL (wrapped), USDC and USDT by mint, never by symbol: a fake token can take any symbol. On 08.12
+ * a fake "MONERO / USDC" pool showed $5.92B of reserve, of which $7,089 was USDC.
+ */
+export const MONEY_MINTS: ReadonlySet<string> = new Set([
+  'So11111111111111111111111111111111111111112',
+  'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',
+  'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB',
+])
 
 /** The provider's holder history over all time comes in weekly points, each dated by its first day. */
 const HISTORY_STEP_MS = 7 * 24 * 3_600_000
@@ -167,7 +183,13 @@ export function toTokenCard(
       const day = objectOf(objectOf(attributes.transactions).h24)
       // A pool's price change is that of its first (base) token, which may be the other one.
       const baseId = textOf(objectOf(objectOf(relationships.base_token).data).id)
+      const quoteId = textOf(objectOf(objectOf(relationships.quote_token).data).id)
       const base = baseId === `solana_${mint}`
+      // The other side of the pair, and its liquidity when the provider gives the pool's composition.
+      const other = base ? quoteId : quoteId === `solana_${mint}` ? baseId : null
+      const baseUsd = numberOf(attributes.base_token_liquidity_usd)
+      const quoteUsd = numberOf(attributes.quote_token_liquidity_usd)
+      const money = other !== null && MONEY_MINTS.has(other.replace(/^solana_/, ''))
       const pool: TokenPool = {
         address: textOf(attributes.address),
         buys24h: numberOf(day.buys),
@@ -178,9 +200,20 @@ export function toTokenCard(
         sells24h: numberOf(day.sells),
         volume24hUsd: numberOf(objectOf(attributes.volume_usd).h24),
       }
-      return { base, change: numberOf(objectOf(attributes.price_change_percentage).h24), pool }
+      return {
+        base,
+        change: numberOf(objectOf(attributes.price_change_percentage).h24),
+        composition: baseUsd !== null || quoteUsd !== null,
+        paired: money ? (base ? quoteUsd : baseUsd) : null,
+        pool,
+      }
     })
   const credible = listed.filter((item) => isCrediblePool(item.pool, liquidityUsd))
+  // Every listed pool counts here, credible or not: its SOL, USDC or USDT side is real either way.
+  const paired = listed.map((item) => item.paired).filter((usd): usd is number => usd !== null)
+  const pairedLiquidity = listed.some((item) => item.composition)
+    ? { pools: paired.length, usd: paired.reduce((sum, usd) => sum + usd, 0) }
+    : null
   const holders = objectOf(infoAttributes.holders)
   const distribution = objectOf(holders.distribution_percentage)
 
@@ -206,6 +239,7 @@ export function toTokenCard(
     mint,
     mintAuthority: authorityOf(infoAttributes.mint_authority),
     name: textOf(tokenAttributes.name) ?? symbol,
+    pairedLiquidity,
     pools: credible.map((item) => item.pool).sort((a, b) => (b.liquidityUsd ?? 0) - (a.liquidityUsd ?? 0)),
     priceUsd: numberOf(tokenAttributes.price_usd),
     symbol,

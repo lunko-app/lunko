@@ -290,6 +290,8 @@ function LiquiditySection({
     card.liquidityUsd === null
       ? noData(lang)
       : copy.liquidityTotal(formatUsd(card.liquidityUsd, lang), card.symbol || card.name || copy.unnamedToken)
+  // The risk signal's figure, said in the same words, so the card and its details never disagree.
+  const paired = card.pairedLiquidity
 
   return (
     <>
@@ -297,11 +299,20 @@ function LiquiditySection({
         <Txt accessibilityRole="header" style={styles.flex} variant="callout">
           {copy.liquidity}
         </Txt>
-        <InfoButton body={copy.liquidityInfo} size={18} title={copy.liquidity} />
+        <InfoButton
+          body={paired === null ? copy.liquidityInfo : `${copy.liquidityInfo} ${copy.liquidityPairedInfo}`}
+          size={18}
+          title={copy.liquidity}
+        />
       </View>
       <Txt tabular variant="subhead">
         {total}
       </Txt>
+      {paired !== null && paired.pools > 0 ? (
+        <Txt tabular tone="secondary" variant="footnote">
+          {copy.liquidityPaired(formatUsd(paired.usd, lang))}
+        </Txt>
+      ) : null}
       <Txt tabular tone="secondary" variant="footnote">
         {`${copy.volume24h} ${formatUsd(card.volume24hUsd, lang)}`}
       </Txt>
