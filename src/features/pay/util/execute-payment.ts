@@ -15,6 +15,7 @@ import {
   setTransactionMessageFeePayerSigner,
   setTransactionMessageLifetimeUsingBlockhash,
   signAndSendTransactionMessageWithSigners,
+  signature as toSignature,
   type TransactionMessageBytesBase64,
   type TransactionSendingSigner,
   type TransactionSigner,
@@ -410,6 +411,41 @@ export async function executePayment({
   } finally {
     watching.abort()
   }
+}
+
+/**
+ * Blocks past the last valid height before a missing payment counts as never arriving (about 13 s).
+ * The height and the status come from two requests that Edge may serve from different nodes: a node
+ * a few blocks behind may not yet show a payment that landed just before the last valid height, and
+ * calling it unpaid then invites a second payment.
+ */
+export const EXPIRY_MARGIN_BLOCKS = 32n
+
+/** What the chain says about a signature the wallet returned, once the usual wait is over. */
+export type SignatureVerdict = 'confirmed' | 'failed' | 'expired' | 'waiting'
+
+/**
+ * A signature the wallet returned but the network has not confirmed. It can still land until the
+ * block height passes the payment's last valid height, and never after (A-06 rule 5): then nothing
+ * was paid, counted with EXPIRY_MARGIN_BLOCKS to spare. The height is read before the status, so a
+ * payment that lands between the two reads is still found. Without the height the answer stays
+ * 'waiting'.
+ */
+export async function settleSignature(
+  client: SolanaClient,
+  sent: string,
+  lastValidBlockHeight: bigint | null,
+): Promise<SignatureVerdict> {
+  const height = await client.rpc.getBlockHeight({ commitment: 'confirmed' }).send()
+  const {
+    value: [status],
+  } = await client.rpc.getSignatureStatuses([toSignature(sent)], { searchTransactionHistory: true }).send()
+  if (status?.err) return 'failed'
+  if (status?.confirmationStatus === 'confirmed' || status?.confirmationStatus === 'finalized') return 'confirmed'
+  if (!status && lastValidBlockHeight !== null && height > lastValidBlockHeight + EXPIRY_MARGIN_BLOCKS) {
+    return 'expired'
+  }
+  return 'waiting'
 }
 
 /**

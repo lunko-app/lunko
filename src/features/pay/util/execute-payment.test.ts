@@ -11,6 +11,7 @@ import {
   type PendingPayments,
   quotePayment,
   reconcilePendingPayment,
+  settleSignature,
 } from './execute-payment'
 import type { PayRequest } from './pay-request'
 import { TOKEN_PROGRAM } from './payment-instructions'
@@ -230,5 +231,38 @@ describe('quoting a Verified request before the wallet opens', () => {
     const failing = fakeNetwork({ simulationError: { InstructionError: [3, { Custom: 1 }] } })
     const quote = await quotePayment(failing.client, request(), address(PAYER))
     expect(quote.simulationError).toBe('{"InstructionError":[3,{"Custom":1}]}')
+  })
+})
+
+describe('a signature the wallet returned that the network has not confirmed', () => {
+  /** The chain at `height`, with `status` for the payment's signature (null: never seen). */
+  const chain = (height: bigint, status: unknown) =>
+    ({
+      rpc: {
+        getBlockHeight: () => ({ send: async () => height }),
+        getSignatureStatuses: () => ({ send: async () => ({ value: [status] }) }),
+      },
+    }) as unknown as SolanaClient
+
+  it('is paid when it landed late, even after its last valid height', async () => {
+    const landed = { confirmationStatus: 'confirmed', err: null }
+    await expect(settleSignature(chain(150n, landed), REAL, 100n)).resolves.toBe('confirmed')
+    await expect(
+      settleSignature(chain(150n, { ...landed, err: { InstructionError: [0, 'Custom'] } }), REAL, 100n),
+    ).resolves.toBe('failed')
+  })
+
+  it('never arrives once the height passed its last valid height by the margin and the chain has not seen it', async () => {
+    // EXPIRY_MARGIN_BLOCKS (32) covers a status node a few blocks behind the height node.
+    await expect(settleSignature(chain(132n, null), REAL, 100n)).resolves.toBe('waiting')
+    await expect(settleSignature(chain(133n, null), REAL, 100n)).resolves.toBe('expired')
+  })
+
+  it('may still arrive before that height, or when it is only processed, or when the height is unknown', async () => {
+    await expect(settleSignature(chain(100n, null), REAL, 100n)).resolves.toBe('waiting')
+    await expect(
+      settleSignature(chain(150n, { confirmationStatus: 'processed', err: null }), REAL, 100n),
+    ).resolves.toBe('waiting')
+    await expect(settleSignature(chain(500n, null), REAL, null)).resolves.toBe('waiting')
   })
 })

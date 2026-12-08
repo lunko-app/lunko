@@ -15,7 +15,13 @@ import {
   rememberRecipient,
 } from '@/features/pay/data-access/pending-payments'
 import { PayUiCheckbox, PayUiFacts, PayUiFiatLine, PayUiLine, useWalletConnect } from '@/features/pay/ui/pay-ui-parts'
-import { executePayment, quotePayment, reconcilePendingPayment } from '@/features/pay/util/execute-payment'
+import {
+  executePayment,
+  quotePayment,
+  reconcilePendingPayment,
+  settleSignature,
+  type SignatureVerdict,
+} from '@/features/pay/util/execute-payment'
 import { fromBaseUnits, isExpired, type PayRequest } from '@/features/pay/util/pay-request'
 import { notEnoughText, paymentProblem } from '@/features/pay/util/payment-problem'
 import { type CheckState, checkRequest, strongestState } from '@/features/pay/util/request-checks'
@@ -134,15 +140,33 @@ export function PayUiVerifiedRequest({
     if (quote.error) console.warn('Payment quote failed:', formatError(quote.error))
   }, [quote.data?.simulationError, quote.error])
 
-  async function finish(sent: string) {
+  /** The chain's verdict on a signature the usual wait did not settle: still possible, or never (A-06). */
+  async function settle(sent: string) {
+    const lastValid = pendingPayments.get(request.requestId)?.lastValidBlockHeight
+    return settleSignature(client, sent, lastValid === undefined ? null : BigInt(lastValid))
+  }
+
+  /** `known` is a verdict already read from the chain; 'waiting' or none means the usual wait first. */
+  async function finish(sent: string, known?: SignatureVerdict) {
     setStage('confirming')
-    const confirmation = await waitForConfirmation(client, sent)
-    if (confirmation === 'failed') {
+    let verdict = known
+    if (verdict === undefined || verdict === 'waiting') {
+      const confirmation = await waitForConfirmation(client, sent)
+      verdict = confirmation === 'timeout' ? await settle(sent) : confirmation
+    }
+    if (verdict === 'failed') {
       pendingPayments.clear(request.requestId)
       setProblem(copy.notAccepted)
       return
     }
-    if (confirmation === 'timeout') {
+    if (verdict === 'expired') {
+      // The payment can no longer arrive: the button to pay comes back.
+      pendingPayments.clear(request.requestId)
+      setSignature(null)
+      setProblem(copy.notLanded)
+      return
+    }
+    if (verdict === 'waiting') {
       setProblem(copy.notConfirmedYet)
       return
     }
@@ -220,7 +244,8 @@ export function PayUiVerifiedRequest({
     }
     setProblem(null)
     try {
-      await finish(signature)
+      // A look at the chain first: a payment that can no longer arrive says so at once.
+      await finish(signature, await settle(signature))
     } catch (error) {
       console.warn('Checking the payment failed:', formatError(error))
       setProblem(copy.problems.checkLater)

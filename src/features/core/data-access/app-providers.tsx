@@ -12,8 +12,9 @@ import { createClusterProps } from '@/features/cluster/data-access/create-cluste
 import { $developerMode } from '@/features/dev/dev-mode'
 import { ShellUiThemeStatusBar } from '@/features/shell/ui/shell-ui-theme-status-bar'
 
-// Wallets end the session when the identity uri is a custom scheme, so it is always https.
-const identity: AppIdentity = { name: 'LUNKO', uri: IDENTITY_URI }
+// Wallets end the session when the identity uri is a custom scheme, so it is always https. The icon
+// path is relative to the uri: the wallet's sheet shows LUNKO's mark from lunko.app.
+const identity: AppIdentity = { icon: 'brand/lunko-apple-touch-icon-180.png', name: 'LUNKO', uri: IDENTITY_URI }
 const queryClient = new QueryClient()
 const clusterConfig = createClusterProps()
 // Outside developer mode the app always runs on its default network, practice money: a network chosen

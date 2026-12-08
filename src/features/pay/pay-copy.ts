@@ -68,6 +68,8 @@ export interface PayCopy {
   quoteFailed: string
   notAccepted: string
   notConfirmedYet: string
+  /** The wallet returned a signature, but the payment can no longer reach the network. */
+  notLanded: string
   earlierUnchecked: string
   openAccount: (currency: string, name: string, sol: string) => string
   knowRecipient: (name: string) => string
@@ -122,8 +124,10 @@ const EN: PayCopy = {
   networkFee: 'Network fee',
   notAccepted: 'The network did not accept this payment.',
   notConfirmedYet: 'The network has not confirmed the payment yet. Check again in a minute.',
+  notLanded: 'The payment did not go through. Nothing was paid, so you can try again.',
   notLunko: 'This is not a LUNKO payment, so there is no receipt to show.',
-  openAccount: (currency, name, sol) => `Opening ${name}'s ${currency} account adds ${sol} SOL.`,
+  openAccount: (currency, name, sol) =>
+    `${name} has no ${currency} yet, so the first transfer adds ${sol} SOL, a one-time network fee.`,
   paid: 'Paid · the receipt is in the chat',
   pay: (amount) => `Pay ${amount}`,
   paymentRequest: 'Payment request',
@@ -207,8 +211,10 @@ const UK: PayCopy = {
   networkFee: 'Комісія мережі',
   notAccepted: 'Мережа не прийняла цю оплату.',
   notConfirmedYet: 'Мережа ще не підтвердила оплату. Перевір ще раз за хвилину.',
+  notLanded: 'Оплата не пройшла. Нічого не сплачено — можна спробувати ще раз.',
   notLunko: 'Це не оплата LUNKO, тож квитанції немає.',
-  openAccount: (currency, name, sol) => `Відкриття рахунку ${currency} для ${name} додає ${sol} SOL.`,
+  openAccount: (currency, name, sol) =>
+    `У ${name} ще немає ${currency}, тож перший переказ додає ${sol} SOL — разова плата мережі.`,
   paid: 'Оплачено · квитанція в чаті',
   pay: (amount) => `Оплатити ${amount}`,
   paymentRequest: 'Запит на оплату',
