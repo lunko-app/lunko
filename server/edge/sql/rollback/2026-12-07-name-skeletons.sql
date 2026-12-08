@@ -1,6 +1,6 @@
 -- Undoes ../2026-12-07-name-skeletons.sql. Run only on the owner's word, and only once Edge is back on
 -- a version that does not read edge.names.skeleton (v0.1) and the reservation tables are not in the
--- database (rollback/name-reservations.sql first, if they were applied). Nothing is lost: the folded
+-- database (rollback/2026-12-08-name-reservations.sql first, if they were applied). Nothing is lost: the folded
 -- form is computed from the name.
 -- One script, one transaction, like the migration: at the first error, nothing of it stays.
 

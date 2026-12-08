@@ -1,4 +1,4 @@
--- Undoes ../pending/inbox-bindings.sql (renamed with it when it moves to sql/). Run only on the owner's
+-- Undoes ../2026-12-08-inbox-bindings.sql. Run only on the owner's
 -- word, and only once Edge is back on a version without `POST /inbox/bind` (v0.3.2 or older): it drops
 -- every inbox binding and the spent challenges. Nothing else changes; the apps bind their inboxes again
 -- when the tables come back.

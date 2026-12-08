@@ -1,4 +1,4 @@
--- Not applied yet. Site reservations of @names with a Name Key (a secret key or a passkey), one-time
+-- Applied to the live database on 2026-12-08, before Edge 0.3.3. Site reservations of @names with a Name Key (a secret key or a passkey), one-time
 -- codes, spent single-use proofs, the daily reservation limits, the chats waiting for the one
 -- Telegram message, the spent Genesis Tokens and when each wave opened. It only adds: a column to edge.names, new tables, a sequence, policies. Edge
 -- touches these only on its reservation routes, which stay off until `RESERVATIONS=on`: this goes in

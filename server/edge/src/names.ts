@@ -80,7 +80,7 @@ export interface NameStore {
   ownerOf(handle: string): Promise<string | null>
   /**
    * The founder number a name brought from its reservation when it moved to the app, or null. Only
-   * reservations use it (column `member_no` of sql/pending/name-reservations.sql).
+   * reservations use it (column `member_no` of sql/2026-12-08-name-reservations.sql).
    */
   memberNo(handle: string): Promise<number | null>
   /** Closes the database connection, if any. */

@@ -916,7 +916,7 @@ export class MemoryReservationStore implements ReservationStore {
 // ---------------------------------------------------------------------------------------------
 // In Postgres: tables `edge.reservations`, `edge.reservation_codes`, `edge.spent_proofs`,
 // `edge.reservation_limits`, `edge.telegram_waits`, `edge.genesis_tokens` and `edge.waves`
-// (sql/pending/name-reservations.sql), with `edge.names`.
+// (sql/2026-12-08-name-reservations.sql), with `edge.names`.
 //
 // Locks, always in this order, so two requests never wait on each other: a reservation row, then
 // the registry row of its name, then its codes.

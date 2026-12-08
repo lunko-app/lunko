@@ -27,7 +27,7 @@ One line per change, newest first.
 - 2026-12-08 · v0.3.3 · `POST /inbox/bind` and `POST /names/inbox` (see «@name ↔ inbox»): a
   @name is linked to the XMTP inbox whose identity key the same phone holds, and an account asks only
   "is this inbox @name's?", counted per account. New tables `edge.inboxes` and `edge.inbox_nonces`
-  (`sql/pending/inbox-bindings.sql`); `/health` names the inbox store. New dependencies `@noble/curves`
+  (`sql/2026-12-08-inbox-bindings.sql`); `/health` names the inbox store. New dependencies `@noble/curves`
   and `@noble/hashes` 2.4.0, the app's versions, for the secp256k1 recovery and keccak-256. A
   challenge is accepted only as the exact text Edge issued: an edited one is `400 invalid_nonce`, not
   a 500 from the database further on.
@@ -999,8 +999,8 @@ its client goes quiet for 10 s, so it never holds Edge's queries for long.
 
 | Folder | What |
 |---|---|
-| `sql/` | One file per change, applied in name order. `2026-12-07-name-skeletons.sql` (the look-alike form) goes in before v0.2 |
-| `sql/pending/` | Written and tested, not applied: the reservation tables (with the backup Name Key of a passkey reservation and the network hash), the founder number on `edge.names`, the Telegram chats, the spent Genesis Tokens and the wave times (`name-reservations.sql`, with the index on `edge.reservation_limits (day)` for the cleanup of old days), before `RESERVATIONS=on`. Apply it before the deploy that carries this code: `GET /cron/sweep` reads its tables even while reservations are off (migration before deploy). The inbox bindings and their spent challenges (`inbox-bindings.sql`), before v0.3.3: it needs only the registry. A file moves into `sql/` under the date it is applied |
+| `sql/` | One file per change, applied in name order. `2026-12-07-name-skeletons.sql` (the look-alike form) goes in before v0.2. Applied 2026-12-08, before v0.3.3: `2026-12-08-name-reservations.sql` (the reservation tables, the founder number on `edge.names`, the Telegram chats, the spent Genesis Tokens and the wave times; `GET /cron/sweep` reads them even while reservations are off) and `2026-12-08-inbox-bindings.sql` (the inbox bindings and their spent challenges) |
+| `sql/pending/` | Written and tested, not applied yet; empty while every change is in. A file moves into `sql/` under the date it is applied, and its undo in `sql/rollback/` takes the same name |
 | `sql/rollback/` | The undo of a change, run only to go back: never part of the name order |
 
 ## Run and test
@@ -1014,8 +1014,8 @@ npm run typecheck
 npm run build:vercel # one Node function for Vercel (fra1)
 ```
 
-`npm run test:db` needs `EDGE_TEST_DATABASE_URL`: a local Postgres with every file of `sql/` and
-`sql/pending/` applied, reached as `lunko_edge`. Without one it fails rather than skips. Its output
+`npm run test:db` needs `EDGE_TEST_DATABASE_URL`: a local Postgres with every file of `sql/` (and of
+`sql/pending/`, if any) applied, reached as `lunko_edge`. Without one it fails rather than skips. Its output
 is kept with the deploy.
 
 ### Reservations on this computer

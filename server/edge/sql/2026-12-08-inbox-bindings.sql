@@ -1,7 +1,7 @@
--- Not applied yet. The messaging inbox of an account with a @name (`POST /inbox/bind`), and the device
+-- Applied to the live database on 2026-12-08, before Edge 0.3.3. The messaging inbox of an account with a @name (`POST /inbox/bind`), and the device
 -- challenges such a binding spent. Edge v0.3.3 reads and writes these on `POST /inbox/bind` and
--- `POST /names/:handle/inbox`: this goes in before that version, after 2026-12-07-name-skeletons.sql;
--- it needs nothing of pending/name-reservations.sql. It only adds: two tables, an index, grants and
+-- `POST /names/inbox`: this goes in before that version, after 2026-12-07-name-skeletons.sql;
+-- it needs nothing of 2026-12-08-name-reservations.sql. It only adds: two tables, an index, grants and
 -- policies. It then moves to sql/ under the date it is applied (its undo, rollback/inbox-bindings.sql,
 -- takes the same name).
 --

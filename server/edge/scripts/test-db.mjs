@@ -12,7 +12,7 @@ try {
 }
 if (!['127.0.0.1', 'localhost', '[::1]'].includes(host)) {
   console.error(
-    'EDGE_TEST_DATABASE_URL: a local database (127.0.0.1, localhost or ::1) with every file of sql/ and sql/pending/ applied, as lunko_edge',
+    'EDGE_TEST_DATABASE_URL: a local database (127.0.0.1, localhost or ::1) with every file of sql/ (and of sql/pending/, if any) applied, as lunko_edge',
   )
   process.exit(1)
 }
