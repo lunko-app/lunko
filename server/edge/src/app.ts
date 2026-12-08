@@ -132,12 +132,38 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
   }
 
   /** Answers only "is this the address @name bound?", never the address itself (IDENTITY, step 5). */
-  async function walletBound(rawHandle: string | undefined, address: unknown): Promise<{ handle: string; bound: boolean }> {
+  async function walletBound(rawHandle: unknown, address: unknown): Promise<{ handle: string; bound: boolean }> {
     const handle = parseHandle(rawHandle)
     if (!isWalletAddress(address)) throw new HttpError(400, 'invalid_address', 'address: a Solana address')
     const subject = await names.ownerOf(handle)
     const binding = subject ? await wallets.get(subject) : null
     return { handle, bound: binding?.address === address }
+  }
+
+  /** The Seeker badge of @name and its primary .skr name, only while mainnet still agrees (H-07). */
+  async function seekerOf(rawHandle: unknown): Promise<object> {
+    const handle = parseHandle(rawHandle)
+    const subject = await names.ownerOf(handle)
+    const binding = subject ? await wallets.get(subject) : null
+    // Shown only after the person's own tap.
+    if (!subject || !binding?.sgtMint) return { handle, seeker: false, skr: null }
+    const mint = binding.sgtMint
+    const facts = await seekerFacts.get(`${binding.address}|${mint}`, SEEKER_FACTS_TTL_MS, async () => {
+      const held = await holdsToken(mainnet, binding.address, mint)
+      return { holdsToken: held, skr: held ? await primarySkrName(mainnet, binding.address, nowSeconds()) : null }
+    })
+    if (!facts.value.holdsToken) {
+      // The token left the wallet: the badge goes, and the mint is free for its new holder.
+      await wallets.hideBadge(subject)
+      return { handle, seeker: false, skr: null }
+    }
+    return { handle, seeker: true, skr: facts.value.skr, checkedAt: new Date(facts.storedAt).toISOString() }
+  }
+
+  /** A handle from a JSON body: lookups carry it there, out of the paths that hosting logs keep. */
+  async function handleBody(req: IncomingMessage): Promise<Record<string, unknown>> {
+    const body = await readJsonBody(req, 256)
+    return body !== null && typeof body === 'object' ? (body as Record<string, unknown>) : {}
   }
 
   /** Counts an inbox check against the asking account; a minute refused does not count against the day. */
@@ -315,6 +341,16 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
     },
     {
       method: 'GET',
+      name: '/market/token/solana/:address/pools',
+      pattern: /^\/market\/token\/solana\/([^/]+)\/pools$/,
+      handler: async ({ res, params }) => {
+        const address = params[0] ?? ''
+        if (!isSolanaAddress(address)) throw new HttpError(400, 'invalid_address', 'not a Solana address')
+        sendJson(res, 200, await market.solanaTokenPools(address))
+      },
+    },
+    {
+      method: 'GET',
       name: '/market/token/solana/:address/holders',
       pattern: /^\/market\/token\/solana\/([^/]+)\/holders$/,
       handler: async ({ res, params }) => {
@@ -389,25 +425,33 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
       pattern: /^\/auth\/challenge$/,
       handler: async ({ res }) => sendJson(res, 200, createChallenge(config.auth.challengeSecret, now())),
     },
+    // Lookups of another person carry the handle (and the address or inbox) in a JSON body: a path or
+    // a query sits in the hosting provider's request log beside the caller's IP, and would show who
+    // looks up whom. The path forms below stay only until the app, Mia and the site send these; then
+    // they go.
     {
-      // POST: the address comes in the body, so it never sits in a path or a query that hosting logs keep.
       method: 'POST',
-      name: '/names/:handle/wallet',
-      pattern: /^\/names\/([^/]{1,64})\/wallet$/,
-      handler: async ({ req, res, params }) => {
-        const body = (await readJsonBody(req, 256)) as { address?: unknown }
-        sendJson(res, 200, await walletBound(params[0], body?.address))
+      name: '/names/wallet',
+      pattern: /^\/names\/wallet$/,
+      handler: async ({ req, res }) => {
+        const body = await handleBody(req)
+        sendJson(res, 200, await walletBound(body.handle, body.address))
       },
     },
     {
-      // POST: the inbox comes in the body, so it never sits in a path or a query that hosting logs keep.
+      method: 'POST',
+      name: '/names/seeker',
+      pattern: /^\/names\/seeker$/,
+      handler: async ({ req, res }) => sendJson(res, 200, await seekerOf((await handleBody(req)).handle)),
+    },
+    {
       // Asked with the reader's own device key, and counted per account (INBOX_CHECKS_PER_*).
       method: 'POST',
-      name: '/names/:handle/inbox',
-      pattern: /^\/names\/([^/]{1,64})\/inbox$/,
-      handler: async ({ req, res, params }) => {
-        const handle = parseHandle(params[0])
-        const body = (await readJsonBody(req, 1024)) as SignedBody & { inboxId?: unknown }
+      name: '/names/inbox',
+      pattern: /^\/names\/inbox$/,
+      handler: async ({ req, res }) => {
+        const body = (await readJsonBody(req, 1024)) as SignedBody & { handle?: unknown; inboxId?: unknown }
+        const handle = parseHandle(body?.handle)
         const inboxId = parseInboxId(body.inboxId)
         const { publicKey, hex } = signedKey(body, (nonce) => SIGNED_MESSAGE.inboxCheck(handle, inboxId, nonce))
         const subject = keySubject(publicKey)
@@ -422,39 +466,28 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
       },
     },
     {
-      // The query form stays only until Mia and the app send the POST above; then it goes.
+      // Path form of POST /names/wallet: the address is in the body, the handle still in the path.
+      method: 'POST',
+      name: '/names/:handle/wallet',
+      pattern: /^\/names\/([^/]{1,64})\/wallet$/,
+      handler: async ({ req, res, params }) => {
+        const body = (await readJsonBody(req, 256)) as { address?: unknown }
+        sendJson(res, 200, await walletBound(params[0], body?.address))
+      },
+    },
+    {
+      // Query form of POST /names/wallet: both the handle and the address sit in the request log.
       method: 'GET',
       name: '/names/:handle/wallet',
       pattern: /^\/names\/([^/]{1,64})\/wallet$/,
       handler: async ({ res, params, url }) => sendJson(res, 200, await walletBound(params[0], url.searchParams.get('address'))),
     },
     {
+      // Path form of POST /names/seeker.
       method: 'GET',
       name: '/names/:handle/seeker',
       pattern: /^\/names\/([^/]{1,64})\/seeker$/,
-      handler: async ({ res, params }) => {
-        const handle = parseHandle(params[0])
-        const subject = await names.ownerOf(handle)
-        const binding = subject ? await wallets.get(subject) : null
-        // Shown only after the person's own tap, and only while mainnet still agrees (H-07).
-        if (!subject || !binding?.sgtMint) return sendJson(res, 200, { handle, seeker: false, skr: null })
-        const mint = binding.sgtMint
-        const facts = await seekerFacts.get(`${binding.address}|${mint}`, SEEKER_FACTS_TTL_MS, async () => {
-          const held = await holdsToken(mainnet, binding.address, mint)
-          return { holdsToken: held, skr: held ? await primarySkrName(mainnet, binding.address, nowSeconds()) : null }
-        })
-        if (!facts.value.holdsToken) {
-          // The token left the wallet: the badge goes, and the mint is free for its new holder.
-          await wallets.hideBadge(subject)
-          return sendJson(res, 200, { handle, seeker: false, skr: null })
-        }
-        sendJson(res, 200, {
-          handle,
-          seeker: true,
-          skr: facts.value.skr,
-          checkedAt: new Date(facts.storedAt).toISOString(),
-        })
-      },
+      handler: async ({ res, params }) => sendJson(res, 200, await seekerOf(params[0])),
     },
     {
       method: 'POST',

@@ -1,22 +1,26 @@
 // Mia, the demo contact of the app. A scripted bot, without AI, with a real encrypted messaging
-// client on our messaging server: she answers in Japanese, shares one asset by its contract
-// address, asks for a payment with a Verified Request and checks it on the chain through Lunko Edge.
+// client on our messaging server: she writes in English, and in Ukrainian to a reader of English
+// (script.ts), shares one asset by its contract address, asks for a payment with a Verified Request
+// and checks it on the chain through Lunko Edge.
 // With her service key she holds the reserved name @mia_demo and binds her wallet to it with a
 // wallet sign-in, so the app can check that the request's address is hers. Without the key she
 // falls back to the older practice link.
 // The app labels her "Demo bot" and says that a conversation with her is a conversation with the
 // LUNKO server, because the server reads it.
 //
-// Her messaging keys, her devnet wallet key and her encrypted database live in .local/ (never
-// committed); hosted (deploy/mia.fly.toml), the keys are Fly secrets and the database is on the
-// volume at MIA_DATA_DIR. The log holds times, sizes and step names, never message text.
+// Her messaging keys, her wallet key and her encrypted database live in .local/ (never committed);
+// hosted (deploy/mia.fly.toml), the keys are Fly secrets and the database is on the volume at
+// MIA_DATA_DIR. The log holds times, sizes and step names, never message text.
 //
 // She signs in like any account: a challenge from Lunko Edge, signed with her own key, which Edge
 // lists as a service key (SERVICE_KEYS). Without that key she uses a local Edge's development route.
 //
-// With MIA_REFUNDS=on she sends a confirmed payment of her request straight back: exactly what
-// arrived, to the account it came from, within the limits in refund.ts. Her requests and the
-// refund ledger live next to her database (requests.jsonl, refunds.jsonl).
+// Money (money.ts, DECISIONS H-04): with MIA_REFUNDS=on she asks for a micro-amount of real money on
+// mainnet and sends a confirmed payment straight back: exactly what arrived, to the account it came
+// from, within the limits in refund.ts. She asks in practice money on devnet when the person's app
+// is set to it, and whenever she could not send real money back. Her requests and the refund ledger
+// live next to her database (requests.jsonl, refunds.jsonl). With MIA_HEALTH_PORT she answers
+// GET /health for the uptime check (health.ts).
 //
 // Usage (where the messaging server runs): npm run mia, after npm run setup, docker compose up
 // and Lunko Edge with npm run dev:messaging. Put the inbox id it prints into the app's LUNKO_MIA_INBOX.
@@ -28,12 +32,12 @@ import { parseEnv } from 'node:util'
 
 import { Client, LocalSigningKey, type Credential } from '@xmtp/node-sdk'
 
+import { FUNDS_EVERY_MS, fundsWatch, healthAnswer, serveHealth } from './health.ts'
+import { chooseMoney, greeting, helloReader, moneyFromEnv, RealMoneyQuota } from './money.ts'
 import {
   base58,
   newRequest,
   PAY_DECIMALS,
-  type PayCluster,
-  type PayCurrency,
   type PayRequestFields,
   paysRequest,
   requestLink,
@@ -52,6 +56,7 @@ import {
   walletSigner,
 } from './refund.ts'
 import { failureName, keepRetention, RETENTION_CLIENT_OPTIONS } from './retention.ts'
+import { helloLanguage, SCRIPTS, type ScriptLanguage, writesFor } from './script.ts'
 
 const BACKEND_URL = process.env.XMTP_BACKEND_URL ?? 'http://127.0.0.1:5050'
 const EDGE_URL = process.env.EDGE_URL ?? 'http://127.0.0.1:8787'
@@ -63,14 +68,10 @@ const REQUEST_LAMPORTS = 1_000_000
 const REQUEST_DELAY_MS = 6_000
 /** Her reserved name on Lunko Edge (DECISIONS H-03): a demo bot, never a Seeker badge or a `.skr` name. */
 const MIA_HANDLE = 'mia_demo'
-/** The Verified Request: practice money on devnet unless MIA_PAY_NETWORK=mainnet (H-04 branch). */
-const PAY_CLUSTER: PayCluster = process.env.MIA_PAY_NETWORK === 'mainnet' ? 'mainnet-beta' : 'devnet'
-const currencyWanted = process.env.MIA_PAY_CURRENCY
-const PAY_CURRENCY: PayCurrency = currencyWanted === 'USDC' || currencyWanted === 'SKR' ? currencyWanted : 'SOL'
-if (PAY_CURRENCY === 'SKR' && PAY_CLUSTER === 'devnet') throw new Error('SKR exists only on mainnet')
-/** Micro-amounts: about $0.06 of SOL, $0.10 of USDC and $0.08 of SKR. */
-const PAY_AMOUNT = process.env.MIA_PAY_AMOUNT ?? { SKR: '10', SOL: REQUEST_SOL, USDC: '0.1' }[PAY_CURRENCY]
-if (!/^\d{1,6}(\.\d{1,9})?$/.test(PAY_AMOUNT)) throw new Error('MIA_PAY_AMOUNT must be a plain decimal amount')
+/** Refunds on (MIA_REFUNDS=on) or null; real money needs them (money.ts). */
+const refundRules = rulesFromEnv(process.env)
+/** The money of her Verified Requests: real money when she can send it back, practice money otherwise. */
+const MONEY = moneyFromEnv(process.env, refundRules)
 /** A request is valid for a day; the app shows an expired one quietly and locks it. */
 const REQUEST_LIFETIME_MS = 24 * 60 * 60 * 1000
 
@@ -79,34 +80,6 @@ const ASSET_LINK = `lunko://asset/solana/${ASSET_MINT}`
 const PAID_LINK = /^lunko:\/\/paid\/(solana|solana-devnet)\/([1-9A-HJ-NP-Za-km-z]{64,90})(?:\?id=([0-9a-f-]{36}))?$/
 /** A Living Card a person sends from the Lens: the token's address only. */
 const SHARED_CARD = /^lunko:\/\/asset\/solana\/[1-9A-HJ-NP-Za-km-z]{32,44}$/
-
-// The script, in Japanese: Mia always answers in another language than the reader's.
-const SCRIPT = {
-  // On-device translation goes through English, so every line was checked on a Seeker into English and Ukrainian.
-  // Words it gets wrong are left out: "token" (it becomes a marker), a first person past tense (Ukrainian needs
-  // a gender), the amount after "receive". "Demo bot" stays in Latin letters.
-  // notYet never asks to pay again: a second payment is the one mistake a person cannot undo here.
-  hello:
-    'こんにちは、ミアです。私はLUNKOの Demo bot です。このチャットはLUNKOのサーバーとの会話です。私の返事は、前もって書かれています。',
-  asset: 'このコインについて、どう思いますか？最近、このコインについてよく聞きます。',
-  // The answer to a card a person sends from the Lens: thanks, never a view on the coin.
-  // Not yet checked through on-device translation (see the note above).
-  card: 'このコインのカードをありがとうございます。シグナルを一緒に見ましょう。',
-  request: `${REQUEST_SOL} SOL を送ってください。このお金は本物ではありません。お金が届いたら、すぐに返事をします。`,
-  // The Verified Request line names the amount from the request; "not real money" only on devnet.
-  // Not yet checked through on-device translation (see the note above).
-  verifiedRequest:
-    PAY_CLUSTER === 'devnet'
-      ? `${PAY_AMOUNT} ${PAY_CURRENCY} を送ってください。このお金は本物ではありません。お金が届いたら、すぐに返事をします。`
-      : `${PAY_AMOUNT} ${PAY_CURRENCY} を送ってください。お金が届いたら、すぐに返事をします。`,
-  thanks: 'お支払いが完了しました。ありがとうございます！',
-  notYet: 'まだお金が見えません。ネットワークが混んでいるかもしれません。',
-  notToMe: 'この支払いは、私宛てではありませんでした。',
-  // Sent only once the refund is confirmed on the chain: a fact, never a promise. No first person,
-  // no amount. Not yet checked through on-device translation (see the note above).
-  refunded: 'お金はあなたのウォレットに戻りました。',
-  offScript: 'ごめんなさい、私は自由に会話できません。',
-} as const
 
 const localDir = process.env.MIA_DATA_DIR ?? join(import.meta.dirname, '.local')
 const envPath = join(localDir, 'mia.env')
@@ -191,6 +164,21 @@ async function credential(): Promise<Credential> {
   return { value: `Bearer ${token}`, expiresAtSeconds: BigInt(Math.floor(Date.parse(expiresAt) / 1000)) }
 }
 
+// Health (health.ts): up before her client, so the uptime check reads "down" until her stream opens.
+/** True while her message stream is open. */
+let streaming = false
+/** Her wallet against a day of refunds (refund.ts funds()); set once the refunder exists, with real money on. */
+let funds: ReturnType<typeof fundsWatch> | null = null
+const healthPort = Number(process.env.MIA_HEALTH_PORT ?? '')
+const health =
+  Number.isInteger(healthPort) && healthPort > 0
+    ? serveHealth(
+        healthPort,
+        () => healthAnswer({ funds: funds?.current() ?? 'unknown', realMoney: MONEY.real !== null, streaming }),
+        console.log,
+      )
+    : null
+
 const client = await Client.create(signer, {
   // No device sync: her database takes in no preference messages that no pass could list (retention.ts).
   ...RETENTION_CLIENT_OPTIONS,
@@ -199,7 +187,7 @@ const client = await Client.create(signer, {
 })
 writeFileSync(join(localDir, 'mia-inbox.txt'), `${client.inboxId}\n`)
 console.log(`Mia inbox: ${client.inboxId}`)
-console.log(`Mia wallet: ${walletAddress} · requests on ${PAY_CLUSTER}`)
+console.log(`Mia wallet: ${walletAddress} · real money ${MONEY.real ? 'on' : 'off'}`)
 console.log(
   `Server ${BACKEND_URL} · Edge ${EDGE_URL} (${edgeKey ? 'service key' : 'development route'}) · asset ${ASSET_MINT}. Ctrl+C stops.`,
 )
@@ -228,9 +216,8 @@ async function registerIdentity(): Promise<boolean> {
     ...(await edgeProof((nonce) => `LUNKO name claim v1\nhandle: ${MIA_HANDLE}\nnonce: ${nonce}`)),
   })
   if (claim.status !== 200 && claim.status !== 201) throw new Error(`name @${MIA_HANDLE}: HTTP ${claim.status}`)
-  const check = await fetch(`${EDGE_URL}/names/${MIA_HANDLE}/wallet?address=${walletAddress}`, {
-    signal: AbortSignal.timeout(15_000),
-  })
+  // The name and the address in the body: a path or a query sits in the hosting provider's request log.
+  const check = await postJson('/names/wallet', { handle: MIA_HANDLE, address: walletAddress })
   if (check.ok && ((await check.json()) as { bound?: unknown }).bound === true) return true
   const issued = await postJson('/wallet/challenge', {})
   if (!issued.ok) throw new Error(`wallet sign-in challenge: HTTP ${issued.status}`)
@@ -257,14 +244,16 @@ const verified = await registerIdentity().catch((error: unknown) => {
   console.log(`Verified Requests are off: ${error instanceof Error ? error.message : String(error)}`)
   return false
 })
+const practiceLine = `${MONEY.practice.amount} ${MONEY.practice.currency} on ${MONEY.practice.cluster}`
 console.log(
   verified
-    ? `@${MIA_HANDLE} holds the wallet; requests: ${PAY_AMOUNT} ${PAY_CURRENCY} on ${PAY_CLUSTER}`
+    ? `@${MIA_HANDLE} holds the wallet; requests: ${
+        MONEY.real ? `${MONEY.real.amount} ${MONEY.real.currency} on mainnet, sent back; practice ` : 'practice money only, '
+      }${practiceLine}`
     : 'Requests use the older practice link',
 )
 
 // Refunds sign with her wallet key, which must be the key of the address she holds the name with.
-const refundRules = rulesFromEnv(process.env)
 const refundSigner = refundRules ? await walletSigner(walletPkcs8) : undefined
 if (refundSigner && refundSigner.address !== walletAddress) {
   throw new Error('MIA_WALLET_ADDRESS is not the address of MIA_WALLET_PKCS8')
@@ -282,6 +271,16 @@ const refunder =
       })
     : null
 console.log(refundRules ? `Refunds on: what arrives goes back, at most ${refundRules.dailyCount} a day` : 'Refunds off')
+/** Real-money requests per conversation today: no more than one sender may be refunded (money.ts). */
+const quota = new RealMoneyQuota(refundRules?.senderDailyCount ?? 0)
+// With real money on, her wallet is read every few minutes for /health: 'low' means time to top up.
+if (refunder && MONEY.real) {
+  const currency = MONEY.real.currency
+  const watch = fundsWatch(() => refunder.funds('mainnet', currency))
+  funds = watch
+  void watch.refresh()
+  setInterval(() => void watch.refresh(), FUNDS_EVERY_MS).unref()
+}
 /**
  * Requests Mia sent, by id, so a payment notice is checked against exactly what she asked for.
  * Kept on the volume: a payment made after a restart still finds its request, and its refund.
@@ -304,24 +303,19 @@ type Conversation = NonNullable<Awaited<ReturnType<typeof client.conversations.g
 const log = (conversationId: string, step: string, detail = '') =>
   console.log(`${new Date().toISOString()} · ${conversationId.slice(0, 8)}… · ${step}${detail ? ` · ${detail}` : ''}`)
 
-const GREETING = /^(👋|hi|hello|hey|hola|こんにちは|привіт)[!.\s]*$/iu
-
-function isGreeting(text: string): boolean {
-  return GREETING.test(text.trim())
-}
-
 /**
- * True while Mia's greeting is still in her database for this conversation. It survives a restart,
- * not the retention sweep: once a pass has taken it, any text starts her script over (README.md).
+ * The language of Mia's latest greeting still in her database for this conversation; null when none
+ * is left. It survives a restart, not the retention sweep: once a pass has taken it, any text starts
+ * her script over (README.md).
  */
-async function greeted(conversation: Conversation): Promise<boolean> {
+async function spokenIn(conversation: Conversation): Promise<ScriptLanguage | null> {
   const recent = await conversation.messages({ limit: 100, direction: 'descending' })
-  return recent.some(
-    (message) =>
-      message.senderInboxId === client.inboxId &&
-      message.content.kind === 'text' &&
-      message.content.value === SCRIPT.hello,
-  )
+  for (const message of recent) {
+    if (message.senderInboxId !== client.inboxId || message.content.kind !== 'text') continue
+    const language = helloLanguage(String(message.content.value))
+    if (language) return language
+  }
+  return null
 }
 
 async function rpc(method: string, params: unknown[], network: 'devnet' | 'mainnet' = 'devnet'): Promise<unknown> {
@@ -383,9 +377,12 @@ async function checkRequestPayment(
 }
 
 async function answer(conversation: Conversation, text: string): Promise<void> {
+  // She keeps the language of her greeting here; before any greeting, English (script.ts).
+  const spoken = await spokenIn(conversation)
+  const said = SCRIPTS[spoken ?? 'en']
   const paid = PAID_LINK.exec(text.trim())
   if (text.startsWith('lunko://paid/') && !paid) {
-    await conversation.sendText(SCRIPT.notToMe)
+    await conversation.sendText(said.notToMe)
     return log(conversation.id, 'payment link malformed')
   }
   if (paid) {
@@ -405,52 +402,65 @@ async function answer(conversation: Conversation, text: string): Promise<void> {
     } else {
       result = network === 'solana-devnet' ? await checkPayment(signature) : 'notToMe'
     }
-    await conversation.sendText(SCRIPT[result === 'paid' ? 'thanks' : result])
+    await conversation.sendText(said[result === 'paid' ? 'thanks' : result])
     log(conversation.id, `payment ${result}`, `${Date.now() - startedAt} ms`)
-    if (result !== 'paid' || !request || !found || !refunder) return
+    // Only real money goes back: practice money has no value (refund.ts holds it too).
+    if (result !== 'paid' || !request || !found || !refunder || request.cluster !== 'mainnet-beta') return
     // The log names the outcome only: no address, amount or signature.
     const refundStartedAt = Date.now()
     const outcome = await refunder.refund({ found, request, signature })
-    if (outcome.status === 'refunded') await conversation.sendText(SCRIPT.refunded)
+    if (outcome.status === 'refunded') await conversation.sendText(said.refunded)
     return log(conversation.id, `refund ${outcome.status}`, outcome.reason ?? `${Date.now() - refundStartedAt} ms`)
   }
   // A card the person sent from the Lens takes the place of Mia's own card in the script.
   const sharedCard = SHARED_CARD.test(text.trim())
-  // A greeting always starts the script again, so a person can run through it more than once.
-  if (isGreeting(text) || !(await greeted(conversation))) {
-    await conversation.sendText(SCRIPT.hello)
+  // A greeting always starts the script again, so a person can run through it more than once. The
+  // app's greeting names the person's money; any other start gets real money when she can take it.
+  const wants = greeting(text)
+  if (wants || !spoken) {
+    // Never in the reader's own language: the app's greeting names it; without it, the language she
+    // already writes in here, else English.
+    const lines = SCRIPTS[writesFor(helloReader(text)) ?? spoken ?? 'en']
+    await conversation.sendText(lines.hello)
     if (sharedCard) {
-      await conversation.sendText(SCRIPT.card)
+      await conversation.sendText(lines.card)
       log(conversation.id, 'greeted and answered the shared card')
     } else {
-      await conversation.sendText(SCRIPT.asset)
+      await conversation.sendText(lines.asset)
       await conversation.sendText(ASSET_LINK)
       log(conversation.id, 'greeted and shared the asset')
     }
     await new Promise((resolve) => setTimeout(resolve, REQUEST_DELAY_MS))
     if (verified) {
+      const { ask, reason } = await chooseMoney({
+        config: MONEY,
+        conversation: conversation.id,
+        quota,
+        room: refunder?.room ?? (async () => false),
+        wants: wants ?? 'real',
+      })
       const request = newRequest({
-        amount: PAY_AMOUNT,
-        cluster: PAY_CLUSTER,
-        currency: PAY_CURRENCY,
+        amount: ask.amount,
+        cluster: ask.cluster,
+        currency: ask.currency,
         expiresAt: new Date(Date.now() + REQUEST_LIFETIME_MS).toISOString(),
         handle: MIA_HANDLE,
         recipient: walletAddress as string,
       })
       requests.add(request)
-      await conversation.sendText(SCRIPT.verifiedRequest)
+      await conversation.sendText(lines.request(ask))
       await conversation.sendText(requestLink(request, walletKey))
-      return log(conversation.id, 'sent a Verified Request', `${PAY_CURRENCY} on ${PAY_CLUSTER}`)
+      return log(conversation.id, 'sent a Verified Request', `${ask.currency} on ${ask.cluster}${reason ? ` · ${reason}` : ''}`)
     }
-    await conversation.sendText(SCRIPT.request)
+    await conversation.sendText(lines.request({ amount: REQUEST_SOL, currency: 'SOL', kind: 'practice' }))
     await conversation.sendText(REQUEST_LINK)
     return log(conversation.id, 'asked for the practice payment')
   }
   if (sharedCard) {
-    await conversation.sendText(SCRIPT.card)
+    await conversation.sendText(said.card)
     return log(conversation.id, 'answered a shared card')
   }
-  await conversation.sendText(SCRIPT.offScript)
+  await conversation.sendText(said.offScript)
   log(conversation.id, 'off script')
 }
 
@@ -498,10 +508,12 @@ try {
       signal: abort.signal,
       consentStates: ['allowed', 'unknown'],
     })
+    streaming = true
     try {
       for await (const message of stream) await handle(message)
       break
     } catch (error) {
+      streaming = false
       if (abort.signal.aborted) break
       if (!readerHeldElsewhere(error)) throw error
       console.log('The message reader is still held by a Mia that stopped a moment ago; retrying in 10 s')
@@ -509,5 +521,7 @@ try {
     }
   }
 } finally {
+  streaming = false
+  health?.close()
   await client.end()
 }

@@ -1,4 +1,4 @@
-// `POST /inbox/bind` and `POST /names/:handle/inbox`: a @name is linked only to an inbox whose key the
+// `POST /inbox/bind` and `POST /names/inbox`: a @name is linked only to an inbox whose key the
 // same phone holds, and Edge answers only "is this inbox @name's?", to an account, counted per account.
 // The cases follow the four review points: (a) Edge derives the inbox itself, (b) the signed text names
 // the @name, the purpose and a challenge that works once, (c) the check needs an account and a limit and
@@ -101,7 +101,8 @@ describe('Lunko Edge · @name ↔ inbox', () => {
 
   async function check(device: Keys, handle: string, inboxId: string, extra: { nonce?: string; text?: string } = {}) {
     const nonce = extra.nonce ?? (await challenge())
-    return post(`${base}/names/${handle}/inbox`, {
+    return post(`${base}/names/inbox`, {
+      handle,
       inboxId,
       nonce,
       publicKey: device.hex,
@@ -258,13 +259,23 @@ describe('Lunko Edge · @name ↔ inbox', () => {
       assert.equal(await isBound(reader, 'yulia_b', newIdentity().inboxId), false)
       assert.equal(await isBound(reader, 'nobody_here', identity.inboxId), false)
       assert.equal(await isBound(service, 'yulia_b', identity.inboxId), true, 'a service key without a name')
+      // The name as a person types it: the proof is over Edge's own spelling, and so is the answer.
+      const nonce = await challenge()
+      const typed = await post(`${base}/names/inbox`, {
+        handle: '@Yulia_B',
+        inboxId: identity.inboxId,
+        nonce,
+        publicKey: reader.hex,
+        signature: signWith(reader, SIGNED_MESSAGE.inboxCheck('yulia_b', identity.inboxId, nonce)).toString('hex'),
+      })
+      assert.deepEqual(await json(typed), { handle: 'yulia_b', bound: true })
     })
 
     it('refuses a key without a @name, a request without a proof and a proof for another question', async () => {
       const yulia = newIdentity()
       const stranger = newKeys()
       await refused(await check(stranger, 'yulia_b', yulia.inboxId), 403, 'no_name')
-      await refused(await post(`${base}/names/yulia_b/inbox`, { inboxId: yulia.inboxId }), 400, 'invalid_nonce')
+      await refused(await post(`${base}/names/inbox`, { handle: 'yulia_b', inboxId: yulia.inboxId }), 400, 'invalid_nonce')
       const reader = await account('reader_two')
       const nonce = await challenge()
       const otherInbox = newIdentity().inboxId
@@ -311,9 +322,13 @@ describe('Lunko Edge · @name ↔ inbox', () => {
       assert.ok(Number(full.headers.get('retry-after')) > 3600, 'until the day is over')
     })
 
-    it('has no form with the inbox in the path or the query', async () => {
+    it('has no form with the name or the inbox in the path or the query', async () => {
       const inbox = newIdentity().inboxId
-      assert.equal((await fetch(`${base}/names/yulia_b/inbox?inboxId=${inbox}`)).status, 405)
+      // Request logs of the hosting provider keep the path and the query beside the caller's IP.
+      assert.equal((await post(`${base}/names/yulia_b/inbox`, { inboxId: inbox })).status, 404)
+      assert.equal((await fetch(`${base}/names/yulia_b/inbox?inboxId=${inbox}`)).status, 404)
+      // GET /names/inbox is the name lookup of "inbox" itself: the query is never read as a check.
+      assert.equal((await json(await fetch(`${base}/names/inbox?handle=yulia_b&inboxId=${inbox}`))).bound, undefined)
       assert.equal((await fetch(`${base}/names/yulia_b/inbox/${inbox}`)).status, 404)
       assert.equal((await fetch(`${base}/inbox/${inbox}`)).status, 404)
       assert.equal((await fetch(`${base}/inbox/bind`)).status, 405)
@@ -332,7 +347,7 @@ describe('Lunko Edge · @name ↔ inbox', () => {
         assert.ok(!logged.includes(secret), `the log holds ${secret.slice(0, 12)}…`)
       }
       assert.match(logged, /POST \/inbox\/bind 200 \d+ms/)
-      assert.match(logged, /POST \/names\/:handle\/inbox 200 \d+ms/)
+      assert.match(logged, /POST \/names\/inbox 200 \d+ms/)
     })
   })
 

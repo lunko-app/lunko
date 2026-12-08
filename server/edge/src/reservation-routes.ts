@@ -416,24 +416,58 @@ export function registryRoutes(deps: RegistryDeps): Route[] {
     return (body && typeof body === 'object' ? body : {}) as Record<string, unknown>
   }
 
+  /** Whether a name can be claimed, and why not. */
+  async function availability(rawHandle: unknown): Promise<object> {
+    const handle = parseHandle(rawHandle)
+    // The reserve answers before the registry is asked: a reserved name never costs a lookup.
+    const group = reserveGroup(handle)
+    if (group) return { handle, available: false, reason: 'reserved', group }
+    const state = await names.state(handle)
+    if (state === 'taken') return { handle, available: false, reason: 'taken' }
+    const rule = handleRule(handle)
+    if (rule) throw new HttpError(400, 'invalid_handle', 'handle: a–z, digits and _, 4–20 characters, starts with a letter', { details: { rule } })
+    if (state === 'look_alike') return { handle, available: false, reason: 'look_alike' }
+    if (await heldForSkr(handle)) return { handle, available: false, reason: 'held_for_skr' }
+    return { handle, available: true }
+  }
+
+  /** Where a transfer code stands, for the page that shows it. */
+  async function handoffState(rawWatch: unknown): Promise<object> {
+    const watch = typeof rawWatch === 'string' ? rawWatch : ''
+    const code = WATCH_PATTERN.test(watch) ? await reservations.watch(watch) : null
+    if (!code) throw new HttpError(404, 'not_found', 'no such code')
+    const state =
+      code.usedAt !== null
+        ? 'used'
+        : code.declinedAt !== null
+          ? 'declined'
+          : code.expiresAt <= now()
+            ? 'expired'
+            : code.deviceSubject !== null
+              ? 'confirm'
+              : 'waiting'
+    return {
+      state,
+      usedAt: code.usedAt !== null ? new Date(code.usedAt).toISOString() : null,
+      device: code.deviceTag,
+      expiresAt: new Date(code.expiresAt).toISOString(),
+    }
+  }
+
   return [
     {
+      // The name in a JSON body: a path sits in the hosting provider's request log beside the IP.
+      method: 'POST',
+      name: '/names/check',
+      pattern: /^\/names\/check$/,
+      handler: async ({ req, res }) => sendJson(res, 200, await availability((await readBody(req, 256)).handle)),
+    },
+    {
+      // Path form of POST /names/check: stays only until the app and the site send that; then it goes.
       method: 'GET',
       name: '/names/:handle',
       pattern: /^\/names\/([^/]{1,64})$/,
-      handler: async ({ res, params }) => {
-        const handle = parseHandle(decodeURIComponentSafe(params[0]))
-        // The reserve answers before the registry is asked: a reserved name never costs a lookup.
-        const group = reserveGroup(handle)
-        if (group) return sendJson(res, 200, { handle, available: false, reason: 'reserved', group })
-        const state = await names.state(handle)
-        if (state === 'taken') return sendJson(res, 200, { handle, available: false, reason: 'taken' })
-        const rule = handleRule(handle)
-        if (rule) throw new HttpError(400, 'invalid_handle', 'handle: a–z, digits and _, 4–20 characters, starts with a letter', { details: { rule } })
-        if (state === 'look_alike') return sendJson(res, 200, { handle, available: false, reason: 'look_alike' })
-        if (await heldForSkr(handle)) return sendJson(res, 200, { handle, available: false, reason: 'held_for_skr' })
-        sendJson(res, 200, { handle, available: true })
-      },
+      handler: async ({ res, params }) => sendJson(res, 200, await availability(decodeURIComponentSafe(params[0]))),
     },
     {
       method: 'POST',
@@ -685,30 +719,18 @@ export function registryRoutes(deps: RegistryDeps): Route[] {
       },
     },
     {
+      // The watch token in a JSON body: whoever holds it can follow the code, so it stays out of request logs.
+      method: 'POST',
+      name: '/reservations/handoff',
+      pattern: /^\/reservations\/handoff$/,
+      handler: async ({ req, res }) => sendJson(res, 200, await handoffState((await readBody(req, 256)).watch)),
+    },
+    {
+      // Path form of POST /reservations/handoff: stays only until the site sends that; then it goes.
       method: 'GET',
       name: '/reservations/handoff/:watch',
       pattern: /^\/reservations\/handoff\/([^/]+)$/,
-      handler: async ({ res, params }) => {
-        const watch = params[0] ?? ''
-        const code = WATCH_PATTERN.test(watch) ? await reservations.watch(watch) : null
-        if (!code) throw new HttpError(404, 'not_found', 'no such code')
-        const state =
-          code.usedAt !== null
-            ? 'used'
-            : code.declinedAt !== null
-              ? 'declined'
-              : code.expiresAt <= now()
-                ? 'expired'
-                : code.deviceSubject !== null
-                  ? 'confirm'
-                  : 'waiting'
-        sendJson(res, 200, {
-          state,
-          usedAt: code.usedAt !== null ? new Date(code.usedAt).toISOString() : null,
-          device: code.deviceTag,
-          expiresAt: new Date(code.expiresAt).toISOString(),
-        })
-      },
+      handler: async ({ res, params }) => sendJson(res, 200, await handoffState(params[0])),
     },
     {
       method: 'POST',

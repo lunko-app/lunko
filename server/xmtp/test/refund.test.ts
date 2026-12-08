@@ -18,6 +18,7 @@ import {
 
 import { base58, newRequest, PAY_MINTS, type PayCurrency, type PayRequestFields } from '../pay-request.ts'
 import {
+  associatedTokenAccount,
   createRefunder,
   DEFAULT_RULES,
   ledgerSecret,
@@ -208,6 +209,8 @@ function tokenPayment(
 interface Chain {
   balance: bigint
   tokens: Map<string, bigint>
+  /** Token accounts that exist (getAccountInfo answers them as owned by the Token program). */
+  accounts: Set<string>
   sent: string[]
   calls: string[]
   /**
@@ -234,6 +237,8 @@ function rpcOf(chain: Chain): Rpc {
     switch (method) {
       case 'getBalance':
         return { context: { slot: 1 }, value: Number(chain.balance) }
+      case 'getAccountInfo':
+        return { context: { slot: 1 }, value: chain.accounts.has(String(params[0])) ? { owner: TOKEN_PROGRAM, lamports: 2_039_280 } : null }
       case 'getTokenAccountBalance':
         return { context: { slot: 1 }, value: { amount: String(chain.tokens.get(String(params[0])) ?? 0n), decimals: 6 } }
       case 'getLatestBlockhash':
@@ -275,6 +280,7 @@ async function setup(options: {
 } = {}) {
   const wallet = options.wallet ?? (await newWallet())
   const chain: Chain = {
+    accounts: new Set(),
     balance: 10_000_000n,
     calls: [],
     down: false,
@@ -835,5 +841,101 @@ describe('switch and memory', () => {
         recipient: randomAddress(),
       }),
     )
+  })
+})
+
+describe('real money only, and room for it before she asks', () => {
+  const practiceRequest = (recipient: string) =>
+    newRequest({
+      amount: '0.001',
+      cluster: 'devnet',
+      currency: 'SOL',
+      expiresAt: new Date(NOON + DAY).toISOString(),
+      handle: 'mia_demo',
+      recipient,
+    })
+  const solPaid = (wallet: Wallet, lamports: number) => {
+    const request = requestTo(wallet.address)
+    return {
+      found: solPayment([request.reference], [{ from: randomAddress(), lamports, to: wallet.address }]),
+      request,
+      signature: randomSignature(),
+    }
+  }
+
+  it('never sends practice money back: it has no value', async () => {
+    assert.deepEqual(DEFAULT_RULES.networks, ['mainnet'])
+    const { chain, refunder, wallet } = await setup()
+    const request = practiceRequest(wallet.address)
+    const found = solPayment([request.reference], [{ from: randomAddress(), lamports: 1_000_000, to: wallet.address }])
+    assert.deepEqual(await refunder.refund({ found, request, signature: randomSignature() }), {
+      reason: 'practice',
+      status: 'held',
+    })
+    assert.deepEqual(chain.calls, [], 'not even a look at the chain')
+  })
+
+  it('has room while her SOL pays the refund fee above the floor; a SOL refund comes out of the payment', async () => {
+    const tokenNeeds = DEFAULT_RULES.floorLamports + refundFee('token', DEFAULT_RULES.computeUnitPrice)
+    const { chain, refunder, wallet } = await setup({ chain: { balance: tokenNeeds } })
+    chain.accounts.add(await associatedTokenAccount(wallet.address, String(PAY_MINTS['mainnet-beta'].USDC)))
+    assert.equal(await refunder.room('USDC', 100_000n, 'mainnet'), true)
+    chain.balance = tokenNeeds - 1n
+    assert.equal(await refunder.room('USDC', 100_000n, 'mainnet'), false)
+    const solNeeds = DEFAULT_RULES.floorLamports + refundFee('sol', DEFAULT_RULES.computeUnitPrice)
+    chain.balance = solNeeds
+    assert.equal(await refunder.room('SOL', 1_000_000n, 'mainnet'), true)
+    chain.balance = solNeeds - 1n
+    assert.equal(await refunder.room('SOL', 1_000_000n, 'mainnet'), false)
+  })
+
+  it('has no room on a network she does not refund on, or for more than one refund sends back', async () => {
+    const { chain, refunder } = await setup()
+    assert.equal(await refunder.room('SOL', 1_000_000n, 'devnet'), false)
+    assert.equal(await refunder.room('USDC', DEFAULT_RULES.maxUnits.USDC + 1n, 'mainnet'), false)
+    assert.equal(await refunder.room('USDC', 0n, 'mainnet'), false)
+    assert.deepEqual(chain.calls, [], 'decided without the chain')
+  })
+
+  it('has no room once the day is used up, and again the next day', async () => {
+    const { clock, refunder, wallet } = await setup({ rules: { ...DEFAULT_RULES, dailyCount: 1 } })
+    assert.equal(await refunder.room('SOL', 1_000_000n, 'mainnet'), true)
+    assert.equal((await refunder.refund(solPaid(wallet, 1_000_000))).status, 'refunded')
+    assert.equal(await refunder.room('SOL', 1_000_000n, 'mainnet'), false)
+    clock.now += DAY
+    assert.equal(await refunder.room('SOL', 1_000_000n, 'mainnet'), true)
+  })
+
+  it('has no room past the daily amount of the asset', async () => {
+    const rules = { ...DEFAULT_RULES, dailyUnits: { ...DEFAULT_RULES.dailyUnits, SOL: 2_000_000n } }
+    const { refunder, wallet } = await setup({ rules })
+    assert.equal((await refunder.refund(solPaid(wallet, 1_500_000))).status, 'refunded')
+    assert.equal(await refunder.room('SOL', 500_000n, 'mainnet'), true)
+    assert.equal(await refunder.room('SOL', 500_001n, 'mainnet'), false)
+  })
+
+  it('has room for a token only once her account for it is open, so no payer pays its rent; and remembers it', async () => {
+    const { chain, refunder, wallet } = await setup()
+    const account = await associatedTokenAccount(wallet.address, String(PAY_MINTS['mainnet-beta'].USDC))
+    assert.equal(await refunder.room('USDC', 100_000n, 'mainnet'), false)
+    chain.accounts.add(account)
+    assert.equal(await refunder.room('USDC', 100_000n, 'mainnet'), true)
+    chain.calls.length = 0
+    assert.equal(await refunder.room('USDC', 100_000n, 'mainnet'), true)
+    assert.deepEqual(chain.calls, ['getBalance'], 'an open account is not asked about again')
+    assert.equal(await refunder.room('SKR', 10_000_000n, 'mainnet'), false, 'each token has its own account')
+    assert.equal(await refunder.room('SOL', 1_000_000n, 'mainnet'), true, 'SOL needs none')
+  })
+
+  it('calls her funds low below a day of refunds at the limit above the floor, or without the account', async () => {
+    const day = DEFAULT_RULES.floorLamports + BigInt(DEFAULT_RULES.dailyCount) * refundFee('token', DEFAULT_RULES.computeUnitPrice)
+    assert.equal(day, 1_350_000n)
+    const { chain, refunder, wallet } = await setup({ chain: { balance: day } })
+    assert.equal(await refunder.funds('mainnet', 'SOL'), 'ok')
+    assert.equal(await refunder.funds('mainnet', 'USDC'), 'low', 'her USDC account is not open')
+    chain.accounts.add(await associatedTokenAccount(wallet.address, String(PAY_MINTS['mainnet-beta'].USDC)))
+    assert.equal(await refunder.funds('mainnet', 'USDC'), 'ok')
+    chain.balance = day - 1n
+    assert.equal(await refunder.funds('mainnet', 'USDC'), 'low')
   })
 })

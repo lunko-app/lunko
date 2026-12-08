@@ -1,7 +1,8 @@
 // Mia's refunds (DECISIONS H-04, C-95). On mainnet Mia asks for a micro-amount and sends back
 // exactly what she received, to the account it came from: once per request and once per payment,
 // within the limits below, and never while her balance is under the floor. She signs only her own
-// transfer, with her own service wallet (A-08); she never signs for anyone else.
+// transfer, with her own service wallet (A-08); she never signs for anyone else. Practice money
+// (devnet) is not sent back: it has no value.
 //
 // Off unless MIA_REFUNDS=on. The limits live here, in code, so that changing one is a reviewed change.
 //
@@ -23,7 +24,9 @@ import {
   appendTransactionMessageInstructions,
   createSignerFromKeyPair,
   createTransactionMessage,
+  getAddressEncoder,
   getBase64EncodedWireTransaction,
+  getProgramDerivedAddress,
   getSignatureFromTransaction,
   type Instruction,
   isAddress,
@@ -35,7 +38,7 @@ import {
   type TransactionSigner,
 } from '@solana/kit'
 
-import type { PayCluster, PayCurrency, PayRequestFields } from './pay-request.ts'
+import { mintOf, type PayCluster, type PayCurrency, type PayRequestFields } from './pay-request.ts'
 
 export type Network = 'devnet' | 'mainnet'
 
@@ -69,6 +72,8 @@ export interface RefundRules {
   floorLamports: bigint
   /** Priority price, micro-lamports per compute unit (the app pays with the same). */
   computeUnitPrice: bigint
+  /** The networks Mia sends payments back on: real money only. Practice money has no value to return. */
+  networks: readonly Network[]
 }
 
 /** About $0.60 of SOL, $1 of USDC and $0.80 of SKR per refund, at prices of December 2026. */
@@ -79,6 +84,7 @@ export const DEFAULT_RULES: RefundRules = {
   dailyUnits: { SKR: 1_000_000_000n, SOL: 100_000_000n, USDC: 10_000_000n },
   floorLamports: 1_000_000n,
   computeUnitPrice: 100_000n,
+  networks: ['mainnet'],
 }
 
 /** The rules when MIA_REFUNDS=on; null (no refunds at all) otherwise. */
@@ -89,6 +95,17 @@ export function rulesFromEnv(env: Readonly<Record<string, string | undefined>>):
 const SYSTEM_PROGRAM = address('11111111111111111111111111111111')
 const TOKEN_PROGRAM = address('TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA')
 const COMPUTE_BUDGET_PROGRAM = address('ComputeBudget111111111111111111111111111111')
+const ASSOCIATED_TOKEN_PROGRAM = address('ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL')
+
+/** The token account a payment to `owner` lands in: the app pays to the associated one (execute-payment.ts). */
+export async function associatedTokenAccount(owner: string, mint: string): Promise<Address> {
+  const encoder = getAddressEncoder()
+  const [account] = await getProgramDerivedAddress({
+    programAddress: ASSOCIATED_TOKEN_PROGRAM,
+    seeds: [encoder.encode(address(owner)), encoder.encode(TOKEN_PROGRAM), encoder.encode(address(mint))],
+  })
+  return account
+}
 
 /** A transfer is 150 compute units and TransferChecked about 6 000; both with room to spare. */
 export const REFUND_COMPUTE_UNITS = { sol: 3_000, token: 20_000 } as const
@@ -148,6 +165,8 @@ export type HoldReason =
   | 'daily_limit'
   | 'sender_limit'
   | 'low_balance'
+  /** A payment in practice money: nothing of value to send back. */
+  | 'practice'
 
 export type RefundPlan =
   | { ok: false; reason: HoldReason }
@@ -665,8 +684,37 @@ export function createRefunder(options: RefunderOptions) {
     return { status: 'unknown' }
   }
 
+  /** Mia's SOL, in lamports; null when the answer is not a whole number. */
+  async function solBalance(network: Network): Promise<bigint | null> {
+    const sol = (await rpc('getBalance', [signer.address, { commitment: 'confirmed' }], network)) as { value?: unknown }
+    return whole(sol.value)
+  }
+
+  /** Her token accounts seen open, by network and mint: only she could close one, and she never does. */
+  const openAccounts = new Set<string>()
+
+  /**
+   * Whether Mia's account for `currency` is open. If it is not, the app opens it on the way and the
+   * payer pays its rent, more than the payment, which no refund gives back. SOL needs no account.
+   */
+  async function accountOpen(currency: PayCurrency, network: Network): Promise<boolean> {
+    if (currency === 'SOL') return true
+    const mint = mintOf(network === 'mainnet' ? 'mainnet-beta' : 'devnet', currency)
+    if (!mint) return false
+    const key = `${network} ${mint}`
+    if (openAccounts.has(key)) return true
+    const account = await associatedTokenAccount(signer.address, mint)
+    const info = (await rpc('getAccountInfo', [account, { commitment: 'confirmed', encoding: 'base64' }], network)) as {
+      value?: { owner?: unknown } | null
+    }
+    const open = info.value?.owner === TOKEN_PROGRAM
+    if (open) openAccounts.add(key)
+    return open
+  }
+
   async function attempt(signature: string, request: PayRequestFields, found: PaidTransaction): Promise<RefundOutcome> {
     if (request.recipient !== signer.address) return { reason: 'sender', status: 'held' }
+    if (!rules.networks.includes(networkOf(request.cluster))) return { reason: 'practice', status: 'held' }
     const plan = refundPlan(found, request)
     if (!plan.ok) return { reason: plan.reason, status: 'held' }
     const payment = keyed('payment', signature)
@@ -699,8 +747,7 @@ export function createRefunder(options: RefunderOptions) {
     if ((today.senders.get(sender) ?? 0) >= rules.senderDailyCount) return held('sender_limit')
 
     const fee = refundFee(plan.kind, rules.computeUnitPrice)
-    const sol = (await rpc('getBalance', [signer.address, { commitment: 'confirmed' }], network)) as { value?: unknown }
-    const balance = whole(sol.value)
+    const balance = await solBalance(network)
     if (balance === null || balance < rules.floorLamports + fee + (plan.kind === 'sol' ? plan.units : 0n)) {
       return held('low_balance')
     }
@@ -757,5 +804,37 @@ export function createRefunder(options: RefunderOptions) {
       queue = run.catch(() => undefined)
       return run
     },
+
+    /**
+     * Whether a payment of `units` of `currency` made now on `network` could be sent back whole:
+     * refunds are made there, the amount is within one refund, today's totals have room, her SOL
+     * pays the refund's fee above the floor, and her account for the token is open. Mia asks for
+     * real money only when this holds (money.ts). The per-sender limit cannot be known before the
+     * payment; money.ts keeps it per conversation.
+     */
+    async room(currency: PayCurrency, units: bigint, network: Network): Promise<boolean> {
+      if (!rules.networks.includes(network) || units <= 0n || units > rules.maxUnits[currency]) return false
+      const today = ledger.day(utcDay(now()))
+      if (today.count >= rules.dailyCount) return false
+      if ((today.units.get(currency) ?? 0n) + units > rules.dailyUnits[currency]) return false
+      const balance = await solBalance(network)
+      const fee = refundFee(currency === 'SOL' ? 'sol' : 'token', rules.computeUnitPrice)
+      if (balance === null || balance < rules.floorLamports + fee) return false
+      return accountOpen(currency, network)
+    },
+
+    /**
+     * 'low' once her wallet on `network` needs a top-up: her SOL would not pay a full day of refunds
+     * at the limit above the floor, or her account for `currency` is not open yet. The sign comes
+     * well before a refund is held for want of SOL.
+     */
+    async funds(network: Network, currency: PayCurrency): Promise<'ok' | 'low'> {
+      const balance = await solBalance(network)
+      const day = rules.floorLamports + BigInt(rules.dailyCount) * refundFee('token', rules.computeUnitPrice)
+      if (balance === null || balance < day) return 'low'
+      return (await accountOpen(currency, network)) ? 'ok' : 'low'
+    },
   }
 }
+
+export type Refunder = ReturnType<typeof createRefunder>

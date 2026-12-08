@@ -498,8 +498,19 @@ describe('Lunko Edge · name reservations on the site', () => {
     assert.equal(code.url, `https://lunko.app/move#${code.code}`)
     assert.match(code.watch, /^[A-Za-z0-9_-]{16}$/)
     assert.equal(Date.parse(code.expiresAt) - clock, 120_000)
-    const handoff = `${edge.base}/reservations/handoff/${code.watch}`
-    assert.deepEqual(await json(await fetch(handoff)), { state: 'waiting', usedAt: null, device: null, expiresAt: code.expiresAt })
+    const byPath = `${edge.base}/reservations/handoff/${code.watch}`
+    // Every look below is asked twice: by path and with the watch token in a JSON body; they must agree.
+    const watch = async () => {
+      const answer = await json(await fetch(byPath))
+      assert.deepEqual(await json(await post(`${edge.base}/reservations/handoff`, { watch: code.watch })), answer)
+      return answer
+    }
+    assert.deepEqual(await watch(), { state: 'waiting', usedAt: null, device: null, expiresAt: code.expiresAt })
+    for (const body of [{}, { watch: 'w4tch' }, { watch: `${code.watch}x` }, null]) {
+      const unknown = await post(`${edge.base}/reservations/handoff`, body)
+      assert.equal(unknown.status, 404, JSON.stringify(body))
+      assert.equal((await json(unknown)).error, 'not_found')
+    }
     const early = await confirmMove(edge, await keyProof(edge, key, 'transfer_confirm'), code.watch)
     assert.equal(early.status, 409)
     assert.equal((await json(early)).error, 'not_scanned')
@@ -516,7 +527,7 @@ describe('Lunko Edge · name reservations on the site', () => {
       device: deviceTagOf(device),
       expiresAt: new Date(clock + 120_000).toISOString(),
     })
-    const shown = await json(await fetch(handoff))
+    const shown = await watch()
     assert.equal(shown.state, 'confirm')
     assert.equal(shown.device, deviceTagOf(device))
     assert.equal((await transfer(edge, device, byCode)).status, 202, 'the phone asks again and still waits')
@@ -548,7 +559,7 @@ describe('Lunko Edge · name reservations on the site', () => {
     const moved = await transfer(edge, device, byCode)
     assert.equal(moved.status, 200)
     assert.deepEqual(await json(moved), { handle: 'bohdan_p', memberNo: answer.memberNo, founder: true, status: 'transferred' })
-    const watched = await json(await fetch(handoff))
+    const watched = await watch()
     assert.equal(watched.state, 'used')
     assert.equal(watched.device, deviceTagOf(device))
     assert.match(watched.usedAt, ISO)
@@ -1823,6 +1834,7 @@ describe('Lunko Edge · the reservation switch', () => {
     ['POST', '/reservations/backup-key'],
     ['POST', '/reservations/transfer-code'],
     ['GET', '/reservations/handoff/w4tch'],
+    ['POST', '/reservations/handoff'],
     ['POST', '/reservations/transfer'],
     ['POST', '/reservations/transfer/confirm'],
     ['GET', '/cards/c4rd'],

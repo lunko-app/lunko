@@ -102,7 +102,12 @@ describe('Lunko Edge', () => {
       ['Data provided by CoinGecko', 'On-chain data provided by GeckoTerminal'],
     )
     const tokenCall = edge.upstream.calls.find((call) => call.url.includes(`/onchain/networks/solana/tokens/${MINT}?`))
-    assert.ok(tokenCall?.url.endsWith('include=top_pools'), 'the token comes with its largest pools')
+    // The largest pools, each with the balance and dollar liquidity of both sides: the app counts money
+    // by the side of SOL, USDC or USDT, as a look-alike pool inflates the token's own side.
+    assert.ok(
+      tokenCall?.url.endsWith(`/tokens/${MINT}?include=top_pools&include_composition=true`),
+      'the token comes with its largest pools and their composition',
+    )
   })
 
   it('serves holders and issuer rights by address, with both attributions', async () => {

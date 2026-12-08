@@ -141,6 +141,25 @@ describe('Lunko Edge · @names and messaging tokens', () => {
     assert.equal((await fetch(`${edge.base}/names/%D0%BE%D0%BB%D1%8F`)).status, 400)
   })
 
+  it('answers the same from a JSON body, so the name stays out of request logs', async () => {
+    for (const name of ['oksana_k', 'lunko_fan', 'abc', 'support_ua']) {
+      const byPath = await fetch(`${edge.base}/names/${name}`)
+      const byBody = await post(`${edge.base}/names/check`, { handle: name })
+      assert.equal(byBody.status, byPath.status, name)
+      assert.deepEqual(await json(byBody), await json(byPath), name)
+    }
+    // The name as a person types it.
+    assert.deepEqual(await json(await post(`${edge.base}/names/check`, { handle: '@Oksana_K' })), {
+      handle: 'oksana_k',
+      available: true,
+    })
+    for (const body of [{}, { handle: 42 }, null, 'oksana_k']) {
+      assert.equal((await post(`${edge.base}/names/check`, body)).status, 400, JSON.stringify(body))
+    }
+    const notJson = await fetch(`${edge.base}/names/check`, { body: 'handle=oksana_k', method: 'POST' })
+    assert.equal(notJson.status, 415)
+  })
+
   it('claims a name once, first come first served', async () => {
     const oksana = newDevice()
     const response = await claim(edge.base, oksana, 'oksana_k')

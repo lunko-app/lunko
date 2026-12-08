@@ -95,13 +95,32 @@ export class CoinGeckoClient {
 
   /**
    * On-chain token data on Solana, identified by mint address (never by ticker): price, supply,
-   * total liquidity and 24-hour volume, with its largest pools (P-17).
+   * total liquidity and 24-hour volume, with its largest pools (P-17). Each pool comes with its
+   * composition (the balance and dollar liquidity of each side): `total_reserve_in_usd` is the
+   * token's own side only, which a pool of a look-alike token inflates, so the app counts money by
+   * the side of SOL, USDC or USDT. The provider takes the composition only with `include=top_pools`.
    */
   solanaToken(address: string): Promise<MarketResult<unknown>> {
-    return this.request(`/onchain/networks/solana/tokens/${address}`, { include: 'top_pools' }, TTL_MS.tokenInfo, [
-      ATTRIBUTION.coingecko,
-      ATTRIBUTION.geckoterminal,
-    ])
+    return this.request(
+      `/onchain/networks/solana/tokens/${address}`,
+      { include: 'top_pools', include_composition: 'true' },
+      TTL_MS.tokenInfo,
+      [ATTRIBUTION.coingecko, ATTRIBUTION.geckoterminal],
+    )
+  }
+
+  /**
+   * One provider page (up to 20) of a token's pools, by 24-hour volume: the default order puts pools
+   * of look-alike tokens with fake liquidity on top. Nothing is filtered here: the token can be the
+   * base or the quote of a pool (a stablecoin is almost always the quote), and the app picks (P-17).
+   */
+  solanaTokenPools(address: string): Promise<MarketResult<unknown>> {
+    return this.request(
+      `/onchain/networks/solana/tokens/${address}/pools`,
+      { include: 'dex', page: '1', sort: 'h24_volume_usd_desc' },
+      TTL_MS.pools,
+      [ATTRIBUTION.coingecko, ATTRIBUTION.geckoterminal],
+    )
   }
 
   /** Holders (count and distribution), issuer rights and GT Score of a Solana token (P-17, A-11). */
@@ -133,11 +152,14 @@ export class CoinGeckoClient {
     ])
   }
 
-  /** Several Solana pools at once: the locked share of their liquidity and their exchange names (P-17). */
+  /**
+   * Several Solana pools at once: the locked share of their liquidity, their exchange names and their
+   * composition (the balance and dollar liquidity of each side), P-17.
+   */
   solanaPools(addresses: string[]): Promise<MarketResult<unknown>> {
     return this.request(
       `/onchain/networks/solana/pools/multi/${addresses.join(',')}`,
-      { include: 'dex' },
+      { include: 'dex', include_composition: 'true' },
       TTL_MS.poolLocks,
       [ATTRIBUTION.coingecko, ATTRIBUTION.geckoterminal],
     )

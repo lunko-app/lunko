@@ -122,6 +122,26 @@ describe('Lunko Edge · wallet binding and the Seeker badge', () => {
     assert.equal((await ask('olena_k', { address: wallet.address, pad: 'x'.repeat(200) })).status, 413)
     const plain = await fetch(`${base}/names/olena_k/wallet`, { body: wallet.address, method: 'POST' })
     assert.equal(plain.status, 415)
+
+    // And with the name in the body too: neither the name nor the address sits in a request log.
+    const askBody = (body: unknown) => post(`${base}/names/wallet`, body)
+    assert.deepEqual(await json(await askBody({ handle: 'olena_k', address: wallet.address })), { bound: true, handle: 'olena_k' })
+    assert.deepEqual(await json(await askBody({ handle: '@Olena_K', address: wallet.address })), { bound: true, handle: 'olena_k' })
+    assert.deepEqual(await json(await askBody({ handle: 'olena_k', address: newKeys().address })), { bound: false, handle: 'olena_k' })
+    assert.deepEqual(await json(await askBody({ handle: 'nobody_here', address: wallet.address })), { bound: false, handle: 'nobody_here' })
+    for (const [body, error] of [
+      [{ address: wallet.address }, 'invalid_handle'],
+      [{ handle: 'olena_k' }, 'invalid_address'],
+      [{ handle: 'olena_k', address: 'not-an-address' }, 'invalid_address'],
+      [null, 'invalid_handle'],
+      [[wallet.address], 'invalid_handle'],
+    ] as const) {
+      const refused = await askBody(body)
+      assert.equal(refused.status, 400, JSON.stringify(body))
+      assert.equal((await json(refused)).error, error, JSON.stringify(body))
+    }
+    assert.equal((await askBody({ handle: 'olena_k', address: wallet.address, pad: 'x'.repeat(200) })).status, 413)
+    assert.equal((await fetch(`${base}/names/wallet`, { body: 'olena_k', method: 'POST' })).status, 415)
   })
 
   it('refuses a binding without a @name or with a device signature over another address', async () => {
@@ -145,8 +165,14 @@ describe('Lunko Edge · wallet binding and the Seeker badge', () => {
     const wallet = newKeys()
     await claim(device, 'iryna_s')
     await bind(device, wallet)
+    // Every answer below is asked twice: by path and with the name in a JSON body; they must agree.
+    const seekerOf = async (handle: string) => {
+      const byPath = await json(await fetch(`${base}/names/${handle}/seeker`))
+      assert.deepEqual(await json(await post(`${base}/names/seeker`, { handle })), byPath, handle)
+      return byPath
+    }
 
-    assert.equal((await json(await fetch(`${base}/names/iryna_s/seeker`))).seeker, false, 'no tap yet')
+    assert.equal((await seekerOf('iryna_s')).seeker, false, 'no tap yet')
     assert.equal((await json(await badge(device, true))).reason, 'no_token')
 
     const mint = newKeys().address
@@ -155,7 +181,7 @@ describe('Lunko Edge · wallet binding and the Seeker badge', () => {
     const shown = await json(await badge(device, true))
     assert.equal(shown.seeker, true)
     assert.equal(shown.skr, null)
-    assert.equal((await json(await fetch(`${base}/names/iryna_s/seeker`))).seeker, true)
+    assert.equal((await seekerOf('iryna_s')).seeker, true)
 
     // Another account with the same wallet cannot show the same token.
     const twin = newKeys()
@@ -166,9 +192,13 @@ describe('Lunko Edge · wallet binding and the Seeker badge', () => {
     // The token leaves the wallet: after the cache minute the badge goes and the mint is freed.
     chain.holdings.set(wallet.address, [])
     clock += 61_000
-    assert.equal((await json(await fetch(`${base}/names/iryna_s/seeker`))).seeker, false)
+    assert.equal((await seekerOf('iryna_s')).seeker, false)
     chain.holdings.set(wallet.address, [mint])
     assert.equal((await json(await badge(twin, true))).seeker, true)
+    assert.equal((await seekerOf('nobody_here')).seeker, false)
+    for (const body of [{}, { handle: 'ab' }, null]) {
+      assert.equal((await post(`${base}/names/seeker`, body)).status, 400, JSON.stringify(body))
+    }
   })
 
   it('lets our own service claim its reserved name and bind its wallet', async () => {

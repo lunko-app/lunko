@@ -15,6 +15,33 @@ const MINT = 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263'
 const POOL_A = 'Poo1AaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaA'
 const POOL_B = 'Poo1BbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbB'
 
+// One page of a token's pools: the token is the base of one pool and the quote of the other.
+const POOLS_PAGE = {
+  data: [
+    {
+      id: `solana_${POOL_A}`,
+      type: 'pool',
+      attributes: { name: 'BONK / SOL', reserve_in_usd: '1200000.5', volume_usd: { h24: '830000.1' } },
+      relationships: {
+        base_token: { data: { id: `solana_${MINT}`, type: 'token' } },
+        quote_token: { data: { id: 'solana_So11111111111111111111111111111111111111112', type: 'token' } },
+        dex: { data: { id: 'orca', type: 'dex' } },
+      },
+    },
+    {
+      id: `solana_${POOL_B}`,
+      type: 'pool',
+      attributes: { name: 'MEME / BONK', reserve_in_usd: '0', volume_usd: { h24: '12.0' } },
+      relationships: {
+        base_token: { data: { id: 'solana_Meme1111111111111111111111111111111111111', type: 'token' } },
+        quote_token: { data: { id: `solana_${MINT}`, type: 'token' } },
+        dex: { data: { id: 'pump-fun', type: 'dex' } },
+      },
+    },
+  ],
+  included: [{ id: 'orca', type: 'dex', attributes: { name: 'Orca' } }],
+}
+
 interface Call {
   url: string
   headers: Record<string, string>
@@ -25,7 +52,9 @@ async function startEdge() {
   const fetchImpl = (async (input: string | URL | Request, init?: RequestInit) => {
     const url = String(input)
     calls.push({ url, headers: (init?.headers ?? {}) as Record<string, string> })
-    const body = url.includes('/top_holders')
+    const body = url.includes(`/tokens/${MINT}/pools?`)
+      ? POOLS_PAGE
+      : url.includes('/top_holders')
       ? { data: { id: `solana_${MINT}`, type: 'top_holder', attributes: { holders: [] } } }
       : url.includes('/holders_chart')
         ? { data: { attributes: { token_holders_list: [['2026-12-06T00:00:00.000Z', 1015134]] } } }
@@ -95,17 +124,45 @@ describe('Lunko Edge · Living Card details', () => {
     assert.equal((await fetch(`${edge.base}/market/token/solana/BONK/holders-chart?days=7`)).status, 400)
   })
 
-  it('serves lock data for 1–30 pools, addresses kept exactly as written, with exchange names', async () => {
+  it('serves lock data for 1–30 pools, addresses kept exactly as written, with exchange names and composition', async () => {
     const response = await fetch(`${edge.base}/market/pools/solana/multi?addresses=${POOL_B},${POOL_A},${POOL_B}`)
     assert.equal(response.status, 200)
     assert.equal(
       edge.calls.at(-1)?.url,
-      `https://pro-api.coingecko.com/api/v3/onchain/networks/solana/pools/multi/${POOL_A},${POOL_B}?include=dex`,
+      `https://pro-api.coingecko.com/api/v3/onchain/networks/solana/pools/multi/${POOL_A},${POOL_B}?include=dex&include_composition=true`,
     )
     assert.deepEqual(
       (await json(response)).attribution.map((line: { text: string }) => line.text),
       ATTRIBUTION,
     )
+  })
+
+  it("serves one page of a token's pools by 24-hour volume, unfiltered, with both attributions", async () => {
+    for (const address of ['BONK', '0x6b175474e89094c44da98b954eedeac495271d0f', `${MINT}0`]) {
+      const response = await fetch(`${edge.base}/market/token/solana/${address}/pools`)
+      assert.equal(response.status, 400, address)
+      assert.equal((await json(response)).error, 'invalid_address')
+    }
+    const before = edge.calls.length
+    const first = await json(await fetch(`${edge.base}/market/token/solana/${MINT}/pools`))
+    const second = await json(await fetch(`${edge.base}/market/token/solana/${MINT}/pools`))
+    assert.equal(edge.calls.length - before, 1)
+    const call = edge.calls.at(-1)
+    assert.equal(
+      call?.url,
+      `https://pro-api.coingecko.com/api/v3/onchain/networks/solana/tokens/${MINT}/pools?include=dex&page=1&sort=h24_volume_usd_desc`,
+    )
+    assert.equal(call?.headers['x-cg-pro-api-key'], FAKE_KEY)
+    // The provider's answer comes back as it is: the pool where the token is the quote stays.
+    assert.deepEqual(first.data, POOLS_PAGE)
+    assert.deepEqual(
+      first.attribution.map((line: { text: string }) => line.text),
+      ATTRIBUTION,
+    )
+    assert.match(first.asOf, /^\d{4}-\d{2}-\d{2}T/)
+    assert.equal(first.cache, 'miss')
+    assert.equal(second.cache, 'hit')
+    assert.equal(second.asOf, first.asOf)
   })
 
   it('refuses a missing, malformed or too long pool list', async () => {
@@ -125,6 +182,7 @@ describe('Lunko Edge · Living Card details', () => {
     assert.ok(edge.logs.some((line) => line.includes('/market/token/solana/:address/holders ')))
     assert.ok(edge.logs.some((line) => line.includes('/market/token/solana/:address/holders-chart ')))
     assert.ok(edge.logs.some((line) => line.includes('/market/pools/solana/multi ')))
+    assert.ok(edge.logs.some((line) => line.includes('/market/token/solana/:address/pools ')))
     for (const address of [MINT, POOL_A, POOL_B]) {
       assert.ok(edge.logs.every((line) => !line.includes(address)))
     }
@@ -211,6 +269,27 @@ describe('Lunko Edge · market provider failures', () => {
       const later = await fetch(`${edge.base}/market/token/solana/${MINT}/holders`)
       assert.equal(later.status, 200)
       assert.equal(edge.state.calls, calls + 1)
+    } finally {
+      edge.server.close()
+    }
+  })
+
+  it("keeps a token's pools for ten minutes and answers no_data when the provider has none", async () => {
+    const edge = await startFailing()
+    try {
+      const pools = `${edge.base}/market/token/solana/${MINT}/pools`
+      assert.equal((await fetch(pools)).status, 200)
+      const calls = edge.state.calls
+      edge.advance(10 * 60_000 - 1)
+      assert.equal((await json(await fetch(pools))).cache, 'hit')
+      assert.equal(edge.state.calls, calls)
+      edge.advance(2)
+      assert.equal((await json(await fetch(pools))).cache, 'miss')
+      assert.equal(edge.state.calls, calls + 1)
+      edge.state.status = 404
+      const missing = await fetch(`${edge.base}/market/token/solana/${POOL_A}/pools`)
+      assert.equal(missing.status, 404)
+      assert.equal((await json(missing)).error, 'no_data')
     } finally {
       edge.server.close()
     }

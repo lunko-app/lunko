@@ -10,7 +10,21 @@ This file is the contract. A route is described here before it is built, and the
 
 One line per change, newest first.
 
-- 2026-12-08 · v0.3.3 · `POST /inbox/bind` and `POST /names/:handle/inbox` (see «@name ↔ inbox»): a
+- 2026-12-08 · v0.3.3 · Pools come with their composition (`include_composition=true`: the balance
+  and dollar liquidity of each side) on `GET /market/token/solana/:mint` and
+  `GET /market/pools/solana/multi`. `total_reserve_in_usd` is the token's own side, which a pool of a
+  look-alike token inflates; money counts by the side of SOL, USDC or USDT. Take the pools from
+  `/pools` (by volume) and their composition from `/pools/multi`: the token's own three top pools are
+  look-alikes for USDC and SOL (08.12: $27 thousand of money side for USDC there, $32 million so).
+- 2026-12-08 · v0.3.3 · Lookups carry the name in a JSON body (see Conventions, Lookups): the hosting
+  provider's request log kept `/names/<name>/…` beside the caller's address. New `POST /names/check`,
+  `/names/wallet`, `/names/seeker`, `/reservations/handoff`, each with the answer of its path form;
+  the inbox check is `POST /names/inbox` from the start (`POST /names/:handle/inbox` never shipped).
+  The path forms stay until the app, Mia and the site move.
+- 2026-12-08 · v0.3.3 · `GET /market/token/solana/:mint/pools`: one provider page (up to 20) of a
+  token's pools by 24-hour volume, unfiltered, for the Living Card's "Details". The default order of
+  the provider put pools of look-alike tokens with billions of fake liquidity on top for USDC and SOL.
+- 2026-12-08 · v0.3.3 · `POST /inbox/bind` and `POST /names/inbox` (see «@name ↔ inbox»): a
   @name is linked to the XMTP inbox whose identity key the same phone holds, and an account asks only
   "is this inbox @name's?", counted per account. New tables `edge.inboxes` and `edge.inbox_nonces`
   (`sql/pending/inbox-bindings.sql`); `/health` names the inbox store. New dependencies `@noble/curves`
@@ -117,6 +131,7 @@ One line per change, newest first.
 | Rate limit | 120 requests per minute per client address on every route (`RATE_LIMIT_PER_MINUTE`), counted in memory per instance; `429 rate_limited` with `retry-after` in seconds. Some routes add their own limit below |
 | CORS | Only `https://lunko.app` and the site's local addresses `http://127.0.0.1:4180`, `:4181`, `:5180` and the same ports on `localhost` (`CORS_ORIGINS`). Preflight `OPTIONS` from another origin gets `403 origin_not_allowed`. The app sends no `Origin` and is not affected |
 | Logs | One line per request: method, route template, status, time. Never a @name, a key, an address, a code, a message text or a body |
+| Lookups | A @name, an address, an inbox or a watch token goes in a JSON body, never in a path or a query: the hosting provider's request log keeps the path and the query beside the caller's address, and would show who looks up whom. Each such route is a `POST`; the older path forms below stay only until the app, Mia and the site send the `POST`, then go. A public card (`GET /cards/:code`) is a link made to be shared and stays |
 | Signing | Edge never signs a transaction and never holds funds or keys of people. Every money transaction is signed by the person's wallet |
 
 ### Proofs
@@ -183,12 +198,13 @@ Lists, trending and search return items of one shape:
 | `GET /market/search?q=` | Search coins, Solana tokens by mint, and stocks by ticker | 10 min |
 | `GET /market/coin/:id` | Asset page of a CoinGecko coin | 2 min |
 | `GET /market/coin/:id/chart?days=` | Price, volume and market-cap chart of a coin | 5 min – 6 h |
-| `GET /market/token/solana/:mint` | On-chain token: price, supply, liquidity, 24 h volume, largest pools (raw provider `data`) | 10 min |
+| `GET /market/token/solana/:mint` | On-chain token: price, supply, liquidity, 24 h volume, largest pools with their composition (raw provider `data`) | 10 min |
 | `GET /market/token/solana/:mint/info` | Holders count and distribution, issuer rights, GT Score (raw provider `data`) | 10 min |
+| `GET /market/token/solana/:mint/pools` | Up to 20 pools of the token by 24 h volume, unfiltered (raw provider `data`) | 10 min |
 | `GET /market/token/solana/:mint/holders` | Up to 40 largest holders with exchange and protocol labels (raw provider `data`, beta) | 1 h |
 | `GET /market/token/solana/:mint/holders-chart?days=7\|30\|max` | Number of holders over time (raw provider `data`, beta); default 7 | 1 h |
 | `GET /market/token/solana/:mint/chart?range=` | Price candles of a token from its pools | 5 min – 6 h |
-| `GET /market/pools/solana/multi?addresses=` | Up to 30 pools: locked liquidity share and exchange (raw provider `data`) | 1 h |
+| `GET /market/pools/solana/multi?addresses=` | Up to 30 pools: locked liquidity share, exchange and composition (raw provider `data`) | 1 h |
 
 #### `GET /market/list`
 
@@ -244,6 +260,23 @@ Unknown numbers are `null`. Currencies: `usd`, `eur`, `uah`.
 `{ "days", "prices": [[ms, usd]], "volumes": [[ms, usd]], "marketCaps": [[ms, usd]] }`, oldest first.
 Points are 5 minutes apart for one day, hourly up to 90 days, daily beyond. Cache: 5 min (1 day),
 15 min (7), 1 h (30), 6 h (longer).
+
+#### `GET /market/token/solana/:mint/pools`
+
+One provider page of the token's pools, asked with `sort=h24_volume_usd_desc&include=dex&page=1`.
+The provider's default order (liquidity and volume together) puts pools of look-alike tokens with
+fake liquidity first: MONERO / USDC at $5.9 billion, made a few days earlier. `data` is the
+provider's answer unchanged: `data` (pools, the same record as the pools `included` with the
+token: `attributes.name`, `reserve_in_usd`, `volume_usd.h24`, `transactions.h24`,
+`pool_created_at`, `price_change_percentage.h24`) and `included` (exchange names).
+
+Edge does not filter. The token can be the base or the quote of a pool, `relationships.base_token`
+and `quote_token` say which: a stablecoin is almost never the base (USDC on 08.12: base in 0 of 20,
+SOL 4, WIF 9), so "only pools where the token is the base" would leave USDC with nothing. The app
+picks: pools where the token is the base, or else those where it is the quote; the 24-hour change
+only from a pool where it is the base (`price_change_percentage` is the base token's); no pool
+without liquidity. Errors: `400 invalid_address`, `404 no_data`. The total liquidity for the risk
+signals still comes from `total_reserve_in_usd` of `GET /market/token/solana/:mint`.
 
 #### `GET /market/token/solana/:mint/chart?range=`
 
@@ -306,13 +339,13 @@ rules).
   first wave (wave 1) opens; after that, such a name is reserved like any other. Until the date the
   first wave opens is known, `SKR_HOLD_UNTIL` stays unset and the hold does not end; then it is set
   to that date plus 30 days. The hold does not follow the reservation switch: with reservations
-  off, `GET /names/:handle` still answers `held_for_skr` and `POST /names` `409 held_for_skr`, and
+  off, `POST /names/check` still answers `held_for_skr` and `POST /names` `409 held_for_skr`, and
   as the owner's sign-in comes from `POST /seeker/challenge`, a reservation route, nobody takes such
   a name until reservations are on. A name reserved before such a `.skr` existed stays with its
   owner, and a key claiming again the name it already holds gets `200 already_yours` without the
   `.skr` check.
 - When mainnet cannot be read for the `.skr` check (an error, or no answer within 5 s),
-  `GET /names/:handle`, `POST /names` and `POST /reservations` answer `503 name_check_unavailable`
+  `POST /names/check`, `POST /names` and `POST /reservations` answer `503 name_check_unavailable`
   with `retry-after: 60`: the app and the site say "try again in a minute", and Edge does not look
   the name up again before then. `POST /reservations` looks at the hold before it spends the
   proof-of-work and the key challenge, so such an answer costs the visitor none of them.
@@ -380,7 +413,8 @@ another action).
 
 | Route | Proof | Answer |
 |---|---|---|
-| `GET /names/:handle` | — | Is the name free? |
+| `POST /names/check` | — | Is the name free? |
+| `GET /names/:handle` | — | The same, by path: goes once the app and the site send `POST /names/check` |
 | `GET /reservations/pow` | — | Proof-of-work challenge |
 | `POST /reservations/passkey/options` | — | Options to create a passkey |
 | `POST /reservations/passkey/challenge` | — | Options to use a passkey for one action |
@@ -389,14 +423,16 @@ another action).
 | `POST /reservations/delete` | key or passkey, fresh | Delete; the name is free at once |
 | `POST /reservations/backup-key` | fresh passkey, plus the backup key's signature | Add, replace or remove the backup Name Key of a passkey reservation |
 | `POST /reservations/transfer-code` | key or fresh passkey | One-time QR code to move the name, 2 minutes |
-| `GET /reservations/handoff/:watch` | — | What became of the QR? |
+| `POST /reservations/handoff` | — | What became of the QR? |
+| `GET /reservations/handoff/:watch` | — | The same, by path: goes once the site sends `POST /reservations/handoff` |
 | `POST /reservations/transfer` | key, passkey or transfer code, plus the device signature | Move the name to the device key (by code: once the page confirms) |
 | `POST /reservations/transfer/confirm` | key or passkey | The page confirms or declines the phone that scanned its QR |
 | `GET /cards/:code` | — | The public card that the person shares |
 
-#### `GET /names/:handle`
+#### `POST /names/check`
 
-`200 { "handle": "dmytro", "available": true }` or
+Body `{ "handle" }`, at most 256 bytes; the name as typed (`@Dmytro` reads as `dmytro`). `GET
+/names/:handle` answers the same. `200 { "handle": "dmytro", "available": true }` or
 `200 { "handle": "dmytro", "available": false, "reason": "taken" | "reserved" | "look_alike" | "held_for_skr" }`.
 `taken` covers both reservations and app names. `reserved` comes with the name's `group` (see the
 name rules), before the registry or mainnet is asked:
@@ -537,8 +573,10 @@ Body `{ "proof": … }` (`action: transfer_code`; a session is not enough). `201
 `{ "code": "<22 characters>", "url": "https://lunko.app/move#<code>", "expiresAt": "…", "watch": "<id>" }`.
 The QR shows `url`; the app reads the code after `#`. `409 wave_not_open`.
 
-#### `GET /reservations/handoff/:watch`
+#### `POST /reservations/handoff`
 
+Body `{ "watch" }`, at most 256 bytes; `GET /reservations/handoff/:watch` answers the same. `404
+not_found` for a watch token Edge does not know (or no longer keeps).
 `200 { "state": "waiting" | "confirm" | "used" | "declined" | "expired", "usedAt": "…",
 "device": "<8 hex>", "expiresAt": "…" }` — for the page that shows a QR (or a Telegram link).
 `waiting`: nobody scanned it yet; `confirm`: a phone scanned it and the page should ask "Is this your
@@ -644,9 +682,9 @@ Body `{ "proof": …, "wallet": { "address", "message", "signature" } }` (`actio
 For the computer: body `{ "proof": … }` (`action: seeker_code`). `201 { "code", "url":
 "https://lunko.app/seeker#<code>", "expiresAt", "watch" }`. The Seeker's browser opens `url`, the page
 asks the device wallet to sign and calls `POST /seeker/verify` with `{ "kind": "code", "code" }`.
-The computer page follows `GET /reservations/handoff/:watch`.
+The computer page follows `POST /reservations/handoff`.
 
-Accounts in the app keep their own flow: `POST /wallet/seeker-badge` and `GET /names/:handle/seeker`
+Accounts in the app keep their own flow: `POST /wallet/seeker-badge` and `POST /names/seeker`
 (below), checked again at every display.
 
 ## Telegram
@@ -673,7 +711,7 @@ whichever comes first. Never the name or the key in a link, never a message the 
 Body `{ "proof": …, "locale": "uk" | "en" }` (`action: telegram`; the language of the bot's
 messages). `201 { "url": "https://t.me/LunkoApp_bot?start=<code>", "expiresAt", "watch" }`: the link
 holds a one-time code only (30 minutes), never the name or the key. The page can follow
-`GET /reservations/handoff/:watch` (`used` once the person pressed Start). `503 telegram_not_ready`
+`POST /reservations/handoff` (`used` once the person pressed Start). `503 telegram_not_ready`
 comes before the proof is spent. A new link replaces the chat linked before.
 
 #### `POST /telegram/unlink`
@@ -882,9 +920,10 @@ invalid_identity_signature` (not 65 bytes of lowercase hex, or `v` not 27, 28, 0
 invalid_identity_signature` (no key signs this text so, or a high `s`); `400 inbox_not_yours` (the key
 that signed derives another inbox); `409 nonce_used`; `409 inbox_taken`.
 
-#### `POST /names/:handle/inbox`
+#### `POST /names/inbox`
 
-Body at most 1 KB: `{ "inboxId", "publicKey", "nonce", "signature" }`, the device key signing
+Body at most 1 KB: `{ "handle", "inboxId", "publicKey", "nonce", "signature" }`; the name as typed
+(`@Yulia_B` reads as `yulia_b`), and the device key signing
 
 ```text
 LUNKO inbox check v1
@@ -908,11 +947,12 @@ address's).
 | `POST /spr/:cluster/rpc`, `POST /spr/:cluster/indexer/:method`, `GET /spr/keys/proving-keys/:set/:file` | Private-ring practice money on devnet |
 | `POST /auth/challenge` | Device challenge (120 s) |
 | `POST /names` | The app claims a @name: `{ "handle", "publicKey", "nonce", "signature", "skr"? }` (`skr`: a sign-in from `POST /seeker/challenge` asked for this name with `for.kind: device`), signature over `LUNKO name claim v1\nhandle: <name>\nnonce: <nonce>`. `201`/`200 { "handle", "status": "claimed" \| "already_yours" }` (a key's own name comes back `already_yours` without the `.skr` check); `409 taken`, `reserved`, `look_alike`, `held_for_skr`, `key_has_name` (with `handle`); `503 name_check_unavailable` |
-| `POST /names/:handle/wallet` | Body `{ "address" }` (at most 256 bytes): `{ "handle", "bound": true \| false }` — never the address. `400 invalid_address` |
-| `GET /names/:handle/wallet?address=` | The same answer. Kept only until Mia and the app send the `POST`, then removed: a query sits in hosting logs |
-| `GET /names/:handle/seeker` | `{ "handle", "seeker", "skr", "checkedAt" }`, checked on mainnet within the last minute |
+| `POST /names/wallet` | Body `{ "handle", "address" }` (at most 256 bytes): `{ "handle", "bound": true \| false }` — never the address. `400 invalid_handle`, `400 invalid_address` |
+| `POST /names/:handle/wallet`, `GET /names/:handle/wallet?address=` | The same answer, with the name in the path (and the address in the query). Kept only until Mia and the app send `POST /names/wallet`, then removed |
+| `POST /names/seeker` | Body `{ "handle" }` (at most 256 bytes): `{ "handle", "seeker", "skr", "checkedAt" }`, checked on mainnet within the last minute |
+| `GET /names/:handle/seeker` | The same answer by path, until the app sends `POST /names/seeker` |
 | `POST /wallet/challenge`, `/wallet/bind`, `/wallet/unbind`, `/wallet/seeker-badge` | Wallet binding of an app account (SIWS) and its Seeker badge |
-| `POST /inbox/bind`, `POST /names/:handle/inbox` | The account's messaging inbox and the yes-or-no check of it (see «@name ↔ inbox») |
+| `POST /inbox/bind`, `POST /names/inbox` | The account's messaging inbox and the yes-or-no check of it (see «@name ↔ inbox») |
 | `POST /auth/messaging-token`, `GET /.well-known/jwks.json` | Messaging-server tokens for accounts with a @name |
 
 ## Configuration

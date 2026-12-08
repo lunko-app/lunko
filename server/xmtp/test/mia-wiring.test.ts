@@ -135,3 +135,88 @@ describe("Mia's log of a failed answer", () => {
     assert.ok(imported.includes('failureName'))
   })
 })
+
+describe("Mia's script is wired in mia.ts", () => {
+  it('sends no text of her own: every message is a line of script.ts or a link', () => {
+    const sent = callsOf('conversation.sendText')
+    assert.ok(sent.length >= 10)
+    for (const call of sent) {
+      const argument = call.arguments[0]
+      assert.ok(argument, text(call))
+      assert.match(
+        text(argument),
+        /^(?:(?:said|lines)(?:\.[a-zA-Z]+|\[.+\])(?:\(.+\))?|ASSET_LINK|REQUEST_LINK|requestLink\(request, walletKey\))$/,
+        text(call),
+      )
+    }
+  })
+
+  it('greets never in the reader’s language: the app’s greeting names it, else the conversation keeps hers, else English', () => {
+    const chosen = every(ts.isVariableDeclaration).filter((declaration) => declaration.name.getText(source) === 'lines')
+    assert.equal(chosen.length, 1)
+    assert.equal(text(chosen[0]?.initializer as ts.Node), "SCRIPTS[writesFor(helloReader(text)) ?? spoken ?? 'en']")
+    const kept = every(ts.isVariableDeclaration).filter((declaration) => declaration.name.getText(source) === 'said')
+    assert.equal(kept.length, 1)
+    assert.equal(text(kept[0]?.initializer as ts.Node), "SCRIPTS[spoken ?? 'en']")
+    const spoken = every(ts.isVariableDeclaration).filter((declaration) => declaration.name.getText(source) === 'spoken')
+    assert.equal(spoken.length, 1)
+    assert.equal(text(spoken[0]?.initializer as ts.Node), 'await spokenIn(conversation)')
+  })
+})
+
+describe("Mia's money is wired in mia.ts", () => {
+  it('asks for money only through chooseMoney: her one request takes its amount, network and currency from the ask', () => {
+    const chosen = every(ts.isVariableDeclaration).filter(
+      (declaration) => declaration.initializer && text(declaration.initializer).startsWith('await chooseMoney('),
+    )
+    assert.equal(chosen.length, 1)
+    const binding = chosen[0]?.name
+    assert.ok(binding && ts.isObjectBindingPattern(binding))
+    assert.ok(binding.elements.some((element) => element.name.getText(source) === 'ask'))
+    const made = callsOf('newRequest')
+    assert.equal(made.length, 1, 'one place makes a request')
+    const fields = made[0]?.arguments[0]
+    assert.ok(fields && ts.isObjectLiteralExpression(fields))
+    const value = (name: string) => {
+      const property = fields.properties.find((item) => ts.isPropertyAssignment(item) && text(item.name) === name)
+      return property && ts.isPropertyAssignment(property) ? text(property.initializer) : undefined
+    }
+    assert.equal(value('amount'), 'ask.amount')
+    assert.equal(value('cluster'), 'ask.cluster')
+    assert.equal(value('currency'), 'ask.currency')
+  })
+
+  it('hands only real money to the refunder', () => {
+    const refunds = callsOf('refunder.refund')
+    assert.equal(refunds.length, 1)
+    const call = refunds[0]
+    assert.ok(call)
+    let block: ts.Node = call
+    while (!ts.isBlock(block.parent)) block = block.parent
+    const statements = (block.parent as ts.Block).statements
+    const at = statements.findIndex((statement) => statement === block)
+    const guards = statements
+      .slice(0, at)
+      .filter((statement): statement is ts.IfStatement => ts.isIfStatement(statement))
+      .filter((statement) => text(statement.expression).includes("request.cluster !== 'mainnet-beta'"))
+    assert.equal(guards.length, 1, 'a practice payment returns before the refund')
+    assert.ok(guards[0] && ts.isReturnStatement(guards[0].thenStatement))
+  })
+
+  it('starts the health check before her client, and says she streams only once the stream is there', () => {
+    const served = callsOf('serveHealth')[0]
+    const created = callsOf('Client.create')[0]
+    assert.ok(served && created)
+    const servedAt = topLevel(served)
+    const createdAt = topLevel(created)
+    assert.ok(servedAt && createdAt && servedAt.end <= createdAt.pos, 'serveHealth first')
+    const stream = every(ts.isVariableStatement).find((statement) =>
+      text(statement).includes('client.conversations.streamAllMessages('),
+    )
+    assert.ok(stream && ts.isBlock(stream.parent))
+    const statements = stream.parent.statements
+    const at = statements.indexOf(stream)
+    assert.equal(text(statements[at + 1] as ts.Node), 'streaming = true')
+    assert.ok(statements[at + 2] && ts.isTryStatement(statements[at + 2] as ts.Node), 'right before the loop')
+  })
+})
