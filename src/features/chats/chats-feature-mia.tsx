@@ -4,6 +4,7 @@ import { StyleSheet, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { MIA_INBOX } from '@/core/config'
+import { useReaderLanguage } from '@/features/account/data-access/account-store'
 import { CHATS_COPY } from '@/features/chats/chats-copy'
 import { $cardForMia } from '@/features/chats/data-access/card-for-mia'
 import { BotPill } from '@/features/chats/ui/chat-ui-bot-pill'
@@ -23,6 +24,7 @@ import { Txt } from '@/ui/text'
 export function ChatsFeatureMia() {
   const copy = useCopy(CHATS_COPY)
   const { cluster } = useAppCluster()
+  const readerLanguage = useReaderLanguage()
   if (!MIA_INBOX) {
     return (
       <ChatFrame>
@@ -43,7 +45,7 @@ export function ChatsFeatureMia() {
           <Txt align="center" tone="secondary" variant="body">
             {copy.miaHint}
           </Txt>
-          <Button disabled={sending} onPress={() => send(botHello(cluster.id))}>
+          <Button disabled={sending} onPress={() => send(botHello(cluster.id, readerLanguage))}>
             {copy.sayHi}
           </Button>
         </View>
