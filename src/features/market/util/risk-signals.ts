@@ -66,6 +66,10 @@ interface RiskCopy {
   littleMarketData: (name: string) => string
   unknown: (labels: string) => string
   none: string
+  /** No signal, and a check had no result: the sentence says so rather than keep quiet. */
+  noneWithout: (labels: string, count: number) => string
+  /** A token the provider gives neither a name nor a symbol. */
+  unnamed: string
 }
 
 const lower = (text: string) => `${text.charAt(0).toLowerCase()}${text.slice(1)}`
@@ -142,6 +146,8 @@ const EN: RiskCopy = {
     score: 'there is no score for this token yet',
   },
   none: 'None of the checks below shows a notable risk signal.',
+  noneWithout: (labels, count) =>
+    `None of the checks below shows a notable risk signal, but the ${labels} ${count === 1 ? 'has' : 'have'} no result.`,
   // What GT Score measures is said once, under (i) of the signals (B-09); the sentence keeps the grade.
   score: (shown, level) => {
     const grade = level === 'danger' ? ': low' : level === 'caution' ? ': middling' : ''
@@ -153,6 +159,7 @@ const EN: RiskCopy = {
     danger: 'Strong risk signals',
   },
   unknown: (labels) => `Little data on ${labels}, so read the signals with care.`,
+  unnamed: 'Unnamed token',
 }
 
 /** "власник", "власники" or "власників" after a number. */
@@ -237,6 +244,8 @@ const UK: RiskCopy = {
     score: 'для цього токена ще немає оцінки',
   },
   none: 'Жодна з перевірок нижче не показує помітного сигналу ризику.',
+  noneWithout: (labels, count) =>
+    `Жодна з перевірок нижче не показує помітного сигналу ризику, а ${labels} не ${count === 1 ? 'має' : 'мають'} результату.`,
   score: (shown, level) => {
     const grade = level === 'danger' ? ' (низький)' : level === 'caution' ? ' (середній)' : ''
     return `GT Score — ${shown} зі 100${grade}`
@@ -247,6 +256,7 @@ const UK: RiskCopy = {
     danger: 'Сильні сигнали ризику',
   },
   unknown: (labels) => `Для частини перевірок мало даних (${labels}), тож читай сигнали уважно.`,
+  unnamed: 'Токен без назви',
 }
 
 const COPY: Record<UiLanguage, RiskCopy> = { en: EN, uk: UK }
@@ -456,12 +466,14 @@ const sentence = (note: string) => (note.endsWith('.') ? note : `${note}.`)
 /**
  * Two sentences for the reader, built from the same facts as the signals (templates, no AI, A-11).
  * The first gives the token's liquidity across all its pools, its trading and its holders; the
- * second names the strongest signal, or what has little data, or says no check shows a signal.
+ * second names the strongest signal, or what has little data, or says no check shows a signal (and
+ * names a check that had no result).
  */
 export function explainCard(card: TokenCardData, signals: RiskSignal[], lang: UiLanguage = 'en'): [string, string] {
   const copy = COPY[lang]
+  const title = card.name || copy.unnamed
   const name =
-    card.symbol && card.symbol.toLowerCase() !== card.name.toLowerCase() ? `${card.name} (${card.symbol})` : card.name
+    card.symbol && card.symbol.toLowerCase() !== card.name.toLowerCase() ? `${title} (${card.symbol})` : title
   const facts = [
     card.liquidityUsd === null ? null : copy.facts.liquidity(formatUsd(card.liquidityUsd, lang)),
     card.volume24hUsd === null ? null : copy.facts.volume(formatUsd(card.volume24hUsd, lang)),
@@ -472,11 +484,18 @@ export function explainCard(card: TokenCardData, signals: RiskSignal[], lang: Ui
   const measured = signals.filter((signal) => !signal.missing)
   const worst =
     measured.find((signal) => signal.level === 'danger') ?? measured.find((signal) => signal.level === 'caution')
-  // Only missing data that counts ("little data") is named; a check without a result is not counted.
+  // Missing data that counts ("little data") is named before all else. A check without a result is
+  // not counted, but a calm sentence still says it had none, so calm never reads as fully checked.
   // A label inside a sentence: "Token age" becomes "token age", "GT Score" stays as it is.
-  const unknown = signals
-    .filter((signal) => signal.missing && signal.level === 'caution')
-    .map((signal) => (/^[A-Z]{2}/.test(signal.label) ? signal.label : lower(signal.label)))
-  const second = worst ? sentence(worst.note) : unknown.length > 0 ? copy.unknown(listOf(unknown, copy.and)) : copy.none
+  const inSentence = (signal: RiskSignal) => (/^[A-Z]{2}/.test(signal.label) ? signal.label : lower(signal.label))
+  const unknown = signals.filter((signal) => signal.missing && signal.level === 'caution').map(inSentence)
+  const unchecked = signals.filter((signal) => signal.level === 'unknown').map(inSentence)
+  const second = worst
+    ? sentence(worst.note)
+    : unknown.length > 0
+      ? copy.unknown(listOf(unknown, copy.and))
+      : unchecked.length > 0
+        ? copy.noneWithout(listOf(unchecked, copy.and), unchecked.length)
+        : copy.none
   return [first, second]
 }

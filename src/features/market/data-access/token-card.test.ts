@@ -140,6 +140,67 @@ describe('Living Card data', () => {
     expect(card.holders).toEqual({ count: null, rest: null, top10: null, top11to20: null, top21to40: null })
   })
 
+  it('reads GT Score by parts, leaving out the part the provider does not explain', () => {
+    // BONK on 08.12; `creation` is left out, since token age no longer counts in the score.
+    const parts = {
+      ...info,
+      data: {
+        data: {
+          attributes: {
+            ...info.data.data.attributes,
+            gt_score_details: { creation: 100, holders: 68.75, info: 100, pool: 62.857, transaction: 80 },
+          },
+        },
+      },
+    }
+    expect(toTokenCard(MINT, token, parts).gtScoreParts).toEqual({
+      holders: 68.75,
+      info: 100,
+      pool: 62.857,
+      transaction: 80,
+    })
+    const some = {
+      ...info,
+      data: { data: { attributes: { ...info.data.data.attributes, gt_score_details: { creation: 0, pool: 54.286 } } } },
+    }
+    expect(toTokenCard(MINT, token, some).gtScoreParts).toEqual({
+      holders: null,
+      info: null,
+      pool: 54.286,
+      transaction: null,
+    })
+    const onlyCreation = {
+      ...info,
+      data: { data: { attributes: { ...info.data.data.attributes, gt_score_details: { creation: 100 } } } },
+    }
+    expect(toTokenCard(MINT, token, onlyCreation).gtScoreParts).toBeNull()
+    expect(toTokenCard(MINT, token, info).gtScoreParts).toBeNull()
+  })
+
+  it('keeps names free of any language: the symbol for a missing name, a pair for a missing pool name', () => {
+    const attributes = { ...token.data.data.attributes, name: null }
+    const pools = [
+      { ...token.data.included[0], attributes: { ...token.data.included[0].attributes, name: null } },
+      {
+        ...token.data.included[1],
+        attributes: { ...token.data.included[1].attributes, name: null },
+        relationships: {
+          ...token.data.included[1].relationships,
+          base_token: { data: { id: 'solana_So11111111111111111111111111111111111111112' } },
+        },
+      },
+    ]
+    const nameless = { ...token, data: { data: { attributes }, included: pools } }
+    const card = toTokenCard(MINT, nameless, info)
+    expect(card.name).toBe('Bonk')
+    // No side known reads as the token first; a known second side puts it second.
+    expect(card.pools.map((pool) => pool.name)).toEqual(['… / Bonk', 'Bonk / …'])
+    const bare = { ...token, data: { data: { attributes: { ...attributes, symbol: null } }, included: pools } }
+    const bareCard = toTokenCard(MINT, bare, info)
+    expect([bareCard.name, bareCard.symbol]).toEqual(['', ''])
+    expect(bareCard.pools.map((pool) => pool.name)).toEqual(['…', '…'])
+  })
+
   it('reads a flagged honeypot and an active freeze right', () => {
     const flagged = {
       ...info,

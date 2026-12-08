@@ -15,6 +15,7 @@ import {
   type PoolLock,
   type TopHolder,
 } from '@/features/market/data-access/token-details'
+import { MarketUiGtScore } from '@/features/market/ui/market-ui-gt-score'
 import { MarketUiHoldersChart } from '@/features/market/ui/market-ui-holders-chart'
 import {
   formatClock,
@@ -92,6 +93,7 @@ export function ChatUiLivingCardDetails({ card }: { card: TokenCardData }) {
         <Fact label={copy.marketCap} value={formatUsd(card.marketCapUsd, lang)} />
         <Fact label={copy.gtScore} value={formatScore(card.gtScore, lang)} />
       </View>
+      {card.gtScoreParts !== null ? <MarketUiGtScore parts={card.gtScoreParts} /> : null}
       {detailsAsOf !== null && formatClock(detailsAsOf) !== formatClock(card.asOf) ? (
         <Txt tone="tertiary" variant="footnote">
           {copy.detailsAsOf(formatClock(detailsAsOf))}
@@ -287,7 +289,7 @@ function LiquiditySection({
   const total =
     card.liquidityUsd === null
       ? noData(lang)
-      : copy.liquidityTotal(formatUsd(card.liquidityUsd, lang), card.symbol || card.name)
+      : copy.liquidityTotal(formatUsd(card.liquidityUsd, lang), card.symbol || card.name || copy.unnamedToken)
 
   return (
     <>

@@ -50,6 +50,10 @@ export interface MarketCopy {
   marketCap: string
   detailsAsOf: (time: string) => string
   gtScore: string
+  /** GT Score by parts in "Details" (P-17); what each part is lives under (i). */
+  gtScoreParts: { title: string; info: string; pool: string; transaction: string; holders: string; tokenInfo: string }
+  /** A token the provider gives neither a name nor a symbol. */
+  unnamedToken: string
 }
 
 const MONTH = { en: 'en-US', uk: 'uk-UA' } as const
@@ -62,6 +66,14 @@ const EN: MarketCopy = {
   detailsAsOf: (time) => `Holder and pool data as of ${time}`,
   distribution: { rest: 'Everyone else', top10: 'Top 10', top11to20: '11–20', top21to40: '21–40' },
   gtScore: 'GT Score',
+  gtScoreParts: {
+    holders: 'Holders',
+    info: 'GeckoTerminal rates each part from 0 to 100: the pools, the trading, the holders and the info published about the token. The total follows its own method and is not the average of the parts.',
+    pool: 'Pools',
+    title: 'GT Score by parts',
+    tokenInfo: 'Token info',
+    transaction: 'Trading',
+  },
   hideDetails: 'Hide details',
   holders: 'Holders',
   holdersChartLabel: (summary, from, to) => `Holders ${summary}: from ${from} to ${to}`,
@@ -92,7 +104,7 @@ const EN: MarketCopy = {
   calmMore: (count) => `${count} more ${count === 1 ? 'signal is' : 'signals are'} OK`,
   showFewer: 'Show fewer',
   signalsBody:
-    "Risk signals, not a verdict. Each line is one check of public market data; a check without a result is not counted. GT Score is GeckoTerminal's rating of a token's pools, trading, age, info and holders.",
+    "Risk signals, not a verdict. Each line is one check of public market data; a check without a result is not counted. GT Score is GeckoTerminal's rating of a token's pools, trading, holders and published info.",
   signalsTitle: 'What the signals mean',
   span: (range, since) =>
     range === 'max'
@@ -104,6 +116,7 @@ const EN: MarketCopy = {
   tokenAddress: 'Token address',
   tryAgain: 'Try again',
   unavailable: 'Market data is not available right now.',
+  unnamedToken: 'Unnamed token',
   volume24h: '24h volume',
   wallet: 'Wallet',
 }
@@ -125,6 +138,14 @@ const UK: MarketCopy = {
   detailsAsOf: (time) => `Дані власників і пулів станом на ${time}`,
   distribution: { rest: 'Решта', top10: 'Топ-10', top11to20: '11–20', top21to40: '21–40' },
   gtScore: 'GT Score',
+  gtScoreParts: {
+    holders: 'Власники',
+    info: 'GeckoTerminal оцінює кожну частину від 0 до 100: пули, торгівлю, власників і опубліковані дані про токен. Загальна оцінка має власний метод і не є середнім із частин.',
+    pool: 'Пули',
+    title: 'GT Score за частинами',
+    tokenInfo: 'Дані токена',
+    transaction: 'Торгівля',
+  },
   hideDetails: 'Згорнути',
   holders: 'Власники',
   holdersChartLabel: (summary, from, to) => `Власники ${summary}: від ${from} до ${to}`,
@@ -155,7 +176,7 @@ const UK: MarketCopy = {
   calmMore: (count) => `Ще ${count} ${calmUk(count)}`,
   showFewer: 'Згорнути',
   signalsBody:
-    'Сигнали ризику, а не вирок. Кожен рядок — одна перевірка відкритих даних ринку; перевірку без результату не враховано. GT Score — оцінка GeckoTerminal: пули, торгівля, вік, дані токена й власників.',
+    'Сигнали ризику, а не вирок. Кожен рядок — одна перевірка відкритих даних ринку; перевірку без результату не враховано. GT Score — оцінка GeckoTerminal: пули, торгівля, власники й опубліковані дані токена.',
   signalsTitle: 'Що означають сигнали',
   span: (range, since) =>
     range === 'max'
@@ -167,6 +188,7 @@ const UK: MarketCopy = {
   tokenAddress: 'Адреса токена',
   tryAgain: 'Спробувати ще',
   unavailable: 'Дані ринку зараз недоступні.',
+  unnamedToken: 'Токен без назви',
   volume24h: 'Обсяг за добу',
   wallet: 'Гаманець',
 }

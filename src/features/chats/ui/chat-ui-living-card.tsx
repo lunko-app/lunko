@@ -101,7 +101,7 @@ function LoadedCard({
           <View style={styles.title}>
             <View style={styles.row}>
               <Txt numberOfLines={1} style={styles.shrink} variant="title3">
-                {card.name}
+                {card.name || copy.unnamedToken}
               </Txt>
               {/* The address and the network live under (i), never on the card itself (B-09). */}
               <InfoButton

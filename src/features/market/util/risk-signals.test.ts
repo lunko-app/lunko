@@ -39,6 +39,7 @@ const calm: TokenCardData = {
   developerSharePercent: 0,
   freezeAuthority: 'renounced',
   gtScore: 75.58,
+  gtScoreParts: { holders: 68.75, info: 100, pool: 62.857, transaction: 80 },
   holders: { count: 1_015_134, rest: 38.09, top10: 40.78, top11to20: 9.77, top21to40: 11.36 },
   holdersSeenBy: '2024-10-14T00:00:00.000Z',
   honeypot: 'no',
@@ -325,10 +326,23 @@ describe('explanation (templates, two sentences)', () => {
     expect(explainCard(card, riskSignals(card))[1]).toBe(
       'Little data on GT Score and developer share, so read the signals with care.',
     )
+  })
+
+  it('says a calm card had a check without a result, rather than keep quiet about it', () => {
     const onlyHoneypot = { ...calm, honeypot: null }
+    expect(cardState(riskSignals(onlyHoneypot))).toBe('calm')
     expect(explainCard(onlyHoneypot, riskSignals(onlyHoneypot))[1]).toBe(
-      'None of the checks below shows a notable risk signal.',
+      'None of the checks below shows a notable risk signal, but the honeypot check has no result.',
     )
+    expect(explainCard(onlyHoneypot, riskSignals(onlyHoneypot, 'uk'), 'uk')[1]).toBe(
+      'Жодна з перевірок нижче не показує помітного сигналу ризику, а перевірка на пастку не має результату.',
+    )
+  })
+
+  it('names a token without a name or symbol in the reader’s language', () => {
+    const nameless = { ...calm, name: '', symbol: '' }
+    expect(explainCard(nameless, riskSignals(nameless))[0]).toMatch(/^Unnamed token has /)
+    expect(explainCard(nameless, riskSignals(nameless, 'uk'), 'uk')[0]).toMatch(/^Токен без назви: /)
   })
 
   it('prefers a measured signal to missing data', () => {

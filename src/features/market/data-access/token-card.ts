@@ -28,8 +28,20 @@ export interface TokenPool {
   createdAt: string | null
 }
 
+/**
+ * GT Score by parts, each 0–100 as the provider gives it. The provider's `creation` part is left
+ * out: GeckoTerminal says token age no longer counts in the score, and the part is not explained.
+ */
+export interface GtScoreParts {
+  pool: number | null
+  transaction: number | null
+  holders: number | null
+  info: number | null
+}
+
 export interface TokenCardData {
   mint: string
+  /** The provider's name, else the symbol; empty when it has neither, and the screen says so. */
   name: string
   symbol: string
   priceUsd: number | null
@@ -48,6 +60,8 @@ export interface TokenCardData {
   mintAuthority: 'renounced' | 'active' | null
   freezeAuthority: 'renounced' | 'active' | null
   gtScore: number | null
+  /** Null when the provider gives no part of the score. */
+  gtScoreParts: GtScoreParts | null
   /** The provider's honeypot check; its "unknown" stays null, like missing data. */
   honeypot: 'yes' | 'no' | null
   /** The developer's holding as a percentage of the total supply. */
@@ -82,6 +96,27 @@ function authorityOf(value: unknown): 'renounced' | 'active' | null {
   if (value === 'no') return 'renounced'
   if (typeof value === 'string' && value.length > 0) return 'active'
   return null
+}
+
+function gtScorePartsOf(value: unknown): GtScoreParts | null {
+  const details = objectOf(value)
+  const parts: GtScoreParts = {
+    holders: numberOf(details.holders),
+    info: numberOf(details.info),
+    pool: numberOf(details.pool),
+    transaction: numberOf(details.transaction),
+  }
+  return Object.values(parts).every((part) => part === null) ? null : parts
+}
+
+/**
+ * A pool without a name from the provider is named by this token's side of the pair, in no
+ * language: "BONK / …", or "… / USDC" where the token is the second one.
+ */
+function poolName(name: string | null, second: boolean, symbol: string): string {
+  if (name !== null) return name
+  if (symbol === '') return '…'
+  return second ? `… / ${symbol}` : `${symbol} / …`
 }
 
 function honeypotOf(value: unknown): 'yes' | 'no' | null {
@@ -122,6 +157,7 @@ export function toTokenCard(
   const tokenAttributes = objectOf(objectOf(objectOf(token.data).data).attributes)
   const infoAttributes = objectOf(objectOf(objectOf(info.data).data).attributes)
   const liquidityUsd = numberOf(tokenAttributes.total_reserve_in_usd)
+  const symbol = textOf(tokenAttributes.symbol) ?? ''
   const listed = arrayOf(objectOf(token.data).included)
     .map(objectOf)
     .filter((item) => item.type === 'pool')
@@ -129,18 +165,19 @@ export function toTokenCard(
       const attributes = objectOf(item.attributes)
       const relationships = objectOf(item.relationships)
       const day = objectOf(objectOf(attributes.transactions).h24)
+      // A pool's price change is that of its first (base) token, which may be the other one.
+      const baseId = textOf(objectOf(objectOf(relationships.base_token).data).id)
+      const base = baseId === `solana_${mint}`
       const pool: TokenPool = {
         address: textOf(attributes.address),
         buys24h: numberOf(day.buys),
         createdAt: textOf(attributes.pool_created_at),
         dex: textOf(objectOf(objectOf(relationships.dex).data).id),
         liquidityUsd: numberOf(attributes.reserve_in_usd),
-        name: textOf(attributes.name) ?? 'Pool',
+        name: poolName(textOf(attributes.name), baseId !== null && !base, symbol),
         sells24h: numberOf(day.sells),
         volume24hUsd: numberOf(objectOf(attributes.volume_usd).h24),
       }
-      // A pool's price change is that of its first (base) token, which may be the other one.
-      const base = textOf(objectOf(objectOf(relationships.base_token).data).id) === `solana_${mint}`
       return { base, change: numberOf(objectOf(attributes.price_change_percentage).h24), pool }
     })
   const credible = listed.filter((item) => isCrediblePool(item.pool, liquidityUsd))
@@ -154,6 +191,7 @@ export function toTokenCard(
     developerSharePercent: numberOf(infoAttributes.developer_holding_percentage),
     freezeAuthority: authorityOf(infoAttributes.freeze_authority),
     gtScore: numberOf(infoAttributes.gt_score),
+    gtScoreParts: gtScorePartsOf(infoAttributes.gt_score_details),
     holders: {
       count: numberOf(holders.count),
       rest: numberOf(distribution.rest),
@@ -167,10 +205,10 @@ export function toTokenCard(
     marketCapUsd: numberOf(tokenAttributes.market_cap_usd) ?? numberOf(tokenAttributes.fdv_usd),
     mint,
     mintAuthority: authorityOf(infoAttributes.mint_authority),
-    name: textOf(tokenAttributes.name) ?? 'Unknown token',
+    name: textOf(tokenAttributes.name) ?? symbol,
     pools: credible.map((item) => item.pool).sort((a, b) => (b.liquidityUsd ?? 0) - (a.liquidityUsd ?? 0)),
     priceUsd: numberOf(tokenAttributes.price_usd),
-    symbol: textOf(tokenAttributes.symbol) ?? '',
+    symbol,
     volume24hUsd: numberOf(objectOf(tokenAttributes.volume_usd).h24),
   }
 }
