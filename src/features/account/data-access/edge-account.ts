@@ -113,9 +113,12 @@ export type HandleAvailability =
   | { available: false; reason: HandleReason }
   | { available: false; reason: 'invalid'; rule: HandleProblem | null }
 
-/** Whether a handle with the right format is free. Edge answers without knowing who asks. */
+/**
+ * Whether a handle with the right format is free. Edge answers without knowing who asks. The name
+ * goes in the body: the hosting's request log keeps the address, never the body.
+ */
 export async function checkHandle(handle: string, signal?: AbortSignal): Promise<HandleAvailability> {
-  const answer = await callEdge(`/names/${encodeURIComponent(handle)}`, { method: 'GET', signal })
+  const answer = await callEdge('/names/check', { body: { handle }, method: 'POST', signal })
   const invalid = invalidHandle(answer, handle)
   if (invalid) return { available: false, ...invalid }
   if (answer.status !== 200 || typeof answer.body.available !== 'boolean') throw refused(answer)
@@ -351,7 +354,7 @@ export interface SeekerIdentity {
 
 /** The badge and `.skr` name of @handle as Edge sees them now, checked again on mainnet (H-07). */
 export async function fetchSeekerIdentity(handle: string, signal?: AbortSignal): Promise<SeekerIdentity> {
-  const answer = await callEdge(`/names/${encodeURIComponent(handle)}/seeker`, { method: 'GET', signal })
+  const answer = await callEdge('/names/seeker', { body: { handle }, method: 'POST', signal })
   if (answer.status !== 200) throw refused(answer)
   return {
     checkedAt: typeof answer.body.checkedAt === 'string' ? answer.body.checkedAt : null,
@@ -362,8 +365,7 @@ export async function fetchSeekerIdentity(handle: string, signal?: AbortSignal):
 
 /** Whether `address` is the wallet @handle bound with a SIWS signature (FINANCE «Перевірений запит», check 1). */
 export async function isWalletBoundTo(handle: string, address: string, signal?: AbortSignal): Promise<boolean> {
-  const path = `/names/${encodeURIComponent(handle)}/wallet?address=${encodeURIComponent(address)}`
-  const answer = await callEdge(path, { method: 'GET', signal })
+  const answer = await callEdge('/names/wallet', { body: { address, handle }, method: 'POST', signal })
   if (answer.status !== 200 || typeof answer.body.bound !== 'boolean') throw refused(answer)
   return answer.body.bound
 }

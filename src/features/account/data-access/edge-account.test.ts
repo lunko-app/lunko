@@ -8,6 +8,8 @@ import {
   EdgeBusyError,
   EdgeError,
   EdgeUnreachableError,
+  fetchSeekerIdentity,
+  isWalletBoundTo,
 } from './edge-account'
 
 // Hoisted above the imports by Jest: the account client reads the Edge address from the app config,
@@ -73,13 +75,13 @@ async function thrownBy(run: () => Promise<unknown>): Promise<unknown> {
   throw new Error('nothing was thrown')
 }
 
-describe('checkHandle: GET /names/:handle', () => {
-  it('asks for the handle in the path, and nothing about who asks', async () => {
+describe('checkHandle: POST /names/check', () => {
+  it('sends the handle in the body, never in the address, and nothing about who asks', async () => {
     const asked = edgeAnswers({ body: { available: true, handle: 'anna' }, status: 200 })
 
     await checkHandle('anna')
 
-    expect(asked).toEqual([{ body: undefined, method: 'GET', url: 'http://edge.test/names/anna' }])
+    expect(asked).toEqual([{ body: { handle: 'anna' }, method: 'POST', url: 'http://edge.test/names/check' }])
   })
 
   it('reads a free handle', async () => {
@@ -404,5 +406,35 @@ describe('checkInboxOf: POST /names/inbox', () => {
     edgeAnswers({ body: { error: 'rate_limited', message: '…' }, retryAfter: '30', status: 429 })
 
     await expect(checkInboxOf('anna', INBOX)).rejects.toBeInstanceOf(EdgeBusyError)
+  })
+})
+
+describe('name lookups keep the name and the address out of the request address', () => {
+  it('fetchSeekerIdentity: POST /names/seeker with the handle in the body', async () => {
+    const asked = edgeAnswers({
+      body: { checkedAt: '2026-12-08T12:00:00Z', handle: 'anna', seeker: true, skr: 'anna.skr' },
+      status: 200,
+    })
+
+    await expect(fetchSeekerIdentity('anna')).resolves.toEqual({
+      checkedAt: '2026-12-08T12:00:00Z',
+      seeker: true,
+      skr: 'anna.skr',
+    })
+    expect(asked).toEqual([{ body: { handle: 'anna' }, method: 'POST', url: 'http://edge.test/names/seeker' }])
+  })
+
+  it('isWalletBoundTo: POST /names/wallet with the handle and the address in the body', async () => {
+    const address = 'So11111111111111111111111111111111111111112'
+    const asked = edgeAnswers({ body: { bound: true, handle: 'anna' }, status: 200 })
+
+    await expect(isWalletBoundTo('anna', address)).resolves.toBe(true)
+    expect(asked).toEqual([{ body: { address, handle: 'anna' }, method: 'POST', url: 'http://edge.test/names/wallet' }])
+  })
+
+  it('isWalletBoundTo: an answer without "bound" is a refusal, not a no', async () => {
+    edgeAnswers({ body: { error: 'invalid_address' }, status: 400 })
+
+    await expect(isWalletBoundTo('anna', 'not-an-address')).rejects.toBeInstanceOf(EdgeError)
   })
 })
