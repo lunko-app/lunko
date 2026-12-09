@@ -24,11 +24,13 @@ checks a DM both ways. `mia.ts` is Mia, the demo bot: a conversation with her is
 - The rest of the conversation stays in the language of her latest greeting still in her database.
 - Her wallet, before real money: about 0.01 SOL for fees and 0.01 USDC, which opens her USDC
   account so that no payer pays its rent.
-- Real money stays off on the hosted Mia (`deploy/mia.fly.toml`) until one gap is closed:
-  `RealMoneyQuota` lives in memory only. After a restart she could ask a conversation for real
-  money a fourth time in a day, and the ledger would then hold that refund back (`sender_limit`)
-  although she promised it. Keep the quota on disk, or have her not ask when the refund would be
-  held, before `MIA_REFUNDS=on`.
+- Her real-money requests per conversation and UTC day (`RealMoneyQuota`) are kept in
+  `quota.jsonl` on her volume, written down before she sends the request, so a restart does not
+  let her ask a fourth time in a day (a refund the ledger would then hold, `sender_limit`). A line
+  holds the day and a keyed hash of the conversation, never its id; past days leave the file at
+  start and on the retention timer. A request she cannot write down goes out in practice money.
+- Real money stays off on the hosted Mia (`deploy/mia.fly.toml`) until her wallet is topped up and
+  the owner says to turn it on (`MIA_REFUNDS=on`).
 
 ## Health (`health.ts`)
 

@@ -2,9 +2,21 @@
 // send it back; practice money on devnet when the person's app is set to it, and otherwise.
 
 import assert from 'node:assert/strict'
-import { describe, it } from 'node:test'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { after, describe, it } from 'node:test'
 
-import { chooseMoney, greeting, type MoneyConfig, moneyFromEnv, PRACTICE, RealMoneyQuota } from '../money.ts'
+import {
+  chooseMoney,
+  greeting,
+  type MoneyConfig,
+  moneyFromEnv,
+  PRACTICE,
+  type QuotaFile,
+  quotaSecret,
+  RealMoneyQuota,
+} from '../money.ts'
 import type { PayCurrency } from '../pay-request.ts'
 import { DEFAULT_RULES, type Network } from '../refund.ts'
 
@@ -149,5 +161,96 @@ describe('what she asks for in a conversation', () => {
       await chooseMoney({ config: real, conversation: 'a', quota: state.quota, room: state.room, wants: 'real' })
     }
     assert.ok(state.quota.has('a'), 'no room is no request in real money')
+  })
+})
+
+describe('the quota on her volume', () => {
+  const real = moneyFromEnv(ON, DEFAULT_RULES)
+  const folder = mkdtempSync(join(tmpdir(), 'mia-quota-'))
+  after(() => rmSync(folder, { force: true, recursive: true }))
+  const room = async () => true
+  const CONVERSATION = 'f0c1a2b3d4e5f60718293a4b5c6d7e8f'
+  let files = 0
+
+  function fileAt(clock: { now: number }) {
+    const file: QuotaFile = { path: join(folder, `quota-${(files += 1)}.jsonl`), secret: quotaSecret(new Uint8Array(32).fill(7)) }
+    return { file, open: () => new RealMoneyQuota(DEFAULT_RULES.senderDailyCount, () => clock.now, file) }
+  }
+
+  it('outlives a restart: a conversation asked three times today is not asked a fourth time', async () => {
+    const clock = { now: NOON }
+    const { open } = fileAt(clock)
+    const before = open()
+    for (let round = 0; round < DEFAULT_RULES.senderDailyCount; round += 1) {
+      assert.equal((await chooseMoney({ config: real, conversation: CONVERSATION, quota: before, room, wants: 'real' })).ask.kind, 'real')
+    }
+    const restarted = open()
+    assert.deepEqual(await chooseMoney({ config: real, conversation: CONVERSATION, quota: restarted, room, wants: 'real' }), {
+      ask: PRACTICE,
+      reason: 'quota',
+    })
+    assert.ok(restarted.has('another conversation'))
+  })
+
+  it('keeps no conversation id: the UTC day and a keyed hash only', () => {
+    const clock = { now: NOON }
+    const { file, open } = fileAt(clock)
+    open().take(CONVERSATION)
+    const text = readFileSync(file.path, 'utf8')
+    assert.ok(!text.includes(CONVERSATION))
+    const lines = text.trim().split('\n').map((line) => JSON.parse(line) as Record<string, unknown>)
+    assert.equal(lines.length, 1)
+    assert.deepEqual(Object.keys(lines[0] ?? {}).sort(), ['c', 'day', 'v'])
+    assert.equal(lines[0]?.day, '2026-12-08')
+    assert.match(String(lines[0]?.c), /^[A-Za-z0-9_-]{22}$/)
+    const other: QuotaFile = { path: join(folder, 'other-key.jsonl'), secret: quotaSecret(new Uint8Array(32).fill(8)) }
+    new RealMoneyQuota(DEFAULT_RULES.senderDailyCount, () => clock.now, other).take(CONVERSATION)
+    assert.notEqual(JSON.parse(readFileSync(other.path, 'utf8')).c, lines[0]?.c, 'another key, another hash')
+  })
+
+  it('starts a new UTC day from nothing, and the day before leaves the file at start and on the timer', () => {
+    const clock = { now: NOON }
+    const { file, open } = fileAt(clock)
+    const today = open()
+    for (let round = 0; round < DEFAULT_RULES.senderDailyCount; round += 1) today.take(CONVERSATION)
+    clock.now += DAY
+    assert.ok(today.has(CONVERSATION), 'a new day in memory')
+    today.take('b')
+    today.prune()
+    assert.deepEqual(
+      readFileSync(file.path, 'utf8').trim().split('\n').map((line) => JSON.parse(line).day),
+      ['2026-12-09'],
+      'the timer leaves only today',
+    )
+    clock.now += DAY
+    open()
+    assert.equal(readFileSync(file.path, 'utf8'), '', 'a start on a later day empties it')
+  })
+
+  it('skips a line it cannot read and counts the rest', () => {
+    const clock = { now: NOON }
+    const { file, open } = fileAt(clock)
+    const quota = open()
+    quota.take(CONVERSATION)
+    quota.take(CONVERSATION)
+    writeFileSync(file.path, `${readFileSync(file.path, 'utf8')}not json\n{"v":2,"day":"2026-12-08","c":"x"}\n`)
+    const restarted = open()
+    assert.ok(restarted.has(CONVERSATION), 'two of three')
+    restarted.take(CONVERSATION)
+    assert.ok(!restarted.has(CONVERSATION))
+    assert.equal(readFileSync(file.path, 'utf8').trim().split('\n').length, 3, 'the unreadable lines left at start')
+  })
+
+  it('asks in practice money when the request cannot be written down', async () => {
+    const clock = { now: NOON }
+    const quota = new RealMoneyQuota(DEFAULT_RULES.senderDailyCount, () => clock.now, {
+      path: join(folder, 'missing-folder', 'quota.jsonl'),
+      secret: quotaSecret(new Uint8Array(32)),
+    })
+    assert.deepEqual(await chooseMoney({ config: real, conversation: CONVERSATION, quota, room, wants: 'real' }), {
+      ask: PRACTICE,
+      reason: 'quota_unsaved',
+    })
+    assert.ok(quota.has(CONVERSATION), 'nothing counted')
   })
 })

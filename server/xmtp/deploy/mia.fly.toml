@@ -1,10 +1,10 @@
 # Mia, the demo contact, on Fly.io: one machine. Her keys are Fly secrets (MIA_IDENTITY_KEY,
 # MIA_DATABASE_KEY, MIA_WALLET_PKCS8, MIA_WALLET_ADDRESS, MIA_EDGE_KEY); her encrypted message
-# database lives on the volume, with her requests and refund ledger.
+# database lives on the volume, with her requests, refund ledger and real-money quota.
 # Money (money.ts, refund.ts): MIA_REFUNDS = "on" lets her ask for a micro-amount of real money on
 # mainnet and send it back; she does so only while she could send it back whole (room() in
-# refund.ts). It stays off here until her real-money quota outlives a restart (README.md, T-044):
-# today a restart forgets it, and the ledger would hold back a refund she has promised.
+# refund.ts). It stays off here until her wallet is topped up and the owner says to turn it on
+# (README.md, T-044).
 # One inbound port: GET /health for the uptime check (health.ts), nothing else.
 # Deploy from server/xmtp:  fly deploy . --config deploy/mia.fly.toml --dockerfile deploy/mia.Dockerfile --ha=false
 # The health check needs public addresses: the first deploy with [http_service] allocates them

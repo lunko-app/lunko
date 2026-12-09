@@ -341,7 +341,7 @@ export function keepRetention({ store, log, onTick }: RetentionOptions): Retenti
     try {
       onTick?.()
     } catch (error) {
-      log(`Retention: could not trim the request and refund files (${failureName(error)})`)
+      log(`Retention: could not trim the request, refund and quota files (${failureName(error)})`)
     }
     void sweep()
   }, SWEEP_EVERY_MS)

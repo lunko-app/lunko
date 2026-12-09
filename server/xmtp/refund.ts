@@ -393,7 +393,10 @@ interface LedgerRecord {
   reason?: string
 }
 
-function appendLine(path: string, line: string): void {
+// Line files on Mia's volume: the ledger and the request book here, and the real-money quota in money.ts.
+
+/** Appends one line and syncs it to disk before it returns. */
+export function appendLine(path: string, line: string): void {
   const fd = openSync(path, 'a', 0o600)
   try {
     writeSync(fd, `${line}\n`)
@@ -403,13 +406,15 @@ function appendLine(path: string, line: string): void {
   }
 }
 
-function rewrite(path: string, lines: string[]): void {
+/** Replaces the file with `lines` in one rename, so a crash leaves the old file or the new one. */
+export function rewrite(path: string, lines: string[]): void {
   const next = `${path}.next`
   writeFileSync(next, lines.map((line) => `${line}\n`).join(''), { mode: 0o600 })
   renameSync(next, path)
 }
 
-function readLines(path: string | null): string[] {
+/** The file's non-empty lines; none when there is no path or no file yet. */
+export function readLines(path: string | null): string[] {
   if (!path || !existsSync(path)) return []
   return readFileSync(path, 'utf8')
     .split('\n')

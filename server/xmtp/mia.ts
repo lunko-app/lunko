@@ -33,7 +33,7 @@ import { parseEnv } from 'node:util'
 import { Client, LocalSigningKey, type Credential } from '@xmtp/node-sdk'
 
 import { FUNDS_EVERY_MS, fundsWatch, healthAnswer, serveHealth } from './health.ts'
-import { chooseMoney, greeting, helloReader, moneyFromEnv, RealMoneyQuota } from './money.ts'
+import { chooseMoney, greeting, helloReader, moneyFromEnv, quotaSecret, RealMoneyQuota } from './money.ts'
 import {
   base58,
   newRequest,
@@ -271,8 +271,15 @@ const refunder =
       })
     : null
 console.log(refundRules ? `Refunds on: what arrives goes back, at most ${refundRules.dailyCount} a day` : 'Refunds off')
-/** Real-money requests per conversation today: no more than one sender may be refunded (money.ts). */
-const quota = new RealMoneyQuota(refundRules?.senderDailyCount ?? 0)
+/**
+ * Real-money requests per conversation today: no more than one sender may be refunded (money.ts).
+ * Kept on the volume, so a restart does not forget them; opened whether real money is on or not, so
+ * a file left from before still loses its past days.
+ */
+const quota = new RealMoneyQuota(refundRules?.senderDailyCount ?? 0, Date.now, {
+  path: join(localDir, 'quota.jsonl'),
+  secret: quotaSecret(Buffer.from(databaseKey, 'hex')),
+})
 // With real money on, her wallet is read every few minutes for /health: 'low' means time to top up.
 if (refunder && MONEY.real) {
   const currency = MONEY.real.currency
@@ -288,13 +295,14 @@ if (refunder && MONEY.real) {
 const requests = new RequestBook(join(localDir, 'requests.jsonl'))
 
 // Retention: a pass over her own database now and every 30 minutes, each given up after 10, and the
-// request and refund files trimmed on every tick (retention.ts). Counts only in the log.
+// request, refund and quota files trimmed on every tick (retention.ts). Counts only in the log.
 const retention = keepRetention({
   store: client,
   log: console.log,
   onTick: () => {
     requests.prune()
     ledger.prune()
+    quota.prune()
   },
 })
 
