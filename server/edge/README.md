@@ -10,6 +10,12 @@ This file is the contract. A route is described here before it is built, and the
 
 One line per change, newest first.
 
+- 2026-12-09 · v0.3.5 · Account deletion and reports (see «Account deletion and reports»):
+  `POST /account/delete` deletes the @name of the key that signs, its inbox binding and its bound wallet,
+  and holds the name and its look-alikes from others for the term of `docs/PRIVACY.md` (`edge.name_holds`);
+  `POST /reports` keeps a report the person built and saw (`edge.reports`); the panel reads them with
+  `POST /admin/reports`. `GET /cron/sweep` ends the holds whose term passed and removes old reports.
+  `/health` gains `reports: { store }`. Needs `sql/pending/account-deletion-and-reports.sql`.
 - 2026-12-08 · v0.3.4 · The operator panel (see «Operator panel»): `POST /admin/challenge`,
   `/admin/session`, `/admin/overview`, `/admin/names` and `/admin/traffic`, read-only, opened with a
   wallet listed in `ADMIN_WALLETS`; without one they do not exist. Traffic comes from the site's Web
@@ -943,6 +949,57 @@ not exist and when its inbox is another. `400 invalid_handle`, `400 invalid_inbo
 `400`/`401`, `403 no_name`, `429 rate_limited` with `retry-after` (the account's limit, then the
 address's).
 
+## Account deletion and reports
+
+A person deletes their account from the app (SOCIAL «Блок, скарга, видалення облікового запису»), and
+reports a person from a chat. Chats are end-to-end encrypted: Edge never reads them, and a report holds
+only what the person who reports chose on their own phone.
+
+#### `POST /account/delete`
+
+Body at most 1 KB: `{ "handle", "publicKey", "nonce", "signature" }`, the device key signing
+
+```text
+LUNKO account delete v1
+handle: <the key's own @name: lowercase, without @>
+nonce: <nonce>
+```
+
+Edge deletes, in one transaction, the @name of that key, its inbox binding and its bound wallet, and
+holds the name's look-alike form (its skeleton, see «Name rules») from every claim and reservation until
+`NAME_HOLD_MS` passes (`docs/PRIVACY.md`, «Блокування старого імені після зміни або видалення»): a
+claim of the name or of a look-alike answers `409 taken` meanwhile, the same key's too. The sweep ends
+the hold afterwards. `200 { "deleted": true }`, also for a key that holds no name (asking twice is
+harmless); `409 not_your_name` when the key holds another @name; the device proof's `400`/`401`. The
+log names the route only, never the name.
+
+#### `POST /reports`
+
+Body at most 240 KB: `{ "report", "publicKey", "nonce", "signature" }`. `report` is a JSON text, at most
+120 KB, read strictly (an unknown field is refused):
+
+```json
+{ "v": 1, "inboxId": "<64 hex>", "conversationId": "<16–128 hex>", "reason": "spam | scam | abuse | other",
+  "messages": [{ "id": "<16–128 hex>", "sentAt": "<ISO time>", "author": "reported | reporter", "text": "<1–4000>" }] }
+```
+
+At most 20 messages, each id once, none sent more than a day ahead of Edge's clock. The device key signs
+the digest of the text exactly as sent, so the text Edge keeps is the one the person saw:
+
+```text
+LUNKO report v1
+inbox: <inboxId>
+sha256: <hex SHA-256 of the report text, UTF-8>
+nonce: <nonce>
+```
+
+Edge adds one fact of its own, in the statement that stores the report: the @name bound to that inbox
+then (`edge.inboxes`), so it never answers whose an inbox is. `201 { "received": true }` whoever
+the inbox belongs to. `400 invalid_report` (with the field), `400 own_inbox`, `403 no_name` (the key
+holds no @name), `429 rate_limited` with `retry-after` past 20 reports a day from one account, the device
+proof's `400`/`401`. A report is kept for `REPORT_KEEP_MS` (`docs/PRIVACY.md`, «Скарги»), then the sweep
+removes it. The log never holds a report's text, reason, name or inbox.
+
 ## Operator panel
 
 `https://lunko.app/admin/` shows the owner how reservations, names and traffic go. It only reads: no
@@ -963,6 +1020,7 @@ is at most 4 KB; the per-address limit, `CORS_ORIGINS` and the log rule apply as
 | `POST /admin/overview` | `{ "token" }` | The figures (Overview below) |
 | `POST /admin/names` | `{ "token", "q"?, "cursor"?, "limit"? }` | The names, newest first (Names below) |
 | `POST /admin/traffic` | `{ "token", "days": 1 \| 7 \| 30 \| 90 }` | The site's traffic (Traffic below) |
+| `POST /admin/reports` | `{ "token", "cursor"?, "limit"? }` | The reports, newest first (Reports below) |
 
 A token that is missing, malformed or not made by this Edge answers `401 invalid_session`, an old one
 `401 expired_session`, one whose wallet has left `ADMIN_WALLETS` `403 not_admin`.
@@ -1076,6 +1134,17 @@ plan does not include (the provider answers `402`; UTM on our plan) comes back `
 without the three `VERCEL_ANALYTICS_*`; `502 traffic_unavailable` when the provider fails or is late.
 The provider's token never appears in an answer, an error or a log.
 
+### Reports
+
+`POST /admin/reports`: `limit` 1–50 (20 by default), `cursor` the `next` of the page before.
+`200 { "total", "items", "next", "unverified": true }`; each item
+`{ "id", "receivedAt", "reason", "handle", "account", "window": { "reports", "reporters" }, "messages": [{ "sentAt", "author", "text" }] }`:
+`handle` the @name bound to the reported inbox when the report came (null for none), `account`
+`active`, `deleted` (that name is gone now) or `none`, `window` the reports about the same account in
+the 7 days up to this one and how many accounts sent them. No inbox, key, message id or chat id ever
+leaves Edge here. `unverified`: the server cannot prove the messages are real (MLS has no message
+franking); the panel says so on every page. `400 invalid_cursor`, `400 invalid_limit`.
+
 ## Other routes
 
 | Route | What |
@@ -1140,7 +1209,7 @@ its client goes quiet for 10 s, so it never holds Edge's queries for long.
 | Folder | What |
 |---|---|
 | `sql/` | One file per change, applied in name order. `2026-12-07-name-skeletons.sql` (the look-alike form) goes in before v0.2. Applied 2026-12-08, before v0.3.3: `2026-12-08-name-reservations.sql` (the reservation tables, the founder number on `edge.names`, the Telegram chats, the spent Genesis Tokens and the wave times; `GET /cron/sweep` reads them even while reservations are off) and `2026-12-08-inbox-bindings.sql` (the inbox bindings and their spent challenges) |
-| `sql/pending/` | Written and tested, not applied yet; empty while every change is in. A file moves into `sql/` under the date it is applied, and its undo in `sql/rollback/` takes the same name |
+| `sql/pending/` | Written and tested, not applied yet: `account-deletion-and-reports.sql` (`edge.name_holds`, `edge.reports`, the policy that lets Edge delete an app name while its hold exists) for v0.3.5. A file moves into `sql/` under the date it is applied, and its undo in `sql/rollback/` takes the same name |
 | `sql/rollback/` | The undo of a change, run only to go back: never part of the name order |
 
 ## Run and test

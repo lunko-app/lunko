@@ -1,15 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals'
+import { createHash } from 'node:crypto'
 
 import {
   bindInbox,
   checkHandle,
   checkInboxOf,
   claimHandle,
+  deleteAccountOnEdge,
   EdgeBusyError,
   EdgeError,
   EdgeUnreachableError,
   fetchSeekerIdentity,
   isWalletBoundTo,
+  sendReport,
 } from './edge-account'
 
 // Hoisted above the imports by Jest: the account client reads the Edge address from the app config,
@@ -436,5 +439,53 @@ describe('name lookups keep the name and the address out of the request address'
     edgeAnswers({ body: { error: 'invalid_address' }, status: 400 })
 
     await expect(isWalletBoundTo('anna', 'not-an-address')).rejects.toBeInstanceOf(EdgeError)
+  })
+})
+
+describe('deleteAccountOnEdge: POST /account/delete', () => {
+  it('signs the deletion of the @name with the device key, over a fresh challenge', async () => {
+    mockSignedByDevice.length = 0
+    const asked = edgeAnswers({ body: { deleted: true }, status: 200 })
+
+    await deleteAccountOnEdge('anna_k')
+
+    expect(asked.map((call) => call.url)).toEqual(['http://edge.test/auth/challenge', 'http://edge.test/account/delete'])
+    expect(asked[1].body).toEqual({
+      handle: 'anna_k',
+      nonce: '1765000000.challenge',
+      publicKey: 'ab'.repeat(32),
+      signature: 'cd'.repeat(64),
+    })
+    expect(mockSignedByDevice).toEqual(['LUNKO account delete v1\nhandle: anna_k\nnonce: 1765000000.challenge'])
+  })
+
+  it('throws when Edge did not delete the account, so the phone keeps everything', async () => {
+    edgeAnswers({ body: { error: 'not_your_name' }, status: 409 })
+
+    await expect(deleteAccountOnEdge('anna_k')).rejects.toMatchObject({ code: 'not_your_name', status: 409 })
+  })
+})
+
+describe('sendReport: POST /reports', () => {
+  const inbox = 'ef'.repeat(32)
+  const report = JSON.stringify({ conversationId: 'cd'.repeat(16), inboxId: inbox, messages: [], reason: 'spam', v: 1 })
+
+  it('sends the report text as built and signs its SHA-256', async () => {
+    mockSignedByDevice.length = 0
+    const asked = edgeAnswers({ body: { received: true }, status: 201 })
+
+    await sendReport(report, inbox)
+
+    expect(asked[1]).toMatchObject({ body: { report }, method: 'POST', url: 'http://edge.test/reports' })
+    const digest = createHash('sha256').update(report, 'utf8').digest('hex')
+    expect(mockSignedByDevice).toEqual([
+      `LUNKO report v1\ninbox: ${inbox}\nsha256: ${digest}\nnonce: 1765000000.challenge`,
+    ])
+  })
+
+  it('reads 429 as "too many reports today"', async () => {
+    edgeAnswers({ body: { error: 'rate_limited' }, retryAfter: '3600', status: 429 })
+
+    await expect(sendReport(report, inbox)).rejects.toBeInstanceOf(EdgeBusyError)
   })
 })

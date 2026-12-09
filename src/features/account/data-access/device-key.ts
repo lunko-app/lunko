@@ -66,3 +66,9 @@ export function loadDeviceKey(): Promise<DeviceKey> {
   }
   return opening
 }
+
+/** Account deletion: the device key leaves the secure store; a new account makes a new one. */
+export async function forgetDeviceKey(): Promise<void> {
+  opening = null
+  await SecureStore.deleteItemAsync(STORE_KEY, STORE_OPTIONS)
+}

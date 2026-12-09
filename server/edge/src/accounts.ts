@@ -1,0 +1,129 @@
+// Deleting an account (IDENTITY «Видалення облікового запису», SOCIAL «Блок, скарга, видалення
+// облікового запису»). The device key that holds a @name asks for it; Edge then removes, at once and
+// together, the @name, the inbox binding that goes with it and the wallet binding. Nothing of the
+// account stays in the registry but the name's folded form (src/names.ts, `skeleton`), held so that
+// nobody can take the name, or a look-alike of it, and pass for the person who left. When the hold
+// ends the name is free again.
+//
+// The XMTP identity log is not ours to delete (MESSAGING «Ключі особи й відновлення»), and messages
+// already on other people's phones stay there; the phone wipes its own keys and database itself.
+
+import postgres from 'postgres'
+
+import { MemoryInboxStore, type InboxStore } from './inboxes.ts'
+import { MemoryNameStore, type NameStore } from './names.ts'
+import { MemoryWalletStore, type WalletStore } from './wallets.ts'
+
+const DAY_MS = 86_400_000
+
+/**
+ * How long a deleted account's @name stays held: PRIVACY «Строки зберігання», row «Блокування старого
+ * імені після зміни або видалення». That row is the only source of the period.
+ */
+export const NAME_HOLD_MS = 180 * DAY_MS
+
+export interface AccountStore {
+  readonly kind: 'memory' | 'postgres'
+  /**
+   * Deletes the account of `subject` (a device key's subject): its @name, held until NAME_HOLD_MS from
+   * now, its inbox binding and its wallet binding. The name that was deleted, or null when the key holds
+   * none (nothing to delete, or deleted before).
+   */
+  delete(subject: string): Promise<string | null>
+  /** Ends the holds whose time has passed; how many ended. */
+  endHolds(): Promise<number>
+  close?(): Promise<void>
+}
+
+/** For tests and local development: the same memory stores Edge runs with. */
+export class MemoryAccountStore implements AccountStore {
+  readonly kind = 'memory'
+  private readonly names: MemoryNameStore
+  private readonly wallets: MemoryWalletStore
+  private readonly inboxes: MemoryInboxStore
+  private readonly now: () => number
+
+  constructor(stores: { names: MemoryNameStore; wallets: MemoryWalletStore; inboxes: MemoryInboxStore }, now: () => number) {
+    this.names = stores.names
+    this.wallets = stores.wallets
+    this.inboxes = stores.inboxes
+    this.now = now
+  }
+
+  async delete(subject: string): Promise<string | null> {
+    const handle = this.names.deleteAndHold(subject, this.now() + NAME_HOLD_MS)
+    if (handle === null) return null
+    this.inboxes.unbindAll(subject)
+    await this.wallets.unbind(subject)
+    return handle
+  }
+
+  async endHolds(): Promise<number> {
+    return this.names.endHolds()
+  }
+}
+
+/**
+ * Account deletion in Postgres: one transaction over `edge.names`, `edge.name_holds` and
+ * `edge.wallets`; the inbox binding goes with its name (`on delete cascade`). The row-level policies
+ * of sql/pending/account-deletion-and-reports.sql let Edge delete an app name only while its hold
+ * exists, and end a hold only once its time has passed.
+ */
+export function createPostgresAccountStore(databaseUrl: string, now: () => number = Date.now): AccountStore {
+  const sql = postgres(databaseUrl, {
+    connect_timeout: 10,
+    idle_timeout: 20,
+    max: 1,
+    prepare: false,
+    ssl: 'require',
+  })
+  return {
+    kind: 'postgres',
+    async delete(subject) {
+      return (await sql.begin(async (tx) => {
+        // No `for update` here: under row-level security it would also need the update policy, which
+        // never lets Edge touch an app name. The delete below locks the row; a second deletion of the
+        // same account waits for the first on the hold's key and then finds the name gone.
+        const rows = await tx<{ handle: string; skeleton: string }[]>`
+          select handle, skeleton from edge.names where owner_subject = ${subject} and owner_subject ~ '^k1_'`
+        const row = rows[0]
+        if (!row) return null
+        // A hold of the same form that ran out but was not swept yet makes way for the new one.
+        await tx`delete from edge.name_holds where skeleton = ${row.skeleton} and held_until < ${new Date(now())}`
+        await tx`
+          insert into edge.name_holds (skeleton, held_until)
+          values (${row.skeleton}, ${new Date(now() + NAME_HOLD_MS)})
+          on conflict (skeleton) do nothing`
+        await tx`delete from edge.wallets where owner_subject = ${subject}`
+        const gone = await tx`
+          delete from edge.names where handle = ${row.handle} and owner_subject = ${subject} returning handle`
+        if (gone.length > 0) return row.handle
+        const kept = await tx`select 1 from edge.names where handle = ${row.handle} and owner_subject = ${subject}`
+        // Deleted meanwhile by the same account's other request: nothing left to do.
+        if (kept.length === 0) return null
+        throw new Error('the registry kept the name')
+      })) as string | null
+    },
+    async endHolds() {
+      const rows = await sql`delete from edge.name_holds where held_until < ${new Date(now())} returning 1`
+      return rows.length
+    },
+    async close() {
+      await sql.end({ timeout: 5 })
+    },
+  }
+}
+
+/** Account deletion over the stores Edge runs with: in Postgres the same database, in memory the same stores. */
+export function createAccountStore(
+  databaseUrl: string | undefined,
+  stores: { names: NameStore; wallets: WalletStore; inboxes: InboxStore },
+  now: () => number,
+): AccountStore {
+  if (databaseUrl && stores.names.kind === 'postgres') return createPostgresAccountStore(databaseUrl, now)
+  const { names, wallets, inboxes } = stores
+  if (names instanceof MemoryNameStore && wallets instanceof MemoryWalletStore && inboxes instanceof MemoryInboxStore) {
+    return new MemoryAccountStore({ inboxes, names, wallets }, now)
+  }
+  throw new Error('account deletion runs over the stores Edge runs with: all in memory or all in Postgres')
+}

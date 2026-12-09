@@ -18,6 +18,11 @@ const CATCH_UP_FOR_MS = 120_000
 /** Where this phone keeps the time up to which a chat was cleared on it. */
 const clearedKey = (peerInboxId: string) => `chats.cleared.${peerInboxId}`
 
+/** Account deletion: the marks of cleared chats leave the phone. */
+export async function forgetClearedChats(peerInboxIds: string[]): Promise<void> {
+  await Promise.all(peerInboxIds.map((peer) => SecureStore.deleteItemAsync(clearedKey(peer))))
+}
+
 /**
  * Delivery timings for the device log (T-151): a message's short id and clock times, never its text.
  * Message ids are the same on both phones, so the sender's and the reader's lines pair up.

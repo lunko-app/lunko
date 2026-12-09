@@ -64,5 +64,7 @@ describe('signed messages', () => {
   it('match the texts Lunko Edge rebuilds, word for word', () => {
     expect(SIGNED_MESSAGE.nameClaim('anna_k', 'n1')).toBe('LUNKO name claim v1\nhandle: anna_k\nnonce: n1')
     expect(SIGNED_MESSAGE.messagingToken('n2')).toBe('LUNKO messaging token v1\nnonce: n2')
+    expect(SIGNED_MESSAGE.accountDelete('anna_k', 'n3')).toBe('LUNKO account delete v1\nhandle: anna_k\nnonce: n3')
+    expect(SIGNED_MESSAGE.report('ab', 'cd', 'n4')).toBe('LUNKO report v1\ninbox: ab\nsha256: cd\nnonce: n4')
   })
 })

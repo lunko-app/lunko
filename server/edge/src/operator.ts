@@ -2,7 +2,8 @@
 // A wallet signs in with SIWS; the session is a stateless HMAC token that names the wallet, and every
 // call checks that wallet against ADMIN_WALLETS again. The figures are counts and names only: never a
 // key, a key subject, a wallet address, a network or token hash, a Telegram chat, a card code or an
-// inbox. Traffic is the site's Web Analytics, read with a token that never leaves Edge.
+// inbox. Traffic is the site's Web Analytics, read with a token that never leaves Edge. Reports are
+// shown as the person who reported sent them (src/reports.ts), with the @name Edge read for the inbox.
 
 import { createHmac, timingSafeEqual } from 'node:crypto'
 import type { IncomingMessage } from 'node:http'
@@ -15,6 +16,7 @@ import type { AnalyticsAccess, EdgeConfig } from './config.ts'
 import { HttpError, readJsonBody, sendJson } from './http.ts'
 import { MemoryInboxStore, type InboxStore } from './inboxes.ts'
 import { MemoryNameStore, type NameEntry, type NameStore } from './names.ts'
+import { parseReportsQuery, type ReportStore } from './reports.ts'
 import { dayOf, FOUNDER_LIMIT, MemoryReservationStore, waveOf, type ReservationStore } from './reservations.ts'
 import type { Route } from './route.ts'
 import { createWalletChallenge, verifyWalletSignIn, type SignInSite, type WalletSignIn } from './siws.ts'
@@ -738,9 +740,11 @@ export interface OperatorRouteDeps {
   wallets: WalletStore
   operator: OperatorStore
   traffic: TrafficClient
+  /** Reports, read only: the panel never changes or deletes one (G-13). */
+  reports: ReportStore
 }
 
-export function operatorRoutes({ config, now, wallets, operator, traffic }: OperatorRouteDeps): Route[] {
+export function operatorRoutes({ config, now, wallets, operator, traffic, reports }: OperatorRouteDeps): Route[] {
   const admins = config.admin.wallets
   if (admins.size === 0) return []
   const secret = config.auth.challengeSecret
@@ -814,6 +818,16 @@ export function operatorRoutes({ config, now, wallets, operator, traffic }: Oper
       name: '/admin/traffic',
       pattern: /^\/admin\/traffic$/,
       handler: async ({ req, res }) => sendJson(res, 200, await traffic.report(parseDays((await signedIn(req)).days))),
+    },
+    {
+      // Newest first. Every page says the messages are the reporter's word: the server cannot check them.
+      method: 'POST',
+      name: '/admin/reports',
+      pattern: /^\/admin\/reports$/,
+      handler: async ({ req, res }) => {
+        const page = await reports.page(parseReportsQuery(await signedIn(req)))
+        sendJson(res, 200, { ...page, unverified: true })
+      },
     },
   ]
 }

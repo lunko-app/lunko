@@ -28,6 +28,11 @@ export const SIGNED_MESSAGE = {
   /** "Is this inbox @handle's?", asked by the reader's own account: the answers are counted per account. */
   inboxCheck: (handle: string, inboxId: string, nonce: string) =>
     `LUNKO inbox check v1\nhandle: ${handle}\ninbox: ${inboxId}\nnonce: ${nonce}`,
+  /** Deletes the account that holds @handle: the text names the name the person confirmed. */
+  accountDelete: (handle: string, nonce: string) => `LUNKO account delete v1\nhandle: ${handle}\nnonce: ${nonce}`,
+  /** A report about `inboxId`; `sha256` is the hex digest of the report text exactly as sent (src/reports.ts). */
+  report: (inboxId: string, sha256: string, nonce: string) =>
+    `LUNKO report v1\ninbox: ${inboxId}\nsha256: ${sha256}\nnonce: ${nonce}`,
 } as const
 
 export interface Challenge {

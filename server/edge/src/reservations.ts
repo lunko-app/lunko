@@ -1135,15 +1135,21 @@ export function createPostgresReservationStore(databaseUrl: string, now: () => n
           await lockNameKey(tx, input.subject)
           const backs = await tx`select 1 from edge.reservations where backup_subject = ${input.subject}`
           if (backs.length > 0) return { status: 'key_has_reservation' }
+          // A deleted account's name stays held (src/accounts.ts): its form answers `taken` here too.
           const inserted = await tx`
-            insert into edge.names (handle, owner_subject) values (${input.handle}, ${input.subject})
+            insert into edge.names (handle, owner_subject)
+            select ${input.handle}, ${input.subject}
+            where not exists (
+              select 1 from edge.name_holds
+              where skeleton = ${skeleton(input.handle)} and held_until > ${new Date(now())})
             on conflict do nothing returning handle`
           if (inserted.length === 0) {
             const rows = await tx<{ handle: string; owner_subject: string }[]>`
               select handle, owner_subject from edge.names
               where handle = ${input.handle} or owner_subject = ${input.subject} or skeleton = ${skeleton(input.handle)}`
             if (rows.some((row) => row.owner_subject === input.subject)) return { status: 'key_has_reservation' }
-            return rows.some((row) => row.handle === input.handle) ? { status: 'taken' } : { status: 'look_alike' }
+            if (rows.some((row) => row.handle === input.handle)) return { status: 'taken' }
+            return rows.length > 0 ? { status: 'look_alike' } : { status: 'taken' }
           }
           // An invite from the referrer's own network does not count.
           const referred = input.referrer

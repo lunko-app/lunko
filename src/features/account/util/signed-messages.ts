@@ -18,4 +18,9 @@ export const SIGNED_MESSAGE = {
   /** An account asks whether `inboxId` is @handle's; Edge answers only accounts, and counts them. */
   inboxCheck: (handle: string, inboxId: string, nonce: string) =>
     `LUNKO inbox check v1\nhandle: ${handle}\ninbox: ${inboxId}\nnonce: ${nonce}`,
+  /** Deletes the account of the key that signs; Edge deletes only the @name this key holds. */
+  accountDelete: (handle: string, nonce: string) => `LUNKO account delete v1\nhandle: ${handle}\nnonce: ${nonce}`,
+  /** A report: the device key signs the SHA-256 of the report text, so Edge keeps the text the person saw. */
+  report: (inboxId: string, sha256: string, nonce: string) =>
+    `LUNKO report v1\ninbox: ${inboxId}\nsha256: ${sha256}\nnonce: ${nonce}`,
 } as const

@@ -6,6 +6,7 @@ import { useAccount } from '@/features/account/data-access/account-store'
 import { CHATS_COPY } from '@/features/chats/chats-copy'
 import { DevSecretTaps, DevSettingsLinks } from '@/features/dev/dev-gate'
 import { MyLunkoCard } from '@/features/my-lunko/ui/my-lunko-card'
+import { SAFETY_COPY } from '@/features/safety/safety-copy'
 import { SETTINGS_COPY } from '@/features/settings/settings-copy'
 import { SettingsUiLook } from '@/features/settings/ui/settings-ui-look'
 import { useCopy } from '@/i18n/language'
@@ -22,6 +23,7 @@ import { Txt } from '@/ui/text'
 export function SettingsFeatureEntry() {
   const copy = useCopy(SETTINGS_COPY)
   const chatsCopy = useCopy(CHATS_COPY)
+  const safetyCopy = useCopy(SAFETY_COPY)
   const palette = usePalette()
   const router = useRouter()
   const account = useAccount()
@@ -65,6 +67,32 @@ export function SettingsFeatureEntry() {
           title={copy.about}
         />
       </Card>
+      {profile ? (
+        <Card padded={false} style={styles.links}>
+          <Row
+            chevron
+            leading={
+              <View style={[styles.rowIcon, { backgroundColor: palette.sunken }]}>
+                <Icon color={palette.text2} name="eye-slash" size={20} />
+              </View>
+            }
+            onPress={() => router.push('/settings/blocked')}
+            subtitle={safetyCopy.blockedHint}
+            title={safetyCopy.blocked}
+          />
+          <Row
+            chevron
+            leading={
+              <View style={[styles.rowIcon, { backgroundColor: palette.mood.danger.tint }]}>
+                <Icon color={palette.mood.danger.text} name="trash" size={20} />
+              </View>
+            }
+            onPress={() => router.push('/settings/delete-account')}
+            subtitle={safetyCopy.deleteHint}
+            title={safetyCopy.deleteAccount}
+          />
+        </Card>
+      ) : null}
       <DevSettingsLinks />
       <DevSecretTaps>
         <Txt align="center" style={styles.version} tone="tertiary" variant="footnote">

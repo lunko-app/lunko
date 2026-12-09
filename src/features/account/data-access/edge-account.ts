@@ -369,3 +369,30 @@ export async function isWalletBoundTo(handle: string, address: string, signal?: 
   if (answer.status !== 200 || typeof answer.body.bound !== 'boolean') throw refused(answer)
   return answer.body.bound
 }
+
+/**
+ * Deletes this account on Lunko Edge (SOCIAL «Видалення облікового запису»): the @name, the link to
+ * the messaging inbox and the bound wallet go at once. The name stays held from others for the term
+ * of docs/PRIVACY.md, so nobody can take it to pass for the person. Asking again is harmless.
+ */
+export async function deleteAccountOnEdge(handle: string): Promise<void> {
+  const proof = await signedProof((nonce) => SIGNED_MESSAGE.accountDelete(handle, nonce))
+  const answer = await callEdge('/account/delete', { body: { handle, ...proof }, method: 'POST' })
+  if (answer.status !== 200 || answer.body.deleted !== true) throw refused(answer)
+}
+
+async function sha256Hex(text: string): Promise<string> {
+  return toHex(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))))
+}
+
+/**
+ * Sends a report the person built and saw (MESSAGING «Скарга»): only the messages they marked, as
+ * they read them. The device key signs the report's digest, so Edge keeps the very text shown.
+ * A refusal for "too many reports today" comes back as `EdgeBusyError`.
+ */
+export async function sendReport(report: string, reportedInboxId: string): Promise<void> {
+  const digest = await sha256Hex(report)
+  const proof = await signedProof((nonce) => SIGNED_MESSAGE.report(reportedInboxId, digest, nonce))
+  const answer = await callEdge('/reports', { body: { report, ...proof }, method: 'POST' })
+  if (answer.status !== 201 || answer.body.received !== true) throw refused(answer)
+}

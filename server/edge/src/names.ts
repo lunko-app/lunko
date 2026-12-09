@@ -8,6 +8,9 @@
 //
 // The registry stores the name, the key's subject and the time of the claim: no phone number,
 // no wallet address, no messaging inbox. Finding someone by name is not offered here.
+//
+// A deleted account's name is held for a while (src/accounts.ts): only its folded form stays, and a
+// held form answers `taken` to a claim or a reservation of the name or of a look-alike of it.
 
 import postgres from 'postgres'
 
@@ -107,6 +110,8 @@ export class MemoryNameStore implements NameStore {
   private readonly skeletons = new Map<string, string>()
   private readonly members = new Map<string, number>()
   private readonly created = new Map<string, number>()
+  /** Held folded forms of deleted accounts' names, with the time each hold ends (ms). */
+  private readonly holds = new Map<string, number>()
 
   constructor(now: () => number = Date.now) {
     this.now = now
@@ -115,7 +120,7 @@ export class MemoryNameStore implements NameStore {
   async claim(handle: string, subject: string): Promise<ClaimResult> {
     const own = this.bySubject.get(subject)
     if (own) return own === handle ? { status: 'already_yours', handle } : { status: 'key_has_name', handle: own }
-    if (this.owners.has(handle)) return { status: 'taken' }
+    if (this.owners.has(handle) || this.isHeld(handle)) return { status: 'taken' }
     if (this.skeletons.has(skeleton(handle))) return { status: 'look_alike' }
     this.owners.set(handle, subject)
     this.bySubject.set(subject, handle)
@@ -135,7 +140,7 @@ export class MemoryNameStore implements NameStore {
   }
 
   async state(handle: string): Promise<HandleState> {
-    if (this.owners.has(handle)) return 'taken'
+    if (this.owners.has(handle) || this.isHeld(handle)) return 'taken'
     return this.skeletons.has(skeleton(handle)) ? 'look_alike' : 'free'
   }
 
@@ -168,6 +173,39 @@ export class MemoryNameStore implements NameStore {
     return true
   }
 
+  private isHeld(handle: string): boolean {
+    const until = this.holds.get(skeleton(handle))
+    return until !== undefined && until > this.now()
+  }
+
+  /**
+   * Deletes the app name of `subject` (a device key) and holds its folded form until `until` (ms);
+   * the name, or null when the key holds none. For account deletion in memory (src/accounts.ts).
+   */
+  deleteAndHold(subject: string, until: number): string | null {
+    const handle = this.bySubject.get(subject)
+    if (handle === undefined || !subject.startsWith('k1_')) return null
+    this.owners.delete(handle)
+    this.bySubject.delete(subject)
+    this.skeletons.delete(skeleton(handle))
+    this.members.delete(handle)
+    this.created.delete(handle)
+    this.holds.set(skeleton(handle), until)
+    return handle
+  }
+
+  /** Ends the holds whose time has passed; how many ended. */
+  endHolds(): number {
+    let ended = 0
+    for (const [form, until] of this.holds) {
+      if (until < this.now()) {
+        this.holds.delete(form)
+        ended += 1
+      }
+    }
+    return ended
+  }
+
   async nameOf(subject: string): Promise<string | null> {
     return this.bySubject.get(subject) ?? null
   }
@@ -185,7 +223,7 @@ export class MemoryNameStore implements NameStore {
  * The registry in Postgres (table `edge.names`, outside the schemas the data API exposes),
  * reached through the transaction pooler: no prepared statements, one connection per instance.
  */
-export function createPostgresNameStore(databaseUrl: string): NameStore {
+export function createPostgresNameStore(databaseUrl: string, now: () => number = Date.now): NameStore {
   const sql = postgres(databaseUrl, {
     connect_timeout: 10,
     idle_timeout: 20,
@@ -196,8 +234,12 @@ export function createPostgresNameStore(databaseUrl: string): NameStore {
   return {
     kind: 'postgres',
     async claim(handle, subject) {
+      // A held form (a deleted account's name, src/accounts.ts) is not claimed: it answers `taken`.
       const inserted = await sql`
-        insert into edge.names (handle, owner_subject) values (${handle}, ${subject})
+        insert into edge.names (handle, owner_subject)
+        select ${handle}, ${subject}
+        where not exists (
+          select 1 from edge.name_holds where skeleton = ${skeleton(handle)} and held_until > ${new Date(now())})
         on conflict do nothing returning handle`
       if (inserted.length > 0) return { status: 'claimed', handle }
       const rows = await sql<{ handle: string; owner_subject: string }[]>`
@@ -208,13 +250,18 @@ export function createPostgresNameStore(databaseUrl: string): NameStore {
         return own.handle === handle
           ? { status: 'already_yours', handle }
           : { status: 'key_has_name', handle: own.handle }
-      return rows.some((row) => row.handle === handle) ? { status: 'taken' } : { status: 'look_alike' }
+      if (rows.some((row) => row.handle === handle)) return { status: 'taken' }
+      // No look-alike row: the form is held.
+      return rows.length > 0 ? { status: 'look_alike' } : { status: 'taken' }
     },
     async state(handle) {
       const rows = await sql<{ handle: string }[]>`
         select handle from edge.names where handle = ${handle} or skeleton = ${skeleton(handle)}`
       if (rows.some((row) => row.handle === handle)) return 'taken'
-      return rows.length > 0 ? 'look_alike' : 'free'
+      if (rows.length > 0) return 'look_alike'
+      const held = await sql`
+        select 1 from edge.name_holds where skeleton = ${skeleton(handle)} and held_until > ${new Date(now())}`
+      return held.length > 0 ? 'taken' : 'free'
     },
     async isTaken(handle) {
       const rows = await sql`select 1 from edge.names where handle = ${handle}`

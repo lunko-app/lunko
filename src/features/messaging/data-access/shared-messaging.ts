@@ -1,4 +1,9 @@
-import { connectMessaging, type MessagingSession, type MessagingText } from '@/adapters/messaging/xmtp'
+import {
+  connectMessaging,
+  forgetMessagingKeys,
+  type MessagingSession,
+  type MessagingText,
+} from '@/adapters/messaging/xmtp'
 import { XMTP_URL } from '@/core/config'
 import { linkInboxToName } from '@/features/messaging/data-access/inbox-binding'
 import { fetchMessagingToken } from '@/features/messaging/data-access/messaging-token'
@@ -12,8 +17,11 @@ type ErrorListener = (error: unknown) => void
 const textListeners = new Set<TextListener>()
 const errorListeners = new Set<ErrorListener>()
 let opening: Promise<MessagingSession> | null = null
+/** Set while an account deletion wipes the phone: no screen may open a session (and make new keys) then. */
+let erasing = false
 
 export function openSharedMessaging(): Promise<MessagingSession> {
+  if (erasing) return Promise.reject(new Error('the account is being deleted'))
   if (opening) return opening
   const next: Promise<MessagingSession> = connectMessaging({
     getToken: fetchMessagingToken,
@@ -35,6 +43,29 @@ export function openSharedMessaging(): Promise<MessagingSession> {
   )
   opening = next
   return next
+}
+
+/**
+ * Account deletion: erases the messaging data this phone keeps (`MessagingSession.erase`) and
+ * forgets the session, so a new account opens a new one. The people of its chats come back, for the
+ * marks this phone kept about them. A phone whose session does not open loses the keys all the same.
+ */
+export async function eraseSharedMessaging(): Promise<string[]> {
+  const session = await (opening ?? openSharedMessaging()).catch(() => null)
+  erasing = true
+  opening = null
+  if (!session) {
+    await forgetMessagingKeys()
+    return []
+  }
+  const peers = await session.allPeers().catch(() => [])
+  await session.erase()
+  return peers
+}
+
+/** After the deletion: the next account opens its own session. */
+export function endMessagingErase(): void {
+  erasing = false
 }
 
 /** Live texts and the reader's stops of the shared session, until the returned function is called. */

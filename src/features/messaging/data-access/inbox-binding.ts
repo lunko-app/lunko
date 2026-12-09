@@ -14,6 +14,11 @@ const LINKED_KEY = 'messaging.inbox-linked'
 
 let linking: Promise<void> | null = null
 
+/** Account deletion: the mark of the last link leaves the phone. */
+export async function forgetInboxLink(): Promise<void> {
+  await SecureStore.deleteItemAsync(LINKED_KEY)
+}
+
 export function linkInboxToName(session: MessagingSession): Promise<void> {
   if (linking) return linking
   linking = (async () => {

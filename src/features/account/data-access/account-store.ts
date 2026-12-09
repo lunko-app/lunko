@@ -41,6 +41,16 @@ export async function saveAccount(profile: AccountProfile): Promise<void> {
   $account.set({ profile: clean, status: 'ready' })
 }
 
+/** Account deletion: the profile leaves the phone and the app shows sign-in again. */
+export async function forgetAccount(): Promise<void> {
+  try {
+    await SecureStore.deleteItemAsync(STORE_KEY)
+  } finally {
+    loading = Promise.resolve()
+    $account.set({ status: 'new' })
+  }
+}
+
 export function useAccount(): AccountState {
   return useStore($account)
 }

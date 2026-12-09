@@ -226,3 +226,51 @@ export async function decideRequest(peerInboxId: string, accept: boolean): Promi
   await session.setConsent(peerInboxId, accept ? 'allowed' : 'denied')
   await refreshChats()
 }
+
+// ---------------------------------------------------------------- blocked people
+
+export type BlockedState = { status: 'loading' } | { status: 'ready'; people: string[] } | { status: 'failed' }
+
+/** The people blocked on this account (their inbox IDs); the screen shows their confirmed names. */
+export const $blocked = atom<BlockedState>({ status: 'loading' })
+
+/** Reads the blocked people from the messaging session. */
+export async function refreshBlocked(): Promise<void> {
+  try {
+    const session = await openSharedMessaging()
+    await loadContacts()
+    $blocked.set({ people: await session.blocked(), status: 'ready' })
+  } catch (error) {
+    console.warn('[chats] blocked people not read:', formatError(error))
+    if ($blocked.get().status === 'loading') $blocked.set({ status: 'failed' })
+  }
+}
+
+/**
+ * Blocks a person (SOCIAL «Блок»): their chat leaves the list, their texts and any new chat from
+ * them stay hidden on this account and its other phones. They are not told.
+ */
+export async function blockPerson(peerInboxId: string): Promise<void> {
+  const session = await openSharedMessaging()
+  await session.block(peerInboxId)
+  await Promise.all([refreshChats(), refreshBlocked()])
+}
+
+/** Lets a blocked person back: the chat returns among the chats. */
+export async function unblockPerson(peerInboxId: string): Promise<void> {
+  const session = await openSharedMessaging()
+  await session.unblock(peerInboxId)
+  await Promise.all([refreshChats(), refreshBlocked()])
+}
+
+/** Account deletion: the contacts and invite codes this phone keeps go, and the lists start empty. */
+export async function forgetChatsOnDevice(): Promise<void> {
+  await SecureStore.deleteItemAsync(CONTACTS_KEY)
+  await SecureStore.deleteItemAsync(CODES_KEY)
+  contactsLoaded = null
+  looked.clear()
+  scanned = null
+  $contacts.set({})
+  $chatList.set({ status: 'loading' })
+  $blocked.set({ status: 'loading' })
+}

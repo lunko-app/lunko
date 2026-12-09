@@ -4,6 +4,10 @@
 // Keys stay on the phone: the identity key (secp256k1) and the 32-byte database key live
 // in the secure store, and the SDK keeps its database encrypted (SQLCipher) with that key.
 // The server stores and delivers encrypted envelopes only.
+//
+// Blocking (SOCIAL «Блок, скарга, видалення облікового запису») is XMTP consent: the person's inbox
+// and the chat with them are denied on this account, synced to its other phones. Consent does not stop
+// anyone from sending, so this module hides a blocked person's chat, texts and new chats itself.
 
 import {
   Client,
@@ -13,13 +17,31 @@ import {
   LocalSigningKey,
   type Message,
 } from '@xmtp/react-native-sdk'
+import { Directory } from 'expo-file-system'
 import * as SecureStore from 'expo-secure-store'
 
 const IDENTITY_KEY = 'messaging.identity-key'
 const DATABASE_KEY = 'messaging.database-key'
+/** The SDK's folder of databases on the phone (`<files>/xmtp_db/<deployment>/<inbox>/xmtp.db3`). */
+const DATABASE_ROOT = 'xmtp_db'
+
+/**
+ * Removes the SDK's folder of databases. Deleting the database leaves its folders, and a folder is
+ * named after the inbox: after an erase nothing on the phone may still name it.
+ */
+function removeDatabaseFolder(databasePath: string | undefined) {
+  if (!databasePath) return
+  const parts = databasePath.replace(/^file:\/\//, '').split('/')
+  const root = parts.lastIndexOf(DATABASE_ROOT)
+  if (root < 1) return
+  const folder = new Directory(`file://${parts.slice(0, root + 1).join('/')}`)
+  if (folder.exists) folder.delete()
+}
 
 export interface MessagingText {
   id: string
+  /** The conversation the text belongs to; a report names it beside the message ids, nothing shows it. */
+  conversationId: string
   text: string
   senderInboxId: string
   /** The other person of the one-to-one chat this text belongs to; null in a group. */
@@ -71,6 +93,20 @@ export interface MessagingSession {
   setConsent(peerInboxId: string, consent: Exclude<ChatConsent, 'unknown'>): Promise<void>
   /** Signs `text` with the messaging identity key (EIP-191), so Lunko Edge can link the @name to this inbox. */
   signWithIdentity(text: string): Promise<Uint8Array>
+  /** Blocks the person: their chat, their texts and any new chat from them are hidden on this account. */
+  block(peerInboxId: string): Promise<void>
+  /** Lets the blocked person back: the chat returns among the chats. */
+  unblock(peerInboxId: string): Promise<void>
+  isBlocked(peerInboxId: string): Promise<boolean>
+  /** The people blocked on this account, from the chats this phone keeps. */
+  blocked(): Promise<string[]>
+  /** Every person this phone has a chat with, blocked or not; account deletion wipes what it keeps about them. */
+  allPeers(): Promise<string[]>
+  /**
+   * Account deletion: this phone leaves the inbox (when the network allows), its encrypted database is
+   * deleted and the identity and database keys are wiped. The session is closed afterwards.
+   */
+  erase(): Promise<void>
   disconnect(): Promise<void>
 }
 
@@ -90,6 +126,12 @@ async function loadOrCreateSigner(): Promise<LocalSigningKey> {
   const signer = await Client.generateKeys()
   await SecureStore.setItemAsync(IDENTITY_KEY, await signer.toHex())
   return signer
+}
+
+/** Wipes the identity key and the database key from the secure store (account deletion). */
+export async function forgetMessagingKeys(): Promise<void> {
+  await SecureStore.deleteItemAsync(IDENTITY_KEY)
+  await SecureStore.deleteItemAsync(DATABASE_KEY)
 }
 
 async function loadOrCreateDatabaseKey(): Promise<Uint8Array> {
@@ -118,6 +160,7 @@ function isReaderHeldElsewhere(error: unknown): boolean {
 function toText(message: Message, ownInboxId: string, peerInboxId: string | null): MessagingText | undefined {
   if (message.content.kind !== 'text') return undefined
   return {
+    conversationId: message.conversationId,
     id: message.id,
     text: message.content.value,
     senderInboxId: message.senderInboxId,
@@ -163,6 +206,10 @@ export async function connectMessaging(options: MessagingOptions): Promise<Messa
   })
   const inboxId = client.inboxId
 
+  /** A person is blocked when their inbox is denied on this account (XMTP consent, synced between phones). */
+  const isDenied = async (peer: string) =>
+    (await client.preferences.consentState({ inboxId: peer, kind: 'inbox' }).catch(() => 'unknown')) === 'denied'
+
   // The other person of each one-to-one chat, by conversation id: a stream message names only its
   // conversation. Duplicate chats with the same person map to the same person.
   const peers = new Map<string, string | null>()
@@ -188,6 +235,8 @@ export async function connectMessaging(options: MessagingOptions): Promise<Messa
     receiving = current
       .onValue(async (message) => {
         if (message.content.kind !== 'text') return
+        // A blocked person's texts never show, not even in a new chat they open.
+        if (message.senderInboxId !== inboxId && (await isDenied(message.senderInboxId))) return
         const text = toText(message, inboxId, await peerOf(message.conversationId).catch(() => null))
         if (text) options.onText(text)
       })
@@ -225,7 +274,7 @@ export async function connectMessaging(options: MessagingOptions): Promise<Messa
       const summaries = await Promise.all(
         dms.map(async (dm): Promise<ChatSummary | null> => {
           const peerInboxId = await dm.peerInboxId()
-          if (!peerInboxId) return null
+          if (!peerInboxId || (await isDenied(peerInboxId))) return null
           peers.set(dm.id, peerInboxId)
           const [state, newest] = await Promise.all([dm.state(), dm.messages({ limit: 5, direction: 'descending' })])
           const last = newest.map((message) => toText(message, inboxId, peerInboxId)).find(Boolean) ?? null
@@ -254,6 +303,48 @@ export async function connectMessaging(options: MessagingOptions): Promise<Messa
       const signature = await signer.sign({ text })
       if (signature.kind !== 'ecdsa') throw new Error('the identity key gave an unexpected signature')
       return signature.value
+    },
+    async block(peerInboxId) {
+      await client.preferences.setConsentStates([{ entity: { inboxId: peerInboxId, kind: 'inbox' }, state: 'denied' }])
+      const dm = await client.conversations.getDmByInboxId(peerInboxId)
+      if (dm) await dm.updateConsentState('denied')
+    },
+    async unblock(peerInboxId) {
+      await client.preferences.setConsentStates([{ entity: { inboxId: peerInboxId, kind: 'inbox' }, state: 'allowed' }])
+      const dm = await client.conversations.getDmByInboxId(peerInboxId)
+      if (dm) await dm.updateConsentState('allowed')
+    },
+    isBlocked: isDenied,
+    async blocked() {
+      const dms = await client.conversations.listDms({ consentStates: ['allowed', 'unknown', 'denied'] })
+      const peers = await Promise.all(dms.map((dm) => dm.peerInboxId().catch(() => undefined)))
+      const known = [...new Set(peers.filter((peer): peer is string => Boolean(peer)))]
+      const denied = await Promise.all(known.map(async (peer) => ((await isDenied(peer)) ? peer : null)))
+      return denied.filter((peer): peer is string => peer !== null)
+    },
+    async allPeers() {
+      const dms = await client.conversations.listDms({ consentStates: ['allowed', 'unknown', 'denied'] })
+      const peers = await Promise.all(dms.map((dm) => dm.peerInboxId().catch(() => undefined)))
+      return [...new Set(peers.filter((peer): peer is string => Boolean(peer)))]
+    },
+    async erase() {
+      closed = true
+      if (retry) clearTimeout(retry)
+      await quietly(async () => {
+        await stream?.end()
+        await receiving
+      })
+      // The inbox's other phones and the people in its chats stop sending to this phone. Without a
+      // network this step is skipped: the keys and the database below go all the same.
+      await quietly(() => client.revokeInstallations(signer, [client.installationId]))
+      const databasePath = await client.storage.path().catch(() => undefined)
+      try {
+        await client.storage.delete_()
+      } finally {
+        await quietly(() => client.end())
+        await forgetMessagingKeys()
+        await quietly(async () => removeDatabaseFolder(databasePath))
+      }
     },
     async disconnect() {
       closed = true

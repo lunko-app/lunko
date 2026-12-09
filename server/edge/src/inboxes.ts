@@ -71,6 +71,19 @@ export class MemoryInboxStore implements InboxStore {
   count(): number {
     return this.bySubject.size
   }
+
+  /** The account an inbox is bound to, or null; Edge's own lookups only (a report names its sender by inbox). */
+  ownerOf(inboxId: string): string | null {
+    return this.owners.get(inboxId) ?? null
+  }
+
+  /** Drops the binding of `subject`; in Postgres it goes with the name (account deletion in memory). */
+  unbindAll(subject: string): void {
+    const binding = this.bySubject.get(subject)
+    if (!binding) return
+    this.bySubject.delete(subject)
+    this.owners.delete(binding.inboxId)
+  }
 }
 
 const UNIQUE_VIOLATION = '23505'

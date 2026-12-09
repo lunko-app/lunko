@@ -18,6 +18,9 @@ export default function SettingsLayout() {
       <Stack.Screen name="about" options={{ title: copy.about }} />
       {/* My QR code draws its own top, the same as from Chats. */}
       <Stack.Screen name="qr" options={{ headerShown: false }} />
+      {/* Blocked people and account deletion draw their own tops too. */}
+      <Stack.Screen name="blocked" options={{ headerShown: false }} />
+      <Stack.Screen name="delete-account" options={{ headerShown: false }} />
       {/* The network screen is a device check tool: a build for people has no such route (B-09). */}
       {devSettingsScreens(foregroundColor, tintColor)}
     </Stack>

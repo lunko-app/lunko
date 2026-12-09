@@ -1,0 +1,73 @@
+import { createMMKV } from 'react-native-mmkv'
+
+import { privateRings } from '@/adapters/rings/private-rings'
+import { forgetAccount } from '@/features/account/data-access/account-store'
+import { forgetDeviceKey } from '@/features/account/data-access/device-key'
+import { deleteAccountOnEdge } from '@/features/account/data-access/edge-account'
+import { forgetChatsOnDevice } from '@/features/chats/data-access/chat-directory'
+import { forgetClearedChats } from '@/features/chats/data-access/use-conversation'
+import { forgetInboxLink } from '@/features/messaging/data-access/inbox-binding'
+import {
+  endMessagingErase,
+  eraseSharedMessaging,
+  openSharedMessaging,
+} from '@/features/messaging/data-access/shared-messaging'
+import { formatError } from '@/features/wallet/util/format-error'
+
+// Account deletion (SOCIAL «Блок, скарга, видалення облікового запису», IDENTITY): Lunko Edge
+// deletes the @name, the inbox link and the bound wallet first; then this phone wipes everything it
+// keeps for the account — chats and their keys, the device key, the profile, contacts, invite codes,
+// settings, the wallet session and the practice account. Without Edge's yes nothing on the phone
+// changes, so the person never ends up with a name that is still theirs and a phone that forgot it.
+
+/** Every key-value store of the app (react-native-mmkv ids), wiped whole. */
+const PHONE_STORES = ['app', 'lunko-dev', 'lunko-features', 'lunko-look', 'lunko-pay', 'lunko-wallet-link'] as const
+
+/** What the screen passes in: the steps that live in React hooks. */
+export interface DeletionHooks {
+  /** Forgets the wallet session on this phone (the wallet itself and its funds are untouched). */
+  forgetWallet(): Promise<void>
+  /** Drops what the screens loaded into memory (balances, prices). */
+  forgetLoaded(): void
+}
+
+async function step(name: string, work: () => Promise<unknown> | unknown): Promise<boolean> {
+  try {
+    await work()
+    return true
+  } catch (error) {
+    // The device log names the step only, never what it held (B-09).
+    console.warn(`[account] deletion step "${name}" failed:`, formatError(error))
+    return false
+  }
+}
+
+/**
+ * Deletes the account of `handle`. Throws when Lunko Edge did not delete it (no network, a refusal):
+ * then the phone keeps everything. After Edge's yes the phone is wiped; a step that fails is logged
+ * and the rest go on, and the answer says whether every step went through.
+ */
+export async function deleteAccount(handle: string, hooks: DeletionHooks): Promise<{ wiped: boolean }> {
+  // The chats open before Edge forgets the account: leaving the inbox needs one more messaging token.
+  await openSharedMessaging().catch(() => null)
+  await deleteAccountOnEdge(handle)
+
+  let peers: string[] = []
+  const results = [
+    await step('messaging', async () => {
+      peers = await eraseSharedMessaging()
+    }),
+    await step('cleared chats', () => forgetClearedChats(peers)),
+    await step('contacts', forgetChatsOnDevice),
+    await step('inbox link', forgetInboxLink),
+    await step('practice account', privateRings.forget),
+    await step('wallet', hooks.forgetWallet),
+    ...(await Promise.all(PHONE_STORES.map((id) => step(`store ${id}`, () => createMMKV({ id }).clearAll())))),
+    await step('device key', forgetDeviceKey),
+    await step('memory', hooks.forgetLoaded),
+  ]
+  // Last: the app goes back to the welcome screen, where a new account may open its own chats.
+  results.push(await step('profile', forgetAccount))
+  endMessagingErase()
+  return { wiped: results.every(Boolean) }
+}

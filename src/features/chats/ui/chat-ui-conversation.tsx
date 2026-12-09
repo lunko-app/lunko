@@ -23,7 +23,7 @@ import { PayUiVerifiedRequest } from '@/features/pay/ui/pay-ui-verified-request'
 import type { PayRequest } from '@/features/pay/util/pay-request'
 import { formatError } from '@/features/wallet/util/format-error'
 import { useCopy } from '@/i18n/language'
-import { Button } from '@/ui/button'
+import { Button, LinkText } from '@/ui/button'
 import { Icon } from '@/ui/icon'
 import { alpha, radius, space, usePalette } from '@/ui/look'
 import { Sheet } from '@/ui/sheet'
@@ -50,6 +50,8 @@ const FOLLOW_NEW_MESSAGE_MS = 4000
 export interface ChatRequest {
   onAccept: () => void
   onDelete: () => void
+  /** "Block and report": a stranger's request is where spam comes from (SOCIAL). */
+  onReport?: { label: string; onPress: () => void }
 }
 
 export function ChatUiConversation({
@@ -254,13 +256,20 @@ export function ChatUiConversation({
         </View>
       ) : null}
       {request ? (
-        <View style={[styles.decide, { paddingBottom: Math.max(insets.bottom, space[3]) }]}>
-          <Button kind="secondary" onPress={request.onDelete} style={styles.flex}>
-            {copy.delete}
-          </Button>
-          <Button onPress={request.onAccept} style={styles.flex}>
-            {copy.accept}
-          </Button>
+        <View style={[styles.decideArea, { paddingBottom: Math.max(insets.bottom, space[3]) }]}>
+          <View style={styles.decide}>
+            <Button kind="secondary" onPress={request.onDelete} style={styles.flex}>
+              {copy.delete}
+            </Button>
+            <Button onPress={request.onAccept} style={styles.flex}>
+              {copy.accept}
+            </Button>
+          </View>
+          {request.onReport ? (
+            <View style={styles.decideLink}>
+              <LinkText onPress={request.onReport.onPress}>{request.onReport.label}</LinkText>
+            </View>
+          ) : null}
         </View>
       ) : (
         <View
@@ -520,7 +529,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: space[3],
     paddingTop: space[2],
   },
-  decide: { flexDirection: 'row', gap: space[3], paddingHorizontal: space[4], paddingTop: space[3] },
+  decide: { flexDirection: 'row', gap: space[3] },
+  decideArea: { gap: space[2], paddingHorizontal: space[4], paddingTop: space[3] },
+  decideLink: { alignItems: 'center' },
   field: {
     borderRadius: radius.bubble + 4,
     borderWidth: 1,

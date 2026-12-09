@@ -1,6 +1,6 @@
 {
   "name": "@lunko/edge",
-  "version": "0.3.4",
+  "version": "0.3.5",
   "private": true,
   "description": "Lunko Edge: the only component that talks to third-party APIs (market data, Solana RPC) and issues messaging tokens.",
   "type": "module",

@@ -1,6 +1,7 @@
-import { timingSafeEqual } from 'node:crypto'
+import { createHash, timingSafeEqual } from 'node:crypto'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 
+import { createAccountStore, type AccountStore } from './accounts.ts'
 import {
   challengeExpiresAt,
   checkChallenge,
@@ -34,6 +35,14 @@ import {
   parseTokenChartRange,
 } from './market.ts'
 import { RateLimiter } from './rate-limit.ts'
+import {
+  createReportStore,
+  parseReport,
+  REPORT_KEEP_MS,
+  REPORT_MAX_BYTES,
+  REPORTS_PER_DAY,
+  type ReportStore,
+} from './reports.ts'
 import { createPostgresNameStore, MemoryNameStore, parseHandle, type NameStore } from './names.ts'
 import { createOperatorStore, operatorRoutes, TrafficClient, type OperatorStore } from './operator.ts'
 import { registryRoutes, skrHoldOn } from './reservation-routes.ts'
@@ -49,7 +58,7 @@ import { telegramReady, telegramRoutes } from './telegram.ts'
 import { inboxIdOf, parseInboxId, signerAddress } from './xmtp-identity.ts'
 import { createTokenIssuer } from './xmtp-tokens.ts'
 
-export const VERSION = '0.3.4'
+export const VERSION = '0.3.5'
 
 /**
  * "Is this inbox @handle's?" per account (a device key with a @name, or a service key), on top of the
@@ -69,6 +78,10 @@ export interface EdgeDeps {
   inboxes?: InboxStore
   /** The operator panel's figures; by default read from the stores above. */
   operator?: OperatorStore
+  /** Account deletion; by default over the stores above. */
+  accounts?: AccountStore
+  /** Reports; by default beside the stores above. */
+  reports?: ReportStore
 }
 
 /** What mainnet says about a bound wallet, cached for a minute: badges are checked at every display (H-07). */
@@ -120,6 +133,8 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
   const inboxes =
     deps.inboxes ??
     (config.names.databaseUrl ? createPostgresInboxStore(config.names.databaseUrl, now) : new MemoryInboxStore(now))
+  const accounts = deps.accounts ?? createAccountStore(config.names.databaseUrl, { inboxes, names, wallets }, now)
+  const reports = deps.reports ?? createReportStore(config.names.databaseUrl, { inboxes, names }, now)
   // The operator panel exists only with a wallet that may open it (README «Operator panel»).
   const adminOn = config.admin.wallets.size > 0
   const operator = adminOn
@@ -128,6 +143,7 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
   const traffic = new TrafficClient(config.admin.traffic, deps.fetchImpl, now, log)
   const inboxChecksMinute = new RateLimiter(INBOX_CHECKS_PER_MINUTE, 60_000, now)
   const inboxChecksDay = new RateLimiter(INBOX_CHECKS_PER_DAY, 86_400_000, now)
+  const reportsDay = new RateLimiter(REPORTS_PER_DAY, 86_400_000, now)
   const mainnet = new SolanaReader(config.rpc.mainnet, deps.fetchImpl)
   const seekerFacts = new TtlCache<SeekerFacts>(5000, now)
   const nowSeconds = () => Math.floor(now() / 1000)
@@ -225,6 +241,7 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
           },
           wallets: { store: wallets.kind, mainnetCalls: mainnet.calls },
           inboxes: { store: inboxes.kind },
+          reports: { store: reports.kind },
           // Whether the operator panel's routes exist and can show traffic; never its wallets or token.
           admin: { on: adminOn, traffic: adminOn && traffic.configured },
         }),
@@ -617,7 +634,52 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
       signedKey,
     }),
     ...telegramRoutes({ config, reservations, log }),
-    ...(operator ? operatorRoutes({ config, now, wallets, operator, traffic }) : []),
+    {
+      // The person deletes their own account from the app (SOCIAL «Блок, скарга, видалення облікового
+      // запису»): the device key signs a text with the @name the person typed to confirm. The name is held
+      // (src/accounts.ts), the inbox and wallet bindings go. Asked again after a lost answer, it finds
+      // nothing left and answers the same.
+      method: 'POST',
+      name: '/account/delete',
+      pattern: /^\/account\/delete$/,
+      handler: async ({ req, res }) => {
+        const body = (await readJsonBody(req, 1024)) as SignedBody & { handle?: unknown }
+        const handle = parseHandle(body?.handle)
+        const { publicKey } = signedKey(body, (nonce) => SIGNED_MESSAGE.accountDelete(handle, nonce))
+        const subject = keySubject(publicKey)
+        const own = await names.nameOf(subject)
+        if (own !== null && own !== handle) throw new HttpError(409, 'not_your_name', 'this key holds another @name')
+        if (own !== null) await accounts.delete(subject)
+        sendJson(res, 200, { deleted: true })
+      },
+    },
+    {
+      // A report the person built on their own phone from the messages they marked (src/reports.ts). The
+      // device key signs the digest of the report text, so the text Edge stores is the one they saw.
+      method: 'POST',
+      name: '/reports',
+      pattern: /^\/reports$/,
+      handler: async ({ req, res }) => {
+        const body = (await readJsonBody(req, 2 * REPORT_MAX_BYTES)) as SignedBody & { report?: unknown }
+        const text = typeof body?.report === 'string' ? body.report : ''
+        const report = parseReport(text, now())
+        const digest = createHash('sha256').update(text, 'utf8').digest('hex')
+        const { publicKey } = signedKey(body, (nonce) => SIGNED_MESSAGE.report(report.inboxId, digest, nonce))
+        const subject = keySubject(publicKey)
+        if ((await names.nameOf(subject)) === null) throw new HttpError(403, 'no_name', 'claim a @name first')
+        if ((await inboxes.get(subject))?.inboxId === report.inboxId) {
+          throw new HttpError(400, 'own_inbox', 'a report names another person')
+        }
+        if (!reportsDay.take(subject)) {
+          throw new HttpError(429, 'rate_limited', 'too many reports from this account today', {
+            headers: { 'retry-after': String(Math.max(1, Math.ceil(reportsDay.resetInMs(subject) / 1000))) },
+          })
+        }
+        await reports.add(subject, report)
+        sendJson(res, 201, { received: true })
+      },
+    },
+    ...(operator ? operatorRoutes({ config, now, wallets, operator, traffic, reports }) : []),
     {
       method: 'GET',
       name: '/cron/sweep',
@@ -673,9 +735,16 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
     (route) => config.reservations.enabled || !RESERVATION_ROUTE.test(route.name) || ALWAYS_ROUTE.test(route.name),
   )
 
-  /** Lapses, wave times and the one Telegram message; on Vercel from the scheduler, locally from main.ts. */
-  function sweep(): Promise<SweepReport> {
-    return runSweep({ config, reservations, now, log })
+  /**
+   * Lapses, wave times and the one Telegram message; then the reports and the name holds whose time is
+   * over (PRIVACY «Строки зберігання»). On Vercel from the scheduler, locally from main.ts.
+   */
+  async function sweep(): Promise<SweepReport & { reports: { removed: number }; holds: { ended: number } }> {
+    const report = await runSweep({ config, reservations, now, log })
+    const removed = await reports.sweep(now() - REPORT_KEEP_MS)
+    const ended = await accounts.endHolds()
+    log(`sweep reports=${removed} holds=${ended}`)
+    return { ...report, holds: { ended }, reports: { removed } }
   }
 
   async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
@@ -748,7 +817,7 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
     }
   }
 
-  return { handle, sweep, tokens, market, rpc, spr, names, reservations, dflow, inboxes, operator }
+  return { handle, sweep, tokens, market, rpc, spr, names, reservations, dflow, inboxes, operator, accounts, reports }
 }
 
 /** Reservations share the registry: in Postgres the same database, in memory the same name store. */

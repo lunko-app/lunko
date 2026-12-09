@@ -61,4 +61,9 @@ export const privateRings = {
   activity: () => rings({ account: ACCOUNT, cmd: 'activity' }),
   /** Downloads the proving keys a payment needs. */
   prefetch: () => rings({ account: ACCOUNT, cmd: 'prefetch' }),
+  /** Account deletion: the practice account closes and its key leaves the phone. */
+  async forget(): Promise<void> {
+    if (privateRings.isInBuild()) await rings({ account: ACCOUNT, cmd: 'close' }).catch(() => undefined)
+    await SecureStore.deleteItemAsync(SEED_KEY)
+  },
 }
