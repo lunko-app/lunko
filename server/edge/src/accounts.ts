@@ -25,11 +25,12 @@ export const NAME_HOLD_MS = 180 * DAY_MS
 export interface AccountStore {
   readonly kind: 'memory' | 'postgres'
   /**
-   * Deletes the account of `subject` (a device key's subject): its @name, held until NAME_HOLD_MS from
-   * now, its inbox binding and its wallet binding. The name that was deleted, or null when the key holds
-   * none (nothing to delete, or deleted before).
+   * Deletes the account of `subject` (a device key's subject) whose @name is `handle`, the name the
+   * person signed: the name, held until NAME_HOLD_MS from now, its inbox binding and its wallet binding.
+   * The name that was deleted, or null when the key does not hold `handle` (nothing to delete, deleted
+   * before, or another name).
    */
-  delete(subject: string): Promise<string | null>
+  delete(subject: string, handle: string): Promise<string | null>
   /** Ends the holds whose time has passed; how many ended. */
   endHolds(): Promise<number>
   close?(): Promise<void>
@@ -50,8 +51,8 @@ export class MemoryAccountStore implements AccountStore {
     this.now = now
   }
 
-  async delete(subject: string): Promise<string | null> {
-    const handle = this.names.deleteAndHold(subject, this.now() + NAME_HOLD_MS)
+  async delete(subject: string, signed: string): Promise<string | null> {
+    const handle = this.names.deleteAndHold(subject, signed, this.now() + NAME_HOLD_MS)
     if (handle === null) return null
     this.inboxes.unbindAll(subject)
     await this.wallets.unbind(subject)
@@ -79,13 +80,15 @@ export function createPostgresAccountStore(databaseUrl: string, now: () => numbe
   })
   return {
     kind: 'postgres',
-    async delete(subject) {
+    async delete(subject, signed) {
       return (await sql.begin(async (tx) => {
         // No `for update` here: under row-level security it would also need the update policy, which
         // never lets Edge touch an app name. The delete below locks the row; a second deletion of the
-        // same account waits for the first on the hold's key and then finds the name gone.
+        // same account waits for the first on the hold's key and then finds the name gone. Only the
+        // name the person signed goes.
         const rows = await tx<{ handle: string; skeleton: string }[]>`
-          select handle, skeleton from edge.names where owner_subject = ${subject} and owner_subject ~ '^k1_'`
+          select handle, skeleton from edge.names
+          where owner_subject = ${subject} and handle = ${signed} and owner_subject ~ '^k1_'`
         const row = rows[0]
         if (!row) return null
         // A hold of the same form that ran out but was not swept yet makes way for the new one.

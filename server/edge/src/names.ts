@@ -179,12 +179,13 @@ export class MemoryNameStore implements NameStore {
   }
 
   /**
-   * Deletes the app name of `subject` (a device key) and holds its folded form until `until` (ms);
-   * the name, or null when the key holds none. For account deletion in memory (src/accounts.ts).
+   * Deletes the app name `signed` of `subject` (a device key) and holds its folded form until `until`
+   * (ms); the name, or null when the key does not hold it. For account deletion in memory
+   * (src/accounts.ts).
    */
-  deleteAndHold(subject: string, until: number): string | null {
+  deleteAndHold(subject: string, signed: string, until: number): string | null {
     const handle = this.bySubject.get(subject)
-    if (handle === undefined || !subject.startsWith('k1_')) return null
+    if (handle === undefined || handle !== signed || !subject.startsWith('k1_')) return null
     this.owners.delete(handle)
     this.bySubject.delete(subject)
     this.skeletons.delete(skeleton(handle))

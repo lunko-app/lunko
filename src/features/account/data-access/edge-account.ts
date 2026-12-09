@@ -386,13 +386,21 @@ async function sha256Hex(text: string): Promise<string> {
 }
 
 /**
+ * What Edge did with a report: kept it, or already keeps one from this account about this person from
+ * the last 24 hours (after a lost answer, the same report sent again).
+ */
+export type ReportSent = 'received' | 'already_reported'
+
+/**
  * Sends a report the person built and saw (MESSAGING «Скарга»): only the messages they marked, as
  * they read them. The device key signs the report's digest, so Edge keeps the very text shown.
  * A refusal for "too many reports today" comes back as `EdgeBusyError`.
  */
-export async function sendReport(report: string, reportedInboxId: string): Promise<void> {
+export async function sendReport(report: string, reportedInboxId: string): Promise<ReportSent> {
   const digest = await sha256Hex(report)
   const proof = await signedProof((nonce) => SIGNED_MESSAGE.report(reportedInboxId, digest, nonce))
   const answer = await callEdge('/reports', { body: { report, ...proof }, method: 'POST' })
-  if (answer.status !== 201 || answer.body.received !== true) throw refused(answer)
+  if (answer.status === 201 && answer.body.received === true) return 'received'
+  if (answer.status === 409 && answer.body.error === 'already_reported') return 'already_reported'
+  throw refused(answer)
 }

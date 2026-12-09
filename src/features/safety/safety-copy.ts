@@ -42,6 +42,8 @@ export interface SafetyCopy {
   reportSent: string
   reportSentBody: string
   reportSentAndBlocked: string
+  /** Edge already keeps a report from this account about this person from the last 24 hours. */
+  reportAlready: string
   reportBusy: string
   reportFailed: string
   reportInfoTitle: string
@@ -105,6 +107,7 @@ const EN: SafetyCopy = {
   thisPerson: 'this person',
   reasons: { abuse: 'Abuse', other: 'Something else', scam: 'Scam', spam: 'Spam' },
   report: 'Report',
+  reportAlready: 'We already have your report about this person. You can send a new one later.',
   reportAlsoBlock: (name) => `Also block ${name}`,
   reportBusy: 'Too many reports today. Please try again tomorrow.',
   reportFailed: 'The report was not sent. Check your internet connection and try again.',
@@ -170,6 +173,7 @@ const UK: SafetyCopy = {
   thisPerson: 'цю людину',
   reasons: { abuse: 'Образи', other: 'Інше', scam: 'Шахрайство', spam: 'Спам' },
   report: 'Поскаржитися',
+  reportAlready: 'Твою скаргу на цю людину вже отримано. Нову можна надіслати пізніше.',
   reportAlsoBlock: (name) => `Заблокувати ${name}`,
   reportBusy: 'Забагато скарг за сьогодні. Спробуй завтра.',
   reportFailed: 'Скаргу не надіслано. Перевір інтернет і спробуй ще раз.',

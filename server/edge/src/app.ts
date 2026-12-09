@@ -35,14 +35,7 @@ import {
   parseTokenChartRange,
 } from './market.ts'
 import { RateLimiter } from './rate-limit.ts'
-import {
-  createReportStore,
-  parseReport,
-  REPORT_KEEP_MS,
-  REPORT_MAX_BYTES,
-  REPORTS_PER_DAY,
-  type ReportStore,
-} from './reports.ts'
+import { createReportStore, parseReport, REPORT_KEEP_MS, REPORT_MAX_BYTES, type ReportStore } from './reports.ts'
 import { createPostgresNameStore, MemoryNameStore, parseHandle, type NameStore } from './names.ts'
 import { createOperatorStore, operatorRoutes, TrafficClient, type OperatorStore } from './operator.ts'
 import { registryRoutes, skrHoldOn } from './reservation-routes.ts'
@@ -106,6 +99,17 @@ const ALWAYS_ROUTE = /^\/(reservations\/delete|reservations\/passkey\/challenge|
  */
 const SECRET_ROUTE = /^\/(telegram\/webhook|cron\/sweep)$/
 
+/** The parts of the sweep, in the order they run. */
+type SweepPart = 'reports' | 'holds' | 'reservations'
+
+/** What the reservation part counts when it failed: nothing. */
+const NOTHING_SWEPT: SweepReport = {
+  opened: 0,
+  lapsed: 0,
+  purged: 0,
+  telegram: { sent: 0, gone: 0, unsure: 0, retried: 0, dropped: 0, paused: false, stopped: false },
+}
+
 /** The proof a request carries: a device key and its signature over a fresh challenge. */
 interface SignedBody {
   publicKey?: unknown
@@ -143,17 +147,30 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
   const traffic = new TrafficClient(config.admin.traffic, deps.fetchImpl, now, log)
   const inboxChecksMinute = new RateLimiter(INBOX_CHECKS_PER_MINUTE, 60_000, now)
   const inboxChecksDay = new RateLimiter(INBOX_CHECKS_PER_DAY, 86_400_000, now)
-  const reportsDay = new RateLimiter(REPORTS_PER_DAY, 86_400_000, now)
   const mainnet = new SolanaReader(config.rpc.mainnet, deps.fetchImpl)
   const seekerFacts = new TtlCache<SeekerFacts>(5000, now)
   const nowSeconds = () => Math.floor(now() / 1000)
 
-  /** Checks the challenge and the signature over `message(nonce)`; returns the device key. */
-  function signedKey(body: SignedBody, message: (nonce: string) => string): { publicKey: Buffer; hex: string } {
+  /** Checks the challenge and the signature over `message(nonce)`; returns the device key and the challenge. */
+  function signedKey(
+    body: SignedBody,
+    message: (nonce: string) => string,
+  ): { publicKey: Buffer; hex: string; nonce: string } {
     const nonce = checkChallenge(body.nonce, config.auth.challengeSecret, now())
     const publicKey = parsePublicKey(body.publicKey)
     checkSignature(publicKey, message(nonce), body.signature)
-    return { publicKey, hex: publicKey.toString('hex') }
+    return { publicKey, hex: publicKey.toString('hex'), nonce }
+  }
+
+  /**
+   * Spends a device challenge, so a signed request acts once. `/account/delete` and `/reports` keep their
+   * spent challenges beside those of `/inbox/bind`: every challenge is random, and every signed text
+   * names its purpose, so one list serves them all.
+   */
+  async function spendChallenge(nonce: string): Promise<void> {
+    if (!(await inboxes.spendNonce(nonce, challengeExpiresAt(nonce)))) {
+      throw new HttpError(409, 'nonce_used', 'this challenge was used already; ask for a new one')
+    }
   }
 
   /** Answers only "is this the address @name bound?", never the address itself (IDENTITY, step 5). */
@@ -645,11 +662,13 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
       handler: async ({ req, res }) => {
         const body = (await readJsonBody(req, 1024)) as SignedBody & { handle?: unknown }
         const handle = parseHandle(body?.handle)
-        const { publicKey } = signedKey(body, (nonce) => SIGNED_MESSAGE.accountDelete(handle, nonce))
+        const { publicKey, nonce } = signedKey(body, (challenge) => SIGNED_MESSAGE.accountDelete(handle, challenge))
         const subject = keySubject(publicKey)
         const own = await names.nameOf(subject)
         if (own !== null && own !== handle) throw new HttpError(409, 'not_your_name', 'this key holds another @name')
-        if (own !== null) await accounts.delete(subject)
+        await spendChallenge(nonce)
+        // Only the name the person signed goes, even if the key's name changed since the check above.
+        if (own !== null) await accounts.delete(subject, handle)
         sendJson(res, 200, { deleted: true })
       },
     },
@@ -660,23 +679,33 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
       name: '/reports',
       pattern: /^\/reports$/,
       handler: async ({ req, res }) => {
-        const body = (await readJsonBody(req, 2 * REPORT_MAX_BYTES)) as SignedBody & { report?: unknown }
+        // The report travels as a JSON string inside the body: escaping at most doubles it.
+        const body = (await readJsonBody(req, 2 * REPORT_MAX_BYTES + 1024)) as SignedBody & { report?: unknown }
         const text = typeof body?.report === 'string' ? body.report : ''
         const report = parseReport(text, now())
         const digest = createHash('sha256').update(text, 'utf8').digest('hex')
-        const { publicKey } = signedKey(body, (nonce) => SIGNED_MESSAGE.report(report.inboxId, digest, nonce))
+        const { publicKey, nonce } = signedKey(body, (challenge) =>
+          SIGNED_MESSAGE.report(report.inboxId, digest, challenge),
+        )
         const subject = keySubject(publicKey)
         if ((await names.nameOf(subject)) === null) throw new HttpError(403, 'no_name', 'claim a @name first')
         if ((await inboxes.get(subject))?.inboxId === report.inboxId) {
           throw new HttpError(400, 'own_inbox', 'a report names another person')
         }
-        if (!reportsDay.take(subject)) {
-          throw new HttpError(429, 'rate_limited', 'too many reports from this account today', {
-            headers: { 'retry-after': String(Math.max(1, Math.ceil(reportsDay.resetInMs(subject) / 1000))) },
+        await spendChallenge(nonce)
+        // The limits live with the reports (src/reports.ts): every instance counts the same.
+        const added = await reports.add(subject, report)
+        if (added.status === 'stored') return sendJson(res, 201, { received: true })
+        const headers = { 'retry-after': String(Math.max(1, Math.ceil(added.retryAfterMs / 1000))) }
+        if (added.status === 'repeat') {
+          throw new HttpError(409, 'already_reported', 'this account reported this inbox in the last 24 hours', {
+            headers,
           })
         }
-        await reports.add(subject, report)
-        sendJson(res, 201, { received: true })
+        if (added.status === 'limited') {
+          throw new HttpError(429, 'rate_limited', 'too many reports from this account today', { headers })
+        }
+        throw new HttpError(503, 'reports_busy', 'too many reports today; try again later', { headers })
       },
     },
     ...(operator ? operatorRoutes({ config, now, wallets, operator, traffic, reports }) : []),
@@ -691,7 +720,14 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
         if (!secret || given.length !== expected.length || !timingSafeEqual(given, expected)) {
           throw new HttpError(401, 'unauthorized', 'unauthorized')
         }
-        sendJson(res, 200, await sweep())
+        const result = await sweep()
+        // A part that failed makes the run a failure for the scheduler; the other parts did their work.
+        if (result.failed) {
+          throw new HttpError(500, 'sweep_failed', `the sweep failed in: ${result.failed.join(', ')}`, {
+            details: { ...result },
+          })
+        }
+        sendJson(res, 200, result)
       },
     },
     {
@@ -736,15 +772,29 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
   )
 
   /**
-   * Lapses, wave times and the one Telegram message; then the reports and the name holds whose time is
-   * over (PRIVACY «Строки зберігання»). On Vercel from the scheduler, locally from main.ts.
+   * The reports and the name holds whose time is over (PRIVACY «Строки зберігання»); then lapses, wave
+   * times and the one Telegram message. Three parts, each on its own: one that throws leaves the others
+   * to run, and is named in `failed` (a part that failed counts nothing). Reports go first, so that
+   * their keeping period never waits on the rest. On Vercel from the scheduler, locally from main.ts.
    */
-  async function sweep(): Promise<SweepReport & { reports: { removed: number }; holds: { ended: number } }> {
-    const report = await runSweep({ config, reservations, now, log })
-    const removed = await reports.sweep(now() - REPORT_KEEP_MS)
-    const ended = await accounts.endHolds()
+  async function sweep(): Promise<
+    SweepReport & { reports: { removed: number }; holds: { ended: number }; failed?: SweepPart[] }
+  > {
+    const failed: SweepPart[] = []
+    async function part<T>(name: SweepPart, run: () => Promise<T>, none: T): Promise<T> {
+      try {
+        return await run()
+      } catch (error) {
+        failed.push(name)
+        log(`sweep ${name} failed ${error instanceof Error ? error.name : 'unknown'}`)
+        return none
+      }
+    }
+    const removed = await part('reports', () => reports.sweep(now() - REPORT_KEEP_MS), 0)
+    const ended = await part('holds', () => accounts.endHolds(), 0)
+    const report = await part('reservations', () => runSweep({ config, reservations, now, log }), NOTHING_SWEPT)
     log(`sweep reports=${removed} holds=${ended}`)
-    return { ...report, holds: { ended }, reports: { removed } }
+    return { ...report, holds: { ended }, reports: { removed }, ...(failed.length > 0 ? { failed } : {}) }
   }
 
   async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {

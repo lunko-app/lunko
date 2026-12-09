@@ -3,7 +3,7 @@ import { useRouter } from 'expo-router'
 import { useMemo, useState } from 'react'
 import { Pressable, StyleSheet, View } from 'react-native'
 
-import { EdgeBusyError, sendReport } from '@/features/account/data-access/edge-account'
+import { EdgeBusyError, type ReportSent, sendReport } from '@/features/account/data-access/edge-account'
 import { $contacts, blockPerson } from '@/features/chats/data-access/chat-directory'
 import { useConversation } from '@/features/chats/data-access/use-conversation'
 import { INBOX_ID } from '@/features/chats/util/invite'
@@ -35,7 +35,8 @@ const NO_CONVERSATION = '0'.repeat(32)
 type Sending =
   | { status: 'idle' }
   | { status: 'sending' }
-  | { status: 'sent'; blocked: boolean }
+  /** `again`: Edge already had this person's report from this phone today. */
+  | { status: 'sent'; blocked: boolean; again: boolean }
   | { status: 'failed'; busy: boolean }
 
 export function SafetyFeatureReport({ inboxId, block: blockFirst }: { inboxId: string; block: boolean }) {
@@ -80,8 +81,9 @@ export function SafetyFeatureReport({ inboxId, block: blockFirst }: { inboxId: s
   const send = async () => {
     if (!input) return
     setSending({ status: 'sending' })
+    let sent: ReportSent
     try {
-      await sendReport(buildReport(input), inboxId)
+      sent = await sendReport(buildReport(input), inboxId)
     } catch (error) {
       console.warn('[report] not sent:', formatError(error))
       setSending({ busy: error instanceof EdgeBusyError, status: 'failed' })
@@ -97,7 +99,7 @@ export function SafetyFeatureReport({ inboxId, block: blockFirst }: { inboxId: s
         },
       )
     }
-    setSending({ blocked, status: 'sent' })
+    setSending({ again: sent === 'already_reported', blocked, status: 'sent' })
   }
 
   const finish = () => {
@@ -191,7 +193,7 @@ export function SafetyFeatureReport({ inboxId, block: blockFirst }: { inboxId: s
       >
         {sending.status === 'sent' ? (
           <>
-            <Txt tone="secondary">{copy.reportSentBody}</Txt>
+            <Txt tone="secondary">{sending.again ? copy.reportAlready : copy.reportSentBody}</Txt>
             {sending.blocked ? <Txt tone="secondary">{copy.reportSentAndBlocked}</Txt> : null}
             <Button onPress={finish}>{copy.done}</Button>
           </>

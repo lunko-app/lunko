@@ -13,9 +13,11 @@ One line per change, newest first.
 - 2026-12-09 · v0.3.5 · Account deletion and reports (see «Account deletion and reports»):
   `POST /account/delete` deletes the @name of the key that signs, its inbox binding and its bound wallet,
   and holds the name and its look-alikes from others for the term of `docs/PRIVACY.md` (`edge.name_holds`);
-  `POST /reports` keeps a report the person built and saw (`edge.reports`); the panel reads them with
-  `POST /admin/reports`. `GET /cron/sweep` ends the holds whose term passed and removes old reports.
-  `/health` gains `reports: { store }`. Needs `sql/pending/account-deletion-and-reports.sql`.
+  `POST /reports` keeps a report the person built and saw (`edge.reports`) for 30 days, within limits
+  counted from the stored reports; the panel reads them with `POST /admin/reports`. Both routes spend
+  their challenge. `GET /cron/sweep` ends the holds whose term passed and removes old reports, each
+  part on its own. `/health` gains `reports: { store }`. Needs
+  `sql/pending/account-deletion-and-reports.sql`.
 - 2026-12-08 · v0.3.4 · The operator panel (see «Operator panel»): `POST /admin/challenge`,
   `/admin/session`, `/admin/overview`, `/admin/names` and `/admin/traffic`, read-only, opened with a
   wallet listed in `ADMIN_WALLETS`; without one they do not exist. Traffic comes from the site's Web
@@ -741,7 +743,10 @@ outgoing call.
 
 #### The one message and the sweep
 
-`GET /cron/sweep`, with `Authorization: Bearer <CRON_SECRET>` (`401` otherwise), runs the sweep:
+`GET /cron/sweep`, with `Authorization: Bearer <CRON_SECRET>` (`401` otherwise), runs the sweep in
+three parts, each on its own, in this order: the reports past their 30 days (in batches of 500, up to
+5 000 a run), the name holds whose term passed (see «Account deletion and reports»), then the
+reservations:
 
 1. marks when each wave first opened, and when Edge first saw each reservation's wave open (the
    start of its 30 days), in batches of 1 000, up to 20 000 a run;
@@ -761,7 +766,9 @@ outgoing call.
    (`purged`).
 
 `200 { "opened", "lapsed", "purged", "telegram": { "sent", "gone", "unsure", "retried", "dropped",
-"paused", "stopped" } }`. On Vercel the scheduler calls it (`EDGE_SWEEP_SCHEDULE` at build time, every 5 minutes
+"paused", "stopped" }, "holds": { "ended" }, "reports": { "removed" } }`. A part that fails leaves the
+others to run: the answer is then `500 sweep_failed` with the same counts (the failed part counts
+nothing) and `failed`, the parts that failed; the log names them. On Vercel the scheduler calls it (`EDGE_SWEEP_SCHEDULE` at build time, every 5 minutes
 by default; the LUNKO team is on the Pro plan, which allows it: on a once-a-day plan one run would
 still open 20 000, lapse 200 and send 400); `npm run dev`/`dev:reservations` run the same sweep in
 the process, at start and every minute.
@@ -969,22 +976,26 @@ Edge deletes, in one transaction, the @name of that key, its inbox binding and i
 holds the name's look-alike form (its skeleton, see «Name rules») from every claim and reservation until
 `NAME_HOLD_MS` passes (`docs/PRIVACY.md`, «Блокування старого імені після зміни або видалення»): a
 claim of the name or of a look-alike answers `409 taken` meanwhile, the same key's too. The sweep ends
-the hold afterwards. `200 { "deleted": true }`, also for a key that holds no name (asking twice is
-harmless); `409 not_your_name` when the key holds another @name; the device proof's `400`/`401`. The
-log names the route only, never the name.
+the hold afterwards. Only the name signed goes, never another the key may hold by then. The challenge
+works once. `200 { "deleted": true }`, also for a key that holds no name (asked again with a new
+challenge, it is harmless); `409 not_your_name` when the key holds another @name; `409 nonce_used`; the
+device proof's `400`/`401`. The log names the route only, never the name.
 
 #### `POST /reports`
 
-Body at most 240 KB: `{ "report", "publicKey", "nonce", "signature" }`. `report` is a JSON text, at most
-120 KB, read strictly (an unknown field is refused):
+Body at most 65 KB: `{ "report", "publicKey", "nonce", "signature" }`. `report` is a JSON text, at most
+32 KB in UTF-8 (`REPORT_MAX_BYTES`, one budget with the app, whose builder cuts the marked messages to
+fit it), read strictly (an unknown field is refused):
 
 ```json
 { "v": 1, "inboxId": "<64 hex>", "conversationId": "<16–128 hex>", "reason": "spam | scam | abuse | other",
   "messages": [{ "id": "<16–128 hex>", "sentAt": "<ISO time>", "author": "reported | reporter", "text": "<1–4000>" }] }
 ```
 
-At most 20 messages, each id once, none sent more than a day ahead of Edge's clock. The device key signs
-the digest of the text exactly as sent, so the text Edge keeps is the one the person saw:
+At most 20 messages, each id once, none sent more than a day ahead of Edge's clock, no text with U+0000
+or half of a surrogate pair (the database keeps the messages as jsonb, which holds neither; the app
+replaces both with U+FFFD before the person sees the report). The device key signs the digest of the
+text exactly as sent, so the text Edge keeps is the one the person saw:
 
 ```text
 LUNKO report v1
@@ -995,10 +1006,15 @@ nonce: <nonce>
 
 Edge adds one fact of its own, in the statement that stores the report: the @name bound to that inbox
 then (`edge.inboxes`), so it never answers whose an inbox is. `201 { "received": true }` whoever
-the inbox belongs to. `400 invalid_report` (with the field), `400 own_inbox`, `403 no_name` (the key
-holds no @name), `429 rate_limited` with `retry-after` past 20 reports a day from one account, the device
-proof's `400`/`401`. A report is kept for `REPORT_KEEP_MS` (`docs/PRIVACY.md`, «Скарги»), then the sweep
-removes it. The log never holds a report's text, reason, name or inbox.
+the inbox belongs to. The challenge works once. The limits are counted from the reports Edge keeps, in
+the transaction that stores the report, so every instance counts the same: one report of an inbox from one
+account in 24 hours, 20 reports from one account in 24 hours, 1 000 from everyone together. Refusals:
+`400 invalid_report` (with the field; the inbox too), `400 own_inbox`, `403 no_name` (the key holds no
+@name), `409 nonce_used`, `409 already_reported` (this account reported this inbox in the last 24 hours:
+after a lost answer, the same report again), `429 rate_limited` (20 from this account), `503
+reports_busy` (1 000 from everyone), the last three with `retry-after`; the device proof's `400`/`401`.
+A report is kept 30 days (`REPORT_KEEP_MS`, `docs/PRIVACY.md`, «Скарги»), also when either account is
+deleted sooner, then the sweep removes it. The log never holds a report's text, reason, name or inbox.
 
 ## Operator panel
 
@@ -1211,6 +1227,12 @@ its client goes quiet for 10 s, so it never holds Edge's queries for long.
 | `sql/` | One file per change, applied in name order. `2026-12-07-name-skeletons.sql` (the look-alike form) goes in before v0.2. Applied 2026-12-08, before v0.3.3: `2026-12-08-name-reservations.sql` (the reservation tables, the founder number on `edge.names`, the Telegram chats, the spent Genesis Tokens and the wave times; `GET /cron/sweep` reads them even while reservations are off) and `2026-12-08-inbox-bindings.sql` (the inbox bindings and their spent challenges) |
 | `sql/pending/` | Written and tested, not applied yet: `account-deletion-and-reports.sql` (`edge.name_holds`, `edge.reports`, the policy that lets Edge delete an app name while its hold exists) for v0.3.5. A file moves into `sql/` under the date it is applied, and its undo in `sql/rollback/` takes the same name |
 | `sql/rollback/` | The undo of a change, run only to go back: never part of the name order |
+
+v0.3.5 goes out in this order: apply `sql/pending/account-deletion-and-reports.sql`, then deploy Edge, then
+check a free name with `POST /names/check` (`200` with `"available": true`). Edge 0.3.5 without the migration
+answers `500` to every claim and to every check of a free name, because both read `edge.name_holds`. Before the
+deploy, compare the most the report limits can keep (1 000 reports a day × 32 KB × 30 days, about 1 GB) with
+the room in the database, and lower `REPORTS_PER_DAY_ALL` in `src/reports.ts` if it does not fit.
 
 ## Run and test
 

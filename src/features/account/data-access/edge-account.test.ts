@@ -474,7 +474,7 @@ describe('sendReport: POST /reports', () => {
     mockSignedByDevice.length = 0
     const asked = edgeAnswers({ body: { received: true }, status: 201 })
 
-    await sendReport(report, inbox)
+    await expect(sendReport(report, inbox)).resolves.toBe('received')
 
     expect(asked[1]).toMatchObject({ body: { report }, method: 'POST', url: 'http://edge.test/reports' })
     const digest = createHash('sha256').update(report, 'utf8').digest('hex')
@@ -483,9 +483,23 @@ describe('sendReport: POST /reports', () => {
     ])
   })
 
-  it('reads 429 as "too many reports today"', async () => {
+  it('reads 429 as "too many reports today", and 503 as "too many from everyone, later"', async () => {
     edgeAnswers({ body: { error: 'rate_limited' }, retryAfter: '3600', status: 429 })
-
     await expect(sendReport(report, inbox)).rejects.toBeInstanceOf(EdgeBusyError)
+
+    edgeAnswers({ body: { error: 'reports_busy' }, retryAfter: '600', status: 503 })
+    await expect(sendReport(report, inbox)).rejects.toBeInstanceOf(EdgeBusyError)
+  })
+
+  it('reads "already reported today" as a report Edge has, so a lost answer sent again is not an error', async () => {
+    edgeAnswers({ body: { error: 'already_reported' }, retryAfter: '80000', status: 409 })
+
+    await expect(sendReport(report, inbox)).resolves.toBe('already_reported')
+  })
+
+  it('throws for any other refusal, a spent challenge too', async () => {
+    edgeAnswers({ body: { error: 'nonce_used' }, status: 409 })
+
+    await expect(sendReport(report, inbox)).rejects.toMatchObject({ code: 'nonce_used', status: 409 })
   })
 })

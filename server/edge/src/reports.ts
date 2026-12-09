@@ -13,22 +13,33 @@ import postgres from 'postgres'
 import { HttpError } from './http.ts'
 import { MemoryInboxStore } from './inboxes.ts'
 import { MemoryNameStore } from './names.ts'
-import { parseInboxId } from './xmtp-identity.ts'
 
 const DAY_MS = 86_400_000
 
 /**
- * How long Edge keeps a report: PRIVACY «Строки зберігання», row «Скарги» — the row is proposed with
- * this change (T-190) and waits for the owner's yes; until then the period below is the proposal.
+ * How long Edge keeps a report: PRIVACY «Строки зберігання», row «Скарги» — 30 days, also when the
+ * account of the person who reported or of the reported person is deleted sooner. The sweep then
+ * deletes it.
  */
-export const REPORT_KEEP_MS = 90 * DAY_MS
-/** A report carries at most this many messages, each at most this long. */
+export const REPORT_KEEP_MS = 30 * DAY_MS
+/** A report carries at most this many messages, each at most this long (UTF-16 units). */
 export const REPORT_MAX_MESSAGES = 20
 export const REPORT_MAX_TEXT = 4000
-/** The report as the app sends it (a JSON text), at most this many bytes. */
-export const REPORT_MAX_BYTES = 120 * 1024
-/** Reports one account may send in a day, counted in memory per instance. */
+/**
+ * The report as the app sends it (a JSON text), at most this many bytes in UTF-8. One budget with the
+ * app: its builder (src/features/chats/util/report.ts) cuts the marked messages to fit it.
+ */
+export const REPORT_MAX_BYTES = 32 * 1024
+/**
+ * Reports one account may send in a day, and reports Edge stores in a day from everyone together.
+ * Counted by the store from the reports it holds (the last 24 hours), so every instance counts the same.
+ * An account reports one inbox once a day.
+ */
 export const REPORTS_PER_DAY = 20
+export const REPORTS_PER_DAY_ALL = 1000
+/** Reports the sweep deletes per statement, and the most statements in one run; the rest wait for the next run. */
+export const REPORT_SWEEP_BATCH = 500
+export const REPORT_SWEEP_BATCHES = 10
 /** The panel counts the reports about the same account over this many days before each one. */
 export const REPORT_WINDOW_DAYS = 7
 export const REPORTS_PAGE_DEFAULT = 20
@@ -55,6 +66,7 @@ export interface ReportBody {
 }
 
 const OPAQUE_ID = /^[0-9a-f]{16,128}$/
+const INBOX_ID = /^[0-9a-f]{64}$/
 
 function fail(field: string, message: string): never {
   throw new HttpError(400, 'invalid_report', `${field}: ${message}`)
@@ -75,7 +87,9 @@ export function parseReport(text: unknown, now: number): ReportBody {
   const known = new Set(['v', 'inboxId', 'conversationId', 'reason', 'messages'])
   if (Object.keys(body).some((key) => !known.has(key))) fail('report', 'unknown fields')
   if (body.v !== 1) fail('v', 'version 1')
-  const inboxId = parseInboxId(body.inboxId)
+  // Every field of the report text answers `invalid_report`, the inbox too.
+  if (typeof body.inboxId !== 'string' || !INBOX_ID.test(body.inboxId)) fail('inboxId', '64 lowercase hex characters')
+  const inboxId = body.inboxId
   if (typeof body.conversationId !== 'string' || !OPAQUE_ID.test(body.conversationId)) fail('conversationId', 'hex id')
   const reason = REPORT_REASONS.find((candidate) => candidate === body.reason)
   if (!reason) fail('reason', REPORT_REASONS.join(', '))
@@ -100,6 +114,11 @@ export function parseReport(text: unknown, now: number): ReportBody {
     }
     if (typeof message.text !== 'string' || message.text.length === 0 || message.text.length > REPORT_MAX_TEXT) {
       fail(`messages[${index}].text`, `1–${REPORT_MAX_TEXT} characters`)
+    }
+    // The messages are kept as jsonb, which holds neither U+0000 nor half of a surrogate pair. The app
+    // replaces both before it shows the report, so a text with one was not built by the app.
+    if (message.text.includes('\u0000') || !message.text.isWellFormed()) {
+      fail(`messages[${index}].text`, 'no U+0000 and no lone surrogate')
     }
     return { author: message.author, id: message.id, sentAt: new Date(sentAt).toISOString(), text: message.text }
   })
@@ -144,13 +163,47 @@ export function parseReportsQuery(body: Record<string, unknown>): ReportsQuery {
   return { before: typeof before === 'string' ? before : null, limit }
 }
 
+/** Whether a report was stored, and when not, which limit refused it and when it lets one in again. */
+export type ReportAdded =
+  | { status: 'stored' }
+  /** This account reported this inbox in the last 24 hours. */
+  | { status: 'repeat'; retryAfterMs: number }
+  /** This account sent REPORTS_PER_DAY reports in the last 24 hours. */
+  | { status: 'limited'; retryAfterMs: number }
+  /** Everyone together sent REPORTS_PER_DAY_ALL reports in the last 24 hours. */
+  | { status: 'full'; retryAfterMs: number }
+
+/** The reports of the last 24 hours that decide whether one more is stored (times in ms). */
+interface DayCounts {
+  /** When this account last reported this inbox; null when it did not. */
+  sameLast: number | null
+  mine: number
+  mineOldest: number | null
+  all: number
+  allOldest: number | null
+}
+
+/** The one rule both stores follow: a repeat first, then the account's day, then everyone's. */
+function admit(day: DayCounts, now: number): ReportAdded {
+  // A limit lets a report in again when the report that filled it is 24 hours old.
+  const after = (since: number | null) => Math.max(1000, (since ?? now) + DAY_MS - now)
+  if (day.sameLast !== null) return { status: 'repeat', retryAfterMs: after(day.sameLast) }
+  if (day.mine >= REPORTS_PER_DAY) return { status: 'limited', retryAfterMs: after(day.mineOldest) }
+  if (day.all >= REPORTS_PER_DAY_ALL) return { status: 'full', retryAfterMs: after(day.allOldest) }
+  return { status: 'stored' }
+}
+
 export interface ReportStore {
   readonly kind: 'memory' | 'postgres'
-  /** Stores a report from `reporter` (a device key's subject), with the @name that holds its inbox now. */
-  add(reporter: string, report: ReportBody): Promise<void>
+  /**
+   * Stores a report from `reporter` (a device key's subject), with the @name that holds its inbox now,
+   * unless a limit of the last 24 hours refuses it (REPORTS_PER_DAY, REPORTS_PER_DAY_ALL, one report of
+   * an inbox per account).
+   */
+  add(reporter: string, report: ReportBody): Promise<ReportAdded>
   /** Newest first, for the operator panel. */
   page(query: ReportsQuery): Promise<ReportsPage>
-  /** Deletes the reports received before `before` (ms); how many went. */
+  /** Deletes the reports received before `before` (ms), in batches; how many went. */
   sweep(before: number): Promise<number>
   close?(): Promise<void>
 }
@@ -180,18 +233,35 @@ export class MemoryReportStore implements ReportStore {
     this.now = now
   }
 
-  async add(reporter: string, report: ReportBody): Promise<void> {
+  async add(reporter: string, report: ReportBody): Promise<ReportAdded> {
+    const at = this.now()
+    const day = this.rows.filter((row) => row.receivedAt > at - DAY_MS)
+    const mine = day.filter((row) => row.reporter === reporter)
+    const same = mine.filter((row) => row.reportedInbox === report.inboxId)
+    const oldest = (rows: StoredReport[]) => (rows.length > 0 ? Math.min(...rows.map((row) => row.receivedAt)) : null)
+    const verdict = admit(
+      {
+        all: day.length,
+        allOldest: oldest(day),
+        mine: mine.length,
+        mineOldest: oldest(mine),
+        sameLast: same.length > 0 ? Math.max(...same.map((row) => row.receivedAt)) : null,
+      },
+      at,
+    )
+    if (verdict.status !== 'stored') return verdict
     const reportedSubject = this.inboxes.ownerOf(report.inboxId)
     const reportedHandle = reportedSubject ? await this.names.nameOf(reportedSubject) : null
     this.rows.push({
       body: report,
       id: this.next++,
-      receivedAt: this.now(),
+      receivedAt: at,
       reportedHandle,
       reportedInbox: report.inboxId,
       reportedSubject,
       reporter,
     })
+    return verdict
   }
 
   async page(query: ReportsQuery): Promise<ReportsPage> {
@@ -239,6 +309,11 @@ export class MemoryReportStore implements ReportStore {
 /**
  * Reports in Postgres (`edge.reports`, outside the schemas the data API exposes). The @name of the
  * reported inbox is read from `edge.inboxes` and `edge.names` inside the insert itself.
+ *
+ * The limits are counted from the table, in the transaction that stores the report: the reports of one
+ * account go one at a time (an advisory lock on its subject), so its counts are exact on every
+ * instance. The count for everyone has no lock of its own: two accounts at the same moment may each
+ * pass it by one.
  */
 export function createPostgresReportStore(databaseUrl: string, now: () => number = Date.now): ReportStore {
   const sql = postgres(databaseUrl, {
@@ -262,14 +337,42 @@ export function createPostgresReportStore(databaseUrl: string, now: () => number
     kind: 'postgres',
     async add(reporter, report) {
       const messages = report.messages.map(({ author, id, sentAt, text }) => ({ author, id, sentAt, text }))
-      await sql`
-        insert into edge.reports
-          (received_at, reporter_subject, reported_inbox, reported_subject, reported_handle, reason, conversation_id, messages)
-        select ${new Date(now())}, ${reporter}, ${report.inboxId}, i.owner_subject, n.handle, ${report.reason},
-          ${report.conversationId}, ${sql.json(messages)}
-        from (select 1) as one
-        left join edge.inboxes i on i.inbox_id = ${report.inboxId}
-        left join edge.names n on n.owner_subject = i.owner_subject`
+      return (await sql.begin(async (tx) => {
+        const at = now()
+        await tx`select pg_advisory_xact_lock(hashtextextended(${`lunko-report.${reporter}`}, 0))`
+        const [day] = await tx<
+          { same_last: Date | null; mine: number; mine_oldest: Date | null; everyone: number; oldest: Date | null }[]
+        >`
+          select
+            max(received_at) filter (where reporter_subject = ${reporter} and reported_inbox = ${report.inboxId}) as same_last,
+            (count(*) filter (where reporter_subject = ${reporter}))::int as mine,
+            min(received_at) filter (where reporter_subject = ${reporter}) as mine_oldest,
+            count(*)::int as everyone,
+            min(received_at) as oldest
+          from edge.reports
+          where received_at > ${new Date(at - DAY_MS)}`
+        const ms = (value: Date | null | undefined) => (value ? value.getTime() : null)
+        const verdict = admit(
+          {
+            all: day?.everyone ?? 0,
+            allOldest: ms(day?.oldest),
+            mine: day?.mine ?? 0,
+            mineOldest: ms(day?.mine_oldest),
+            sameLast: ms(day?.same_last),
+          },
+          at,
+        )
+        if (verdict.status !== 'stored') return verdict
+        await tx`
+          insert into edge.reports
+            (received_at, reporter_subject, reported_inbox, reported_subject, reported_handle, reason, conversation_id, messages)
+          select ${new Date(at)}, ${reporter}, ${report.inboxId}, i.owner_subject, n.handle, ${report.reason},
+            ${report.conversationId}, ${tx.json(messages)}
+          from (select 1) as one
+          left join edge.inboxes i on i.inbox_id = ${report.inboxId}
+          left join edge.names n on n.owner_subject = i.owner_subject`
+        return verdict
+      })) as ReportAdded
     },
     async page(query) {
       return (await sql.begin('isolation level repeatable read read only', async (tx) => {
@@ -309,8 +412,18 @@ export function createPostgresReportStore(databaseUrl: string, now: () => number
       })) as ReportsPage
     },
     async sweep(before) {
-      const rows = await sql`delete from edge.reports where received_at < ${new Date(before)} returning 1`
-      return rows.length
+      // In batches: each statement stays far inside the role's statement timeout.
+      let removed = 0
+      for (let batch = 0; batch < REPORT_SWEEP_BATCHES; batch += 1) {
+        const rows = await sql`
+          delete from edge.reports where id in (
+            select id from edge.reports where received_at < ${new Date(before)}
+            order by received_at limit ${REPORT_SWEEP_BATCH})
+          returning 1`
+        removed += rows.length
+        if (rows.length < REPORT_SWEEP_BATCH) break
+      }
+      return removed
     },
     async close() {
       await sql.end({ timeout: 5 })

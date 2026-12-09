@@ -11,7 +11,16 @@ import postgres from 'postgres'
 import { createPostgresAccountStore, NAME_HOLD_MS, type AccountStore } from '../src/accounts.ts'
 import { createPostgresInboxStore, type InboxStore } from '../src/inboxes.ts'
 import { createPostgresNameStore, type NameStore, skeleton } from '../src/names.ts'
-import { createPostgresReportStore, type ReportBody, type ReportStore } from '../src/reports.ts'
+import {
+  createPostgresReportStore,
+  parseReport,
+  REPORT_KEEP_MS,
+  REPORT_SWEEP_BATCH,
+  REPORTS_PER_DAY,
+  REPORTS_PER_DAY_ALL,
+  type ReportBody,
+  type ReportStore,
+} from '../src/reports.ts'
 import { createPostgresReservationStore, newCard, type ReservationStore } from '../src/reservations.ts'
 import { createPostgresWalletStore, type WalletStore } from '../src/wallets.ts'
 import { newKeys } from './fake-mainnet.ts'
@@ -37,6 +46,7 @@ const deviceSubject = () => `k1_${randomBytes(24).toString('base64url')}`
 const handle = () => `q${randomBytes(5).toString('hex')}`
 const inbox = () => randomBytes(32).toString('hex')
 const hex = (bytes = 16) => randomBytes(bytes).toString('hex')
+const DAY_MS = 86_400_000
 
 function report(reportedInbox: string, text = 'send me your seed phrase'): ReportBody {
   return {
@@ -88,11 +98,14 @@ describe('Postgres: account deletion and reports', { skip }, () => {
     await wallets.bind(olena.subject, newKeys().address)
     assert.ok(await wallets.get(olena.subject))
 
-    assert.equal(await accounts.delete(olena.subject), olena.name)
+    // Only the name the key holds and signed: another name deletes nothing.
+    assert.equal(await accounts.delete(olena.subject, handle()), null)
+    assert.equal(await names.nameOf(olena.subject), olena.name)
+    assert.equal(await accounts.delete(olena.subject, olena.name), olena.name)
     assert.equal(await names.nameOf(olena.subject), null)
     assert.equal(await inboxes.get(olena.subject), null)
     assert.equal(await wallets.get(olena.subject), null)
-    assert.equal(await accounts.delete(olena.subject), null, 'asking twice is harmless')
+    assert.equal(await accounts.delete(olena.subject, olena.name), null, 'asking twice is harmless')
 
     const [hold] = await raw<{ held_until: Date }[]>`
       select held_until from edge.name_holds where skeleton = ${skeleton(olena.name)}`
@@ -124,14 +137,14 @@ describe('Postgres: account deletion and reports', { skip }, () => {
     // database's own clock refuses the name's deletion, and nothing of the transaction stays.
     const late = createPostgresAccountStore(url, () => Date.now() - NAME_HOLD_MS - 60_000)
     try {
-      await assert.rejects(late.delete(ivan.subject), /kept the name/)
+      await assert.rejects(late.delete(ivan.subject, ivan.name), /kept the name/)
     } finally {
       await late.close?.()
     }
     assert.equal(await names.nameOf(ivan.subject), ivan.name)
     assert.equal(await inboxes.get(ivan.subject).then((binding) => binding?.inboxId), ivan.inbox)
 
-    assert.equal(await accounts.delete(ivan.subject), ivan.name)
+    assert.equal(await accounts.delete(ivan.subject, ivan.name), ivan.name)
     assert.equal(
       (await raw`delete from edge.name_holds where held_until > now() returning 1`).length,
       0,
@@ -171,7 +184,7 @@ describe('Postgres: account deletion and reports', { skip }, () => {
     const text = JSON.stringify(shown)
     for (const secret of [scammer.inbox, scammer.subject, first.subject]) assert.ok(!text.includes(secret))
 
-    assert.equal(await accounts.delete(scammer.subject), scammer.name)
+    assert.equal(await accounts.delete(scammer.subject, scammer.name), scammer.name)
     await reports.add(second.subject, report(scammer.inbox, 'still here'))
     const items = (await reports.page({ before: null, limit: 50 })).items.filter((item) => item.handle === scammer.name)
     assert.equal(items.length, 1, 'after deletion the inbox has no @name: the new report carries none')
@@ -189,8 +202,10 @@ describe('Postgres: account deletion and reports', { skip }, () => {
 
   it('pages the reports newest first with a cursor', async () => {
     const target = await person()
-    const reporter = await person()
-    for (let index = 0; index < 3; index += 1) await reports.add(reporter.subject, report(target.inbox, `line ${index}`))
+    for (let index = 0; index < 3; index += 1) {
+      const reporter = await person()
+      assert.equal((await reports.add(reporter.subject, report(target.inbox, `line ${index}`))).status, 'stored')
+    }
     const first = await reports.page({ before: null, limit: 2 })
     assert.equal(first.items.length, 2)
     assert.ok(first.next)
@@ -201,6 +216,81 @@ describe('Postgres: account deletion and reports', { skip }, () => {
       mine.map((item) => item.messages[0]?.text),
       ['line 2', 'line 1', 'line 0'],
     )
-    assert.deepEqual(mine[0]?.window, { reporters: 1, reports: 3 })
+    assert.deepEqual(mine[0]?.window, { reporters: 3, reports: 3 })
+  })
+
+  it('keeps as jsonb every text parseReport takes, and refuses U+0000 as parseReport does', async () => {
+    const target = await person()
+    const controls = Array.from({ length: 31 }, (_, index) => String.fromCharCode(index + 1)).join('')
+    const text = `${controls} \u007f     � ￿ 🙂 «лапки» "quotes" \\ back`
+    const body = (message: string) =>
+      JSON.stringify({
+        v: 1,
+        inboxId: target.inbox,
+        conversationId: hex(),
+        reason: 'abuse',
+        messages: [{ id: hex(32), sentAt: new Date().toISOString(), author: 'reported', text: message }],
+      })
+    assert.equal((await reports.add((await person()).subject, parseReport(body(text), Date.now()))).status, 'stored')
+    const kept = (await reports.page({ before: null, limit: 50 })).items.find((item) => item.handle === target.name)
+    assert.equal(kept?.messages[0]?.text, text, 'read back as sent')
+
+    // What parseReport refuses, the table cannot keep: the refusal comes before the database.
+    for (const refusedText of ['seed\u0000phrase', 'half \ud83d']) {
+      assert.throws(() => parseReport(body(refusedText), Date.now()), /no U\+0000 and no lone surrogate/)
+      await assert.rejects(reports.add((await person()).subject, report(target.inbox, refusedText)))
+    }
+  })
+
+  it('counts the limits in the database, the same for every instance', async () => {
+    const target = await person()
+    const reporter = await person()
+    // Two instances at the same moment: one account's reports go one at a time, so one is stored.
+    const other = createPostgresReportStore(url)
+    try {
+      const both = await Promise.all([
+        reports.add(reporter.subject, report(target.inbox, 'first')),
+        other.add(reporter.subject, report(target.inbox, 'first, sent twice')),
+      ])
+      assert.deepEqual(both.map((added) => added.status).sort(), ['repeat', 'stored'])
+    } finally {
+      await other.close?.()
+    }
+    for (let index = 1; index < REPORTS_PER_DAY; index += 1) {
+      assert.equal((await reports.add(reporter.subject, report(inbox()))).status, 'stored')
+    }
+    const limited = await reports.add(reporter.subject, report(inbox()))
+    assert.equal(limited.status, 'limited')
+    assert.ok('retryAfterMs' in limited && limited.retryAfterMs > 0 && limited.retryAfterMs <= DAY_MS)
+  })
+
+  it('stops at REPORTS_PER_DAY_ALL reports from everyone together', async () => {
+    const filler = deviceSubject()
+    await raw`
+      insert into edge.reports (received_at, reporter_subject, reported_inbox, reason, conversation_id, messages)
+      select ${new Date(Date.now() - 3_600_000)}, ${filler}, md5(n::text) || md5((n + 1)::text), 'spam',
+        md5((n + 2)::text), '[]'::jsonb
+      from generate_series(1, ${REPORTS_PER_DAY_ALL}::int) as n`
+    try {
+      assert.equal((await reports.add((await person()).subject, report(inbox()))).status, 'full')
+    } finally {
+      await raw`delete from edge.reports where reporter_subject = ${filler}`
+    }
+    assert.equal((await reports.add((await person()).subject, report(inbox()))).status, 'stored')
+  })
+
+  it('sweeps the reports past the 30 days in batches, and keeps the rest', async () => {
+    const filler = deviceSubject()
+    const count = 2 * REPORT_SWEEP_BATCH + 10
+    await raw`
+      insert into edge.reports (received_at, reporter_subject, reported_inbox, reason, conversation_id, messages)
+      select ${new Date(Date.now() - REPORT_KEEP_MS - DAY_MS)}, ${filler}, md5(n::text) || md5((n + 1)::text), 'spam',
+        md5((n + 2)::text), '[]'::jsonb
+      from generate_series(1, ${count}::int) as n`
+    const young = await person()
+    assert.equal((await reports.add(young.subject, report((await person()).inbox))).status, 'stored')
+    assert.ok((await reports.sweep(Date.now() - REPORT_KEEP_MS)) >= count, 'more than one batch in one run')
+    assert.equal((await raw`select 1 from edge.reports where reporter_subject = ${filler}`).length, 0)
+    assert.equal((await raw`select 1 from edge.reports where reporter_subject = ${young.subject}`).length, 1)
   })
 })
