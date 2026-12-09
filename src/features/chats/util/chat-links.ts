@@ -1,3 +1,5 @@
+import { isAddress as isSolanaAddress } from '@solana/kit'
+
 import { type PayCluster, parsePayRequest, type PayRequest } from '@/features/pay/util/pay-request'
 
 // Links inside chat texts that the app shows as cards. A message carries only an identifier:
@@ -15,6 +17,10 @@ export type ChatLink =
   /** A Verified Request: the recipient's wallet signed every field (FINANCE «Перевірений запит»). */
   | { kind: 'verified-request'; request: PayRequest }
   | { kind: 'paid'; cluster: PayCluster; signature: string; requestId?: string }
+  /** The other person asks for this person's wallet address, to send money (UX_FLOWS F-08). */
+  | { kind: 'wallet-ask' }
+  /** A person shared their wallet address with this chat; the reader checks it against @name on Edge. */
+  | { kind: 'wallet'; address: string }
 
 /** The link pattern already allows only the base58 alphabet; an address is 32 to 44 of them. */
 function isAddress(value: string): boolean {
@@ -43,8 +49,15 @@ function queryOf(text: string | undefined): Map<string, string> {
   return query
 }
 
+const WALLET_ASK = 'lunko://ask/wallet'
+const WALLET_LINK = /^lunko:\/\/wallet\/solana\/([1-9A-HJ-NP-Za-km-z]{32,44})$/
+
 export function parseChatLink(text: string): ChatLink | null {
-  const match = LINK.exec(text.trim())
+  const trimmed = text.trim()
+  if (trimmed === WALLET_ASK) return { kind: 'wallet-ask' }
+  const wallet = WALLET_LINK.exec(trimmed)
+  if (wallet?.[1] && isSolanaAddress(wallet[1])) return { address: wallet[1], kind: 'wallet' }
+  const match = LINK.exec(trimmed)
   if (!match) return null
   const [, kind, network, id = '', search] = match
 
@@ -83,6 +96,16 @@ export function assetLink(mint: string): string {
 export function paidLink(signature: string, cluster: PayCluster = 'devnet', requestId?: string): string {
   const network = cluster === 'mainnet-beta' ? 'solana' : 'solana-devnet'
   return `lunko://paid/${network}/${signature}${requestId ? `?id=${requestId}` : ''}`
+}
+
+/** Asks the other person to share a wallet address, so this person can send them money. */
+export function walletAskLink(): string {
+  return WALLET_ASK
+}
+
+/** This person's wallet address, shared with one chat on their own tap. One address serves both networks. */
+export function walletLink(address: string): string {
+  return `lunko://wallet/solana/${address}`
 }
 
 export function shortAddress(value: string): string {

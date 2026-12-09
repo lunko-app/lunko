@@ -27,7 +27,8 @@ export interface LinkedWallet {
   boundAt: string
 }
 
-function readLinked(): LinkedWallet | null {
+/** The address this phone linked to the account, if any (Edge never lists it by name). */
+export function readLinked(): LinkedWallet | null {
   const raw = storage.getString(LINKED_KEY)
   if (!raw) return null
   try {

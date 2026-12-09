@@ -19,7 +19,7 @@ import { alpha, radius, space, usePalette } from '@/ui/look'
 import { Row } from '@/ui/row'
 import { InfoButton, Sheet, useSheetPalette } from '@/ui/sheet'
 import { Card, SectionTitle } from '@/ui/surface'
-import { Txt } from '@/ui/text'
+import { Txt, useLargeText } from '@/ui/text'
 
 // "My LUNKO" in the Me tab (P-14): three ready modes, a switch per feature and the start tab.
 // Switching Money off first says what happens to the funds (P-14 (3)).
@@ -42,6 +42,8 @@ export function MyLunkoCard() {
   const copy = useCopy(SETTINGS_COPY)
   const palette = usePalette()
   const features = useFeatures()
+  // With large text set on the phone three modes side by side would cut their names: one under another.
+  const stacked = useLargeText()
   const mode = currentMode(features)
   const [askMoneyOff, setAskMoneyOff] = useState(false)
 
@@ -65,7 +67,7 @@ export function MyLunkoCard() {
       <SectionTitle accessory={<InfoButton body={copy.myLunkoInfo} title={copy.myLunko} />}>
         {copy.myLunko}
       </SectionTitle>
-      <View style={styles.modes}>
+      <View style={[styles.modes, stacked ? styles.modesStacked : null]}>
         {MODE_NAMES.map((name) => {
           const selected = mode === name
           return (
@@ -77,6 +79,7 @@ export function MyLunkoCard() {
               onPress={() => applyMode(name)}
               style={({ pressed }) => [
                 styles.mode,
+                stacked ? styles.modeStacked : null,
                 {
                   backgroundColor: selected ? palette.accentTint : palette.surface,
                   borderColor: selected ? alpha(palette.accentFill, 0.55) : palette.border,
@@ -84,19 +87,36 @@ export function MyLunkoCard() {
                 pressed ? { opacity: 0.85 } : null,
               ]}
             >
-              <View style={styles.modeTop}>
-                <Icon
-                  color={selected ? palette.accentText : palette.text2}
-                  filled={selected}
-                  name={MODE_ICONS[name]}
-                  size={22}
-                />
-                {selected ? <Icon color={palette.accentText} name="check-circle" filled size={18} /> : null}
-              </View>
-              {/* What a mode switches on is read from the switches below; the hint is for screen readers. */}
-              <Txt color={selected ? palette.accentText : palette.text} numberOfLines={2} variant="callout">
-                {copy.modes[name].title}
-              </Txt>
+              {stacked ? (
+                <>
+                  <Icon
+                    color={selected ? palette.accentText : palette.text2}
+                    filled={selected}
+                    name={MODE_ICONS[name]}
+                    size={22}
+                  />
+                  <Txt color={selected ? palette.accentText : palette.text} style={styles.flex} variant="callout">
+                    {copy.modes[name].title}
+                  </Txt>
+                  {selected ? <Icon color={palette.accentText} name="check-circle" filled size={18} /> : null}
+                </>
+              ) : (
+                <>
+                  <View style={styles.modeTop}>
+                    <Icon
+                      color={selected ? palette.accentText : palette.text2}
+                      filled={selected}
+                      name={MODE_ICONS[name]}
+                      size={22}
+                    />
+                    {selected ? <Icon color={palette.accentText} name="check-circle" filled size={18} /> : null}
+                  </View>
+                  {/* What a mode switches on is read from the switches below; the hint is for screen readers. */}
+                  <Txt color={selected ? palette.accentText : palette.text} numberOfLines={2} variant="callout">
+                    {copy.modes[name].title}
+                  </Txt>
+                </>
+              )}
             </Pressable>
           )
         })}
@@ -182,8 +202,10 @@ const styles = StyleSheet.create({
     minHeight: 96,
     padding: space[3],
   },
+  modeStacked: { alignItems: 'center', flex: 0, flexDirection: 'row', gap: space[3], minHeight: 56 },
   modeTop: { alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', marginBottom: space[1] },
   modes: { flexDirection: 'row', gap: space[2] },
+  modesStacked: { flexDirection: 'column' },
   sheetBody: { gap: space[3] },
   sheetNote: { borderRadius: radius.sm, flexDirection: 'row', gap: space[3], padding: space[4] },
   startTab: { gap: space[2], marginTop: space[3] },

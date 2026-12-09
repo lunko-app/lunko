@@ -1,0 +1,232 @@
+import type { Address } from '@solana/kit'
+import { useState } from 'react'
+import { StyleSheet, TextInput, View } from 'react-native'
+
+import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
+import { pendingPayments, sendDrafts } from '@/features/pay/data-access/pending-payments'
+import { PAY_COPY } from '@/features/pay/pay-copy'
+import { PayUiFiatLine, PayUiLine } from '@/features/pay/ui/pay-ui-parts'
+import { PayUiVerifiedRequest } from '@/features/pay/ui/pay-ui-verified-request'
+import { mintOf } from '@/features/pay/util/pay-assets'
+import {
+  fromBaseUnits,
+  newReference,
+  newRequestId,
+  type PayCluster,
+  type PayCurrency,
+  type PayRequest,
+} from '@/features/pay/util/pay-request'
+import { cleanAmountInput, toUnits } from '@/features/swap/util/swap-amount'
+import { useCopy } from '@/i18n/language'
+import { Button } from '@/ui/button'
+import { Segmented } from '@/ui/controls'
+import { radius, space, usePalette } from '@/ui/look'
+import { Sheet } from '@/ui/sheet'
+import { textStyle, Txt } from '@/ui/text'
+
+// "Send money" from a chat (UX_FLOWS F-08 step 1): contact → amount → review → the wallet. The
+// address is the one the person shared in this chat on their own tap; Edge never lists an address
+// by name, so without it the sheet asks for it in the chat. The review is the Verified Request card
+// in its `send` mode: the same checks, fee and wallet path as paying a request.
+
+const DECIMALS: Record<PayCurrency, number> = { SKR: 6, SOL: 9, USDC: 6 }
+
+/** USDC first (UX_FLOWS F-08 step 2); SKR only with real money (H-07). */
+function currenciesOn(cluster: PayCluster): PayCurrency[] {
+  return (['USDC', 'SOL', 'SKR'] as const).filter((currency) => mintOf(cluster, currency) !== undefined)
+}
+
+export function PayUiSendSheet({
+  onAsk,
+  onClose,
+  onSent,
+  open,
+  peerHandle,
+  peerInboxId,
+  sharedAddress,
+}: {
+  /** Sends the ask for a wallet address into the chat. */
+  onAsk: () => Promise<void>
+  onClose: () => void
+  /** Sends the payment notice into the chat once the network confirmed the transfer. */
+  onSent: (signature: string, request: PayRequest) => Promise<void>
+  open: boolean
+  /** The @name Edge confirmed for this chat, without the @. */
+  peerHandle: string
+  peerInboxId: string
+  /** The newest address the other person shared in this chat. */
+  sharedAddress: string | null
+}) {
+  const copy = useCopy(PAY_COPY)
+  const palette = usePalette()
+  const { cluster } = useAppCluster()
+  const payCluster: PayCluster = cluster.id === 'solana:mainnet' ? 'mainnet-beta' : 'devnet'
+  const currencies = currenciesOn(payCluster)
+  const name = `@${peerHandle}`
+  const [currency, setCurrency] = useState<PayCurrency>('USDC')
+  const [amountText, setAmountText] = useState('')
+  const [tried, setTried] = useState(false)
+  const [asking, setAsking] = useState(false)
+  const [asked, setAsked] = useState(false)
+  const [askFailed, setAskFailed] = useState(false)
+  // A transfer that went to the wallet before a restart comes back as it was (A-06 rule 5).
+  const [request, setRequest] = useState<PayRequest | null>(() => sendDrafts.waiting(peerInboxId) ?? null)
+
+  const units = toUnits(amountText.replace(',', '.'), DECIMALS[currency])
+  const amount = units !== null && units > 0n ? fromBaseUnits(units, DECIMALS[currency]) : null
+  // A shared address replaced in the chat since the draft was made is not this person's anymore.
+  const draftStale = request !== null && sharedAddress !== null && request.recipient !== sharedAddress
+  const waitingInWallet = request !== null && pendingPayments.get(request.requestId) !== undefined
+
+  function close() {
+    // A transfer that never reached the wallet is dropped; one the wallet may have sent stays, and
+    // so does a confirmed one whose receipt is still to go out.
+    if (request && !pendingPayments.get(request.requestId) && !sendDrafts.get(peerInboxId)?.signature) {
+      sendDrafts.clear(peerInboxId)
+      setRequest(null)
+    }
+    setTried(false)
+    onClose()
+  }
+
+  function next() {
+    setTried(true)
+    if (!amount || !sharedAddress) return
+    const mint = mintOf(payCluster, currency)
+    if (mint === undefined) return
+    const made: PayRequest = {
+      amount,
+      cluster: payCluster,
+      currency,
+      handle: peerHandle,
+      mint: mint as Address | null,
+      // No signature: the fields were made here, from the address the person shared (see `mode`).
+      proof: '',
+      recipient: sharedAddress as Address,
+      reference: newReference(),
+      requestId: newRequestId(),
+    }
+    sendDrafts.set(peerInboxId, made)
+    setRequest(made)
+  }
+
+  function changeAmount() {
+    if (request && pendingPayments.get(request.requestId)) return
+    sendDrafts.clear(peerInboxId)
+    setRequest(null)
+  }
+
+  async function ask() {
+    if (asking) return
+    setAsking(true)
+    setAskFailed(false)
+    try {
+      await onAsk()
+      setAsked(true)
+    } catch {
+      setAskFailed(true)
+    } finally {
+      setAsking(false)
+    }
+  }
+
+  return (
+    // On the review the card carries the title; the sheet does not repeat it.
+    <Sheet onClose={close} open={open} title={request && !draftStale ? undefined : copy.send.title}>
+      {request && !draftStale ? (
+        <View style={styles.body}>
+          <PayUiVerifiedRequest
+            fromBot={false}
+            mode="send"
+            onPaid={async (signature, paid) => {
+              sendDrafts.markSent(peerInboxId, signature)
+              await onSent(signature, paid)
+              sendDrafts.clear(peerInboxId)
+              setRequest(null)
+              setAmountText('')
+              setTried(false)
+              onClose()
+            }}
+            paidSignature={undefined}
+            request={request}
+          />
+          {waitingInWallet ? null : (
+            <Button icon="caret-left" kind="ghost" onPress={changeAmount}>
+              {copy.send.changeAmount}
+            </Button>
+          )}
+        </View>
+      ) : !sharedAddress ? (
+        <View style={styles.body}>
+          <Txt tone="secondary" variant="body">
+            {copy.send.askBody(name)}
+          </Txt>
+          {asked ? <PayUiLine text={copy.send.asked(name)} tone="calm" /> : null}
+          {askFailed ? <PayUiLine text={copy.problems.checkInternet} tone="caution" /> : null}
+          {asked ? null : (
+            <Button icon="paper-plane-tilt" loading={asking} onPress={() => void ask()}>
+              {copy.send.ask}
+            </Button>
+          )}
+        </View>
+      ) : (
+        <View style={styles.body}>
+          <Txt variant="subhead" weight={600}>
+            {copy.toName(name)}
+          </Txt>
+          {currencies.length > 1 ? (
+            <Segmented
+              items={currencies.map((id) => ({ id, label: id }))}
+              onSelect={(id) => {
+                setCurrency(id)
+                setAmountText((text) => cleanAmountInput(text, DECIMALS[id]))
+              }}
+              selected={currency}
+            />
+          ) : null}
+          <View style={[styles.field, { backgroundColor: palette.sunken }]}>
+            <TextInput
+              accessibilityLabel={copy.send.amountHint}
+              autoFocus
+              inputMode="decimal"
+              keyboardType="decimal-pad"
+              onChangeText={(text) => setAmountText(cleanAmountInput(text, DECIMALS[currency]))}
+              placeholder="0"
+              placeholderTextColor={palette.text3}
+              selectionColor={palette.accent}
+              style={[styles.input, textStyle('title2', 700), { color: palette.text }]}
+              value={amountText}
+            />
+            <Txt tone="secondary" variant="bodyStrong">
+              {currency}
+            </Txt>
+          </View>
+          {payCluster === 'devnet' ? (
+            <Txt tone="secondary" variant="footnote">
+              {copy.practice}
+            </Txt>
+          ) : amount ? (
+            <PayUiFiatLine amount={amount} currency={currency} />
+          ) : null}
+          {tried && !amount ? <PayUiLine text={copy.send.amountInvalid} tone="caution" /> : null}
+          <Button disabled={!amount} onPress={next}>
+            {copy.send.next}
+          </Button>
+        </View>
+      )}
+    </Sheet>
+  )
+}
+
+const styles = StyleSheet.create({
+  body: { gap: space[3] },
+  field: {
+    alignItems: 'center',
+    borderRadius: radius.card,
+    flexDirection: 'row',
+    gap: space[2],
+    paddingHorizontal: space[4],
+    paddingVertical: space[2],
+  },
+  input: { flex: 1, paddingVertical: space[2] },
+})

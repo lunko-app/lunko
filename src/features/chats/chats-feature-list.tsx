@@ -144,6 +144,8 @@ function preview(chat: ChatSummary, copy: ChatsCopy, request: boolean): string {
     return request ? copy.hiddenUntilAccepted : copy.previewRequest
   }
   if (link?.kind === 'paid') return request ? copy.hiddenUntilAccepted : copy.previewReceipt
+  if (link?.kind === 'wallet-ask') return request ? copy.hiddenUntilAccepted : copy.previewWalletAsk
+  if (link?.kind === 'wallet') return request ? copy.hiddenUntilAccepted : copy.previewWallet
   if (request && /lunko:\/\/|https?:\/\//i.test(text)) return copy.hiddenUntilAccepted
   return text.replace(/\s+/g, ' ')
 }

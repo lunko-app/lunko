@@ -7,13 +7,14 @@ import { useWalletLink } from '@/features/wallet/data-access/use-wallet-link'
 import { MONEY_COPY } from '@/features/wallet/money-copy'
 import { formatError } from '@/features/wallet/util/format-error'
 import { isWalletClosedByPerson } from '@/features/wallet/util/wallet-errors'
+import { walletName } from '@/features/wallet/util/wallet-name'
 import { useCopy } from '@/i18n/language'
 import { Button, LinkText } from '@/ui/button'
 import { Icon } from '@/ui/icon'
 import { radius, space, usePalette } from '@/ui/look'
 import { InfoButton } from '@/ui/sheet'
 import { Card } from '@/ui/surface'
-import { Txt } from '@/ui/text'
+import { Txt, useLargeText } from '@/ui/text'
 
 // The connected wallet: its name, the link to the person's @name, the Seeker badge and disconnect.
 // The address waits under (i), ready to copy (B-09). The badge and the `.skr` name are shown only
@@ -24,6 +25,7 @@ type Problem = { text: string; tone: 'caution' | 'danger' } | null
 export function MoneyUiWallet({ account, disconnect }: { account: Account; disconnect: () => Promise<void> }) {
   const copy = useCopy(MONEY_COPY)
   const palette = usePalette()
+  const largeText = useLargeText()
   const { badge, handle, identity, link, linked } = useWalletLink()
   const [problem, setProblem] = useState<Problem>(null)
   const [disconnecting, setDisconnecting] = useState(false)
@@ -82,10 +84,10 @@ export function MoneyUiWallet({ account, disconnect }: { account: Account; disco
         </View>
         <View style={styles.flex}>
           <Txt numberOfLines={1} variant="bodyStrong">
-            {account.label ?? copy.wallet}
+            {walletName(account.label, copy.wallet)}
           </Txt>
           {subtitle ? (
-            <Txt numberOfLines={1} tone="secondary" variant="subhead">
+            <Txt numberOfLines={largeText ? 2 : 1} tone="secondary" variant="subhead">
               {subtitle}
             </Txt>
           ) : null}

@@ -20,6 +20,11 @@ export interface MoneyCopy {
   activityFailed: string
   activityStale: string
   operation: string
+  opSent: string
+  opReceived: string
+  opSwap: string
+  otherToken: string
+  amount: string
   statusDone: string
   statusFailed: string
   statusWaiting: string
@@ -41,6 +46,7 @@ export interface MoneyCopy {
   balanceStale: string
   balanceFailed: string
   tryAgain: string
+  receiveQr: string
   receiveTitle: string
   receiveBody: string
   solanaOnly: string
@@ -69,6 +75,11 @@ const EN: MoneyCopy = {
   activityStale: 'Last known activity.',
   back: 'Back',
   operation: 'Operation',
+  opSent: 'Sent',
+  opReceived: 'Received',
+  opSwap: 'Swap',
+  otherToken: 'another token',
+  amount: 'Amount',
   refresh: 'Refresh',
   status: 'Status',
   statusDone: 'Done',
@@ -102,6 +113,7 @@ const EN: MoneyCopy = {
   practiceNote: 'Practice money · no real value',
   receive: 'Receive',
   receiveBody: 'Share this address with whoever pays you. The money arrives in your wallet.',
+  receiveQr: 'QR code of your address',
   receiveTitle: 'Receive money',
   seekerChecking: 'Checking…',
   seekerFailed: 'Could not check the badge. Please try again in a moment.',
@@ -128,6 +140,11 @@ const UK: MoneyCopy = {
   activityStale: 'Остання відома активність.',
   back: 'Назад',
   operation: 'Операція',
+  opSent: 'Надіслано',
+  opReceived: 'Отримано',
+  opSwap: 'Обмін',
+  otherToken: 'інший токен',
+  amount: 'Сума',
   refresh: 'Оновити',
   status: 'Стан',
   statusDone: 'Готово',
@@ -162,6 +179,7 @@ const UK: MoneyCopy = {
   practiceNote: 'Тренувальні гроші · без справжньої вартості',
   receive: 'Отримати',
   receiveBody: 'Поділися цією адресою з тим, хто платить. Кошти прийдуть у твій гаманець.',
+  receiveQr: 'QR-код твоєї адреси',
   receiveTitle: 'Отримати кошти',
   seekerChecking: 'Перевіряю…',
   seekerFailed: 'Не вдалося перевірити значок. Спробуй ще раз за хвилину.',

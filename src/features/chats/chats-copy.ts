@@ -57,6 +57,22 @@ export interface ChatsCopy {
   previewCard: string
   previewRequest: string
   previewReceipt: string
+  previewWalletAsk: string
+  previewWallet: string
+  /** A wallet address shared in a chat so the other person can send money (UX_FLOWS F-08). */
+  wallet: {
+    sendMoney: string
+    askedByMe: string
+    askTitle: (name: string) => string
+    askBody: (name: string) => string
+    share: string
+    shared: string
+    needsLink: string
+    openMoney: string
+    sharedByMe: (name: string) => string
+    sharedTitle: (name: string) => string
+    address: string
+  }
   listFailed: string
   /** My QR code. */
   myQrHint: string
@@ -149,6 +165,22 @@ const EN: ChatsCopy = {
   peopleEmptyTitle: 'Chat with a friend',
   previewCard: 'Living Card',
   previewReceipt: 'Receipt',
+  previewWallet: 'Wallet address',
+  previewWalletAsk: 'Asks for a wallet address',
+  wallet: {
+    address: 'Wallet address',
+    askBody: (name) =>
+      `Share your wallet address with ${name}. ${name} will see it, and with it this wallet's balance and transfers on the Solana network.`,
+    askTitle: (name) => `${name} wants to send you money`,
+    askedByMe: 'You asked for a wallet address to send money',
+    needsLink: 'Link a wallet to your name in Money first.',
+    openMoney: 'Open Money',
+    sendMoney: 'Send money',
+    share: 'Share the address',
+    shared: 'Address shared',
+    sharedByMe: (name) => `You shared your wallet address with ${name}`,
+    sharedTitle: (name) => `Wallet address from ${name}`,
+  },
   previewRequest: 'Payment request',
   qrInfo:
     'It works for a week and carries only your @name and the address of your chats. Your friend’s phone checks the name with the LUNKO server before it shows it.',
@@ -199,7 +231,7 @@ const UK: ChatsCopy = {
   translationInfoTitle: 'Переклад на телефоні',
   translationUnavailable: 'Переклад недоступний на цьому пристрої',
   tryAgain: 'Спробувати ще',
-  turnOn: (feature) => `Увімкни ${feature}, щоб побачити`,
+  turnOn: (feature) => `Увімкни ${feature}, щоб побачити це`,
   unavailableBody: 'Спробуй трохи пізніше.',
   unavailableTitle: 'Mia зараз недоступна',
   accept: 'Прийняти',
@@ -230,6 +262,22 @@ const UK: ChatsCopy = {
   peopleEmptyTitle: 'Напиши другові',
   previewCard: 'Жива картка',
   previewReceipt: 'Квитанція',
+  previewWallet: 'Адреса гаманця',
+  previewWalletAsk: 'Просить адресу гаманця',
+  wallet: {
+    address: 'Адреса гаманця',
+    askBody: (name) =>
+      `Поділися адресою гаманця з ${name}. ${name} побачить її, а з нею — баланс і перекази цього гаманця в мережі Solana.`,
+    askTitle: (name) => `${name} хоче надіслати тобі гроші`,
+    askedByMe: 'Запит адреси гаманця надіслано',
+    needsLink: 'Спершу прив’яжи гаманець до свого імені в Грошах.',
+    openMoney: 'Відкрити Гроші',
+    sendMoney: 'Надіслати гроші',
+    share: 'Поділитися адресою',
+    shared: 'Адресу надіслано',
+    sharedByMe: (name) => `Адресу твого гаманця надіслано ${name}`,
+    sharedTitle: (name) => `Адреса гаманця від ${name}`,
+  },
   previewRequest: 'Запит на оплату',
   qrInfo:
     'Діє тиждень. У ньому лише твоє @ім’я й адреса твоїх чатів. Телефон друга перевіряє ім’я на сервері LUNKO, перш ніж показати його.',

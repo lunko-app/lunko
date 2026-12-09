@@ -1,5 +1,5 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
-import { Linking, Modal, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native'
+import { type ComponentRef, createContext, type ReactNode, useContext, useEffect, useRef, useState } from 'react'
+import { Keyboard, Linking, Modal, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native'
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
@@ -47,6 +47,7 @@ export function Sheet({
   const [visible, setVisible] = useState(open)
   // The sheet appears at once and leaves only after it has slid down.
   if (open && !visible) setVisible(true)
+  const { covered, onLayout, ref } = useKeyboardLift(visible)
 
   useEffect(() => {
     if (open) {
@@ -73,7 +74,7 @@ export function Sheet({
       transparent
       visible={visible}
     >
-      <View style={styles.root}>
+      <View onLayout={onLayout} ref={ref} style={[styles.root, { paddingBottom: covered }]}>
         <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: screen.scrim }, scrimStyle]}>
           <Pressable accessibilityLabel={copy.close} onPress={onClose} style={StyleSheet.absoluteFill} />
         </Animated.View>
@@ -82,7 +83,12 @@ export function Sheet({
           style={[
             styles.sheet,
             panelStyle(palette, 3),
-            { backgroundColor: palette.surface, maxHeight: height * 0.92, paddingBottom: insets.bottom + space[4] },
+            {
+              backgroundColor: palette.surface,
+              maxHeight: height * 0.92 - covered,
+              // Above the keyboard the navigation bar is hidden under it: no room kept for it.
+              paddingBottom: (covered > 0 ? 0 : insets.bottom) + space[4],
+            },
             sheetStyle,
           ]}
         >
@@ -104,6 +110,44 @@ export function Sheet({
       </View>
     </Modal>
   )
+}
+
+/**
+ * How far the keyboard covers the sheet's window, in points. A sheet is a window of its own with
+ * see-through bars, and Android does not resize it for the keyboard, so a field and the button
+ * under it would sit behind the keyboard; the sheet rises by the covered part instead. Where the
+ * window does resize, nothing is covered and the sheet stays where it is.
+ */
+function useKeyboardLift(active: boolean) {
+  const ref = useRef<ComponentRef<typeof View>>(null)
+  const keyboardTop = useRef<number | null>(null)
+  const [covered, setCovered] = useState(0)
+
+  function measure() {
+    const top = keyboardTop.current
+    if (top === null) return
+    ref.current?.measureInWindow((_x, y, _width, viewHeight) =>
+      setCovered(Math.max(0, Math.round(y + viewHeight - top))),
+    )
+  }
+
+  useEffect(() => {
+    if (!active) return undefined
+    const shown = Keyboard.addListener('keyboardDidShow', (event) => {
+      keyboardTop.current = event.endCoordinates.screenY
+      measure()
+    })
+    const hidden = Keyboard.addListener('keyboardDidHide', () => {
+      keyboardTop.current = null
+      setCovered(0)
+    })
+    return () => {
+      shown.remove()
+      hidden.remove()
+    }
+  }, [active])
+
+  return { covered, onLayout: measure, ref }
 }
 
 export interface InfoRow {

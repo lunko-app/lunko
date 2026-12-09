@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, View } from 'react-native'
 
 import { Icon } from '@/ui/icon'
 import { space, usePalette } from '@/ui/look'
-import { Txt } from '@/ui/text'
+import { Txt, useLargeText } from '@/ui/text'
 
 // A list row (chats, settings, assets): a leading avatar or icon, a title with an optional line
 // under it, and a trailing value, switch or chevron. The whole row is one 48 dp+ target.
@@ -16,7 +16,7 @@ export function Row({
   onPress,
   subtitle,
   subtitleColor,
-  subtitleLines = 1,
+  subtitleLines,
   title,
   titleAccessory,
   trailing,
@@ -28,7 +28,8 @@ export function Row({
   onPress?: () => void
   subtitle?: string
   subtitleColor?: string
-  /** A line that must be read whole (the bot's server line, H-03) may take two lines. */
+  /** A line that must be read whole (the bot's server line, H-03) may take two lines. With large
+   *  text set on the phone every line under a title may take two. */
   subtitleLines?: number
   title: string
   /** A small mark right after the title, such as the demo-bot pill. */
@@ -36,6 +37,8 @@ export function Row({
   trailing?: ReactNode
 }) {
   const palette = usePalette()
+  const largeText = useLargeText()
+  const lines = subtitleLines ?? (largeText ? 2 : 1)
   const content = (
     <>
       {leading}
@@ -47,7 +50,7 @@ export function Row({
           {titleAccessory}
         </View>
         {subtitle ? (
-          <Txt color={subtitleColor ?? palette.text2} numberOfLines={subtitleLines} variant="subhead">
+          <Txt color={subtitleColor ?? palette.text2} numberOfLines={lines} variant="subhead">
             {subtitle}
           </Txt>
         ) : null}

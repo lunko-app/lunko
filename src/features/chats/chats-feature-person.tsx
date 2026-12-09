@@ -49,6 +49,7 @@ export function ChatsFeaturePerson({ inboxId }: { inboxId: string }) {
       fromBot={false}
       header={(onClear) => <PersonHeader handle={handle} inboxId={inboxId} onClear={onClear} />}
       peer={inboxId}
+      peerHandle={handle}
       peerName={handle ? `@${handle}` : copy.newContact}
       request={
         isRequest

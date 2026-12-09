@@ -9,6 +9,7 @@ import { formatSol, solAmount } from '@/features/wallet/util/format-sol'
 import { useCopy, useUiLanguage } from '@/i18n/language'
 import { Button, LinkText } from '@/ui/button'
 import { radius, space, usePalette } from '@/ui/look'
+import { QrCode } from '@/ui/qr-code'
 import { InfoBody, InfoButton, Sheet } from '@/ui/sheet'
 import { Card } from '@/ui/surface'
 import { Txt } from '@/ui/text'
@@ -90,6 +91,10 @@ export function MoneyUiFunds({
       </View>
 
       <Sheet onClose={() => setReceiving(false)} open={receiving} title={copy.receiveTitle}>
+        {/* A Solana Pay link with no amount: any Solana wallet's camera reads it as this address. */}
+        <View style={styles.qr}>
+          <QrCode accessibilityLabel={copy.receiveQr} size={RECEIVE_QR_SIZE} value={`solana:${account.address}`} />
+        </View>
         <InfoBody
           body={`${copy.receiveBody} ${copy.solanaOnly}`}
           rows={[{ label: copy.address, value: account.address }]}
@@ -102,6 +107,8 @@ export function MoneyUiFunds({
   )
 }
 
+const RECEIVE_QR_SIZE = 200
+
 const styles = StyleSheet.create({
   actions: { flexDirection: 'row', gap: space[3] },
   amount: { gap: space[1] },
@@ -109,4 +116,5 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   head: { alignItems: 'center', flexDirection: 'row', gap: space[2] },
   placeholder: { borderRadius: radius.sm, height: 44, opacity: 0.7, width: '60%' },
+  qr: { alignItems: 'center', borderRadius: radius.card, overflow: 'hidden', alignSelf: 'center' },
 })

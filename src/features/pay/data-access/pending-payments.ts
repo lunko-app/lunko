@@ -1,6 +1,7 @@
 import { createMMKV } from 'react-native-mmkv'
 
 import type { PendingPayment, PendingPayments } from '@/features/pay/util/execute-payment'
+import type { PayRequest } from '@/features/pay/util/pay-request'
 
 // "Signature pending" records live on the phone only, one per request, until the payment is
 // confirmed or can no longer arrive (A-06 rule 5).
@@ -52,4 +53,45 @@ export function rememberRecipient(recipient: string): void {
   const known = knownRecipients()
   if (!known.includes(recipient)) storage.set(knownKey, JSON.stringify([...known, recipient].slice(-200)))
   rememberPaid(recipient)
+}
+
+const draftKey = (peerInboxId: string) => `send-draft.${peerInboxId}`
+
+/** A transfer to a person; `signature` once the network confirmed it and before its receipt reached the chat. */
+export interface SendDraft {
+  request: PayRequest
+  signature?: string
+}
+
+/**
+ * The transfer this phone is sending to a person, kept from "Next" until its receipt is in the chat.
+ * After a restart during the wallet visit the same fields come back, so the pending record finds
+ * the payment on the chain instead of a second transfer going out (A-06 rule 5); a confirmed
+ * transfer whose receipt did not go out keeps its signature, so the receipt goes out later.
+ */
+export const sendDrafts = {
+  clear(peerInboxId: string): void {
+    storage.remove(draftKey(peerInboxId))
+  },
+  get(peerInboxId: string): SendDraft | undefined {
+    const raw = storage.getString(draftKey(peerInboxId))
+    if (!raw) return undefined
+    try {
+      return JSON.parse(raw) as SendDraft
+    } catch {
+      return undefined
+    }
+  },
+  /** The transfer still waits for the wallet or the network. */
+  waiting(peerInboxId: string): PayRequest | undefined {
+    const draft = sendDrafts.get(peerInboxId)
+    return draft && !draft.signature && pendingPayments.get(draft.request.requestId) ? draft.request : undefined
+  },
+  markSent(peerInboxId: string, signature: string): void {
+    const draft = sendDrafts.get(peerInboxId)
+    if (draft) storage.set(draftKey(peerInboxId), JSON.stringify({ ...draft, signature }))
+  },
+  set(peerInboxId: string, request: PayRequest): void {
+    storage.set(draftKey(peerInboxId), JSON.stringify({ request }))
+  },
 }

@@ -52,15 +52,23 @@ const CHECK_TONE: Record<CheckState, 'quiet' | 'caution' | 'danger'> = {
  */
 export function PayUiVerifiedRequest({
   fromBot,
+  mode = 'request',
   onPaid,
   paidSignature,
   request,
 }: {
   fromBot: boolean
+  /**
+   * `send`: this person sends money on their own (UX_FLOWS F-08 step 1). The fields were made on
+   * this phone from the address the recipient shared in the chat, so there is no request signature
+   * to check and no expiry; Edge still confirms that the address belongs to the name (check 1).
+   */
+  mode?: 'request' | 'send'
   onPaid: (signature: string, request: PayRequest) => Promise<void>
   paidSignature: string | undefined
   request: PayRequest
 }) {
+  const sending = mode === 'send'
   const wallet = useMobileWallet()
   const copy = useCopy(PAY_COPY)
   const lang = useUiLanguage()
@@ -79,9 +87,10 @@ export function PayUiVerifiedRequest({
   const [paidBefore] = useState(() => hasPaidBefore(request.recipient))
   const [known] = useState(() => knownRecipients())
   const busy = stage !== 'idle'
-  const expired = isExpired(request)
+  const expired = !sending && isExpired(request)
 
   const proof = useQuery({
+    enabled: !sending,
     queryFn: () => verifyRequestProof(request),
     queryKey: ['request-proof', request.requestId, request.proof],
     staleTime: Infinity,
@@ -99,7 +108,7 @@ export function PayUiVerifiedRequest({
     queryKey: ['seeker-identity', request.handle],
     staleTime: 0,
   })
-  const checking = proof.isPending || bound.isPending || (request.skr !== undefined && skr.isPending)
+  const checking = (!sending && proof.isPending) || bound.isPending || (request.skr !== undefined && skr.isPending)
   const problems = checking
     ? []
     : checkRequest(
@@ -112,7 +121,7 @@ export function PayUiVerifiedRequest({
           handle: request.handle,
           known,
           paidBefore,
-          proofValid: proof.data === true,
+          proofValid: sending || proof.data === true,
           recipient: request.recipient,
           requestSkr: request.skr,
         },
@@ -287,18 +296,18 @@ export function PayUiVerifiedRequest({
     verdict === 'danger'
 
   return (
-    <Card style={styles.card}>
+    <Card style={[styles.card, sending ? styles.whole : null]}>
       <View style={styles.header}>
-        <Icon color={palette.accentText} filled name="shield-check" size={20} />
-        <Txt numberOfLines={1} style={styles.flex} variant="callout" weight={700}>
-          {copy.verifiedRequest}
+        <Icon color={palette.accentText} filled name={sending ? 'paper-plane-tilt' : 'shield-check'} size={20} />
+        <Txt numberOfLines={2} style={styles.flex} variant="callout" weight={700}>
+          {sending ? copy.send.title : copy.verifiedRequest}
         </Txt>
         {fromBot ? <BotPill /> : null}
         <InfoButton
-          accessibilityLabel={copy.requestDetails}
-          body={copy.verifiedBody(name)}
+          accessibilityLabel={sending ? copy.send.details : copy.requestDetails}
+          body={sending ? copy.send.body(name) : copy.verifiedBody(name)}
           rows={details}
-          title={copy.verifiedRequest}
+          title={sending ? copy.send.title : copy.verifiedRequest}
         />
       </View>
 
@@ -340,13 +349,22 @@ export function PayUiVerifiedRequest({
               ]}
             />
           ) : null}
+          {!blocked && quote.data && !quoteProblem && !signature ? (
+            <Txt tone="secondary" variant="footnote">
+              {copy.noUndo}
+            </Txt>
+          ) : null}
           {accountExtra && !blocked && !quoteProblem ? (
             <Txt tone="secondary" variant="footnote">
               {accountExtra}
             </Txt>
           ) : null}
           {needsExtraStep && !blocked && !signature ? (
-            <PayUiCheckbox checked={knowsRecipient} label={copy.knowRecipient(name)} onChange={setKnowsRecipient} />
+            <PayUiCheckbox
+              checked={knowsRecipient}
+              label={sending ? copy.send.knowRecipient(name) : copy.knowRecipient(name)}
+              onChange={setKnowsRecipient}
+            />
           ) : null}
           {problems.some((item) => item.check === 'unchecked') ? (
             <Button icon="arrow-clockwise" kind="secondary" onPress={() => void bound.refetch()}>
@@ -362,11 +380,11 @@ export function PayUiVerifiedRequest({
             </Button>
           ) : (
             <Button disabled={payLocked} kind="money" loading={busy} onPress={() => void pay()}>
-              {copy.pay(amountShown)}
+              {sending ? copy.send.button(amountShown) : copy.pay(amountShown)}
             </Button>
           )}
           <Txt align="center" tone="tertiary" variant="footnote">
-            {wallet.account ? copy.walletShows : copy.connectToPay}
+            {wallet.account ? copy.walletShows : sending ? copy.send.connectToSend : copy.connectToPay}
           </Txt>
         </View>
       )}
@@ -380,4 +398,5 @@ const styles = StyleSheet.create({
   card: { alignSelf: 'flex-start', gap: space[3], width: '92%' },
   flex: { flex: 1 },
   header: { alignItems: 'center', flexDirection: 'row', gap: space[2] },
+  whole: { alignSelf: 'stretch', width: '100%' },
 })

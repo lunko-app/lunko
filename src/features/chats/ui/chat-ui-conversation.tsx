@@ -11,11 +11,14 @@ import { ChatUiLivingCard } from '@/features/chats/ui/chat-ui-living-card'
 import { ChatUiPaymentRequest } from '@/features/chats/ui/chat-ui-payment-request'
 import { ChatUiReceipt } from '@/features/chats/ui/chat-ui-receipt'
 import { ChatUiTextBubble } from '@/features/chats/ui/chat-ui-text-bubble'
-import { assetLink, paidLink, parseChatLink } from '@/features/chats/util/chat-links'
+import { ChatUiWalletAsk, ChatUiWalletShared } from '@/features/chats/ui/chat-ui-wallet-share'
+import { assetLink, paidLink, parseChatLink, walletAskLink, walletLink } from '@/features/chats/util/chat-links'
 import { isBotHello } from '@/features/chats/util/bot-hello'
 import { readHello } from '@/features/chats/util/invite'
 import { setFeature, useFeatures } from '@/features/my-lunko/data-access/features-store'
+import { sendDrafts } from '@/features/pay/data-access/pending-payments'
 import { PayUiReceipt } from '@/features/pay/ui/pay-ui-receipt'
+import { PayUiSendSheet } from '@/features/pay/ui/pay-ui-send-sheet'
 import { PayUiVerifiedRequest } from '@/features/pay/ui/pay-ui-verified-request'
 import type { PayRequest } from '@/features/pay/util/pay-request'
 import { formatError } from '@/features/wallet/util/format-error'
@@ -55,6 +58,7 @@ export function ChatUiConversation({
   fromBot,
   header,
   peer,
+  peerHandle,
   peerName,
   request,
 }: {
@@ -66,6 +70,8 @@ export function ChatUiConversation({
   /** The chat's top: back, avatar, name. `onClear` is set once there is something to clear. */
   header: (onClear?: () => void) => ReactNode
   peer: string
+  /** The @name Edge confirmed for the other side, without the @; set in a chat with a person. */
+  peerHandle?: string
   /** The name payment cards and receipts use for the other side. */
   peerName: string
   /** Set while the chat is a request from someone the person does not know yet. */
@@ -79,6 +85,9 @@ export function ChatUiConversation({
   const [sending, setSending] = useState(false)
   const [sendError, setSendError] = useState<string | null>(null)
   const [askClear, setAskClear] = useState(false)
+  // A transfer that was in the wallet when the app closed comes back first (A-06 rule 5).
+  const [sendOpen, setSendOpen] = useState(() => sendDrafts.waiting(peer) !== undefined)
+  const features = useFeatures()
   /** A card that did not go out; "Try again" sends it again. */
   const [unsentCard, setUnsentCard] = useState<string | null>(null)
   const scroll = useRef<ScrollViewInstance>(null)
@@ -115,6 +124,23 @@ export function ChatUiConversation({
     })
   }, [cardOutbox, send, state.status])
 
+  /** A confirmed transfer whose receipt did not reach the chat: the receipt goes out now. */
+  async function sendLateReceipt() {
+    const draft = sendDrafts.get(peer)
+    if (!draft?.signature) return
+    try {
+      await send(paidLink(draft.signature, draft.request.cluster, draft.request.requestId))
+      sendDrafts.clear(peer)
+    } catch (error) {
+      console.warn('Receipt not sent:', formatError(error))
+    }
+  }
+  useEffect(() => {
+    if (state.status === 'ready' && !fromBot) void sendLateReceipt()
+    // Once per opened chat.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state.status])
+
   // The technical reason of a failure goes to the device log only (B-09).
   useEffect(() => {
     if (sendError) console.warn('Message not sent:', sendError)
@@ -129,6 +155,15 @@ export function ChatUiConversation({
       ? [{ at: text.sentAt.getTime(), requestId: link.requestId, signature: link.signature }]
       : []
   })
+
+  // Sending money needs a person with a confirmed @name, an accepted chat and Money on (F-08).
+  const canSendMoney = features.money && !fromBot && Boolean(peerHandle) && !request && state.status === 'ready'
+  const links = texts.map((text) => ({ link: parseChatLink(text.text), text }))
+  /** The newest address the other person shared here. */
+  const theirs = links.findLast((item) => !item.text.fromMe && item.link?.kind === 'wallet')?.link
+  const sharedAddress = theirs?.kind === 'wallet' ? theirs.address : null
+  /** When this person last shared an address here: an ask before it counts as answered. */
+  const lastShareAt = links.findLast((item) => item.text.fromMe && item.link?.kind === 'wallet')?.text.sentAt.getTime()
 
   async function submit(value: string) {
     const text = value.trim()
@@ -188,6 +223,11 @@ export function ChatUiConversation({
           <ChatMessage
             fromBot={fromBot}
             key={text.id}
+            lastShareAt={lastShareAt}
+            onOpenSend={canSendMoney ? () => setSendOpen(true) : undefined}
+            onShare={async (address) => {
+              await send(walletLink(address))
+            }}
             onPaid={(signature) => send(paidLink(signature))}
             onPaidRequest={(signature, payRequest) =>
               send(paidLink(signature, payRequest.cluster, payRequest.requestId))
@@ -229,6 +269,20 @@ export function ChatUiConversation({
             { paddingBottom: keyboardOverlap > 0 ? keyboardOverlap + space[2] : Math.max(insets.bottom, space[2]) },
           ]}
         >
+          {canSendMoney ? (
+            <Pressable
+              accessibilityLabel={copy.wallet.sendMoney}
+              accessibilityRole="button"
+              hitSlop={4}
+              onPress={() => setSendOpen(true)}
+              style={({ pressed }) => [
+                styles.send,
+                { backgroundColor: palette.sunken, transform: [{ scale: pressed ? 0.94 : 1 }] },
+              ]}
+            >
+              <Icon color={palette.text} name="currency-dollar" size={22} />
+            </Pressable>
+          ) : null}
           <View style={[styles.field, { backgroundColor: palette.surface, borderColor: palette.border }]}>
             <TextInput
               accessibilityLabel={copy.message}
@@ -261,6 +315,25 @@ export function ChatUiConversation({
           </Pressable>
         </View>
       )}
+
+      {canSendMoney && peerHandle ? (
+        <PayUiSendSheet
+          onAsk={async () => {
+            await send(walletAskLink())
+          }}
+          onClose={() => {
+            setSendOpen(false)
+            void sendLateReceipt()
+          }}
+          onSent={async (signature, paid) => {
+            await send(paidLink(signature, paid.cluster, paid.requestId))
+          }}
+          open={sendOpen}
+          peerHandle={peerHandle}
+          peerInboxId={peer}
+          sharedAddress={sharedAddress}
+        />
+      ) : null}
 
       <Sheet onClose={() => setAskClear(false)} open={askClear} title={copy.clearTitle}>
         <Txt tone="secondary" variant="body">
@@ -305,14 +378,21 @@ function RequestNotice() {
 
 function ChatMessage({
   fromBot,
+  lastShareAt,
+  onOpenSend,
   onPaid,
   onPaidRequest,
+  onShare,
   peerName,
   receipts,
   request,
   text,
 }: {
   fromBot: boolean
+  lastShareAt: number | undefined
+  /** Unset where this chat cannot send money: the shared address is then only shown. */
+  onOpenSend: (() => void) | undefined
+  onShare: (address: string) => Promise<void>
   onPaid: (signature: string) => Promise<void>
   onPaidRequest: (signature: string, request: PayRequest) => Promise<void>
   peerName: string
@@ -332,8 +412,27 @@ function ChatMessage({
   if (link?.kind === 'asset') {
     return features.lens ? <ChatUiLivingCard mint={link.mint} /> : <TurnOnLine feature="lens" />
   }
-  const money = link?.kind === 'verified-request' || link?.kind === 'request' || link?.kind === 'paid'
+  const money =
+    link?.kind === 'verified-request' ||
+    link?.kind === 'request' ||
+    link?.kind === 'paid' ||
+    link?.kind === 'wallet-ask' ||
+    link?.kind === 'wallet'
   if (money && !features.money) return <TurnOnLine feature="money" />
+  // A bot never asks for or gets an address: in its chat these stay plain text.
+  if (link?.kind === 'wallet-ask' && !fromBot) {
+    return (
+      <ChatUiWalletAsk
+        fromMe={text.fromMe}
+        onShare={onShare}
+        peerName={peerName}
+        shared={lastShareAt !== undefined && lastShareAt >= text.sentAt.getTime()}
+      />
+    )
+  }
+  if (link?.kind === 'wallet' && !fromBot) {
+    return <ChatUiWalletShared address={link.address} fromMe={text.fromMe} onSend={onOpenSend} peerName={peerName} />
+  }
   if (link?.kind === 'verified-request' && !text.fromMe) {
     const paid = receipts.find((receipt) => receipt.requestId === link.request.requestId)
     return (

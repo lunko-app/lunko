@@ -76,6 +76,8 @@ export interface PayCopy {
   openAccount: (currency: string, name: string, sol: string) => string
   knowRecipient: (name: string) => string
   walletShows: string
+  /** Under the facts of the review (UX_FLOWS F-08 step 3). */
+  noUndo: string
   connectToPay: string
   connectWallet: string
   pay: (amount: string) => string
@@ -93,6 +95,24 @@ export interface PayCopy {
   connectFailed: string
   checks: CheckWords
   problems: ProblemWords
+  /** Sending money to a person in a chat (UX_FLOWS F-08 step 1). */
+  send: SendWords
+}
+
+export interface SendWords {
+  title: string
+  details: string
+  body: (name: string) => string
+  knowRecipient: (name: string) => string
+  button: (amount: string) => string
+  connectToSend: string
+  askBody: (name: string) => string
+  ask: string
+  asked: (name: string) => string
+  amountHint: string
+  amountInvalid: string
+  next: string
+  changeAmount: string
 }
 
 const EN: PayCopy = {
@@ -178,10 +198,27 @@ const EN: PayCopy = {
   verifiedRequest: 'Verified Request',
   viewInExplorer: 'View in Solana Explorer',
   walletShows: 'Your wallet shows the payment for you to approve.',
+  noUndo: "Once you approve, it can't be canceled.",
   wrongNetworkPractice: 'This request is in practice money, and the app is set to real money.',
   wrongNetworkReal: 'This request is in real money, and the app is set to practice money.',
   you: 'You',
   yourAddress: 'Your address',
+  send: {
+    amountHint: 'Amount',
+    amountInvalid: 'Enter an amount, like 5 or 0.5.',
+    ask: 'Ask for the address',
+    askBody: (name) => `To send money, you need ${name}'s wallet address. We will ask for it in this chat.`,
+    asked: (name) => `Asked. Once ${name} shares the address, you can send.`,
+    body: (name) =>
+      `LUNKO checks that the address belongs to ${name}: it came from this chat and is linked to ${name} by a wallet signature.`,
+    button: (amount) => `Send ${amount}`,
+    changeAmount: 'Change the amount',
+    connectToSend: 'Connect a wallet to send. Your wallet shows the payment for you to approve.',
+    details: 'Transfer details',
+    knowRecipient: (name) => `I know ${name} and mean to send this money`,
+    next: 'Next',
+    title: 'Send money',
+  },
 }
 
 const UK: PayCopy = {
@@ -265,10 +302,27 @@ const UK: PayCopy = {
   verifiedRequest: 'Перевірений запит',
   viewInExplorer: 'Відкрити в Solana Explorer',
   walletShows: 'Гаманець покаже оплату — підтвердиш там.',
+  noUndo: 'Скасувати після підпису не можна.',
   wrongNetworkPractice: 'Цей запит у Тренувальних грошах, а застосунок — у справжніх.',
   wrongNetworkReal: 'Цей запит у справжніх грошах, а застосунок — у Тренувальних.',
   you: 'Ти',
   yourAddress: 'Твоя адреса',
+  send: {
+    amountHint: 'Сума',
+    amountInvalid: 'Введи суму, наприклад 5 або 0,5.',
+    ask: 'Попросити адресу',
+    askBody: (name) => `Щоб надіслати гроші, потрібна адреса гаманця ${name}. Попросимо її в цьому чаті.`,
+    asked: (name) => `Попросили. Щойно ${name} поділиться адресою, зможеш надіслати.`,
+    body: (name) =>
+      `LUNKO перевіряє, що адреса належить ${name}: вона прийшла з цього чату й прив’язана до ${name} підписом гаманця.`,
+    button: (amount) => `Надіслати ${amount}`,
+    changeAmount: 'Змінити суму',
+    connectToSend: 'Підключи гаманець, щоб надіслати. Гаманець покаже переказ — підтвердиш там.',
+    details: 'Деталі переказу',
+    knowRecipient: (name) => `Я знаю ${name} і хочу надіслати ці гроші`,
+    next: 'Далі',
+    title: 'Надіслати гроші',
+  },
 }
 
 export const PAY_COPY: Record<UiLanguage, PayCopy> = { en: EN, uk: UK }

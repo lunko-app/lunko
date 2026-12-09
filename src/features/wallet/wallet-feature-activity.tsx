@@ -6,10 +6,17 @@ import { StyleSheet, View } from 'react-native'
 import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
 import { PayUiLine, useWalletConnect } from '@/features/pay/ui/pay-ui-parts'
 import { useGetTransactionSignatures } from '@/features/wallet/data-access/use-get-transaction-signatures'
+import { useOperationSummary } from '@/features/wallet/data-access/use-operation-summary'
 import { MONEY_COPY, type MoneyCopy } from '@/features/wallet/money-copy'
+import {
+  type AssetChange,
+  formatAssetAmount,
+  formatAssetChange,
+  type OperationSummary,
+} from '@/features/wallet/util/operation-summary'
 import { useCopy, type UiLanguage, useUiLanguage } from '@/i18n/language'
 import { Button, IconButton } from '@/ui/button'
-import { Icon } from '@/ui/icon'
+import { Icon, type IconName } from '@/ui/icon'
 import { radius, space, usePalette } from '@/ui/look'
 import { InfoButton } from '@/ui/sheet'
 import { Card, Screen, SectionTitle } from '@/ui/surface'
@@ -139,7 +146,7 @@ function ActivityList({ account }: { account: Account }) {
           <SectionTitle>{group.title}</SectionTitle>
           <Card padded={false} style={styles.list}>
             {group.operations.map((operation) => (
-              <OperationRow key={operation.signature} operation={operation} />
+              <OperationRow address={account.address} key={operation.signature} operation={operation} />
             ))}
           </Card>
         </View>
@@ -148,12 +155,43 @@ function ActivityList({ account }: { account: Account }) {
   )
 }
 
-function OperationRow({ operation }: { operation: Operation }) {
+const KIND_ICONS: Record<OperationSummary['kind'], IconName> = {
+  other: 'arrows-left-right',
+  received: 'arrow-down-left',
+  sent: 'arrow-up-right',
+  swap: 'arrows-down-up',
+}
+
+function OperationRow({ address, operation }: { address: Account['address']; operation: Operation }) {
   const copy = useCopy(MONEY_COPY)
   const lang = useUiLanguage()
   const palette = usePalette()
   const { cluster } = useAppCluster()
   const state = stateOf(operation)
+  // A failed operation moved nothing; its record says so without a second request.
+  const summary = useOperationSummary(address, operation.signature, state !== 'failed').data
+  const kind = summary?.kind ?? 'other'
+  const payCluster = cluster.id === 'solana:mainnet' ? 'mainnet-beta' : 'devnet'
+  const assetText = (item: AssetChange | null) =>
+    item ? (formatAssetChange(item, payCluster, lang) ?? `${formatAssetAmount(item, lang)} (${copy.otherToken})`) : null
+  const outText = assetText(summary?.out ?? null)
+  const inText = assetText(summary?.in ?? null)
+  const title =
+    kind === 'sent'
+      ? copy.opSent
+      : kind === 'received'
+        ? copy.opReceived
+        : kind === 'swap'
+          ? copy.opSwap
+          : copy.operation
+  const amountText =
+    kind === 'swap'
+      ? `${outText} → ${inText}`
+      : kind === 'sent'
+        ? `−${outText}`
+        : kind === 'received'
+          ? `+${inText}`
+          : null
   const tone = state === 'done' ? palette.mood.calm : state === 'failed' ? palette.mood.danger : palette.mood.caution
   const word = state === 'done' ? copy.statusDone : state === 'failed' ? copy.statusFailed : copy.statusWaiting
   const date = dateOf(operation)
@@ -165,12 +203,12 @@ function OperationRow({ operation }: { operation: Operation }) {
   return (
     <View style={styles.row}>
       <View style={[styles.badge, { backgroundColor: palette.sunken }]}>
-        <Icon color={palette.text} name="arrows-left-right" size={18} />
+        <Icon color={palette.text} name={KIND_ICONS[kind]} size={18} />
       </View>
       <View style={styles.flex}>
-        <Txt variant="bodyStrong">{copy.operation}</Txt>
+        <Txt variant="bodyStrong">{title}</Txt>
         <Txt tabular tone="secondary" variant="subhead">
-          {timeText(date)}
+          {amountText ? `${amountText} · ${timeText(date)}` : timeText(date)}
         </Txt>
       </View>
       <View style={[styles.pill, { backgroundColor: tone.tint }]}>
@@ -181,11 +219,12 @@ function OperationRow({ operation }: { operation: Operation }) {
       <InfoButton
         link={{ label: copy.viewExplorer, url: explorerUrl }}
         rows={[
+          ...(amountText ? [{ label: copy.amount, value: amountText }] : []),
           { label: copy.when, value: `${dayText(date, lang, copy)}, ${timeText(date)}` },
           { label: copy.status, value: word },
         ]}
         size={18}
-        title={copy.operation}
+        title={title}
       />
     </View>
   )

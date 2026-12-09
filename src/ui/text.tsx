@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Text, type StyleProp, type TextProps, type TextStyle } from 'react-native'
+import { Text, type StyleProp, type TextProps, type TextStyle, useWindowDimensions } from 'react-native'
 
 import { type Palette, type as typeScale, usePalette } from '@/ui/look'
 
@@ -83,4 +83,11 @@ export function Txt({ align, color, style, tabular, tone = 'primary', variant = 
       ]}
     />
   )
+}
+
+/** Text set larger than 115 % in the phone's settings: a line that is cut at the normal size may wrap. */
+export const LARGE_TEXT_SCALE = 1.15
+
+export function useLargeText(): boolean {
+  return useWindowDimensions().fontScale >= LARGE_TEXT_SCALE
 }

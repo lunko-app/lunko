@@ -30,6 +30,7 @@ import type { ConfigContext, ExpoConfig } from 'expo/config'
 //                       computer over `adb reverse` (plain HTTP to localhost only; see
 //                       plugins/with-local-cleartext.js). Never for a build that leaves our hands.
 const DEFAULT_IDENTITY_URI = 'https://lunko.app'
+const DEVICE_TOOLS = process.env.LUNKO_DEVICE_TOOLS?.trim() !== '0'
 
 // Our hosted servers: a build without settings works against them out of the box.
 const HOSTED_EDGE_URL = 'https://lunko-edge.vercel.app'
@@ -79,12 +80,19 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     ...config.android,
     // No backups or device transfers of app data: see plugins/with-no-backup.js.
     allowBackup: false,
+    // A build for people records no sound (see expo-speech-recognition below): the manifest says so
+    // even when android/ comes from an earlier prebuild that still had the permission.
+    // app.json blocks the overlay permission; this adds to that list, never replaces it.
+    blockedPermissions: [
+      ...(config.android?.blockedPermissions ?? []),
+      ...(DEVICE_TOOLS ? [] : ['android.permission.RECORD_AUDIO']),
+    ],
     package: process.env.LUNKO_ANDROID_PACKAGE?.trim() || 'app.lunko.dev',
     versionCode: 1,
   },
   extra: {
     ...config.extra,
-    deviceTools: process.env.LUNKO_DEVICE_TOOLS?.trim() !== '0',
+    deviceTools: DEVICE_TOOLS,
     edgeUrl: readEdgeUrl(),
     marketEdgeUrl: readMarketEdgeUrl(),
     identityUri: readIdentityUri(),
@@ -113,15 +121,20 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       },
     ],
     './plugins/with-camera-qr-only.js',
-    // Speech recognition for the voice check; the app asks for on-device recognition only.
-    [
-      'expo-speech-recognition',
-      {
-        androidSpeechServicePackages: ['com.google.android.as', 'com.google.android.tts'],
-        microphonePermission: 'LUNKO uses the microphone when you record a voice message.',
-        speechRecognitionPermission: 'LUNKO turns voice messages into text on your phone.',
-      },
-    ],
+    // Speech recognition for the voice check in the device tools; the app asks for on-device
+    // recognition only. A build for people has no such screen, so it asks for no microphone.
+    ...(DEVICE_TOOLS
+      ? [
+          [
+            'expo-speech-recognition',
+            {
+              androidSpeechServicePackages: ['com.google.android.as', 'com.google.android.tts'],
+              microphonePermission: 'LUNKO uses the microphone when you record a voice message.',
+              speechRecognitionPermission: 'LUNKO turns voice messages into text on your phone.',
+            },
+          ] as [string, Record<string, unknown>],
+        ]
+      : []),
     './plugins/with-cmake-object-path-max.js',
     // R8 in release builds, with keep rules for Mobile Wallet Adapter and the messaging bridge.
     './plugins/with-release-rules.js',

@@ -3,7 +3,7 @@ import type { Address } from '@solana/kit'
 
 import { payRequestLink, type PayRequest } from '@/features/pay/util/pay-request'
 
-import { assetLink, paidLink, parseChatLink, solToLamports } from './chat-links'
+import { assetLink, paidLink, parseChatLink, solToLamports, walletAskLink, walletLink } from './chat-links'
 
 const MINT = 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263'
 const WALLET = 'J9X2VCoCdxtF19mMvD6DDyUBd4e451dHCD97VFSSFeCh'
@@ -68,6 +68,18 @@ describe('chat links', () => {
     })
     expect(parseChatLink(`lunko://paid/solana/${SIGNATURE}?id=nope`)).toBeNull()
     expect(parseChatLink(`lunko://paid/solana/${SIGNATURE}?memo=hi`)).toBeNull()
+  })
+
+  it('round-trips the ask for a wallet address and the shared address', () => {
+    expect(parseChatLink(walletAskLink())).toEqual({ kind: 'wallet-ask' })
+    expect(parseChatLink(walletLink(WALLET))).toEqual({ address: WALLET, kind: 'wallet' })
+  })
+
+  it('refuses a shared address that is not a Solana address', () => {
+    expect(parseChatLink('lunko://wallet/solana/BONK')).toBeNull()
+    expect(parseChatLink(`lunko://wallet/ethereum/${WALLET}`)).toBeNull()
+    expect(parseChatLink(`lunko://wallet/solana/${WALLET}?amount=5`)).toBeNull()
+    expect(parseChatLink('lunko://ask/wallet?x=1')).toBeNull()
   })
 
   it('leaves ordinary texts alone', () => {

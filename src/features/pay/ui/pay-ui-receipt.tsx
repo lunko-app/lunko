@@ -93,7 +93,7 @@ export function PayUiReceipt({
     <Card style={[styles.card, fromMe ? styles.mine : styles.theirs]}>
       <View style={styles.header}>
         <Icon color={palette.accentText} name="receipt" size={18} />
-        <Txt numberOfLines={1} style={styles.flex} variant="subhead" weight={700}>
+        <Txt numberOfLines={2} style={styles.flex} variant="subhead" weight={700}>
           {practice ? `${copy.receipt} · ${copy.practiceShort}` : copy.receipt}
         </Txt>
         <InfoButton
