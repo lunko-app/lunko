@@ -39,7 +39,8 @@ export function MarketUiSections({ onOpen }: { onOpen: (section: MarketSection) 
               <Txt numberOfLines={1} variant="bodyStrong">
                 {title}
               </Txt>
-              <Txt numberOfLines={1} tone="secondary" variant="footnote">
+              {/* Two lines: "Moedas meme da Solana" or "Solana’daki meme coinler" do not fit half a phone (G-12). */}
+              <Txt numberOfLines={2} tone="secondary" variant="footnote">
                 {hint}
               </Txt>
             </View>

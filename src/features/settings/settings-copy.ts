@@ -1,5 +1,5 @@
 import type { FeatureKey, ModeName, StartTab } from '@/features/my-lunko/util/features'
-import type { UiLanguage } from '@/i18n/language'
+import type { SourceLanguage } from '@/i18n/language'
 import type { BaseChoice, ThemeName } from '@/ui/look'
 
 // The words of the Me tab. Terms follow the product glossary (Me, My LUNKO, the three modes,
@@ -120,4 +120,4 @@ const UK: SettingsCopy = {
   title: 'Меню',
 }
 
-export const SETTINGS_COPY: Record<UiLanguage, SettingsCopy> = { en: EN, uk: UK }
+export const SETTINGS_COPY: Record<SourceLanguage, SettingsCopy> = { en: EN, uk: UK }

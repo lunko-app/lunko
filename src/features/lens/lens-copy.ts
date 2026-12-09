@@ -1,4 +1,4 @@
-import type { UiLanguage } from '@/i18n/language'
+import type { SourceLanguage } from '@/i18n/language'
 
 // The words of the Lens (GLOSSARY «Лінза»). An error says what happened and what to do (B-09).
 
@@ -100,4 +100,4 @@ const UK: LensCopy = {
   tryAgain: 'Спробувати ще',
 }
 
-export const LENS_COPY: Record<UiLanguage, LensCopy> = { en: EN, uk: UK }
+export const LENS_COPY: Record<SourceLanguage, LensCopy> = { en: EN, uk: UK }

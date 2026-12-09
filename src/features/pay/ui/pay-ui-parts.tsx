@@ -7,6 +7,7 @@ import { useFiatEstimate } from '@/features/pay/data-access/use-fiat-estimate'
 import type { PayCurrency } from '@/features/pay/util/pay-request'
 import { isWalletConnectionCanceled } from '@/features/wallet/ui/wallet-ui-connect-button'
 import { formatError } from '@/features/wallet/util/format-error'
+import { formatWords, localNumber, numberMarks } from '@/i18n/format'
 import { type UiLanguage, useCopy, useUiLanguage } from '@/i18n/language'
 import { Icon, type IconName } from '@/ui/icon'
 import { radius, space, usePalette } from '@/ui/look'
@@ -111,6 +112,7 @@ export function PayUiCheckbox({
 export function formatUahIn(value: number, lang: UiLanguage): string {
   const digits = value >= 1000 ? 0 : 2
   const [whole = '0', fraction] = value.toFixed(digits).split('.')
+  if (lang !== 'en' && lang !== 'uk') return `≈ ${numberMarks(lang).hryvnia.replace('{n}', localNumber(value.toFixed(digits), lang))}`
   const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, lang === 'uk' ? ' ' : ',')
   if (lang === 'uk') return `≈ ${fraction ? `${grouped},${fraction}` : grouped} ₴`
   return `≈ ₴${fraction ? `${grouped}.${fraction}` : grouped}`
@@ -120,7 +122,7 @@ export function formatUahIn(value: number, lang: UiLanguage): string {
 export function PayUiFiatLine({ amount, currency }: { amount: string; currency: PayCurrency }) {
   const fiat = useFiatEstimate(currency, amount)
   const lang = useUiLanguage()
-  const asOf = lang === 'uk' ? 'станом на' : 'as of'
+  const asOf = lang === 'uk' ? 'станом на' : lang === 'en' ? 'as of' : formatWords(lang).asOf
   if (!fiat.data) return null
   return (
     <View style={styles.fiat}>

@@ -16,4 +16,5 @@ its licence text is in src/ui/PHOSPHOR-LICENSE.txt.
 
 The Onest typeface in assets/fonts, copyright 2021 The Onest Project Authors
 (https://github.com/simpals/onest), is licensed under the SIL Open Font License 1.1; its
-licence text is in assets/fonts/OFL.txt.
+licence text is in assets/fonts/OFL.txt. The four static weights are instances of the variable
+Onest 2.001 (https://github.com/google/fonts, ofl/onest), which also carries Vietnamese.

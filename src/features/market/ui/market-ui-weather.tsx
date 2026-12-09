@@ -54,7 +54,8 @@ export function MarketUiWeather({ onPress }: { onPress?: () => void }) {
         <Txt variant="title3">{title}</Txt>
         <View style={styles.figure}>
           <MarketUiChange value={change} variant="callout" />
-          <Txt tone="secondary" variant="callout">
+          {/* One line: Android dropped the last word of a label that hugs its text ("trong 24 giờ"). */}
+          <Txt numberOfLines={1} tone="secondary" variant="callout">
             {copy.in24h}
           </Txt>
         </View>

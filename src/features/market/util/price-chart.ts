@@ -1,4 +1,5 @@
 import type { ChartRange, PricePoint } from '@/features/market/data-access/market-screen'
+import { dayAndMonth, monthAndYear } from '@/i18n/format'
 import type { UiLanguage } from '@/i18n/language'
 
 // The price chart of an asset page: pure geometry and labels, drawn by the UI with SVG.
@@ -67,7 +68,7 @@ export function periodChange(prices: PricePoint[]): number | null {
   return ((last - first) / first) * 100
 }
 
-const MONTHS: Record<UiLanguage, readonly string[]> = {
+const MONTHS: Record<'en' | 'uk', readonly string[]> = {
   en: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
   uk: ['січ.', 'лют.', 'бер.', 'квіт.', 'трав.', 'черв.', 'лип.', 'серп.', 'вер.', 'жовт.', 'лист.', 'груд.'],
 }
@@ -75,7 +76,8 @@ const MONTHS: Record<UiLanguage, readonly string[]> = {
 /** The time of a point as the period needs it: "14:05" within a day, "7 груд." or "груд. 2025" beyond. */
 export function chartTime(at: number, range: ChartRange, lang: UiLanguage = 'en'): string {
   const date = new Date(at)
-  const month = MONTHS[lang][date.getMonth()] ?? ''
+  if (range !== '1d' && lang !== 'en' && lang !== 'uk') return range === '1y' ? monthAndYear(lang, date) : dayAndMonth(lang, date)
+  const month = lang === 'en' || lang === 'uk' ? (MONTHS[lang][date.getMonth()] ?? '') : ''
   if (range === '1d') {
     return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
   }

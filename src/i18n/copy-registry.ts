@@ -1,0 +1,37 @@
+import { CHATS_COPY } from '@/features/chats/chats-copy'
+import { LENS_COPY } from '@/features/lens/lens-copy'
+import { MARKET_COPY } from '@/features/market/market-copy'
+import { MARKET_SCREEN_COPY } from '@/features/market/market-screen-copy'
+import { ONBOARDING_COPY } from '@/features/onboarding/onboarding-copy'
+import { PAY_COPY } from '@/features/pay/pay-copy'
+import { SETTINGS_COPY } from '@/features/settings/settings-copy'
+import { SWAP_COPY } from '@/features/swap/swap-copy'
+import { MONEY_COPY } from '@/features/wallet/money-copy'
+import type { Catalog } from '@/i18n/catalog'
+import { CATALOGS } from '@/i18n/catalogs'
+import type { CatalogLanguage } from '@/i18n/languages'
+import { KIT_COPY } from '@/ui/kit-copy'
+
+// Which part of a catalog translates which source dictionary. A source dictionary is found by
+// identity, so the files next to the screens stay as they are.
+
+type Part = Exclude<keyof Catalog, 'languageNames' | 'format' | 'risk'>
+
+const PARTS = new Map<object, Part>([
+  [CHATS_COPY, 'chats'],
+  [LENS_COPY, 'lens'],
+  [MARKET_COPY, 'market'],
+  [MARKET_SCREEN_COPY, 'marketScreen'],
+  [ONBOARDING_COPY, 'onboarding'],
+  [PAY_COPY, 'pay'],
+  [SETTINGS_COPY, 'settings'],
+  [SWAP_COPY, 'swap'],
+  [MONEY_COPY, 'money'],
+  [KIT_COPY, 'kit'],
+])
+
+/** The catalog's translation of a source dictionary, or undefined for a dictionary no catalog knows. */
+export function translatedCopy<T>(source: object, language: CatalogLanguage): T | undefined {
+  const part = PARTS.get(source)
+  return part ? (CATALOGS[language][part] as T) : undefined
+}

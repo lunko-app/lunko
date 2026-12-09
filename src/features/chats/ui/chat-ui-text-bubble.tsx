@@ -107,8 +107,10 @@ function IncomingBubble({ text }: { text: MessagingText }) {
       {features.translate && (translation.status === 'needs-model' || translation.status === 'downloading') ? (
         <View style={styles.translated}>
           {/* The language pair stays on the bubble; how the download works waits under (i) (B-09). */}
-          <View style={styles.line}>
-            <Txt color={palette.bubbleMeta} variant="footnote">
+          {/* One line: Android otherwise moved the last word of some pairs ("japonais → français") onto a second line
+              the view never showed, while the view kept its width. A pair too long for the bubble ends in an ellipsis. */}
+          <View style={styles.route}>
+            <Txt color={palette.bubbleMeta} numberOfLines={1} style={styles.routeText} variant="footnote">
               {`${name(translation.source)} → ${name(readerLanguage)}`}
             </Txt>
             <InfoButton body={copy.translationInfo} size={16} title={copy.translationInfoTitle} />
@@ -157,5 +159,7 @@ const styles = StyleSheet.create({
   },
   line: { alignItems: 'center', flexDirection: 'row', flexWrap: 'wrap', gap: space[1] },
   out: { alignSelf: 'flex-end', borderBottomRightRadius: 6, borderRadius: radius.bubble },
+  route: { alignItems: 'center', flexDirection: 'row', gap: space[1] },
+  routeText: { flexShrink: 1 },
   translated: { gap: space[2], paddingTop: 2 },
 })

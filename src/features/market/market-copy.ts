@@ -1,5 +1,5 @@
 import type { SignalLevel } from '@/features/market/util/risk-signals'
-import type { UiLanguage } from '@/i18n/language'
+import type { SourceLanguage } from '@/i18n/language'
 
 // The words of the Living Card and its "Details" (P-17). Terms follow the glossary: Living Card,
 // "as of", Details. Market data always names its source and time (A-10).
@@ -215,4 +215,4 @@ const UK: MarketCopy = {
   holderKinds: { burn: 'Спалено', issuer: 'Емітент', pool: 'Пул ліквідності', wallet: 'Гаманець' },
 }
 
-export const MARKET_COPY: Record<UiLanguage, MarketCopy> = { en: EN, uk: UK }
+export const MARKET_COPY: Record<SourceLanguage, MarketCopy> = { en: EN, uk: UK }

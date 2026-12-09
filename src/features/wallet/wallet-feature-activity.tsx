@@ -14,6 +14,7 @@ import {
   formatAssetChange,
   type OperationSummary,
 } from '@/features/wallet/util/operation-summary'
+import { fullDate } from '@/i18n/format'
 import { useCopy, type UiLanguage, useUiLanguage } from '@/i18n/language'
 import { Button, IconButton } from '@/ui/button'
 import { Icon, type IconName } from '@/ui/icon'
@@ -28,7 +29,7 @@ import { Txt } from '@/ui/text'
 type Operation = NonNullable<ReturnType<typeof useGetTransactionSignatures>['data']>[number]
 type OperationState = 'done' | 'failed' | 'waiting'
 
-const MONTHS: Record<UiLanguage, readonly string[]> = {
+const MONTHS: Record<'en' | 'uk', readonly string[]> = {
   en: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
   uk: ['січ.', 'лют.', 'бер.', 'квіт.', 'трав.', 'черв.', 'лип.', 'серп.', 'вер.', 'жовт.', 'лист.', 'груд.'],
 }
@@ -39,6 +40,7 @@ function dateOf(operation: Operation): Date | null {
 
 function dayText(date: Date | null, lang: UiLanguage, copy: MoneyCopy): string {
   if (!date) return copy.unknownDate
+  if (lang !== 'en' && lang !== 'uk') return fullDate(lang, date)
   const month = MONTHS[lang][date.getMonth()] ?? ''
   return lang === 'uk'
     ? `${date.getDate()} ${month} ${date.getFullYear()}`

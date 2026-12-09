@@ -1,6 +1,6 @@
 import type { ChartRange, MarketSection } from '@/features/market/data-access/market-screen'
 import type { MarketWeather } from '@/features/market/util/market-weather'
-import type { UiLanguage } from '@/i18n/language'
+import type { SourceLanguage } from '@/i18n/language'
 
 // The words of the Market screen, asset pages and the market colour (P-15, P-17, L-02). Data lines
 // keep their source and "as of" (CLAIMS §10); a tokenized stock says what it is (CLAIMS §9).
@@ -179,4 +179,4 @@ const UK: MarketScreenCopy = {
   weatherQuiet: 'Ринок за добу',
 }
 
-export const MARKET_SCREEN_COPY: Record<UiLanguage, MarketScreenCopy> = { en: EN, uk: UK }
+export const MARKET_SCREEN_COPY: Record<SourceLanguage, MarketScreenCopy> = { en: EN, uk: UK }

@@ -88,7 +88,8 @@ function MiaHeader({ onClear }: { onClear?: () => void }) {
           </Txt>
           <BotPill />
         </View>
-        <Txt numberOfLines={1} tone="secondary" variant="footnote">
+        {/* The server line is a required honesty line (H-03): never cut, so two lines where a language is long. */}
+        <Txt numberOfLines={2} tone="secondary" variant="footnote">
           {copy.botServerLine}
         </Txt>
       </View>

@@ -1,4 +1,5 @@
-import type { UiLanguage } from '@/i18n/language'
+import { decimalMark, groupMark } from '@/i18n/format'
+import type { SourceLanguage, UiLanguage } from '@/i18n/language'
 
 // The words of money cards in a chat: the Verified Request, the practice payment request and the
 // receipt (GLOSSARY «Перевірений запит», «Квитанція», «Тренувальні гроші»; CLAIMS §6). Error
@@ -325,12 +326,12 @@ const UK: PayCopy = {
   },
 }
 
-export const PAY_COPY: Record<UiLanguage, PayCopy> = { en: EN, uk: UK }
+export const PAY_COPY: Record<SourceLanguage, PayCopy> = { en: EN, uk: UK }
 
 /** A token amount as the reader writes it: "0.001" or "0,001", thousands grouped. */
 export function formatTokenAmount(amount: string, lang: UiLanguage): string {
   const [whole = '0', fraction] = amount.split('.')
-  const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, lang === 'uk' ? ' ' : ',')
+  const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, groupMark(lang, ' '))
   if (!fraction) return grouped
-  return `${grouped}${lang === 'uk' ? ',' : '.'}${fraction}`
+  return `${grouped}${decimalMark(lang)}${fraction}`
 }

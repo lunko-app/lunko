@@ -1,4 +1,4 @@
-import type { UiLanguage } from '@/i18n/language'
+import type { SourceLanguage } from '@/i18n/language'
 
 // The words of the swap screen (P-15 (1)(2), T-144). Public-swap wording comes from CLAIMS §8: an
 // ordinary swap is never called private. Each money line says what happened and what to do (B-09).
@@ -221,4 +221,4 @@ const UK: SwapCopy = {
   youPay: 'Віддаєш',
 }
 
-export const SWAP_COPY: Record<UiLanguage, SwapCopy> = { en: EN, uk: UK }
+export const SWAP_COPY: Record<SourceLanguage, SwapCopy> = { en: EN, uk: UK }

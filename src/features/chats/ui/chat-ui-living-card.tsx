@@ -124,7 +124,7 @@ function LoadedCard({
             {change !== null ? (
               <View style={styles.row}>
                 <Icon color={changeTone(palette, change).color} name={changeTone(palette, change).icon} size={14} />
-                <Txt color={changeTone(palette, change).color} tabular variant="footnote">
+                <Txt color={changeTone(palette, change).color} numberOfLines={1} tabular variant="footnote">
                   {`${formatChange(change, lang)} ${copy.in24h}`}
                 </Txt>
               </View>

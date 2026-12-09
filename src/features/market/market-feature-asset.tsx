@@ -13,7 +13,7 @@ import { formatCompact, formatPrice } from '@/features/market/util/format-price'
 import { useFeatures } from '@/features/my-lunko/data-access/features-store'
 import { swapVisible } from '@/features/my-lunko/util/features'
 import { formatUahIn } from '@/features/pay/ui/pay-ui-parts'
-import { useCopy, useUiLanguage } from '@/i18n/language'
+import { type UiLanguage, useCopy, useUiLanguage } from '@/i18n/language'
 import { Button, IconButton } from '@/ui/button'
 import { radius, space, usePalette } from '@/ui/look'
 import { InfoButton } from '@/ui/sheet'
@@ -227,7 +227,7 @@ function PriceBlock({ change, price, uah }: { change: number | null; price: numb
       </Txt>
       <View style={styles.changeLine}>
         <MarketUiChange value={change} variant="callout" />
-        <Txt tone="secondary" variant="callout">
+        <Txt numberOfLines={1} tone="secondary" variant="callout">
           {copy.in24h}
         </Txt>
         {uah ? (
@@ -376,7 +376,7 @@ function PriceSkeleton() {
   )
 }
 
-function supplyText(value: number | null, symbol: string, lang: 'en' | 'uk', noData: string): string {
+function supplyText(value: number | null, symbol: string, lang: UiLanguage, noData: string): string {
   return value === null ? noData : `${formatCompact(value, lang, false)} ${symbol}`
 }
 

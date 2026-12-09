@@ -19,7 +19,7 @@ import { alpha, radius, space, usePalette } from '@/ui/look'
 import { Row } from '@/ui/row'
 import { InfoButton, Sheet, useSheetPalette } from '@/ui/sheet'
 import { Card, SectionTitle } from '@/ui/surface'
-import { Txt, useLargeText } from '@/ui/text'
+import { textStyle, Txt, useLargeText } from '@/ui/text'
 
 // "My LUNKO" in the Me tab (P-14): three ready modes, a switch per feature and the start tab.
 // Switching Money off first says what happens to the funds (P-14 (3)).
@@ -112,9 +112,9 @@ export function MyLunkoCard() {
                     {selected ? <Icon color={palette.accentText} name="check-circle" filled size={18} /> : null}
                   </View>
                   {/* What a mode switches on is read from the switches below; the hint is for screen readers. */}
-                  <Txt color={selected ? palette.accentText : palette.text} numberOfLines={2} variant="callout">
+                  <ModeTitle color={selected ? palette.accentText : palette.text} key={copy.modes[name].title}>
                     {copy.modes[name].title}
-                  </Txt>
+                  </ModeTitle>
                 </>
               )}
             </Pressable>
@@ -188,6 +188,39 @@ function MoneyOffBody({ onConfirm, onKeep }: { onConfirm: () => void; onKeep: ()
         {copy.moneyOffConfirm}
       </Button>
     </View>
+  )
+}
+
+const TITLE = textStyle('callout')
+const SMALLEST_TITLE = 0.75
+
+/**
+ * A mode name in its tile. A third of the phone's width is narrow, and some languages have one long word there
+ * ("мессенджер", "komunikator", "Arkadaşlar"): rather than break such a word in the middle, the title steps down in
+ * size until every line ends between words (DECISIONS G-12). Never below three quarters of the callout size.
+ */
+function ModeTitle({ children, color }: { children: string; color: string }) {
+  const [scale, setScale] = useState(1)
+  const size = (TITLE.fontSize ?? 16) * scale
+  return (
+    <Txt
+      color={color}
+      numberOfLines={2}
+      onTextLayout={({ nativeEvent }) => {
+        const lines = nativeEvent.lines
+        const brokeInsideWord = lines.some(
+          (line, index) =>
+            index < lines.length - 1 &&
+            /[\p{L}\p{N}]$/u.test(line.text) &&
+            /^[\p{L}\p{N}]/u.test(lines[index + 1].text),
+        )
+        if (brokeInsideWord && scale > SMALLEST_TITLE) setScale(Math.max(SMALLEST_TITLE, scale - 0.05))
+      }}
+      style={scale < 1 ? { fontSize: size, lineHeight: Math.round((TITLE.lineHeight ?? 22) * scale) } : null}
+      variant="callout"
+    >
+      {children}
+    </Txt>
   )
 }
 

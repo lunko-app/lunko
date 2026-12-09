@@ -1,3 +1,4 @@
+import { decimalMark, groupMark } from '@/i18n/format'
 import type { UiLanguage } from '@/i18n/language'
 
 // Amounts on the swap screen: what the person types becomes the token's smallest units exactly, with
@@ -54,8 +55,8 @@ export function formatUnits(units: bigint, decimals: number, lang: UiLanguage = 
     fraction = firstDigit < 0 ? '' : fraction.slice(0, firstDigit + digits)
   }
   fraction = fraction.replace(/0+$/, '')
-  const grouped = whole.toString().replace(/\B(?=(\d{3})+(?!\d))/g, lang === 'uk' ? ' ' : ',')
-  const point = lang === 'uk' ? ',' : '.'
+  const grouped = whole.toString().replace(/\B(?=(\d{3})+(?!\d))/g, groupMark(lang, ' '))
+  const point = decimalMark(lang)
   return `${negative ? '−' : ''}${grouped}${fraction ? `${point}${fraction}` : ''}`
 }
 
@@ -63,5 +64,5 @@ export function formatUnits(units: bigint, decimals: number, lang: UiLanguage = 
 export function unitsToInput(units: bigint, decimals: number, lang: UiLanguage = 'en'): string {
   const base = 10n ** BigInt(decimals)
   const fraction = decimals > 0 ? (units % base).toString().padStart(decimals, '0').replace(/0+$/, '') : ''
-  return `${units / base}${fraction ? `${lang === 'uk' ? ',' : '.'}${fraction}` : ''}`
+  return `${units / base}${fraction ? `${decimalMark(lang)}${fraction}` : ''}`
 }

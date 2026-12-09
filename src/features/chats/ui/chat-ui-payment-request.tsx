@@ -127,7 +127,7 @@ export function ChatUiPaymentRequest({
     <Card style={styles.card}>
       <View style={styles.header}>
         <Icon color={palette.accentText} name="coins" size={20} />
-        <Txt numberOfLines={1} style={styles.flex} variant="callout" weight={700}>
+        <Txt numberOfLines={2} style={styles.flex} variant="callout" weight={700}>
           {copy.paymentRequest}
         </Txt>
         <BotPill />

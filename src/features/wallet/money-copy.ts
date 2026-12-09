@@ -1,4 +1,4 @@
-import type { UiLanguage } from '@/i18n/language'
+import type { SourceLanguage } from '@/i18n/language'
 
 // The words of the Money tab (P-03, P-15). Money and network lines come from the claims register:
 // non-custody (CLAIMS §6) and "Solana network only" for an address (CLAIMS §7).
@@ -198,4 +198,4 @@ const UK: MoneyCopy = {
   walletInfo: 'Гроші, які тобі надсилають, приходять на цю адресу.',
 }
 
-export const MONEY_COPY: Record<UiLanguage, MoneyCopy> = { en: EN, uk: UK }
+export const MONEY_COPY: Record<SourceLanguage, MoneyCopy> = { en: EN, uk: UK }

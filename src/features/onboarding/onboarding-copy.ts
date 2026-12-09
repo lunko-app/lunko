@@ -1,7 +1,9 @@
 import type { HandleReason } from '@/features/account/data-access/edge-account'
 import type { HandleProblem } from '@/features/account/util/handle'
+import { CATALOGS } from '@/i18n/catalogs'
+import { type SourceLanguage, toUiLanguage } from '@/i18n/languages'
 
-// Sign-in speaks the language the person picks on its first screen: Ukrainian, otherwise English.
+// Sign-in speaks the language the person picks on its first screen (DECISIONS G-12).
 // Terms follow the product glossary; the privacy line is an approved claim, word for word.
 
 export interface OnboardingCopy {
@@ -111,6 +113,10 @@ const UK: OnboardingCopy = {
   },
 }
 
+export const ONBOARDING_COPY: Record<SourceLanguage, OnboardingCopy> = { en: EN, uk: UK }
+
+/** Sign-in speaks the language picked on its first screen, when the app speaks it; English otherwise. */
 export function onboardingCopy(language: string): OnboardingCopy {
-  return language === 'uk' ? UK : EN
+  const ui = toUiLanguage(language)
+  return ui === 'en' || ui === 'uk' ? ONBOARDING_COPY[ui] : CATALOGS[ui].onboarding
 }

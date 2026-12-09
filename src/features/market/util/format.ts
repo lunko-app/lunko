@@ -1,3 +1,4 @@
+import { decimalMark, formatWords, groupMark, localPercent } from '@/i18n/format'
 import type { UiLanguage } from '@/i18n/language'
 
 // How market numbers read on a Living Card, in English or Ukrainian. Missing data is "No data" /
@@ -8,7 +9,7 @@ export const NO_DATA = 'No data'
 const NO_DATA_UK = 'Немає даних'
 
 export function noData(lang: UiLanguage = 'en'): string {
-  return lang === 'uk' ? NO_DATA_UK : NO_DATA
+  return lang === 'uk' ? NO_DATA_UK : lang === 'en' ? NO_DATA : formatWords(lang).noData
 }
 
 const HOUR = 3_600_000
@@ -22,13 +23,13 @@ function cut(value: number, digits: number): string {
 }
 
 function decimal(text: string, lang: UiLanguage): string {
-  return lang === 'uk' ? text.replace('.', ',') : text
+  return lang === 'en' ? text : text.replace('.', decimalMark(lang))
 }
 
 /** Whole numbers with thousands grouped: "1,015,134" or "1 015 134". */
 export function groupDigits(value: number, lang: UiLanguage = 'en'): string {
   const digits = Math.abs(Math.round(value)).toString()
-  const grouped = digits.replace(/\B(?=(\d{3})+(?!\d))/g, lang === 'uk' ? THIN : ',')
+  const grouped = digits.replace(/\B(?=(\d{3})+(?!\d))/g, groupMark(lang, THIN))
   return value < 0 ? `−${grouped}` : grouped
 }
 
@@ -39,7 +40,7 @@ const UNITS = {
 
 export function formatUsd(value: number | null, lang: UiLanguage = 'en'): string {
   if (value === null) return noData(lang)
-  const unit = UNITS[lang]
+  const unit = lang === 'en' || lang === 'uk' ? UNITS[lang] : formatWords(lang).units
   if (value >= 1_000_000_000) return `$${decimal(cut(value / 1_000_000_000, 2), lang)}${unit.billion}`
   if (value >= 1_000_000) return `$${decimal(cut(value / 1_000_000, 2), lang)}${unit.million}`
   if (value >= 1_000) return `$${decimal(cut(value / 1_000, 1), lang)}${unit.thousand}`
@@ -50,7 +51,9 @@ export function formatUsd(value: number | null, lang: UiLanguage = 'en'): string
 
 export function formatPercent(value: number | null, lang: UiLanguage = 'en'): string {
   if (value === null) return noData(lang)
-  return lang === 'uk' ? `${decimal(value.toFixed(1), lang)}${THIN}%` : `${value.toFixed(1)}%`
+  if (lang === 'en') return `${value.toFixed(1)}%`
+  if (lang === 'uk') return `${decimal(value.toFixed(1), lang)}${THIN}%`
+  return localPercent(decimal(value.toFixed(1), lang), lang)
 }
 
 /** A signed change: "+7.0%", "−2.4%" / "+7,0 %", "−2,4 %". */
@@ -85,6 +88,14 @@ export function formatAge(ms: number | null, lang: UiLanguage = 'en'): string {
     if (days < 60) return `${days}+ дн.`
     if (days < 365) return `${Math.floor(days / 30)}+ міс.`
     return `${Math.floor(days / 365)}+ р.`
+  }
+  if (lang !== 'en') {
+    const age = formatWords(lang).age
+    if (hours < 1) return age.underHour
+    if (days < 1) return age.hours(hours)
+    if (days < 60) return age.days(days)
+    if (days < 365) return age.months(Math.floor(days / 30))
+    return age.years(Math.floor(days / 365))
   }
   if (hours < 1) return 'Under 1 hour'
   if (days < 1) return `${hours}+ hours`

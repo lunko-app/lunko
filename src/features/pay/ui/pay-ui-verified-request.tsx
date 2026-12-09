@@ -299,6 +299,7 @@ export function PayUiVerifiedRequest({
     <Card style={[styles.card, sending ? styles.whole : null]}>
       <View style={styles.header}>
         <Icon color={palette.accentText} filled name={sending ? 'paper-plane-tilt' : 'shield-check'} size={20} />
+        {/* Two lines: the term is long in some languages ("Pārbaudīts pieprasījums"), and it is never cut (G-12). */}
         <Txt numberOfLines={2} style={styles.flex} variant="callout" weight={700}>
           {sending ? copy.send.title : copy.verifiedRequest}
         </Txt>

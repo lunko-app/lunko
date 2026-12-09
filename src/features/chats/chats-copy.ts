@@ -1,4 +1,5 @@
-import type { UiLanguage } from '@/i18n/language'
+import { CATALOGS } from '@/i18n/catalogs'
+import type { SourceLanguage, UiLanguage } from '@/i18n/language'
 
 // The words of Chats. The bot lines are required on every bot chat, word for word (H-03, CLAIMS):
 // "Demo bot" and "This is a conversation with the LUNKO server".
@@ -297,7 +298,7 @@ const UK: ChatsCopy = {
   viaInvite: 'Чат за запрошенням',
 }
 
-export const CHATS_COPY: Record<UiLanguage, ChatsCopy> = { en: EN, uk: UK }
+export const CHATS_COPY: Record<SourceLanguage, ChatsCopy> = { en: EN, uk: UK }
 
 const LANGUAGE_NAMES_UK: Record<string, string> = {
   ar: 'арабська',
@@ -305,16 +306,20 @@ const LANGUAGE_NAMES_UK: Record<string, string> = {
   de: 'німецька',
   en: 'англійська',
   es: 'іспанська',
+  et: 'естонська',
   fr: 'французька',
   hi: 'гінді',
   id: 'індонезійська',
   it: 'італійська',
   ja: 'японська',
   ko: 'корейська',
+  lt: 'литовська',
+  lv: 'латиська',
   nl: 'нідерландська',
   pl: 'польська',
   pt: 'португальська',
   ro: 'румунська',
+  ru: 'російська',
   sv: 'шведська',
   th: 'тайська',
   tr: 'турецька',
@@ -325,5 +330,7 @@ const LANGUAGE_NAMES_UK: Record<string, string> = {
 
 /** A language's name in the app's language; English names come from the reader-language list. */
 export function languageNameIn(lang: UiLanguage, code: string, english: (code: string) => string): string {
-  return lang === 'uk' ? (LANGUAGE_NAMES_UK[code] ?? code.toUpperCase()) : english(code)
+  if (lang === 'en') return english(code)
+  const names: Record<string, string> = lang === 'uk' ? LANGUAGE_NAMES_UK : CATALOGS[lang].languageNames
+  return names[code] ?? (lang === 'uk' ? code.toUpperCase() : english(code))
 }

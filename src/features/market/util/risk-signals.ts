@@ -2,7 +2,8 @@ import type { TokenCardData } from '@/features/market/data-access/token-card'
 import type { HolderRole, TopHolder } from '@/features/market/data-access/token-details'
 import { formatAge, formatPercent, formatScore, formatUsd, groupDigits, noData } from '@/features/market/util/format'
 import { isRegulatedIssuer } from '@/features/market/util/regulated-issuers'
-import type { UiLanguage } from '@/i18n/language'
+import { CATALOGS } from '@/i18n/catalogs'
+import type { SourceLanguage, UiLanguage } from '@/i18n/language'
 
 // The risk engine of a Living Card (A-11): fixed rules, thresholds of proposal v0.2, over GT Score,
 // the money in the token's pools (SOL, USDC and USDT against it), the honeypot check, issuer rights, holder
@@ -50,7 +51,7 @@ export const RISK_THRESHOLDS = {
   ageMs: { caution: 7 * DAY, danger: DAY },
 } as const
 
-interface RiskCopy {
+export interface RiskCopy {
   labels: Record<SignalId, string>
   littleData: (note: string) => string
   /** Why a fact is missing; a honeypot check or developer share without a result has its own words and is not counted. */
@@ -294,13 +295,18 @@ const UK: RiskCopy = {
   unnamed: 'Токен без назви',
 }
 
-const COPY: Record<UiLanguage, RiskCopy> = { en: EN, uk: UK }
+export const RISK_COPY: Record<SourceLanguage, RiskCopy> = { en: EN, uk: UK }
+
+/** The signal words in a language: the source for English and Ukrainian, the catalog otherwise. */
+function riskCopy(lang: UiLanguage): RiskCopy {
+  return lang === 'en' || lang === 'uk' ? RISK_COPY[lang] : CATALOGS[lang].risk
+}
 
 /** A percentage as shown (one decimal), so the level always matches the number on screen. */
 const shownPercent = (value: number) => Number(value.toFixed(1))
 
 function missing(id: Exclude<SignalId, 'honeypot' | 'developer'>, lang: UiLanguage): RiskSignal {
-  const copy = COPY[lang]
+  const copy = riskCopy(lang)
   return {
     id,
     label: copy.labels[id],
@@ -316,7 +322,7 @@ function scoreSignal(score: number | null, lang: UiLanguage): RiskSignal {
   const shown = Math.round(score)
   const { caution, danger } = RISK_THRESHOLDS.score
   const level: SignalLevel = shown < danger ? 'danger' : shown < caution ? 'caution' : 'ok'
-  const copy = COPY[lang]
+  const copy = riskCopy(lang)
   return {
     id: 'score',
     label: copy.labels.score,
@@ -338,7 +344,7 @@ export function liquidityOf(card: TokenCardData): { usd: number | null; paired: 
 }
 
 function liquiditySignal(card: TokenCardData, lang: UiLanguage): RiskSignal {
-  const copy = COPY[lang]
+  const copy = riskCopy(lang)
   const { paired, usd: liquidity } = liquidityOf(card)
   if (liquidity === null) {
     const signal = missing('liquidity', lang)
@@ -358,7 +364,7 @@ function liquiditySignal(card: TokenCardData, lang: UiLanguage): RiskSignal {
 }
 
 function honeypotSignal(honeypot: TokenCardData['honeypot'], lang: UiLanguage): RiskSignal {
-  const copy = COPY[lang]
+  const copy = riskCopy(lang)
   if (honeypot === null) {
     return {
       id: 'honeypot',
@@ -382,7 +388,7 @@ function honeypotSignal(honeypot: TokenCardData['honeypot'], lang: UiLanguage): 
 
 function mintSignal(authority: TokenCardData['mintAuthority'], lang: UiLanguage): RiskSignal {
   if (authority === null) return missing('mint', lang)
-  const copy = COPY[lang]
+  const copy = riskCopy(lang)
   const active = authority === 'active'
   return {
     id: 'mint',
@@ -401,7 +407,7 @@ function mintSignal(authority: TokenCardData['mintAuthority'], lang: UiLanguage)
 function freezeSignal(card: TokenCardData, lang: UiLanguage): RiskSignal {
   const authority = card.freezeAuthority
   if (authority === null) return missing('freeze', lang)
-  const copy = COPY[lang]
+  const copy = riskCopy(lang)
   const active = authority === 'active'
   const regulated = active && isRegulatedIssuer(card.mint)
   return {
@@ -454,7 +460,7 @@ function concentrationSignal(card: TokenCardData, lang: UiLanguage): RiskSignal 
   const shown = shownPercent(top10)
   const { caution, danger } = RISK_THRESHOLDS.top10Percent
   const level: SignalLevel = shown > danger ? 'danger' : shown > caution ? 'caution' : 'ok'
-  const copy = COPY[lang]
+  const copy = riskCopy(lang)
   const share = formatPercent(top10, lang)
   return {
     id: 'concentration',
@@ -474,7 +480,7 @@ function concentrationSignal(card: TokenCardData, lang: UiLanguage): RiskSignal 
  * counted, like a honeypot check without a result (calibration v0.2).
  */
 function developerSignal(share: number | null, lang: UiLanguage): RiskSignal {
-  const copy = COPY[lang]
+  const copy = riskCopy(lang)
   if (share === null) {
     return {
       id: 'developer',
@@ -503,7 +509,7 @@ function ageSignal(ageMs: number | null, lang: UiLanguage): RiskSignal {
   if (ageMs === null) return missing('age', lang)
   const { caution, danger } = RISK_THRESHOLDS.ageMs
   const level: SignalLevel = ageMs < danger ? 'danger' : ageMs < caution ? 'caution' : 'ok'
-  const copy = COPY[lang]
+  const copy = riskCopy(lang)
   const age = formatAge(ageMs, lang)
   return { id: 'age', label: copy.labels.age, level, missing: false, note: copy.age(age, level), value: age }
 }
@@ -561,7 +567,7 @@ export function signalRows(signals: RiskSignal[]): { open: RiskSignal[]; folded:
 export const CARD_STATE_TEXT: Record<CardState, string> = EN.states
 
 export function cardStateText(state: CardState, lang: UiLanguage = 'en'): string {
-  return COPY[lang].states[state]
+  return riskCopy(lang).states[state]
 }
 
 /** "a", "a and b", "a, b and c". */
@@ -579,7 +585,7 @@ const sentence = (note: string) => (note.endsWith('.') ? note : `${note}.`)
  * names a check that had no result).
  */
 export function explainCard(card: TokenCardData, signals: RiskSignal[], lang: UiLanguage = 'en'): [string, string] {
-  const copy = COPY[lang]
+  const copy = riskCopy(lang)
   const title = card.name || copy.unnamed
   const name =
     card.symbol && card.symbol.toLowerCase() !== card.name.toLowerCase() ? `${title} (${card.symbol})` : title

@@ -32,9 +32,10 @@ function useStatusColors() {
   return isDark ? { calm: '#34D399', caution: '#FBBF24' } : { calm: '#047857', caution: '#B45309' }
 }
 
-export function OnboardingFeature() {
+/** Sign-in. `initialLanguage` only for the developer-mode preview (app/tools/welcome.tsx); people start in the phone's. */
+export function OnboardingFeature({ initialLanguage }: { initialLanguage?: string } = {}) {
   const [step, setStep] = useState<'language' | 'handle'>('language')
-  const [language, setLanguage] = useState(PHONE_READER_LANGUAGE)
+  const [language, setLanguage] = useState(initialLanguage ?? PHONE_READER_LANGUAGE)
   const copy = onboardingCopy(language)
   // Sign-in has no header and no tab bar, so the screen keeps clear of the system bars itself. A plain
   // View: Uniwind gives `className` to React Native's own components only, not to SafeAreaView.

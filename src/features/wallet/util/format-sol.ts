@@ -1,3 +1,4 @@
+import { decimalMark, groupMark } from '@/i18n/format'
 import type { UiLanguage } from '@/i18n/language'
 
 // A SOL balance as people read it: whole SOL grouped, at most four decimals, cut and never rounded
@@ -12,9 +13,9 @@ export function formatSol(lamports: bigint, lang: UiLanguage = 'en'): string {
   const value = negative ? -lamports : lamports
   const whole = value / LAMPORTS_PER_SOL
   const fraction = (value % LAMPORTS_PER_SOL).toString().padStart(9, '0').slice(0, SHOWN_DECIMALS).replace(/0+$/, '')
-  const point = lang === 'uk' ? ',' : '.'
+  const point = decimalMark(lang)
   if (whole === 0n && fraction === '' && value > 0n) return `< 0${point}0001 SOL`
-  const grouped = whole.toString().replace(/\B(?=(\d{3})+(?!\d))/g, lang === 'uk' ? THIN : ',')
+  const grouped = whole.toString().replace(/\B(?=(\d{3})+(?!\d))/g, groupMark(lang, THIN))
   return `${negative ? '−' : ''}${grouped}${fraction ? `${point}${fraction}` : ''} SOL`
 }
 
@@ -22,8 +23,8 @@ export function formatSol(lamports: bigint, lang: UiLanguage = 'en'): string {
 export function formatSolExact(lamports: bigint, lang: UiLanguage = 'en'): string {
   const whole = lamports / LAMPORTS_PER_SOL
   const fraction = (lamports % LAMPORTS_PER_SOL).toString().padStart(9, '0').replace(/0+$/, '')
-  const point = lang === 'uk' ? ',' : '.'
-  const grouped = whole.toString().replace(/\B(?=(\d{3})+(?!\d))/g, lang === 'uk' ? THIN : ',')
+  const point = decimalMark(lang)
+  const grouped = whole.toString().replace(/\B(?=(\d{3})+(?!\d))/g, groupMark(lang, THIN))
   return `${grouped}${fraction ? `${point}${fraction}` : ''} SOL`
 }
 
