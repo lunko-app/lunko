@@ -1,9 +1,9 @@
--- Not applied yet. Account deletion and reports (T-190). Edge v0.3.5 reads and writes these on
+-- Applied to the live database on 2026-12-10 (migration version 20261209221345, UTC), before Edge 0.3.5.
+-- Account deletion and reports (T-190). Edge v0.3.5 reads and writes these on
 -- `POST /account/delete`, `POST /reports`, `POST /admin/reports` and `/cron/sweep`, and every claim and
--- reservation of a @name reads `edge.name_holds`: this goes in before that version, after every file
--- of sql/. It only adds: two tables, indexes, grants and policies, and one more delete policy on
--- edge.names. It then moves to sql/ under the date it is applied (its undo,
--- rollback/account-deletion-and-reports.sql, takes the same name).
+-- reservation of a @name reads `edge.name_holds`: this goes in before that version, after
+-- 2026-12-08-inbox-bindings.sql. It only adds: two tables, indexes, grants and policies, and one more
+-- delete policy on edge.names. Its undo is rollback/2026-12-10-account-deletion-and-reports.sql.
 --
 -- Holds. Deleting an account deletes its app name (owned by a device key, `k1_`) and keeps only the
 -- name's folded form (`skeleton`) until the hold ends (PRIVACY «Строки зберігання», row «Блокування

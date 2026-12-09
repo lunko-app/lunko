@@ -1,5 +1,5 @@
 // Account deletion and reports against a real database: the holds, the reports and the row-level
-// policies of sql/pending/account-deletion-and-reports.sql. Runs only when EDGE_TEST_DATABASE_URL points
+// policies of sql/2026-12-10-account-deletion-and-reports.sql. Runs only when EDGE_TEST_DATABASE_URL points
 // at a local database with every migration applied, as the `lunko_edge` role; never against a live one.
 
 import assert from 'node:assert/strict'

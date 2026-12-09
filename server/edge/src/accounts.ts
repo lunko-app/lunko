@@ -67,7 +67,7 @@ export class MemoryAccountStore implements AccountStore {
 /**
  * Account deletion in Postgres: one transaction over `edge.names`, `edge.name_holds` and
  * `edge.wallets`; the inbox binding goes with its name (`on delete cascade`). The row-level policies
- * of sql/pending/account-deletion-and-reports.sql let Edge delete an app name only while its hold
+ * of sql/2026-12-10-account-deletion-and-reports.sql let Edge delete an app name only while its hold
  * exists, and end a hold only once its time has passed.
  */
 export function createPostgresAccountStore(databaseUrl: string, now: () => number = Date.now): AccountStore {

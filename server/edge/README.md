@@ -17,7 +17,7 @@ One line per change, newest first.
   counted from the stored reports; the panel reads them with `POST /admin/reports`. Both routes spend
   their challenge. `GET /cron/sweep` ends the holds whose term passed and removes old reports, each
   part on its own. `/health` gains `reports: { store }`. Needs
-  `sql/pending/account-deletion-and-reports.sql`.
+  `sql/2026-12-10-account-deletion-and-reports.sql`.
 - 2026-12-08 · v0.3.4 · The operator panel (see «Operator panel»): `POST /admin/challenge`,
   `/admin/session`, `/admin/overview`, `/admin/names` and `/admin/traffic`, read-only, opened with a
   wallet listed in `ADMIN_WALLETS`; without one they do not exist. Traffic comes from the site's Web
@@ -1224,15 +1224,15 @@ its client goes quiet for 10 s, so it never holds Edge's queries for long.
 
 | Folder | What |
 |---|---|
-| `sql/` | One file per change, applied in name order. `2026-12-07-name-skeletons.sql` (the look-alike form) goes in before v0.2. Applied 2026-12-08, before v0.3.3: `2026-12-08-name-reservations.sql` (the reservation tables, the founder number on `edge.names`, the Telegram chats, the spent Genesis Tokens and the wave times; `GET /cron/sweep` reads them even while reservations are off) and `2026-12-08-inbox-bindings.sql` (the inbox bindings and their spent challenges) |
-| `sql/pending/` | Written and tested, not applied yet: `account-deletion-and-reports.sql` (`edge.name_holds`, `edge.reports`, the policy that lets Edge delete an app name while its hold exists) for v0.3.5. A file moves into `sql/` under the date it is applied, and its undo in `sql/rollback/` takes the same name |
+| `sql/` | One file per change, applied in name order. `2026-12-07-name-skeletons.sql` (the look-alike form) goes in before v0.2. Applied 2026-12-08, before v0.3.3: `2026-12-08-name-reservations.sql` (the reservation tables, the founder number on `edge.names`, the Telegram chats, the spent Genesis Tokens and the wave times; `GET /cron/sweep` reads them even while reservations are off) and `2026-12-08-inbox-bindings.sql` (the inbox bindings and their spent challenges). Applied 2026-12-10, before v0.3.5: `2026-12-10-account-deletion-and-reports.sql` (`edge.name_holds`, `edge.reports`, the policy that lets Edge delete an app name while its hold exists) |
+| `sql/pending/` | Written and tested, not applied yet; empty while every change is in. A file moves into `sql/` under the date it is applied, and its undo in `sql/rollback/` takes the same name |
 | `sql/rollback/` | The undo of a change, run only to go back: never part of the name order |
 
-v0.3.5 goes out in this order: apply `sql/pending/account-deletion-and-reports.sql`, then deploy Edge, then
-check a free name with `POST /names/check` (`200` with `"available": true`). Edge 0.3.5 without the migration
-answers `500` to every claim and to every check of a free name, because both read `edge.name_holds`. Before the
-deploy, compare the most the report limits can keep (1 000 reports a day × 32 KB × 30 days, about 1 GB) with
-the room in the database, and lower `REPORTS_PER_DAY_ALL` in `src/reports.ts` if it does not fit.
+A migration goes in before the version that reads it, and the deploy is checked at once: v0.3.5 went out after
+`2026-12-10-account-deletion-and-reports.sql`, then a free name was checked with `POST /names/check` (`200` with
+`"available": true`). Edge 0.3.5 without that migration answers `500` to every claim and to every check of a
+free name, because both read `edge.name_holds`. The most the report limits can keep (1 000 reports a day × 32 KB
+× 30 days, about 1 GB) fits the database; where it would not, lower `REPORTS_PER_DAY_ALL` in `src/reports.ts`.
 
 ## Run and test
 
