@@ -30,12 +30,14 @@ export function Row({
   subtitle?: string
   subtitleColor?: string
   /** A line that must be read whole (the bot's server line, H-03) may take two lines. With large
-   *  text set on the phone every line under a title may take two. */
+   *  text set on the phone every line under a title may take two. 0: as many lines as it needs, never
+   *  cut (the Menu, where large text must not lose a word). */
   subtitleLines?: number
   title: string
   /** A small mark right after the title, such as the demo-bot pill. */
   titleAccessory?: ReactNode
-  /** An action in a menu sheet may take two lines rather than lose its end in a longer language. */
+  /** An action in a menu sheet or a Menu row may take two lines rather than lose its end to "…" in a
+   *  longer language or with large text. */
   titleLines?: number
   trailing?: ReactNode
 }) {

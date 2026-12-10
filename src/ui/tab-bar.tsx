@@ -128,7 +128,8 @@ function TabItem({
           </View>
         ) : null}
       </View>
-      <Txt color={color} numberOfLines={1} variant="caption">
+      {/* A longer word with large text ("Conversas") shrinks to fit its tab rather than lose its end. */}
+      <Txt adjustsFontSizeToFit color={color} numberOfLines={1} variant="caption">
         {label}
       </Txt>
     </Pressable>

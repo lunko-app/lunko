@@ -64,8 +64,9 @@ export function ClusterUiPracticeSwitch() {
           </View>
         }
         subtitle={practice ? copy.practiceOnHint : copy.practiceHint}
-        subtitleLines={2}
+        subtitleLines={0}
         title={copy.practice}
+        titleLines={2}
         titleAccessory={<InfoButton body={copy.practiceSteps} size={16} title={copy.practice} />}
         trailing={
           <Toggle

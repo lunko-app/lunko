@@ -139,8 +139,9 @@ export function MyLunkoCard() {
                 </View>
               }
               subtitle={blocked ? copy.needsMoney : copy.features[key].hint}
-              subtitleLines={2}
+              subtitleLines={0}
               title={copy.features[key].title}
+              titleLines={2}
               trailing={
                 <Toggle
                   accessibilityLabel={copy.features[key].title}

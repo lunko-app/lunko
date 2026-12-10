@@ -109,8 +109,9 @@ export function SettingsFeatureEntry() {
           }
           onPress={() => router.push('/settings/about')}
           subtitle={copy.aboutHint}
-          subtitleLines={2}
+          subtitleLines={0}
           title={copy.about}
+          titleLines={2}
         />
         {/* Feedback goes signed by the device key of an account, so it needs a @name (P-24). */}
         {profile ? (
@@ -138,8 +139,9 @@ export function SettingsFeatureEntry() {
             }
             onPress={() => router.push('/settings/blocked')}
             subtitle={safetyCopy.blockedHint}
-            subtitleLines={2}
+            subtitleLines={0}
             title={safetyCopy.blocked}
+            titleLines={2}
           />
           <Row
             chevron
@@ -150,8 +152,9 @@ export function SettingsFeatureEntry() {
             }
             onPress={() => router.push('/settings/delete-account')}
             subtitle={safetyCopy.deleteHint}
-            subtitleLines={2}
+            subtitleLines={0}
             title={safetyCopy.deleteAccount}
+            titleLines={2}
           />
         </Card>
       ) : null}

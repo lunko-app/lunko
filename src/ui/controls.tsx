@@ -114,7 +114,13 @@ export function Segmented<T extends string>({
                 : null,
             ]}
           >
-            <Txt numberOfLines={1} tone={active ? 'primary' : 'secondary'} variant={active ? 'callout' : 'subhead'}>
+            {/* A long label with large text shrinks to fit its segment rather than lose its end to "…". */}
+            <Txt
+              adjustsFontSizeToFit
+              numberOfLines={1}
+              tone={active ? 'primary' : 'secondary'}
+              variant={active ? 'callout' : 'subhead'}
+            >
               {item.label}
             </Txt>
           </Pressable>
