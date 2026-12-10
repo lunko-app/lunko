@@ -491,8 +491,7 @@ export const lt: Catalog = {
     pay: (amount) => `Mokėti ${amount}`,
     paymentRequest: 'Mokėjimo užklausa',
     practice: 'Treniruočių pinigai · be tikros vertės',
-    practiceOnly:
-      'Ši užklausa – treniruočių pinigais. Kad ją apmokėtum, nustatymuose perjunk tinklą į treniruočių režimą.',
+    practiceOnly: 'Ši užklausa – treniruočių pinigais. Kad ją apmokėtum, įjunk treniruočių pinigus.',
     practiceShort: 'Treniruočių pinigai',
     problems: {
       checkInternet: ' Patikrink interneto ryšį.',
@@ -528,7 +527,7 @@ export const lt: Catalog = {
       sendingReceipt: 'Patvirtinta. Siunčiamas kvitas…',
       signing: 'Patvirtink piniginėje per minutę…',
     },
-    switchToPractice: 'Kad perskaitytum šį kvitą, nustatymuose perjunk tinklą į treniruočių režimą.',
+    switchToPractice: 'Kad perskaitytum šį kvitą, įjunk treniruočių pinigus.',
     to: 'Kam',
     toName: (name) => `Kam: ${name}`,
     token: 'Žetonas',
@@ -538,8 +537,10 @@ export const lt: Catalog = {
     verifiedRequest: 'Patikrinta užklausa',
     viewInExplorer: 'Žiūrėti Solana Explorer',
     walletShows: 'Piniginė parodys mokėjimą, kad jį patvirtintum.',
-    wrongNetworkPractice: 'Ši užklausa – treniruočių pinigais, o programėlė nustatyta tikriems pinigams.',
-    wrongNetworkReal: 'Ši užklausa – tikrais pinigais, o programėlė nustatyta treniruočių pinigams.',
+    wrongNetworkPractice:
+      'Ši užklausa – treniruočių pinigais, o programėlė nustatyta tikriems pinigams. Kad ją apmokėtum, įjunk treniruočių pinigus.',
+    wrongNetworkReal:
+      'Ši užklausa – tikrais pinigais, o programėlė nustatyta treniruočių pinigams. Kad ją apmokėtum, pereik prie tikrų pinigų.',
     you: 'Tu',
     yourAddress: 'Tavo adresas',
   },
@@ -623,8 +624,8 @@ export const lt: Catalog = {
     mismatch:
       'Transakcija neatitinka rodomų sąlygų, todėl piniginė nebuvo atidaryta. Pabandyk vėliau arba pasirink kitą aktyvą.',
     myFunds: 'Mano pinigai',
-    newAccountInfo:
-      'Pirmą kartą perkant žetoną, jam tinkle atidaroma sąskaita – tinklas už tai vieną kartą paima apie 0,002 SOL.',
+    newAccountInfo: (amount) =>
+      `Pirmą kartą perkant žetoną, jam tinkle atidaroma sąskaita – tinklas už tai vieną kartą paima ${amount}.`,
     notEnough: 'Šiai sumai nepakanka lėšų.',
     notEnoughFee: 'Nepakanka lėšų šiam keitimui kartu su tinklo mokesčiu.',
     noRoute: 'Šiai porai dabar nėra keitimo maršruto. Pabandyk kitą sumą ar aktyvą.',
@@ -708,9 +709,18 @@ export const lt: Catalog = {
     marketAll: 'Visi',
     myFunds: 'Mano pinigai',
     practice: 'Treniruočių pinigai',
+    practiceHint: 'Pinigai be tikros vertės – išbandymui',
     practiceInfo:
       'Treniruočių pinigai neturi tikros vertės. Su jais gali išbandyti siuntimą, prašymą ir mokėjimą be jokios rizikos.',
     practiceNote: 'Treniruočių pinigai · be tikros vertės',
+    practiceOnHint: 'Įjungta. Piniginė turi naudoti tą patį tinklą',
+    practiceSteps:
+      'Treniruočių pinigai – tai SOL ir USDC be tikros vertės: išbandyk siuntimą, prašymą ir mokėjimą be rizikos. SKR čia nėra. Piniginė turi naudoti tą patį tinklą: atidaryk piniginės nustatymus, rask tinklą ir pasirink Devnet. Kai grįši prie tikrų pinigų, grąžink piniginę į jos pagrindinį tinklą.',
+    practiceTurnOn: 'Įjungti treniruočių pinigus',
+    realBody: 'Pervedimų atšaukti negalima. Grąžink ir piniginę į jos pagrindinį tinklą.',
+    realConfirm: 'Pereiti prie tikrų pinigų',
+    realKeep: 'Likti su treniruočių pinigais',
+    realTitle: 'Toliau – tikri pinigai',
     receive: 'Gauti',
     receiveBody: 'Pasidalyk šiuo adresu su tais, kas tau moka. Pinigai ateina į tavo piniginę.',
     receiveTitle: 'Gauti pinigus',

@@ -57,4 +57,13 @@ describe('practice money on the screens', () => {
     expect(next).toBeGreaterThan(at)
     expect(text.slice(at, next).split('\n').length).toBeLessThanOrEqual(3)
   })
+
+  it('the practice vault puts the one-tap switch under its line on real money, above its own button', () => {
+    const text = source('../modules/practice-vault/ui/practice-vault-screen.tsx')
+    const line = text.indexOf('{shownProblem}')
+    const fix = text.indexOf('{practice ? null : <ClusterUiPracticeFix to="practice" />}')
+    expect(line).toBeGreaterThan(-1)
+    expect(fix).toBeGreaterThan(line)
+    expect(fix).toBeLessThan(text.indexOf('<Button', line))
+  })
 })

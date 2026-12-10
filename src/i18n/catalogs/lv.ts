@@ -478,7 +478,7 @@ export const lv: Catalog = {
     pay: (amount) => `Maksāt ${amount}`,
     paymentRequest: 'Maksājuma pieprasījums',
     practice: 'Treniņa nauda · bez reālas vērtības',
-    practiceOnly: 'Šis pieprasījums ir treniņa naudā. Lai to samaksātu, Iestatījumos pārslēdz tīklu uz treniņa režīmu.',
+    practiceOnly: 'Šis pieprasījums ir treniņa naudā. Lai to samaksātu, ieslēdz treniņa naudu.',
     practiceShort: 'Treniņa nauda',
     problems: {
       checkInternet: ' Pārbaudi interneta savienojumu.',
@@ -513,7 +513,7 @@ export const lv: Catalog = {
       sendingReceipt: 'Apstiprināts. Sūta kvīti…',
       signing: 'Apstiprini savā makā minūtes laikā…',
     },
-    switchToPractice: 'Lai nolasītu šo kvīti, Iestatījumos pārslēdz tīklu uz treniņa režīmu.',
+    switchToPractice: 'Lai nolasītu šo kvīti, ieslēdz treniņa naudu.',
     to: 'Kam',
     toName: (name) => `Kam: ${name}`,
     token: 'Tokens',
@@ -522,8 +522,10 @@ export const lv: Catalog = {
     verifiedRequest: 'Pārbaudīts pieprasījums',
     viewInExplorer: 'Skatīt Solana Explorer',
     walletShows: 'Tavs maks parāda maksājumu apstiprināšanai.',
-    wrongNetworkPractice: 'Šis pieprasījums ir treniņa naudā, bet lietotne ir iestatīta uz reālu naudu.',
-    wrongNetworkReal: 'Šis pieprasījums ir reālā naudā, bet lietotne ir iestatīta uz treniņa naudu.',
+    wrongNetworkPractice:
+      'Šis pieprasījums ir treniņa naudā, bet lietotne ir iestatīta uz reālu naudu. Lai to samaksātu, ieslēdz treniņa naudu.',
+    wrongNetworkReal:
+      'Šis pieprasījums ir reālā naudā, bet lietotne ir iestatīta uz treniņa naudu. Lai to samaksātu, pārej uz reālu naudu.',
     you: 'Tu',
     yourAddress: 'Tava adrese',
   },
@@ -607,7 +609,7 @@ export const lv: Catalog = {
     mismatch:
       'Darījums neatbilst parādītajiem nosacījumiem, tāpēc maks netika atvērts. Mēģini vēlāk vai izvēlies citu aktīvu.',
     myFunds: 'Mani līdzekļi',
-    newAccountInfo: 'Pirmais tokena pirkums atver tam kontu tīklā — tīkls par to vienreiz ņem aptuveni 0,002 SOL.',
+    newAccountInfo: (amount) => `Pirmais tokena pirkums atver tam kontu tīklā — tīkls par to vienreiz ņem ${amount}.`,
     notEnough: 'Šai summai nepietiek līdzekļu.',
     notEnoughFee: 'Šai apmaiņai nepietiek līdzekļu, ieskaitot tīkla maksu.',
     noRoute: 'Šim pārim pašlaik nav apmaiņas maršruta. Izmēģini citu summu vai citu aktīvu.',
@@ -688,9 +690,18 @@ export const lv: Catalog = {
     marketAll: 'Viss',
     myFunds: 'Mani līdzekļi',
     practice: 'Treniņa nauda',
+    practiceHint: 'Nauda bez reālas vērtības – izmēģināšanai',
     practiceInfo:
       'Treniņa naudai nav reālas vērtības. Izmanto to, lai bez jebkāda riska izmēģinātu sūtīšanu, pieprasīšanu un maksāšanu.',
     practiceNote: 'Treniņa nauda · bez reālas vērtības',
+    practiceOnHint: 'Ieslēgta. Makam jāizmanto tas pats tīkls',
+    practiceSteps:
+      'Treniņa nauda ir SOL un USDC bez reālas vērtības: izmēģini sūtīšanu, pieprasīšanu un maksāšanu bez riska. SKR šeit nav. Makam jāizmanto tas pats tīkls: atver maka iestatījumus, atrodi tīklu un izvēlies Devnet. Kad atgriezīsies pie reālas naudas, pārslēdz maku atpakaļ uz tā galveno tīklu.',
+    practiceTurnOn: 'Ieslēgt treniņa naudu',
+    realBody: 'Pārskaitījumus nevar atsaukt. Pārslēdz arī maku atpakaļ uz tā galveno tīklu.',
+    realConfirm: 'Pāriet uz reālu naudu',
+    realKeep: 'Palikt pie treniņa naudas',
+    realTitle: 'Tālāk – reāla nauda',
     receive: 'Saņemt',
     receiveBody: 'Kopīgo šo adresi ar to, kas tev maksā. Nauda nonāk tavā makā.',
     receiveTitle: 'Saņemt naudu',

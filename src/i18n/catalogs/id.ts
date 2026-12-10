@@ -468,9 +468,11 @@ export const id: Catalog = {
       sendingReceipt: 'Terkonfirmasi. Mengirim tanda terima…',
     },
     paid: 'Dibayar · tanda terima ada di chat',
-    wrongNetworkPractice: 'Permintaan ini dalam uang latihan, sedangkan aplikasi diatur ke uang sungguhan.',
-    wrongNetworkReal: 'Permintaan ini dalam uang sungguhan, sedangkan aplikasi diatur ke uang latihan.',
-    practiceOnly: 'Permintaan ini dalam uang latihan. Untuk membayarnya, ubah jaringan ke latihan di Pengaturan.',
+    wrongNetworkPractice:
+      'Permintaan ini dalam uang latihan, sedangkan aplikasi diatur ke uang sungguhan. Untuk membayarnya, aktifkan uang latihan.',
+    wrongNetworkReal:
+      'Permintaan ini dalam uang sungguhan, sedangkan aplikasi diatur ke uang latihan. Untuk membayarnya, beralihlah ke uang sungguhan.',
+    practiceOnly: 'Permintaan ini dalam uang latihan. Untuk membayarnya, aktifkan uang latihan.',
     simulationFailed: 'Jaringan menyatakan pembayaran ini tidak akan berhasil saat ini. Coba lagi dalam semenit.',
     quoteFailed: 'Aplikasi tidak dapat menyiapkan pembayaran. Periksa koneksi internet, lalu coba lagi.',
     notAccepted: 'Jaringan tidak menerima pembayaran ini.',
@@ -492,7 +494,7 @@ export const id: Catalog = {
     readingReceipt: 'Membaca pembayaran dari jaringan…',
     receiptFailed: 'Tanda terima tidak termuat. Periksa koneksi internet Anda, lalu coba lagi.',
     notLunko: 'Ini bukan pembayaran LUNKO, jadi tidak ada tanda terima untuk ditampilkan.',
-    switchToPractice: 'Untuk membaca tanda terima ini, ubah jaringan ke latihan di Pengaturan.',
+    switchToPractice: 'Untuk membaca tanda terima ini, aktifkan uang latihan.',
     connectClosed: 'Dompet tertutup sebelum terhubung. Coba lagi saat Anda siap.',
     connectTimedOut: 'Dompet tidak menjawab tepat waktu. Coba lagi.',
     connectFailed: 'Dompet tidak terhubung. Buka aplikasi dompet Anda, lalu coba lagi.',
@@ -597,8 +599,8 @@ export const id: Catalog = {
     feeLater: 'Ditampilkan sebelum Anda menandatangani',
     feeChecking: 'Memeriksa…',
     factNewAccount: 'Akun token baru',
-    newAccountInfo:
-      'Pembelian pertama sebuah token membuka akun untuknya di jaringan — jaringan memungut sekitar 0,002 SOL untuk itu, satu kali.',
+    newAccountInfo: (amount) =>
+      `Pembelian pertama sebuah token membuka akun untuknya di jaringan — jaringan memungut ${amount} untuk itu, satu kali.`,
     factNetwork: 'Jaringan',
     factRoute: 'Rute',
     publicLine: 'Penukaran dan pembelian bersifat publik: siapa membeli atau menukar apa terlihat di jaringan Solana',
@@ -686,9 +688,18 @@ export const id: Catalog = {
     disconnecting: 'Memutuskan…',
     disconnectFailed: 'Dompet tidak dapat diputuskan. Tunggu sebentar, lalu coba lagi.',
     practice: 'Uang latihan',
+    practiceHint: 'Uang tanpa nilai nyata, untuk mencoba',
     practiceInfo:
       'Uang latihan tidak punya nilai nyata. Gunakan untuk mencoba mengirim, meminta, dan membayar tanpa risiko apa pun.',
     practiceNote: 'Uang latihan · tanpa nilai nyata',
+    practiceOnHint: 'Aktif. Dompet Anda harus memakai jaringan yang sama',
+    practiceSteps:
+      'Uang latihan adalah SOL dan USDC tanpa nilai nyata: coba kirim, minta, dan bayar tanpa risiko. Di sini tidak ada SKR. Dompet Anda harus memakai jaringan yang sama: buka pengaturan dompet, cari jaringan, lalu pilih Devnet. Saat kembali ke uang sungguhan, kembalikan dompet ke jaringan utamanya.',
+    practiceTurnOn: 'Aktifkan uang latihan',
+    realBody: 'Transfer tidak bisa dibatalkan. Kembalikan juga dompet Anda ke jaringan utamanya.',
+    realConfirm: 'Beralih ke uang sungguhan',
+    realKeep: 'Tetap pakai uang latihan',
+    realTitle: 'Selanjutnya: uang sungguhan',
     balanceStale: 'Saldo terakhir yang diketahui.',
     balanceFailed: 'Saldo tidak termuat. Periksa internet, lalu coba lagi.',
     tryAgain: 'Coba lagi',

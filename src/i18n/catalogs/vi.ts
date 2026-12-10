@@ -466,9 +466,11 @@ export const vi: Catalog = {
       sendingReceipt: 'Đã xác nhận. Đang gửi biên nhận…',
     },
     paid: 'Đã thanh toán · biên nhận nằm trong cuộc trò chuyện',
-    wrongNetworkPractice: 'Yêu cầu này dùng tiền luyện tập, còn ứng dụng đang đặt ở tiền thật.',
-    wrongNetworkReal: 'Yêu cầu này dùng tiền thật, còn ứng dụng đang đặt ở tiền luyện tập.',
-    practiceOnly: 'Yêu cầu này dùng tiền luyện tập. Để thanh toán, hãy chuyển mạng sang luyện tập trong Cài đặt.',
+    wrongNetworkPractice:
+      'Yêu cầu này dùng tiền luyện tập, còn ứng dụng đang đặt ở tiền thật. Để thanh toán, hãy bật tiền luyện tập.',
+    wrongNetworkReal:
+      'Yêu cầu này dùng tiền thật, còn ứng dụng đang đặt ở tiền luyện tập. Để thanh toán, hãy chuyển sang tiền thật.',
+    practiceOnly: 'Yêu cầu này dùng tiền luyện tập. Để thanh toán, hãy bật tiền luyện tập.',
     simulationFailed: 'Mạng cho biết khoản thanh toán này hiện sẽ không thành công. Hãy thử lại sau một phút.',
     quoteFailed: 'Ứng dụng không chuẩn bị được khoản thanh toán. Hãy kiểm tra internet, rồi thử lại.',
     notAccepted: 'Mạng không chấp nhận khoản thanh toán này.',
@@ -490,7 +492,7 @@ export const vi: Catalog = {
     readingReceipt: 'Đang đọc khoản thanh toán từ mạng…',
     receiptFailed: 'Không tải được biên nhận. Hãy kiểm tra internet, rồi thử lại.',
     notLunko: 'Đây không phải khoản thanh toán LUNKO, nên không có biên nhận để hiển thị.',
-    switchToPractice: 'Để đọc biên nhận này, hãy chuyển mạng sang luyện tập trong Cài đặt.',
+    switchToPractice: 'Để đọc biên nhận này, hãy bật tiền luyện tập.',
     connectClosed: 'Ví đã đóng trước khi kết nối. Hãy thử lại khi bạn sẵn sàng.',
     connectTimedOut: 'Ví không phản hồi kịp. Hãy thử lại.',
     connectFailed: 'Ví chưa kết nối được. Hãy mở ứng dụng ví, rồi thử lại.',
@@ -594,8 +596,8 @@ export const vi: Catalog = {
     feeLater: 'Hiển thị trước khi bạn ký',
     feeChecking: 'Đang kiểm tra…',
     factNewAccount: 'Tài khoản token mới',
-    newAccountInfo:
-      'Lần đầu mua một token sẽ mở tài khoản cho token đó trên mạng — mạng thu khoảng 0,002 SOL cho việc này, một lần.',
+    newAccountInfo: (amount) =>
+      `Lần đầu mua một token sẽ mở tài khoản cho token đó trên mạng — mạng thu ${amount} cho việc này, một lần.`,
     factNetwork: 'Mạng',
     factRoute: 'Lộ trình',
     publicLine: 'Hoán đổi và mua là công khai: ai đã mua hoặc hoán đổi gì đều thấy được trên mạng Solana',
@@ -683,9 +685,18 @@ export const vi: Catalog = {
     disconnecting: 'Đang ngắt kết nối…',
     disconnectFailed: 'Không ngắt kết nối được ví. Hãy chờ một chút, rồi thử lại.',
     practice: 'Tiền luyện tập',
+    practiceHint: 'Tiền không có giá trị thật, để dùng thử',
     practiceInfo:
       'Tiền luyện tập không có giá trị thật. Hãy dùng nó để thử gửi, yêu cầu và thanh toán mà không có rủi ro nào.',
     practiceNote: 'Tiền luyện tập · không có giá trị thật',
+    practiceOnHint: 'Đang bật. Ví của bạn phải dùng cùng mạng',
+    practiceSteps:
+      'Tiền luyện tập là SOL và USDC không có giá trị thật: hãy thử gửi, yêu cầu và thanh toán mà không có rủi ro. Ở đây không có SKR. Ví của bạn phải dùng cùng mạng: mở cài đặt của ví, tìm mục mạng và chọn Devnet. Khi quay lại tiền thật, hãy chuyển ví về mạng chính của nó.',
+    practiceTurnOn: 'Bật tiền luyện tập',
+    realBody: 'Không thể hoàn tác giao dịch chuyển tiền. Hãy chuyển cả ví về mạng chính của nó.',
+    realConfirm: 'Chuyển sang tiền thật',
+    realKeep: 'Giữ tiền luyện tập',
+    realTitle: 'Tiếp theo: tiền thật',
     balanceStale: 'Số dư được biết gần nhất.',
     balanceFailed: 'Không tải được số dư. Hãy kiểm tra internet, rồi thử lại.',
     tryAgain: 'Thử lại',

@@ -490,8 +490,7 @@ export const de: Catalog = {
     pay: (amount) => `${amount} zahlen`,
     paymentRequest: 'Zahlungsanfrage',
     practice: 'Übungsgeld · ohne echten Wert',
-    practiceOnly:
-      'Diese Anfrage ist in Übungsgeld. Stell das Netzwerk in den Einstellungen auf Übung um, um sie zu bezahlen.',
+    practiceOnly: 'Diese Anfrage ist in Übungsgeld. Schalte Übungsgeld ein, um sie zu bezahlen.',
     practiceShort: 'Übungsgeld',
     problems: {
       checkInternet: ' Prüf die Internetverbindung.',
@@ -529,7 +528,7 @@ export const de: Catalog = {
       sendingReceipt: 'Bestätigt. Quittung wird gesendet…',
       signing: 'Gib die Zahlung innerhalb einer Minute in deiner Wallet frei…',
     },
-    switchToPractice: 'Stell das Netzwerk in den Einstellungen auf Übung um, um diese Quittung zu lesen.',
+    switchToPractice: 'Schalte Übungsgeld ein, um diese Quittung zu lesen.',
     to: 'An',
     toName: (name) => `An ${name}`,
     token: 'Token',
@@ -539,8 +538,10 @@ export const de: Catalog = {
     verifiedRequest: 'Verifizierte Anfrage',
     viewInExplorer: 'Im Solana Explorer ansehen',
     walletShows: 'Deine Wallet zeigt dir die Zahlung zur Freigabe.',
-    wrongNetworkPractice: 'Diese Anfrage ist in Übungsgeld, und die App ist auf echtes Geld eingestellt.',
-    wrongNetworkReal: 'Diese Anfrage ist in echtem Geld, und die App ist auf Übungsgeld eingestellt.',
+    wrongNetworkPractice:
+      'Diese Anfrage ist in Übungsgeld, und die App ist auf echtes Geld eingestellt. Schalte Übungsgeld ein, um sie zu bezahlen.',
+    wrongNetworkReal:
+      'Diese Anfrage ist in echtem Geld, und die App ist auf Übungsgeld eingestellt. Wechsle zu echtem Geld, um sie zu bezahlen.',
     you: 'Du',
     yourAddress: 'Deine Adresse',
   },
@@ -625,8 +626,8 @@ export const de: Catalog = {
     mismatch:
       'Die Transaktion passt nicht zu den angezeigten Bedingungen, daher wurde die Wallet nicht geöffnet. Versuch es später oder wähle ein anderes Asset.',
     myFunds: 'Mein Geld',
-    newAccountInfo:
-      'Dein erster Kauf eines Tokens eröffnet dafür ein Konto im Netzwerk – das Netzwerk nimmt dafür einmalig etwa 0,002 SOL.',
+    newAccountInfo: (amount) =>
+      `Dein erster Kauf eines Tokens eröffnet dafür ein Konto im Netzwerk – das Netzwerk nimmt dafür einmalig ${amount}.`,
     notEnough: 'Nicht genug Guthaben für diesen Betrag.',
     notEnoughFee: 'Nicht genug Guthaben für diesen Tausch samt Netzwerkgebühr.',
     noRoute: 'Für dieses Paar gibt es gerade keine Tauschroute. Versuch einen anderen Betrag oder ein anderes Asset.',
@@ -710,9 +711,19 @@ export const de: Catalog = {
     marketAll: 'Alle',
     myFunds: 'Mein Geld',
     practice: 'Übungsgeld',
+    practiceHint: 'Geld ohne echten Wert, zum Ausprobieren',
     practiceInfo:
       'Übungsgeld hat keinen echten Wert. Damit kannst du Senden, Anfordern und Zahlen ganz ohne Risiko ausprobieren.',
     practiceNote: 'Übungsgeld · ohne echten Wert',
+    practiceOnHint: 'An. Deine Wallet muss dasselbe Netzwerk nutzen',
+    practiceSteps:
+      'Übungsgeld sind SOL und USDC ohne echten Wert: Probier Senden, Anfordern und Zahlen ohne Risiko aus. SKR gibt es hier nicht. Deine Wallet muss dasselbe Netzwerk nutzen: Öffne die Einstellungen deiner Wallet, such das Netzwerk und wähle Devnet. Wenn du zu echtem Geld zurückkehrst, stell deine Wallet wieder auf ihr Hauptnetzwerk.',
+    practiceTurnOn: 'Übungsgeld einschalten',
+    realBody:
+      'Überweisungen lassen sich nicht rückgängig machen. Stell auch deine Wallet wieder auf ihr Hauptnetzwerk.',
+    realConfirm: 'Zu echtem Geld wechseln',
+    realKeep: 'Bei Übungsgeld bleiben',
+    realTitle: 'Weiter mit echtem Geld',
     receive: 'Empfangen',
     receiveBody: 'Teile diese Adresse mit allen, die dir Geld zahlen. Das Geld kommt in deiner Wallet an.',
     receiveTitle: 'Geld empfangen',

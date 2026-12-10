@@ -478,8 +478,7 @@ export const pl: Catalog = {
     pay: (amount) => `Zapłać ${amount}`,
     paymentRequest: 'Prośba o płatność',
     practice: 'Pieniądze treningowe · bez realnej wartości',
-    practiceOnly:
-      'Ta prośba jest w pieniądzach treningowych. Żeby ją opłacić, przełącz sieć na treningową w Ustawieniach.',
+    practiceOnly: 'Ta prośba jest w pieniądzach treningowych. Żeby ją opłacić, włącz pieniądze treningowe.',
     practiceShort: 'Pieniądze treningowe',
     problems: {
       checkInternet: ' Sprawdź połączenie z internetem.',
@@ -514,7 +513,7 @@ export const pl: Catalog = {
       sendingReceipt: 'Potwierdzono. Wysyłam pokwitowanie…',
       signing: 'Zatwierdź w portfelu w ciągu minuty…',
     },
-    switchToPractice: 'Żeby odczytać to pokwitowanie, przełącz sieć na treningową w Ustawieniach.',
+    switchToPractice: 'Żeby odczytać to pokwitowanie, włącz pieniądze treningowe.',
     to: 'Do',
     toName: (name) => `Do: ${name}`,
     token: 'Token',
@@ -524,8 +523,9 @@ export const pl: Catalog = {
     viewInExplorer: 'Zobacz w Solana Explorer',
     walletShows: 'Portfel pokaże ci płatność do zatwierdzenia.',
     wrongNetworkPractice:
-      'Ta prośba jest w pieniądzach treningowych, a aplikacja jest ustawiona na prawdziwe pieniądze.',
-    wrongNetworkReal: 'Ta prośba jest w prawdziwych pieniądzach, a aplikacja jest ustawiona na pieniądze treningowe.',
+      'Ta prośba jest w pieniądzach treningowych, a aplikacja jest ustawiona na prawdziwe pieniądze. Żeby ją opłacić, włącz pieniądze treningowe.',
+    wrongNetworkReal:
+      'Ta prośba jest w prawdziwych pieniądzach, a aplikacja jest ustawiona na pieniądze treningowe. Żeby ją opłacić, przejdź na prawdziwe pieniądze.',
     you: 'Ty',
     yourAddress: 'Twój adres',
   },
@@ -609,8 +609,8 @@ export const pl: Catalog = {
     mismatch:
       'Transakcja nie zgadza się z pokazanymi warunkami, więc portfel nie został otwarty. Spróbuj później albo wybierz inne aktywo.',
     myFunds: 'Moje środki',
-    newAccountInfo:
-      'Pierwszy zakup tokena otwiera dla niego konto w sieci — sieć pobiera za to około 0,002 SOL, jednorazowo.',
+    newAccountInfo: (amount) =>
+      `Pierwszy zakup tokena otwiera dla niego konto w sieci — sieć pobiera za to ${amount}, jednorazowo.`,
     notEnough: 'Za mało środków na tę kwotę.',
     notEnoughFee: 'Za mało środków na tę wymianę razem z opłatą sieci.',
     noRoute: 'Dla tej pary nie ma teraz trasy wymiany. Spróbuj innej kwoty albo innego aktywa.',
@@ -693,9 +693,18 @@ export const pl: Catalog = {
     marketAll: 'Wszystko',
     myFunds: 'Moje środki',
     practice: 'Pieniądze treningowe',
+    practiceHint: 'Pieniądze bez realnej wartości, do wypróbowania',
     practiceInfo:
       'Pieniądze treningowe nie mają realnej wartości. Wypróbuj na nich wysyłanie, proszenie o płatność i płacenie bez żadnego ryzyka.',
     practiceNote: 'Pieniądze treningowe · bez realnej wartości',
+    practiceOnHint: 'Włączone. Portfel musi używać tej samej sieci',
+    practiceSteps:
+      'Pieniądze treningowe to SOL i USDC bez realnej wartości: wypróbuj wysyłanie, proszenie o płatność i płacenie bez ryzyka. Nie ma tu SKR. Portfel musi używać tej samej sieci: otwórz ustawienia portfela, znajdź sieć i wybierz Devnet. Gdy wrócisz do prawdziwych pieniędzy, przełącz portfel z powrotem na jego główną sieć.',
+    practiceTurnOn: 'Włącz pieniądze treningowe',
+    realBody: 'Przelewów nie można cofnąć. Przełącz też portfel z powrotem na jego główną sieć.',
+    realConfirm: 'Przejdź na prawdziwe pieniądze',
+    realKeep: 'Zostań przy treningowych',
+    realTitle: 'Dalej — prawdziwe pieniądze',
     receive: 'Odbierz',
     receiveBody: 'Udostępnij ten adres osobie, która ci płaci. Pieniądze trafią do twojego portfela.',
     receiveTitle: 'Odbierz pieniądze',

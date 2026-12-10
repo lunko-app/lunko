@@ -484,7 +484,7 @@ export const es: Catalog = {
     pay: (amount) => `Pagar ${amount}`,
     paymentRequest: 'Solicitud de pago',
     practice: 'Dinero de práctica · sin valor real',
-    practiceOnly: 'Esta solicitud es en dinero de práctica. Para pagarla, cambia la red a práctica en Ajustes.',
+    practiceOnly: 'Esta solicitud es en dinero de práctica. Para pagarla, activa el dinero de práctica.',
     practiceShort: 'Dinero de práctica',
     problems: {
       checkInternet: ' Comprueba la conexión a internet.',
@@ -520,7 +520,7 @@ export const es: Catalog = {
       sendingReceipt: 'Confirmado. Enviando el recibo…',
       signing: 'Aprueba en tu billetera en menos de un minuto…',
     },
-    switchToPractice: 'Para leer este recibo, cambia la red a práctica en Ajustes.',
+    switchToPractice: 'Para leer este recibo, activa el dinero de práctica.',
     to: 'Para',
     toName: (name) => `Para ${name}`,
     token: 'Token',
@@ -530,8 +530,10 @@ export const es: Catalog = {
     verifiedRequest: 'Solicitud verificada',
     viewInExplorer: 'Ver en Solana Explorer',
     walletShows: 'Tu billetera te muestra el pago para que lo apruebes.',
-    wrongNetworkPractice: 'Esta solicitud es en dinero de práctica y la app está en dinero real.',
-    wrongNetworkReal: 'Esta solicitud es en dinero real y la app está en dinero de práctica.',
+    wrongNetworkPractice:
+      'Esta solicitud es en dinero de práctica y la app está en dinero real. Para pagarla, activa el dinero de práctica.',
+    wrongNetworkReal:
+      'Esta solicitud es en dinero real y la app está en dinero de práctica. Para pagarla, pasa a dinero real.',
     you: 'Tú',
     yourAddress: 'Tu dirección',
   },
@@ -616,8 +618,8 @@ export const es: Catalog = {
     mismatch:
       'La transacción no coincide con las condiciones mostradas, así que no se abrió la billetera. Inténtalo más tarde o elige otro activo.',
     myFunds: 'Mi dinero',
-    newAccountInfo:
-      'Tu primera compra de un token abre una cuenta para él en la red: la red cobra unos 0,002 SOL por ello, una sola vez.',
+    newAccountInfo: (amount) =>
+      `Tu primera compra de un token abre una cuenta para él en la red: la red cobra ${amount} por ello, una sola vez.`,
     notEnough: 'No hay fondos suficientes para este importe.',
     notEnoughFee: 'No hay fondos suficientes para este intercambio junto con la comisión de red.',
     noRoute: 'Ahora no hay ruta de intercambio para este par. Prueba otro importe u otro activo.',
@@ -701,9 +703,18 @@ export const es: Catalog = {
     marketAll: 'Todo',
     myFunds: 'Mi dinero',
     practice: 'Dinero de práctica',
+    practiceHint: 'Dinero sin valor real, para probar',
     practiceInfo:
       'El dinero de práctica no tiene valor real. Úsalo para probar a enviar, pedir y pagar sin ningún riesgo.',
     practiceNote: 'Dinero de práctica · sin valor real',
+    practiceOnHint: 'Activado. Tu billetera debe usar la misma red',
+    practiceSteps:
+      'El dinero de práctica es SOL y USDC sin valor real: prueba a enviar, pedir y pagar sin riesgo. Aquí no hay SKR. Tu billetera debe usar la misma red: abre los ajustes de tu billetera, busca la red y elige Devnet. Cuando vuelvas al dinero real, vuelve a poner tu billetera en su red principal.',
+    practiceTurnOn: 'Activar el dinero de práctica',
+    realBody: 'Las transferencias no se pueden deshacer. Vuelve a poner también tu billetera en su red principal.',
+    realConfirm: 'Pasar a dinero real',
+    realKeep: 'Seguir con dinero de práctica',
+    realTitle: 'Ahora, dinero real',
     receive: 'Recibir',
     receiveBody: 'Comparte esta dirección con quien te pague. El dinero llega a tu billetera.',
     receiveTitle: 'Recibir dinero',

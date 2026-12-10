@@ -485,8 +485,7 @@ export const fr: Catalog = {
     pay: (amount) => `Payer ${amount}`,
     paymentRequest: 'Demande de paiement',
     practice: 'Argent d’entraînement · sans valeur réelle',
-    practiceOnly:
-      'Cette demande est en argent d’entraînement. Passez le réseau en mode entraînement dans les Paramètres pour la payer.',
+    practiceOnly: 'Cette demande est en argent d’entraînement. Pour la payer, activez l’argent d’entraînement.',
     practiceShort: 'Argent d’entraînement',
     problems: {
       checkInternet: ' Vérifiez la connexion Internet.',
@@ -523,7 +522,7 @@ export const fr: Catalog = {
       sendingReceipt: 'Confirmé. Envoi du reçu…',
       signing: 'Approuvez dans votre portefeuille d’ici une minute…',
     },
-    switchToPractice: 'Passez le réseau en mode entraînement dans les Paramètres pour lire ce reçu.',
+    switchToPractice: 'Pour lire ce reçu, activez l’argent d’entraînement.',
     to: 'À',
     toName: (name) => `À ${name}`,
     token: 'Jeton',
@@ -533,8 +532,10 @@ export const fr: Catalog = {
     verifiedRequest: 'Demande vérifiée',
     viewInExplorer: 'Voir dans Solana Explorer',
     walletShows: 'Votre portefeuille vous montre le paiement à approuver.',
-    wrongNetworkPractice: 'Cette demande est en argent d’entraînement, et l’app est réglée sur l’argent réel.',
-    wrongNetworkReal: 'Cette demande est en argent réel, et l’app est réglée sur l’argent d’entraînement.',
+    wrongNetworkPractice:
+      'Cette demande est en argent d’entraînement, et l’app est réglée sur l’argent réel. Pour la payer, activez l’argent d’entraînement.',
+    wrongNetworkReal:
+      'Cette demande est en argent réel, et l’app est réglée sur l’argent d’entraînement. Pour la payer, passez à l’argent réel.',
     you: 'Vous',
     yourAddress: 'Votre adresse',
   },
@@ -619,8 +620,8 @@ export const fr: Catalog = {
     mismatch:
       'La transaction ne correspond pas aux conditions affichées, le portefeuille n’a donc pas été ouvert. Réessayez plus tard ou choisissez un autre actif.',
     myFunds: 'Mon argent',
-    newAccountInfo:
-      'Votre premier achat d’un jeton lui ouvre un compte sur le réseau — le réseau prend environ 0,002 SOL pour cela, une seule fois.',
+    newAccountInfo: (amount) =>
+      `Votre premier achat d’un jeton lui ouvre un compte sur le réseau — le réseau prend ${amount} pour cela, une seule fois.`,
     notEnough: 'Fonds insuffisants pour ce montant.',
     notEnoughFee: 'Fonds insuffisants pour cet échange, frais de réseau compris.',
     noRoute:
@@ -706,9 +707,18 @@ export const fr: Catalog = {
     marketAll: 'Tout',
     myFunds: 'Mon argent',
     practice: 'Argent d’entraînement',
+    practiceHint: 'De l’argent sans valeur réelle, pour essayer',
     practiceInfo:
       'L’argent d’entraînement n’a aucune valeur réelle. Utilisez-le pour essayer d’envoyer, de demander et de payer sans aucun risque.',
     practiceNote: 'Argent d’entraînement · sans valeur réelle',
+    practiceOnHint: 'Activé. Votre portefeuille doit utiliser le même réseau',
+    practiceSteps:
+      'L’argent d’entraînement, ce sont des SOL et des USDC sans valeur réelle. Essayez d’envoyer, de demander et de payer sans risque. Il n’y a pas de SKR ici. Votre portefeuille doit utiliser le même réseau. Ouvrez les réglages de votre portefeuille, trouvez le réseau et choisissez Devnet. Quand vous revenez à l’argent réel, remettez votre portefeuille sur son réseau principal.',
+    practiceTurnOn: 'Activer l’argent d’entraînement',
+    realBody: 'Les virements ne peuvent pas être annulés. Remettez aussi votre portefeuille sur son réseau principal.',
+    realConfirm: 'Passer à l’argent réel',
+    realKeep: 'Garder l’argent d’entraînement',
+    realTitle: 'Place à l’argent réel',
     receive: 'Recevoir',
     receiveBody: 'Partagez cette adresse avec la personne qui vous paie. L’argent arrive dans votre portefeuille.',
     receiveTitle: 'Recevoir de l’argent',

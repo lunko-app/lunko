@@ -474,7 +474,7 @@ export const tr: Catalog = {
     pay: (amount) => `${amount} öde`,
     paymentRequest: 'Ödeme isteği',
     practice: 'Alıştırma parası · gerçek değeri yok',
-    practiceOnly: 'Bu istek alıştırma parasıyla. Ödemek için Ayarlar’da ağı alıştırmaya geçirin.',
+    practiceOnly: 'Bu istek alıştırma parasıyla. Ödemek için alıştırma parasını açın.',
     practiceShort: 'Alıştırma parası',
     problems: {
       checkInternet: ' İnternet bağlantısını kontrol edin.',
@@ -510,7 +510,7 @@ export const tr: Catalog = {
       sendingReceipt: 'Onaylandı. Makbuz gönderiliyor…',
       signing: 'Bir dakika içinde cüzdanınızda onaylayın…',
     },
-    switchToPractice: 'Bu makbuzu okumak için Ayarlar’da ağı alıştırmaya geçirin.',
+    switchToPractice: 'Bu makbuzu okumak için alıştırma parasını açın.',
     to: 'Alıcı',
     toName: (name) => `Alıcı: ${name}`,
     token: 'Para birimi',
@@ -520,8 +520,10 @@ export const tr: Catalog = {
     verifiedRequest: 'Doğrulanmış İstek',
     viewInExplorer: 'Solana Explorer’da görüntüle',
     walletShows: 'Cüzdanınız ödemeyi onayınız için gösterir.',
-    wrongNetworkPractice: 'Bu istek alıştırma parasıyla, uygulama ise gerçek paraya ayarlı.',
-    wrongNetworkReal: 'Bu istek gerçek parayla, uygulama ise alıştırma parasına ayarlı.',
+    wrongNetworkPractice:
+      'Bu istek alıştırma parasıyla, uygulama ise gerçek paraya ayarlı. Ödemek için alıştırma parasını açın.',
+    wrongNetworkReal:
+      'Bu istek gerçek parayla, uygulama ise alıştırma parasına ayarlı. Ödemek için gerçek paraya geçin.',
     you: 'Siz',
     yourAddress: 'Adresiniz',
   },
@@ -605,8 +607,8 @@ export const tr: Catalog = {
     mismatch:
       'İşlem gösterilen koşullarla eşleşmiyor, bu yüzden cüzdan açılmadı. Daha sonra deneyin ya da başka bir varlık seçin.',
     myFunds: 'Varlıklarım',
-    newAccountInfo:
-      'Bir tokeni ilk kez aldığınızda ağda onun için bir hesap açılır — ağ bunun için bir kerelik yaklaşık 0,002 SOL alır.',
+    newAccountInfo: (amount) =>
+      `Bir tokeni ilk kez aldığınızda ağda onun için bir hesap açılır — ağ bunun için bir kerelik ${amount} alır.`,
     notEnough: 'Bu tutar için bakiye yetersiz.',
     notEnoughFee: 'Bu takas ve ağ ücreti için bakiye yetersiz.',
     noRoute: 'Bu çift için şu anda takas rotası yok. Başka bir tutar veya varlık deneyin.',
@@ -687,9 +689,18 @@ export const tr: Catalog = {
     marketAll: 'Tümü',
     myFunds: 'Varlıklarım',
     practice: 'Alıştırma parası',
+    practiceHint: 'Gerçek değeri olmayan para, denemek için',
     practiceInfo:
       'Alıştırma parasının gerçek değeri yoktur. Gönderme, istek ve ödemeleri hiçbir risk almadan denemek için kullanın.',
     practiceNote: 'Alıştırma parası · gerçek değeri yok',
+    practiceOnHint: 'Açık. Cüzdanınız aynı ağı kullanmalı',
+    practiceSteps:
+      'Alıştırma parası, gerçek değeri olmayan SOL ve USDC’dir: göndermeyi, istemeyi ve ödemeyi risksiz deneyin. Burada SKR yok. Cüzdanınız aynı ağı kullanmalı: cüzdanınızın ayarlarını açın, ağı bulun ve Devnet’i seçin. Gerçek paraya döndüğünüzde cüzdanınızı yeniden ana ağına alın.',
+    practiceTurnOn: 'Alıştırma parasını aç',
+    realBody: 'Transferler geri alınamaz. Cüzdanınızı da yeniden ana ağına alın.',
+    realConfirm: 'Gerçek paraya geç',
+    realKeep: 'Alıştırma parasında kal',
+    realTitle: 'Sırada gerçek para var',
     receive: 'Al',
     receiveBody: 'Bu adresi size ödeme yapacak kişiyle paylaşın. Para cüzdanınıza gelir.',
     receiveTitle: 'Para al',

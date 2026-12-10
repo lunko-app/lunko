@@ -478,7 +478,7 @@ export const pt: Catalog = {
     pay: (amount) => `Pagar ${amount}`,
     paymentRequest: 'Pedido de pagamento',
     practice: 'Dinheiro de treino · sem valor real',
-    practiceOnly: 'Este pedido é em dinheiro de treino. Para pagar, mude a rede para treino nas Configurações.',
+    practiceOnly: 'Este pedido é em dinheiro de treino. Para pagar, ative o dinheiro de treino.',
     practiceShort: 'Dinheiro de treino',
     problems: {
       checkInternet: ' Verifique a conexão com a internet.',
@@ -515,7 +515,7 @@ export const pt: Catalog = {
       sendingReceipt: 'Confirmado. Enviando o comprovante…',
       signing: 'Aprove na sua carteira em até um minuto…',
     },
-    switchToPractice: 'Para ler este comprovante, mude a rede para treino nas Configurações.',
+    switchToPractice: 'Para ler este comprovante, ative o dinheiro de treino.',
     to: 'Para',
     toName: (name) => `Para ${name}`,
     token: 'Moeda',
@@ -525,8 +525,10 @@ export const pt: Catalog = {
     verifiedRequest: 'Pedido verificado',
     viewInExplorer: 'Ver no Solana Explorer',
     walletShows: 'Sua carteira mostra o pagamento para você aprovar.',
-    wrongNetworkPractice: 'Este pedido é em dinheiro de treino, e o app está configurado para dinheiro real.',
-    wrongNetworkReal: 'Este pedido é em dinheiro real, e o app está configurado para dinheiro de treino.',
+    wrongNetworkPractice:
+      'Este pedido é em dinheiro de treino, e o app está configurado para dinheiro real. Para pagar, ative o dinheiro de treino.',
+    wrongNetworkReal:
+      'Este pedido é em dinheiro real, e o app está configurado para dinheiro de treino. Para pagar, mude para dinheiro real.',
     you: 'Você',
     yourAddress: 'Seu endereço',
   },
@@ -610,8 +612,8 @@ export const pt: Catalog = {
     mismatch:
       'A transação não corresponde às condições mostradas, então a carteira não foi aberta. Tente mais tarde ou escolha outro ativo.',
     myFunds: 'Meu dinheiro',
-    newAccountInfo:
-      'Sua primeira compra de um token abre uma conta para ele na rede — a rede cobra cerca de 0,002 SOL por isso, uma vez só.',
+    newAccountInfo: (amount) =>
+      `Sua primeira compra de um token abre uma conta para ele na rede — a rede cobra ${amount} por isso, uma vez só.`,
     notEnough: 'Saldo insuficiente para este valor.',
     notEnoughFee: 'Saldo insuficiente para esta troca junto com a taxa da rede.',
     noRoute: 'Não há rota de troca para este par agora. Tente outro valor ou ativo.',
@@ -694,9 +696,18 @@ export const pt: Catalog = {
     marketAll: 'Tudo',
     myFunds: 'Meu dinheiro',
     practice: 'Dinheiro de treino',
+    practiceHint: 'Dinheiro sem valor real, para testar',
     practiceInfo:
       'O dinheiro de treino não tem valor real. Use para testar envios, pedidos e pagamentos sem nenhum risco.',
     practiceNote: 'Dinheiro de treino · sem valor real',
+    practiceOnHint: 'Ativado. Sua carteira precisa usar a mesma rede',
+    practiceSteps:
+      'O dinheiro de treino é SOL e USDC sem valor real: teste enviar, pedir e pagar sem risco. Não há SKR aqui. Sua carteira precisa usar a mesma rede: abra as configurações da carteira, encontre a rede e escolha Devnet. Quando voltar ao dinheiro real, volte a carteira para a rede principal dela.',
+    practiceTurnOn: 'Ativar o dinheiro de treino',
+    realBody: 'Transferências não podem ser desfeitas. Volte também sua carteira para a rede principal dela.',
+    realConfirm: 'Mudar para dinheiro real',
+    realKeep: 'Continuar no dinheiro de treino',
+    realTitle: 'Agora, dinheiro real',
     receive: 'Receber',
     receiveBody: 'Compartilhe este endereço com quem vai pagar você. O dinheiro chega na sua carteira.',
     receiveTitle: 'Receber dinheiro',

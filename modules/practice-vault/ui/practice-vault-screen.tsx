@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 
 import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
+import { ClusterUiPracticeFix } from '@/features/cluster/ui/cluster-ui-practice-switch'
 import { formatTokenAmount } from '@/features/pay/pay-copy'
 import { useWalletConnect } from '@/features/pay/ui/pay-ui-parts'
 import { MONEY_COPY } from '@/features/wallet/money-copy'
@@ -383,6 +384,8 @@ export function PracticeVaultScreen() {
           {networkHint ? <InfoButton body={copy.networkHint.body} title={copy.networkHint.title} /> : null}
         </View>
       ) : null}
+      {/* On real money the vault cannot go on: the switch is one tap under its line (S-15). */}
+      {practice ? null : <ClusterUiPracticeFix to="practice" />}
 
       {/* Connecting a wallet looks and reads as it does in Money; the steps that sign are money buttons. */}
       <Button
