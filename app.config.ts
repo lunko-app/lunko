@@ -95,7 +95,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   name: 'LUNKO',
   slug: 'lunko',
   scheme: 'lunko',
-  version: '0.1.0',
+  // The first release in a store (coordinator, 10.12): 1.0.0, versionCode 1. Each update raises both.
+  version: '1.0.0',
   android: {
     ...config.android,
     // No backups or device transfers of app data: see plugins/with-no-backup.js.

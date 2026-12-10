@@ -60,6 +60,12 @@ describe('LUNKO_PQ build flag', () => {
     expect(appConfigWith({}).plugins).toContainEqual(['./plugins/with-store-abi.js', { storePackage: 'app.lunko' }])
   })
 
+  it('goes to the store as its first release: 1.0.0, versionCode 1', () => {
+    const store = appConfigWith({ LUNKO_ANDROID_PACKAGE: 'app.lunko' })
+    expect(store.version).toBe('1.0.0')
+    expect(store.android.versionCode).toBe(1)
+  })
+
   it('refuses the flag in a store build when the config loads', () => {
     expect(() => appConfigWith({ LUNKO_ANDROID_PACKAGE: 'app.lunko', LUNKO_PQ: '1' })).toThrow(
       'LUNKO_PQ=1 cannot go into a store build',
@@ -76,7 +82,7 @@ describe('LUNKO_PQ build flag', () => {
 })
 
 type Env = { LUNKO_ANDROID_PACKAGE?: string; LUNKO_PQ?: string }
-type LoadedConfig = { android: { package: string }; plugins: unknown[] }
+type LoadedConfig = { android: { package: string; versionCode: number }; plugins: unknown[]; version: string }
 
 /** app.config.ts as Expo loads it, with these two variables set and every other one as it was. */
 function appConfigWith(env: Env): LoadedConfig {
