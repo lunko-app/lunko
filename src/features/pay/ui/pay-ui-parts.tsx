@@ -7,8 +7,9 @@ import { useFiatEstimate } from '@/features/pay/data-access/use-fiat-estimate'
 import type { PayCurrency } from '@/features/pay/util/pay-request'
 import { isWalletConnectionCanceled } from '@/features/wallet/ui/wallet-ui-connect-button'
 import { formatError } from '@/features/wallet/util/format-error'
-import { formatWords, localNumber, numberMarks } from '@/i18n/format'
-import { type UiLanguage, useCopy, useUiLanguage } from '@/i18n/language'
+import { approxFiat } from '@/i18n/currency'
+import { formatWords } from '@/i18n/format'
+import { useCopy, useUiLanguage } from '@/i18n/language'
 import { Icon, type IconName } from '@/ui/icon'
 import { radius, space, usePalette } from '@/ui/look'
 import { InfoButton } from '@/ui/sheet'
@@ -16,7 +17,7 @@ import { Well } from '@/ui/surface'
 import { Txt } from '@/ui/text'
 
 // Pieces shared by the money cards in a chat: a state line, a well of facts, the "I know them"
-// box, the hryvnia estimate and connecting a wallet with its problem said inside the card.
+// box, the estimate in the person's currency and connecting a wallet with its problem said inside the card.
 
 export type LineTone = 'quiet' | 'calm' | 'caution' | 'danger'
 
@@ -108,18 +109,7 @@ export function PayUiCheckbox({
   )
 }
 
-/** "≈ 12,30 ₴" or "≈ ₴12.30": an estimate, never the amount the person signs (CLAIMS §6). */
-export function formatUahIn(value: number, lang: UiLanguage): string {
-  const digits = value >= 1000 ? 0 : 2
-  const [whole = '0', fraction] = value.toFixed(digits).split('.')
-  if (lang !== 'en' && lang !== 'uk')
-    return `≈ ${numberMarks(lang).hryvnia.replace('{n}', localNumber(value.toFixed(digits), lang))}`
-  const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, lang === 'uk' ? ' ' : ',')
-  if (lang === 'uk') return `≈ ${fraction ? `${grouped},${fraction}` : grouped} ₴`
-  return `≈ ₴${fraction ? `${grouped}.${fraction}` : grouped}`
-}
-
-/** The hryvnia estimate with "as of" and its source, computed when it is looked at (A-10). */
+/** The estimate in the person's currency with "as of" and its source, computed when it is looked at (A-10). */
 export function PayUiFiatLine({ amount, currency }: { amount: string; currency: PayCurrency }) {
   const fiat = useFiatEstimate(currency, amount)
   const lang = useUiLanguage()
@@ -128,7 +118,7 @@ export function PayUiFiatLine({ amount, currency }: { amount: string; currency: 
   return (
     <View style={styles.fiat}>
       <Txt tabular tone="secondary" variant="subhead">
-        {`${formatUahIn(fiat.data.uah, lang)} · ${asOf} ${formatClock(fiat.data.asOf)}`}
+        {`${approxFiat(fiat.data.value, fiat.data.currency, lang)} · ${asOf} ${formatClock(fiat.data.asOf)}`}
       </Txt>
       {fiat.data.attribution.map((line) => (
         <Pressable accessibilityRole="link" hitSlop={6} key={line.url} onPress={() => void Linking.openURL(line.url)}>

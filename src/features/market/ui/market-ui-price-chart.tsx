@@ -76,15 +76,15 @@ export function MarketUiPriceChart({
   asset,
   dayChange,
   price,
-  uah,
+  fiat,
 }: {
   asset: ChartAsset
   /** The day's change the page has: the day view repeats it rather than working out a second one. */
   dayChange: number | null
   /** The price now, from the page: the readout at rest. */
   price: number | null
-  /** The price in hryvnias, as words, when there is one worth showing. */
-  uah: string | null
+  /** The price in the person's currency, as words, when there is one worth showing (C-139). */
+  fiat: string | null
 }) {
   const copy = useCopy(MARKET_SCREEN_COPY)
   const lang = useUiLanguage()
@@ -224,12 +224,12 @@ export function MarketUiPriceChart({
       ? {
           figure:
             price !== null ? formatPrice(price, lang) : prices.length ? valueText(prices.at(-1)?.[1] ?? null) : null,
-          line: loading ? null : <ChangeLine change={change} period={copy.rangeLong[range]} uah={uah} />,
+          line: loading ? null : <ChangeLine change={change} period={copy.rangeLong[range]} fiat={fiat} />,
         }
       : metric === 'cap'
         ? {
             figure: data ? valueText(data.caps.at(-1)?.[1] ?? null) : null,
-            line: data ? <ChangeLine change={change} period={copy.rangeLong[range]} uah={null} /> : null,
+            line: data ? <ChangeLine change={change} period={copy.rangeLong[range]} fiat={null} /> : null,
           }
         : {
             figure: data ? valueText(totalVolume(volumes)) : null,
@@ -354,13 +354,13 @@ function Quiet({ children }: { children: string }) {
   )
 }
 
-/** "↗ +6,6 % за день · ≈ 2 753 ₴": the arrow comes with the colour, never the colour alone. */
-function ChangeLine({ change, period, uah }: { change: number | null; period: string; uah: string | null }) {
+/** "↗ +6,6 % за день · ≈ 2 753 €" or "· ≈ €63.10": the arrow comes with the colour, never the colour alone. */
+function ChangeLine({ change, period, fiat }: { change: number | null; period: string; fiat: string | null }) {
   // Without a change there is nothing to say for the period: the chart itself says why.
   if (change === null) {
-    return uah ? (
+    return fiat ? (
       <Txt numberOfLines={1} tabular tone="tertiary" variant="callout">
-        {uah}
+        {fiat}
       </Txt>
     ) : null
   }
@@ -370,9 +370,9 @@ function ChangeLine({ change, period, uah }: { change: number | null; period: st
       <Txt numberOfLines={1} tone="secondary" variant="callout">
         {period}
       </Txt>
-      {uah ? (
+      {fiat ? (
         <Txt numberOfLines={1} tabular tone="tertiary" variant="callout">
-          {`· ${uah}`}
+          {`· ${fiat}`}
         </Txt>
       ) : null}
     </>

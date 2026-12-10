@@ -69,7 +69,6 @@ export interface CoinPage {
   description: string | null
   homepage: string | null
   priceUsd: number | null
-  priceUah: number | null
   marketCap: number | null
   fdv: number | null
   volume24h: number | null
@@ -169,7 +168,6 @@ export function parseCoinPage(answer: EdgeAnswer): Sourced<CoinPage> | null {
     marketCap: usd(data.marketCap),
     mint: textOf(data.mint),
     name,
-    priceUah: numberOf(objectOf(data.price).uah),
     priceUsd: usd(data.price),
     rank: numberOf(data.rank),
     supply: {

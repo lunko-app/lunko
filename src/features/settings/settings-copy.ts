@@ -28,6 +28,8 @@ export interface SettingsCopy {
   themes: Record<ThemeName, string>
   /** Menu's row and screen for the language the person reads and the app speaks (G-12). */
   language: string
+  /** Menu's row and screen for the currency of every «≈» (G-12, C-139). */
+  currency: string
   about: string
   aboutHint: string
   privacy: string
@@ -53,6 +55,7 @@ const EN: SettingsCopy = {
     title: 'Name for friends',
   },
   language: 'Language',
+  currency: 'Currency',
   look: 'Look',
   modes: {
     friends: { hint: 'Chats, transfers, translation', title: 'Friends & trips' },
@@ -106,6 +109,7 @@ const UK: SettingsCopy = {
     title: 'Ім’я для друзів',
   },
   language: 'Мова',
+  currency: 'Валюта',
   look: 'Вигляд',
   modes: {
     friends: { hint: 'Чати, перекази, переклад', title: 'Друзі й поїздки' },

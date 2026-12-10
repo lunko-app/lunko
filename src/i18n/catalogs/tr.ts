@@ -586,6 +586,7 @@ export const tr: Catalog = {
       title: 'Arkadaşlar için ad',
     },
     language: 'Dil',
+    currency: 'Para birimi',
     look: 'Görünüm',
     modes: {
       friends: { hint: 'Sohbetler, transferler, çeviri', title: 'Arkadaşlar ve geziler' },
@@ -684,8 +685,8 @@ export const tr: Catalog = {
     reserveBody: (amount) => `${amount} ağ ücreti için kalır.`,
     reserveTitle: 'Neden bakiyenin tamamı değil',
     shareLabel: (n) => `Bakiyenin %${n} kadarı`,
-    usdBody: 'Piyasa fiyatıyla bir tahmin, takasın tutarı değil.',
-    usdTitle: 'Dolar cinsinden tutar',
+    fiatBody: 'Piyasa fiyatıyla bir tahmin, takasın tutarı değil.',
+    fiatTitle: 'Tahmini tutar',
     termsChanged: 'Koşullar değişti. Yeni rakamları kontrol edip yeniden dokunun.',
     title: 'Takas',
     unavailable: 'Takaslar şu anda kullanılamıyor. Biraz sonra tekrar deneyin.',

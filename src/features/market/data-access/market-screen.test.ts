@@ -75,7 +75,7 @@ describe('market screen answers', () => {
     expect(trending.data.solana[0]?.kind).toBe('token')
   })
 
-  it('reads a coin page in dollars and hryvnias', () => {
+  it('reads a coin page in dollars', () => {
     const page = parseCoinPage(
       answer({
         change: { '1h': 0.1, '24h': 7.9, '30d': null, '7d': -3 },
@@ -87,7 +87,7 @@ describe('market screen answers', () => {
         symbol: 'SOL',
       }),
     )
-    expect(page?.data).toMatchObject({ marketCap: 36e9, priceUah: 2500, priceUsd: 61.12, volume24h: null })
+    expect(page?.data).toMatchObject({ marketCap: 36e9, priceUsd: 61.12, volume24h: null })
     expect(page?.data.change['30d']).toBeNull()
     expect(page?.data.supply.max).toBeNull()
   })

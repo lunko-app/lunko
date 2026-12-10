@@ -600,6 +600,7 @@ export const vi: Catalog = {
     moneyOffKeep: 'Giữ Tiền bật',
     moneyOffConfirm: 'Tắt Tiền',
     language: 'Ngôn ngữ',
+    currency: 'Tiền tệ',
     look: 'Giao diện',
     base: { daylight: 'Ban ngày', system: 'Tự động', twilight: 'Chạng vạng' },
     theme: 'Chủ đề',
@@ -691,8 +692,8 @@ export const vi: Catalog = {
     reserveBody: (amount) => `${amount} được giữ lại cho phí mạng.`,
     reserveTitle: 'Vì sao không phải toàn bộ số dư',
     shareLabel: (n) => `${n}% số dư`,
-    usdBody: 'Ước tính theo giá thị trường, không phải số tiền hoán đổi.',
-    usdTitle: 'Số tiền bằng đô la',
+    fiatBody: 'Ước tính theo giá thị trường, không phải số tiền hoán đổi.',
+    fiatTitle: 'Số tiền ước tính',
     termsChanged: 'Điều khoản đã thay đổi. Hãy xem các con số mới, rồi nhấn lại.',
   },
 

@@ -593,6 +593,7 @@ export const et: Catalog = {
       title: 'Nimi sõpradele',
     },
     language: 'Keel',
+    currency: 'Valuuta',
     look: 'Välimus',
     modes: {
       friends: { hint: 'Vestlused, rahaülekanded, tõlge', title: 'Sõbrad ja reisid' },
@@ -690,8 +691,8 @@ export const et: Catalog = {
     reserveBody: (amount) => `${amount} jääb võrgutasu jaoks.`,
     reserveTitle: 'Miks mitte kogu saldo',
     shareLabel: (n) => `${n}% saldost`,
-    usdBody: 'Hinnang turuhinna järgi, mitte vahetuse summa.',
-    usdTitle: 'Summa dollarites',
+    fiatBody: 'Hinnang turuhinna järgi, mitte vahetuse summa.',
+    fiatTitle: 'Hinnanguline summa',
     termsChanged: 'Tingimused muutusid. Vaata uued numbrid üle ja vajuta uuesti.',
     title: 'Vahetus',
     unavailable: 'Vahetus pole praegu saadaval. Proovi veidi hiljem.',

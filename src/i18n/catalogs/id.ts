@@ -603,6 +603,7 @@ export const id: Catalog = {
     moneyOffKeep: 'Biarkan Uang aktif',
     moneyOffConfirm: 'Matikan Uang',
     language: 'Bahasa',
+    currency: 'Mata uang',
     look: 'Tampilan',
     base: { daylight: 'Siang', system: 'Otomatis', twilight: 'Senja' },
     theme: 'Tema',
@@ -694,8 +695,8 @@ export const id: Catalog = {
     reserveBody: (amount) => `${amount} disisakan untuk biaya jaringan.`,
     reserveTitle: 'Kenapa tidak seluruh saldo',
     shareLabel: (n) => `${n}% dari saldo`,
-    usdBody: 'Perkiraan dengan harga pasar, bukan jumlah penukaran.',
-    usdTitle: 'Jumlah dalam dolar',
+    fiatBody: 'Perkiraan dengan harga pasar, bukan jumlah penukaran.',
+    fiatTitle: 'Perkiraan jumlah',
     termsChanged: 'Ketentuannya berubah. Periksa angka barunya, lalu tekan lagi.',
   },
 

@@ -604,6 +604,7 @@ export const de: Catalog = {
       title: 'Name für Freunde',
     },
     language: 'Sprache',
+    currency: 'Währung',
     look: 'Stil',
     modes: {
       friends: { hint: 'Chats, Überweisungen, Übersetzung', title: 'Freunde & Reisen' },
@@ -704,8 +705,8 @@ export const de: Catalog = {
     reserveBody: (amount) => `${amount} bleiben für die Netzwerkgebühr.`,
     reserveTitle: 'Warum nicht das ganze Guthaben',
     shareLabel: (n) => `${n} % des Guthabens`,
-    usdBody: 'Ein Schätzwert zum Marktpreis, nicht der Betrag des Tauschs.',
-    usdTitle: 'Betrag in Dollar',
+    fiatBody: 'Ein Schätzwert zum Marktpreis, nicht der Betrag des Tauschs.',
+    fiatTitle: 'Geschätzter Betrag',
     termsChanged: 'Die Bedingungen haben sich geändert. Prüf die neuen Zahlen und tippe noch mal.',
     title: 'Tausch',
     unavailable: 'Tauschen ist gerade nicht verfügbar. Versuch es etwas später noch mal.',

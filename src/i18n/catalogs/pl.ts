@@ -588,6 +588,7 @@ export const pl: Catalog = {
       title: 'Imię dla znajomych',
     },
     language: 'Język',
+    currency: 'Waluta',
     look: 'Wygląd',
     modes: {
       friends: { hint: 'Czaty, przelewy, tłumaczenie', title: 'Znajomi i wyjazdy' },
@@ -687,8 +688,8 @@ export const pl: Catalog = {
     reserveBody: (amount) => `${amount} zostaje na opłatę sieci.`,
     reserveTitle: 'Dlaczego nie całe saldo',
     shareLabel: (n) => `${n}% salda`,
-    usdBody: 'Szacunek według ceny rynkowej, nie kwota wymiany.',
-    usdTitle: 'Kwota w dolarach',
+    fiatBody: 'Szacunek według ceny rynkowej, nie kwota wymiany.',
+    fiatTitle: 'Szacowana kwota',
     termsChanged: 'Warunki się zmieniły. Sprawdź nowe liczby i naciśnij ponownie.',
     title: 'Wymiana',
     unavailable: 'Wymiana jest teraz niedostępna. Spróbuj ponownie trochę później.',

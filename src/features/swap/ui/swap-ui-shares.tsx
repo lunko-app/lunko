@@ -3,10 +3,10 @@ import { Pressable, StyleSheet, View } from 'react-native'
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated'
 
 import { MarketUiSource } from '@/features/market/ui/market-ui-parts'
-import { formatPrice } from '@/features/market/util/format-price'
-import type { SwapUsdPrice } from '@/features/swap/data-access/use-swap-usd'
+import type { FiatAmount } from '@/features/market/data-access/use-usd-rate'
 import { SWAP_COPY } from '@/features/swap/swap-copy'
 import { SHARES, type SwapShare } from '@/features/swap/util/swap-share'
+import { approxFiat } from '@/i18n/currency'
 import { useCopy, useUiLanguage } from '@/i18n/language'
 import { Button } from '@/ui/button'
 import { tapHaptic } from '@/ui/haptics'
@@ -15,27 +15,27 @@ import { alpha, motion, radius, space, usePalette, veil } from '@/ui/look'
 import { InfoBody, InfoButton, Sheet } from '@/ui/sheet'
 import { Txt } from '@/ui/text'
 
-// The pay side's quiet parts (T-219): one small line — what the wallet holds and the amount in
-// dollars — and the shares of the balance. They replace text, never add it: the dollar figure keeps
+// The pay side's quiet parts (T-219): one small line — what the wallet holds and the amount in the
+// person's currency (C-139) — and the shares of the balance. They replace text, never add it: the figure keeps
 // its source and time under a tap, and why "All" is not the whole balance sits under (i).
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable)
 
-/** "You have 2.4812 SOL (i)" on the left, "≈ $75,61" on the right; either side may be missing. */
+/** "You have 2.4812 SOL (i)" on the left, "≈ $75.61" on the right; either side may be missing. */
 export function SwapUiBalanceLine({
   have,
   reserve,
+  fiat,
   short,
-  usd,
 }: {
   have: string | null
   /** The SOL kept for fees, as words: the (i) says why "All" leaves it. */
   reserve: string | null
   short: boolean
-  usd: { value: number; price: SwapUsdPrice } | null
+  fiat: FiatAmount | null
 }) {
   const copy = useCopy(SWAP_COPY)
-  if (!have && !usd) return null
+  if (!have && !fiat) return null
   return (
     <View style={styles.line}>
       <View style={styles.have}>
@@ -46,22 +46,22 @@ export function SwapUiBalanceLine({
         ) : null}
         {have && reserve ? <InfoButton body={copy.reserveBody(reserve)} size={16} title={copy.reserveTitle} /> : null}
       </View>
-      {usd ? <SwapUiUsd price={usd.price} value={usd.value} /> : null}
+      {fiat ? <SwapUiFiat amount={fiat} /> : null}
     </View>
   )
 }
 
-/** "≈ $75,61": an estimate the person looks at; a tap shows its time and source (C-08). */
-export function SwapUiUsd({ price, value }: { price: SwapUsdPrice; value: number }) {
+/** "≈ $75.61", "≈ 69,80 €": an estimate the person looks at; a tap shows its time and source (C-08). */
+export function SwapUiFiat({ amount }: { amount: FiatAmount }) {
   const copy = useCopy(SWAP_COPY)
   const kit = useCopy(KIT_COPY)
   const lang = useUiLanguage()
   const [open, setOpen] = useState(false)
-  const text = `≈ ${formatPrice(value, lang)}`
+  const text = approxFiat(amount.value, amount.currency, lang)
   return (
     <>
       <Pressable
-        accessibilityHint={copy.usdTitle}
+        accessibilityHint={copy.fiatTitle}
         accessibilityLabel={text}
         accessibilityRole="button"
         hitSlop={10}
@@ -71,10 +71,10 @@ export function SwapUiUsd({ price, value }: { price: SwapUsdPrice; value: number
           {text}
         </Txt>
       </Pressable>
-      <Sheet onClose={() => setOpen(false)} open={open} title={copy.usdTitle}>
+      <Sheet onClose={() => setOpen(false)} open={open} title={copy.fiatTitle}>
         <View style={styles.sheetBody}>
-          <InfoBody body={copy.usdBody} />
-          <MarketUiSource asOf={price.asOf} attribution={price.attribution} />
+          <InfoBody body={copy.fiatBody} />
+          <MarketUiSource asOf={amount.asOf} attribution={amount.attribution} />
         </View>
         <Button kind="secondary" onPress={() => setOpen(false)}>
           {kit.ok}

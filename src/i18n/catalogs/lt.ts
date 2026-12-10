@@ -603,6 +603,7 @@ export const lt: Catalog = {
       title: 'Vardas draugams',
     },
     language: 'Kalba',
+    currency: 'Valiuta',
     look: 'Išvaizda',
     modes: {
       friends: { hint: 'Pokalbiai, pervedimai, vertimas', title: 'Draugai ir kelionės' },
@@ -702,8 +703,8 @@ export const lt: Catalog = {
     reserveBody: (amount) => `${amount} lieka tinklo mokesčiui.`,
     reserveTitle: 'Kodėl ne visas likutis',
     shareLabel: (n) => `${n} % likučio`,
-    usdBody: 'Apytiksliai pagal rinkos kainą, ne keitimo suma.',
-    usdTitle: 'Suma doleriais',
+    fiatBody: 'Apytiksliai pagal rinkos kainą, ne keitimo suma.',
+    fiatTitle: 'Apytikslė suma',
     termsChanged: 'Sąlygos pasikeitė. Patikrink naujus skaičius ir paspausk dar kartą.',
     title: 'Keitimas',
     unavailable: 'Keitimai šiuo metu neprieinami. Pabandyk šiek tiek vėliau.',

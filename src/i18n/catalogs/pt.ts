@@ -591,6 +591,7 @@ export const pt: Catalog = {
       title: 'Nome para amigos',
     },
     language: 'Idioma',
+    currency: 'Moeda',
     look: 'Aparência',
     modes: {
       friends: { hint: 'Conversas, transferências, tradução', title: 'Amigos e viagens' },
@@ -690,8 +691,8 @@ export const pt: Catalog = {
     reserveBody: (amount) => `${amount} ficam para a taxa da rede.`,
     reserveTitle: 'Por que não o saldo todo',
     shareLabel: (n) => `${n}% do saldo`,
-    usdBody: 'Uma estimativa pelo preço de mercado, não o valor da troca.',
-    usdTitle: 'Valor em dólares',
+    fiatBody: 'Uma estimativa pelo preço de mercado, não o valor da troca.',
+    fiatTitle: 'Valor estimado',
     termsChanged: 'As condições mudaram. Confira os novos números e toque de novo.',
     title: 'Troca',
     unavailable: 'As trocas estão indisponíveis no momento. Tente de novo um pouco mais tarde.',

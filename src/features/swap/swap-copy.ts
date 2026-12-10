@@ -77,9 +77,9 @@ export interface SwapCopy {
   reserveTitle: string
   /** What a screen reader says for a share chip. */
   shareLabel: (n: number) => string
-  /** The "≈ $" figure's sheet: an estimate, with its time and source. */
-  usdBody: string
-  usdTitle: string
+  /** The «≈» figure's sheet: an estimate in the person's currency, with its time and source. */
+  fiatBody: string
+  fiatTitle: string
   termsChanged: string
 }
 
@@ -148,8 +148,8 @@ const EN: SwapCopy = {
   reserveBody: (amount) => `${amount} stays for the network fee.`,
   reserveTitle: 'Why not the whole balance',
   shareLabel: (n) => `${n}% of the balance`,
-  usdBody: 'An estimate at the market price, not the amount of the swap.',
-  usdTitle: 'Amount in dollars',
+  fiatBody: 'An estimate at the market price, not the amount of the swap.',
+  fiatTitle: 'Estimated amount',
   termsChanged: 'The terms changed. Check the new figures and press again.',
   title: 'Swap',
   unavailable: 'Swaps are not available right now. Try again a little later.',
@@ -224,8 +224,8 @@ const UK: SwapCopy = {
   reserveBody: (amount) => `${amount} лишається на комісію мережі.`,
   reserveTitle: 'Чому не весь баланс',
   shareLabel: (n) => `${n} % балансу`,
-  usdBody: 'Орієнтовно, за ринковою ціною — не сума обміну.',
-  usdTitle: 'Сума в доларах',
+  fiatBody: 'Орієнтовно, за ринковою ціною — не сума обміну.',
+  fiatTitle: 'Орієнтовна сума',
   termsChanged: 'Умови змінилися. Перевір нові цифри й натисни ще раз.',
   title: 'Обмін',
   unavailable: 'Обмін зараз недоступний. Спробуй трохи згодом.',

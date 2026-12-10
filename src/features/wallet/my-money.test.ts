@@ -9,8 +9,8 @@ import {
   isListable,
   looksLikeBait,
   tokenEstimateFrom,
-  uahPerUsdFrom,
 } from '@/features/wallet/data-access/use-token-estimate'
+import { usdRateFrom } from '@/features/market/data-access/use-usd-rate'
 import {
   holdingsFrom,
   type ParsedTokenAccount,
@@ -21,9 +21,13 @@ import {
 import { estimatesOf, listedHoldings, shownAmount } from '@/features/wallet/util/holdings'
 
 // "My money" shows every token the wallet holds (P-03, P-15): USDC and SKR under the token program,
-// a bought stock under Token-2022, each with «≈ ₴». SOL keeps its own line and is tested in format-sol.
+// a bought stock under Token-2022, each with «≈» in the person's currency. SOL keeps its own line and is tested in format-sol.
 
 jest.mock('@/features/account/data-access/account-store', () => ({ useReaderLanguage: () => 'en' }))
+// The currency store keeps the person's pick on the phone; jest cannot load its stores, so it reads the phone's country.
+jest.mock('@nanostores/react', () => ({ useStore: (store: { get: () => unknown }) => store.get() }))
+jest.mock('nanostores', () => ({ atom: (value: unknown) => ({ get: () => value, set: () => undefined }) }))
+jest.mock('react-native-mmkv', () => ({ createMMKV: () => ({ getString: () => undefined, set: () => undefined }) }))
 // babel-jest hoists these mocks above the imports.
 jest.mock('expo-constants', () => ({
   __esModule: true,
@@ -69,8 +73,9 @@ const BAIT_NAME = 'Claim $5000 at sol-gift.xyz'
 const RATE: EdgeAnswer = {
   asOf: '2026-12-10T14:59:00.000Z',
   attribution: [CG],
-  data: { 'usd-coin': { uah: 41.5, usd: 1 } },
+  data: { 'usd-coin': { eur: 0.95, uah: 41.5, usd: 1 } },
 }
+const UAH = usdRateFrom(RATE, 'uah')
 
 describe('every token in My money', () => {
   it('keeps one holding per mint above zero: USDC, SKR and a stock held in two accounts', () => {
@@ -103,21 +108,25 @@ describe('every token in My money', () => {
   })
 })
 
-describe('«≈ ₴» for any token', () => {
-  it('multiplies the dollar price by the dollar in hryvnias', () => {
-    const estimate = tokenEstimateFrom(tokenAnswer('250.5'), RATE, 0.15)
-    expect(estimate?.uah).toBeCloseTo(250.5 * 41.5 * 0.15, 6)
+describe('«≈» for any token', () => {
+  it("multiplies the dollar price by the dollar in the person's currency", () => {
+    const estimate = tokenEstimateFrom(tokenAnswer('250.5'), UAH, 0.15, 'uah')
+    expect(estimate?.value).toBeCloseTo(250.5 * 41.5 * 0.15, 6)
+    expect(estimate?.currency).toBe('uah')
+    const euros = tokenEstimateFrom(tokenAnswer('250.5'), usdRateFrom(RATE, 'eur'), 0.15, 'eur')
+    expect(euros?.value).toBeCloseTo(250.5 * 0.95 * 0.15, 6)
+    expect(euros?.currency).toBe('eur')
   })
 
   it('is as old as the older price behind it and names each source once', () => {
-    const estimate = tokenEstimateFrom(tokenAnswer('1.0001'), RATE, 12.5)
+    const estimate = tokenEstimateFrom(tokenAnswer('1.0001'), UAH, 12.5, 'uah')
     expect(estimate?.asOf).toBe(RATE.asOf)
     expect(estimate?.attribution).toEqual([CG, GT])
   })
 
   it('shows nothing without a price, rather than a wrong sum', () => {
-    expect(tokenEstimateFrom(tokenAnswer(null), RATE, 1)).toBeNull()
-    expect(uahPerUsdFrom({ ...RATE, data: { 'usd-coin': { uah: 41.5 } } })).toBeNull()
+    expect(tokenEstimateFrom(tokenAnswer(null), UAH, 1, 'uah')).toBeNull()
+    expect(usdRateFrom({ ...RATE, data: { 'usd-coin': { uah: 41.5 } } }, 'uah')).toBeNull()
   })
 })
 
@@ -129,7 +138,7 @@ describe('how the tokens read', () => {
     expect(shownAmount(5n, 8, 'en')).toBe('< 0.0001')
   })
 
-  it('puts the largest sum first and one still waiting for the hryvnia rate last', () => {
+  it("puts the largest sum first and one still waiting for the dollar's rate last", () => {
     const holdings = holdingsFrom([
       account(SKR, '3000000', 6),
       account(STOCK, '15000000', 8),
@@ -137,8 +146,8 @@ describe('how the tokens read', () => {
     ])
     const { listed } = listedHoldings(holdings, [
       { estimate: null, kind: 'priced' },
-      { estimate: { asOf: '', attribution: [], uah: 1600 }, kind: 'priced' },
-      { estimate: { asOf: '', attribution: [], uah: 520 }, kind: 'priced' },
+      { estimate: { asOf: '', attribution: [], currency: 'uah', value: 1600 }, kind: 'priced' },
+      { estimate: { asOf: '', attribution: [], currency: 'uah', value: 520 }, kind: 'priced' },
     ])
     expect(listed.map((row) => row.holding.mint)).toEqual([STOCK, USDC, SKR])
   })
@@ -154,10 +163,10 @@ describe('a token nobody asked for', () => {
 
   it('is counted, never listed: only tokens Edge prices stand by name', () => {
     const prices: HoldingPrice[] = [
-      holdingPriceFrom(holdings[0], tokenAnswer('1'), null, RATE),
-      holdingPriceFrom(holdings[1], undefined, new NoMarketData('/market/token/solana/bait'), RATE),
-      holdingPriceFrom(holdings[2], tokenAnswer('345'), null, RATE),
-      holdingPriceFrom(holdings[3], undefined, null, RATE),
+      holdingPriceFrom(holdings[0], tokenAnswer('1'), null, UAH, 'uah'),
+      holdingPriceFrom(holdings[1], undefined, new NoMarketData('/market/token/solana/bait'), UAH, 'uah'),
+      holdingPriceFrom(holdings[2], tokenAnswer('345'), null, UAH, 'uah'),
+      holdingPriceFrom(holdings[3], undefined, null, UAH, 'uah'),
     ]
     const { listed, unpriced } = listedHoldings(holdings, prices)
     expect(listed.map((row) => row.holding.mint)).toEqual([STOCK, USDC])
@@ -177,7 +186,7 @@ describe('a token nobody asked for', () => {
   })
 
   it('waits while Edge does not answer, rather than counting a real token as unpriced', () => {
-    expect(holdingPriceFrom(holdings[0], undefined, new Error('offline'), RATE)).toEqual({ kind: 'waiting' })
-    expect(holdingPriceFrom(holdings[0], undefined, null, undefined)).toEqual({ kind: 'waiting' })
+    expect(holdingPriceFrom(holdings[0], undefined, new Error('offline'), UAH, 'uah')).toEqual({ kind: 'waiting' })
+    expect(holdingPriceFrom(holdings[0], undefined, null, null, 'uah')).toEqual({ kind: 'waiting' })
   })
 })

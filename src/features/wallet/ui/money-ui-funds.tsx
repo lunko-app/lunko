@@ -5,7 +5,6 @@ import { useCallback, useState } from 'react'
 import { Share, StyleSheet, View } from 'react-native'
 
 import { fiatEstimateQuery } from '@/features/pay/data-access/use-fiat-estimate'
-import { formatUahIn } from '@/features/pay/ui/pay-ui-parts'
 import { useGetBalance } from '@/features/wallet/data-access/use-get-balance'
 import { useHoldingPrices } from '@/features/wallet/data-access/use-token-estimate'
 import { useWalletTokens } from '@/features/wallet/data-access/use-wallet-tokens'
@@ -13,6 +12,8 @@ import { MONEY_COPY } from '@/features/wallet/money-copy'
 import { MoneyUiHoldings, MoneyUiSources } from '@/features/wallet/ui/money-ui-holdings'
 import { formatSol, solAmount } from '@/features/wallet/util/format-sol'
 import { estimatesOf } from '@/features/wallet/util/holdings'
+import { approxFiat } from '@/i18n/currency'
+import { useCurrency } from '@/i18n/currency-store'
 import { useCopy, useUiLanguage } from '@/i18n/language'
 import { Button, LinkText } from '@/ui/button'
 import { radius, space, usePalette } from '@/ui/look'
@@ -23,8 +24,8 @@ import { Txt } from '@/ui/text'
 import { VeilAmount } from '@/ui/veil-amount'
 
 // "My money" (P-03): every token the wallet holds — SOL, USDC, SKR, a bought stock (P-15) — under
-// one Veil until a tap (P-11 (12)): the tap shows every amount and its estimate in hryvnias, with
-// "as of" and the sources once; veiled, not even «≈ ₴» gives a sum away. Then the two ways to move
+// one Veil until a tap (P-11 (12)): the tap shows every amount and its estimate in the person's
+// currency (C-139), with "as of" and the sources once; veiled, not even «≈» gives a sum away. Then the two ways to move
 // money — receive and swap. Practice money shows its SOL only. A token Edge does not price is
 // counted under the list, never named: anyone can send one.
 
@@ -47,7 +48,9 @@ export function MoneyUiFunds({
   useFocusEffect(useCallback(() => () => setShown(false), []))
   const lamports = balance.data?.value
   // Practice money has no price: no estimate is asked for it.
-  const sol = useQuery({ ...fiatEstimateQuery('SOL', solAmount(lamports ?? 0n)), enabled: !practice }).data ?? null
+  const currency = useCurrency()
+  const sol =
+    useQuery({ ...fiatEstimateQuery('SOL', solAmount(lamports ?? 0n), currency), enabled: !practice }).data ?? null
   const tokens = useWalletTokens(account.address, !practice)
   const holdings = tokens.data ?? []
   const prices = useHoldingPrices(holdings, !practice)
@@ -72,7 +75,7 @@ export function MoneyUiFunds({
             </Txt>
           ) : shown && sol ? (
             <Txt tabular tone="secondary" variant="subhead">
-              {formatUahIn(sol.uah, lang)}
+              {approxFiat(sol.value, sol.currency, lang)}
             </Txt>
           ) : null}
           {stale ? (

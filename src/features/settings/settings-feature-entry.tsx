@@ -19,6 +19,8 @@ import { SETTINGS_COPY } from '@/features/settings/settings-copy'
 import { SettingsUiFriendsName } from '@/features/settings/ui/settings-ui-friends-name'
 import { SettingsUiLook } from '@/features/settings/ui/settings-ui-look'
 import { NAME_LEAST_SHRINK, nameUnderPicture } from '@/features/settings/util/profile-card'
+import { fiatLabel } from '@/i18n/currency'
+import { useCurrency } from '@/i18n/currency-store'
 import { useCopy } from '@/i18n/language'
 import { Avatar, initials } from '@/ui/avatar'
 import { IconButton } from '@/ui/button'
@@ -29,7 +31,7 @@ import { Card, Screen } from '@/ui/surface'
 import { Txt, useLargeText } from '@/ui/text'
 
 // The Menu tab (P-03, C-97): the person and their QR code, "Invite a friend", "My LUNKO", Practice money while
-// Money is on (S-15), the look, the language (G-12) and the rest of the settings.
+// Money is on (S-15), the look, the language and the currency (G-12) and the rest of the settings.
 
 export function SettingsFeatureEntry() {
   const copy = useCopy(SETTINGS_COPY)
@@ -42,6 +44,7 @@ export function SettingsFeatureEntry() {
   const account = useAccount()
   const features = useFeatures()
   const profile = account.status === 'ready' ? account.profile : null
+  const currency = useCurrency()
   const me = profile ? selfView(profile) : null
   const largeText = useLargeText()
   const under = me ? nameUnderPicture(me, largeText) : false
@@ -119,9 +122,10 @@ export function SettingsFeatureEntry() {
       <MyLunkoCard />
       {features.money ? <ClusterUiPracticeSwitch /> : null}
       <SettingsUiLook />
-      {/* The language chats are translated into and the app speaks, in its own name (G-12). */}
-      {profile ? (
-        <Card padded={false} style={styles.links}>
+      {/* The language chats are translated into and the app speaks, in its own name, and the currency of every
+          «≈» (G-12, C-139). */}
+      <Card padded={false} style={styles.links}>
+        {profile ? (
           <Row
             chevron
             leading={
@@ -135,8 +139,21 @@ export function SettingsFeatureEntry() {
             title={copy.language}
             titleLines={2}
           />
-        </Card>
-      ) : null}
+        ) : null}
+        <Row
+          chevron
+          leading={
+            <View style={[styles.rowIcon, { backgroundColor: palette.sunken }]}>
+              <Icon color={palette.text2} name="coins" size={20} />
+            </View>
+          }
+          onPress={() => router.push('/settings/currency')}
+          subtitle={fiatLabel(currency)}
+          subtitleLines={0}
+          title={copy.currency}
+          titleLines={2}
+        />
+      </Card>
       <Card padded={false} style={styles.links}>
         <Row
           chevron

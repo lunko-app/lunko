@@ -588,6 +588,7 @@ export const lv: Catalog = {
       title: 'Vārds draugiem',
     },
     language: 'Valoda',
+    currency: 'Valūta',
     look: 'Izskats',
     modes: {
       friends: { hint: 'Tērzēšanas, pārskaitījumi, tulkošana', title: 'Draugi & braucieni' },
@@ -685,8 +686,8 @@ export const lv: Catalog = {
     reserveBody: (amount) => `${amount} paliek tīkla maksai.`,
     reserveTitle: 'Kāpēc ne viss atlikums',
     shareLabel: (n) => `${n}% no atlikuma`,
-    usdBody: 'Aptuveni pēc tirgus cenas, nevis apmaiņas summa.',
-    usdTitle: 'Summa dolāros',
+    fiatBody: 'Aptuveni pēc tirgus cenas, nevis apmaiņas summa.',
+    fiatTitle: 'Aptuvenā summa',
     termsChanged: 'Nosacījumi mainījās. Pārbaudi jaunos skaitļus un pieskaries vēlreiz.',
     title: 'Apmaiņa',
     unavailable: 'Apmaiņa pašlaik nav pieejama. Mēģini vēlreiz nedaudz vēlāk.',

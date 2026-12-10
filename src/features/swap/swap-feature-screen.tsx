@@ -22,6 +22,7 @@ import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
 import { ClusterUiPracticeFix } from '@/features/cluster/ui/cluster-ui-practice-switch'
 import { ClusterUiPracticeTag } from '@/features/cluster/ui/cluster-ui-practice-tag'
 import { type TokenCardData, useTokenCard } from '@/features/market/data-access/token-card'
+import { type FiatAmount, fiatFromUsd, type UsdRate, useUsdRate } from '@/features/market/data-access/use-usd-rate'
 import { MarketUiLogo } from '@/features/market/ui/market-ui-parts'
 import { type CardState, cardState, cardStateText, riskSignals } from '@/features/market/util/risk-signals'
 import { type LineTone, PayUiCheckbox, PayUiFacts, PayUiLine, useWalletConnect } from '@/features/pay/ui/pay-ui-parts'
@@ -47,7 +48,7 @@ import {
 } from '@/features/swap/data-access/use-swap-token'
 import { SWAP_COPY, type SwapCopy } from '@/features/swap/swap-copy'
 import { SwapUiPicker } from '@/features/swap/ui/swap-ui-picker'
-import { SwapUiBalanceLine, SwapUiShares, SwapUiUsd } from '@/features/swap/ui/swap-ui-shares'
+import { SwapUiBalanceLine, SwapUiFiat, SwapUiShares } from '@/features/swap/ui/swap-ui-shares'
 import { type RiskTick, tickFor } from '@/features/swap/util/risk-tick'
 import { cleanAmountInput, formatUnits, toUnits, unitsToInput } from '@/features/swap/util/swap-amount'
 import { receivedEnough, scaledAmount } from '@/features/swap/util/swap-check'
@@ -60,6 +61,8 @@ import { within } from '@/features/swap/util/time-limit'
 import { isWalletClosedByPerson } from '@/features/wallet/util/wallet-errors'
 import { formatError } from '@/features/wallet/util/format-error'
 import { formatSol, formatSolExact } from '@/features/wallet/util/format-sol'
+import type { FiatCurrency } from '@/i18n/currency'
+import { useCurrency } from '@/i18n/currency-store'
 import { type UiLanguage, useCopy, useUiLanguage } from '@/i18n/language'
 import { Button, IconButton } from '@/ui/button'
 import { Icon } from '@/ui/icon'
@@ -160,9 +163,12 @@ export function SwapFeatureScreen() {
   const from = useSwapToken(fromMint).data ?? null
   const to = useSwapToken(toMint).data ?? null
   const balance = useSwapBalance(account?.address, fromMint)
-  // Dollars beside a stablecoin would repeat its amount, so they are not asked for.
-  const fromUsd = useSwapUsdPrice(fromMint, !isDollarStable(fromMint)).data ?? null
-  const toUsd = useSwapUsdPrice(toMint, !isDollarStable(toMint)).data ?? null
+  // The «≈» lines are in the person's currency (C-139). In dollars a stablecoin's line would repeat its
+  // amount, so its price is not asked for; in any other currency it is.
+  const currency = useCurrency()
+  const rate = useUsdRate(currency)
+  const fromUsd = useSwapUsdPrice(fromMint, currency !== 'usd' || !isDollarStable(fromMint)).data ?? null
+  const toUsd = useSwapUsdPrice(toMint, currency !== 'usd' || !isDollarStable(toMint)).data ?? null
   const units = from ? toUnits(amountText, from.decimals) : null
   const settledUnits = useSettled(units, QUOTE_DELAY)
   const busy = stage !== 'idle' && stage !== 'done' && stage !== 'closed'
@@ -528,7 +534,7 @@ export function SwapFeatureScreen() {
             }
             reserve={fromMint === SOL_MINT ? formatSol(SOL_RESERVE, lang) : null}
             short={tooMuch}
-            usd={usdLine(units, from?.decimals, fromUsd)}
+            fiat={fiatLine(units, from?.decimals, fromUsd, rate, currency)}
           />
           {from && shareUnits(spendable, 25) !== null ? (
             <SwapUiShares disabled={busy} onSelect={pickShare} selected={share} />
@@ -554,7 +560,7 @@ export function SwapFeatureScreen() {
               {order && to ? `≈ ${formatUnits(order.outAmount, to.decimals, lang)}` : '—'}
             </Txt>
           </View>
-          {order && to && toUsd ? <GetUsd decimals={to.decimals} price={toUsd} units={order.outAmount} /> : null}
+          {order && to ? <GetFiat amount={fiatLine(order.outAmount, to.decimals, toUsd, rate, currency)} /> : null}
         </Card>
       </View>
 
@@ -703,19 +709,24 @@ function AssetChip({ disabled, onPress, token }: { disabled: boolean; onPress: (
   )
 }
 
-/** The dollar line's figure, or nothing when there is no amount or no price. */
-function usdLine(units: bigint | null, decimals: number | undefined, price: SwapUsdPrice | null) {
+/** The «≈» line's figure in the person's currency, or nothing without an amount, a price or the rate. */
+function fiatLine(
+  units: bigint | null,
+  decimals: number | undefined,
+  price: SwapUsdPrice | null,
+  rate: UsdRate | null,
+  currency: FiatCurrency,
+): FiatAmount | null {
   if (decimals === undefined || !price) return null
   const value = usdValue(units, decimals, price.priceUsd)
-  return value === null ? null : { price, value }
+  return value === null ? null : fiatFromUsd(value, price, rate, currency)
 }
 
-function GetUsd({ decimals, price, units }: { decimals: number; price: SwapUsdPrice; units: bigint }) {
-  const usd = usdLine(units, decimals, price)
-  if (!usd) return null
+function GetFiat({ amount }: { amount: FiatAmount | null }) {
+  if (!amount) return null
   return (
     <View style={styles.getUsd}>
-      <SwapUiUsd price={usd.price} value={usd.value} />
+      <SwapUiFiat amount={amount} />
     </View>
   )
 }

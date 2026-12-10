@@ -5,6 +5,7 @@ import { Pressable, StyleSheet, View } from 'react-native'
 import { ChatUiLivingCard } from '@/features/chats/ui/chat-ui-living-card'
 import { type MarketKind, useCoinPage } from '@/features/market/data-access/market-screen'
 import { useTokenCard } from '@/features/market/data-access/token-card'
+import { fiatPriceLine, useUsdRate } from '@/features/market/data-access/use-usd-rate'
 import { MARKET_COPY } from '@/features/market/market-copy'
 import { MARKET_SCREEN_COPY } from '@/features/market/market-screen-copy'
 import { MarketUiLogo, MarketUiSource } from '@/features/market/ui/market-ui-parts'
@@ -12,7 +13,7 @@ import { MarketUiPriceChart } from '@/features/market/ui/market-ui-price-chart'
 import { formatCompact, formatPrice } from '@/features/market/util/format-price'
 import { useFeatures } from '@/features/my-lunko/data-access/features-store'
 import { swapVisible } from '@/features/my-lunko/util/features'
-import { formatUahIn } from '@/features/pay/ui/pay-ui-parts'
+import { useCurrency } from '@/i18n/currency-store'
 import { type UiLanguage, useCopy, useUiLanguage } from '@/i18n/language'
 import { Button, IconButton } from '@/ui/button'
 import { radius, space, usePalette } from '@/ui/look'
@@ -134,12 +135,15 @@ function CoinBody({
 }) {
   const copy = useCopy(MARKET_SCREEN_COPY)
   const lang = useUiLanguage()
+  const currency = useCurrency()
+  const rate = useUsdRate(currency)
   const answer = coin.data
   if (!answer) {
     if (coin.isError || coin.data === null) return <Unavailable onRetry={() => void coin.refetch()} />
     return <PriceSkeleton />
   }
   const page = answer.data
+  const fiat = fiatPriceLine(page.priceUsd, rate, currency, lang)
   return (
     <>
       {/* The big figure is the chart's readout (T-219): the range, the metric and a finger change it. */}
@@ -147,8 +151,7 @@ function CoinBody({
         asset={{ id, kind: 'coin', mint }}
         dayChange={page.change['24h']}
         price={page.priceUsd}
-        // Below a kopiyka the estimate would read "≈ 0,00 ₴": no line beats a wrong one.
-        uah={page.priceUah !== null && page.priceUah >= 0.01 ? formatUahIn(page.priceUah, lang) : null}
+        fiat={fiat}
       />
       <Trade kind="coin" mint={mint} symbol={symbol} />
       <SectionTitle>{copy.stats}</SectionTitle>
@@ -178,6 +181,8 @@ function TokenBody({ kind, mint, symbol }: { kind: MarketKind; mint: string; sym
   const lang = useUiLanguage()
   const token = useTokenCard(mint)
   const card = token.data
+  const currency = useCurrency()
+  const fiat = fiatPriceLine(card?.priceUsd ?? null, useUsdRate(currency), currency, lang)
   return (
     <>
       {token.isError && !card ? <Unavailable onRetry={() => void token.refetch()} /> : null}
@@ -185,7 +190,7 @@ function TokenBody({ kind, mint, symbol }: { kind: MarketKind; mint: string; sym
         asset={{ kind: 'token', mint }}
         dayChange={card?.change24hPercent ?? null}
         price={card?.priceUsd ?? null}
-        uah={null}
+        fiat={fiat}
       />
       <Trade kind={kind} mint={mint} symbol={symbol} />
       {kind === 'stock' ? (

@@ -14,8 +14,8 @@ export interface NumberMarks {
   decimal: string
   /** The per cent sign with its space, before or after the number: "{n} %" or "%{n}". */
   percent: string
-  /** An amount of hryvnias: "{n} ₴" or "₴{n}". */
-  hryvnia: string
+  /** Where an amount of money puts its sign: "{n} {s}" or "{s}{n}". */
+  money: string
 }
 
 const NBSP = '\u00a0'
@@ -23,20 +23,20 @@ const NNBSP = '\u202f'
 
 /** CLDR marks for the catalog languages, used when Intl cannot tell them. */
 export const WRITTEN_MARKS: Record<UiLanguage, NumberMarks> = {
-  de: { decimal: ',', group: '.', hryvnia: `{n}${NBSP}₴`, percent: `{n}${NBSP}%` },
-  en: { decimal: '.', group: ',', hryvnia: '₴{n}', percent: '{n}%' },
-  es: { decimal: ',', group: '.', hryvnia: `{n}${NBSP}₴`, percent: `{n}${NBSP}%` },
-  et: { decimal: ',', group: NBSP, hryvnia: `{n}${NBSP}₴`, percent: '{n}%' },
-  fr: { decimal: ',', group: NNBSP, hryvnia: `{n}${NBSP}₴`, percent: `{n}${NBSP}%` },
-  id: { decimal: ',', group: '.', hryvnia: '₴{n}', percent: '{n}%' },
-  lt: { decimal: ',', group: NBSP, hryvnia: `{n}${NBSP}₴`, percent: `{n}${NBSP}%` },
-  lv: { decimal: ',', group: NBSP, hryvnia: `{n}${NBSP}₴`, percent: '{n}%' },
-  pl: { decimal: ',', group: NBSP, hryvnia: `{n}${NBSP}₴`, percent: '{n}%' },
-  pt: { decimal: ',', group: '.', hryvnia: `₴${NBSP}{n}`, percent: '{n}%' },
-  ru: { decimal: ',', group: NBSP, hryvnia: `{n}${NBSP}₴`, percent: `{n}${NBSP}%` },
-  tr: { decimal: ',', group: '.', hryvnia: '₴{n}', percent: '%{n}' },
-  uk: { decimal: ',', group: NBSP, hryvnia: `{n}${NBSP}₴`, percent: '{n}%' },
-  vi: { decimal: ',', group: '.', hryvnia: `{n}${NBSP}₴`, percent: '{n}%' },
+  de: { decimal: ',', group: '.', money: `{n}${NBSP}{s}`, percent: `{n}${NBSP}%` },
+  en: { decimal: '.', group: ',', money: '{s}{n}', percent: '{n}%' },
+  es: { decimal: ',', group: '.', money: `{n}${NBSP}{s}`, percent: `{n}${NBSP}%` },
+  et: { decimal: ',', group: NBSP, money: `{n}${NBSP}{s}`, percent: '{n}%' },
+  fr: { decimal: ',', group: NNBSP, money: `{n}${NBSP}{s}`, percent: `{n}${NBSP}%` },
+  id: { decimal: ',', group: '.', money: '{s}{n}', percent: '{n}%' },
+  lt: { decimal: ',', group: NBSP, money: `{n}${NBSP}{s}`, percent: `{n}${NBSP}%` },
+  lv: { decimal: ',', group: NBSP, money: `{n}${NBSP}{s}`, percent: '{n}%' },
+  pl: { decimal: ',', group: NBSP, money: `{n}${NBSP}{s}`, percent: '{n}%' },
+  pt: { decimal: ',', group: '.', money: `{s}${NBSP}{n}`, percent: '{n}%' },
+  ru: { decimal: ',', group: NBSP, money: `{n}${NBSP}{s}`, percent: `{n}${NBSP}%` },
+  tr: { decimal: ',', group: '.', money: '{s}{n}', percent: '%{n}' },
+  uk: { decimal: ',', group: NBSP, money: `{n}${NBSP}{s}`, percent: '{n}%' },
+  vi: { decimal: ',', group: '.', money: `{n}${NBSP}{s}`, percent: '{n}%' },
 }
 
 const marks = new Map<UiLanguage, NumberMarks>()
@@ -82,7 +82,7 @@ export function intlMarks(language: UiLanguage): NumberMarks | null {
     return {
       decimal,
       group,
-      hryvnia: pattern(money, 'currency', '₴'),
+      money: pattern(money, 'currency', '{s}'),
       percent: pattern(percent, 'percentSign', '%'),
     }
   } catch {

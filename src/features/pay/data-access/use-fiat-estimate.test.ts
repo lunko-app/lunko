@@ -4,30 +4,37 @@ import type { EdgeAnswer } from '@/features/market/data-access/market-edge'
 import { fiatEstimateQuery } from '@/features/pay/data-access/use-fiat-estimate'
 import type { PayCurrency } from '@/features/pay/util/pay-request'
 
+// The currency store keeps the person's pick on the phone; jest cannot load its stores, so it reads the phone's country.
+jest.mock('@nanostores/react', () => ({ useStore: (store: { get: () => unknown }) => store.get() }))
+jest.mock('nanostores', () => ({ atom: (value: unknown) => ({ get: () => value, set: () => undefined }) }))
+jest.mock('react-native-mmkv', () => ({ createMMKV: () => ({ getString: () => undefined, set: () => undefined }) }))
 // babel-jest hoists this mock above the imports.
 jest.mock('expo-constants', () => ({
   __esModule: true,
   default: { expoConfig: { extra: { edgeUrl: 'https://edge.test', identityUri: 'https://lunko.app' } } },
 }))
 
-// Every asset a request or a receipt can carry gets its «≈ ₴» line: SOL, USDC and SKR.
+// Every asset a request or a receipt can carry gets its «≈» line in the person's currency: SOL, USDC and SKR.
 describe('fiat estimate', () => {
   it.each<[PayCurrency, string]>([
     ['SOL', 'solana'],
     ['USDC', 'usd-coin'],
     ['SKR', 'seeker'],
   ])('asks for %s by its CoinGecko id', (currency, coinId) => {
-    const query = fiatEstimateQuery(currency, '10')
+    const query = fiatEstimateQuery(currency, '10', 'uah')
     expect(query.enabled).toBe(true)
-    expect(query.queryKey).toEqual(['fiat-estimate', coinId])
+    expect(query.queryKey).toEqual(['fiat-estimate', coinId, 'uah'])
   })
 
-  it('turns an SKR price into hryvnias for the amount', () => {
+  it("turns an SKR price into the person's currency for the amount", () => {
     const answer: EdgeAnswer = {
       asOf: '2026-12-10T11:39:01.930Z',
       attribution: [],
-      data: { seeker: { uah: 0.380085 } },
+      data: { seeker: { eur: 0.0087, uah: 0.380085 } },
     }
-    expect(fiatEstimateQuery('SKR', '100').select(answer)?.uah).toBeCloseTo(38.0085, 6)
+    expect(fiatEstimateQuery('SKR', '100', 'uah').select(answer)?.value).toBeCloseTo(38.0085, 6)
+    const euros = fiatEstimateQuery('SKR', '100', 'eur').select(answer)
+    expect(euros?.currency).toBe('eur')
+    expect(euros?.value).toBeCloseTo(0.87, 6)
   })
 })

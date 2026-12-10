@@ -596,6 +596,7 @@ export const es: Catalog = {
       title: 'Nombre para amigos',
     },
     language: 'Idioma',
+    currency: 'Moneda',
     look: 'Aspecto',
     modes: {
       friends: { hint: 'Chats, transferencias, traducción', title: 'Amigos y viajes' },
@@ -697,8 +698,8 @@ export const es: Catalog = {
     reserveBody: (amount) => `${amount} se quedan para la comisión de red.`,
     reserveTitle: '¿Por qué no todo el saldo?',
     shareLabel: (n) => `${n} % del saldo`,
-    usdBody: 'Una estimación al precio de mercado, no el importe del intercambio.',
-    usdTitle: 'Importe en dólares',
+    fiatBody: 'Una estimación al precio de mercado, no el importe del intercambio.',
+    fiatTitle: 'Importe estimado',
     termsChanged: 'Las condiciones cambiaron. Revisa las nuevas cifras y vuelve a tocar.',
     title: 'Intercambio',
     unavailable: 'Los intercambios no están disponibles en este momento. Vuelve a intentarlo un poco más tarde.',

@@ -598,6 +598,7 @@ export const fr: Catalog = {
       title: 'Nom pour les amis',
     },
     language: 'Langue',
+    currency: 'Devise',
     look: 'Style',
     modes: {
       friends: { hint: 'Discussions, transferts, traduction', title: 'Amis et voyages' },
@@ -700,8 +701,8 @@ export const fr: Catalog = {
     reserveBody: (amount) => `${amount} restent pour les frais de réseau.`,
     reserveTitle: 'Pourquoi pas tout le solde',
     shareLabel: (n) => `${n} % du solde`,
-    usdBody: 'Une estimation au prix du marché, pas le montant de l’échange.',
-    usdTitle: 'Montant en dollars',
+    fiatBody: 'Une estimation au prix du marché, pas le montant de l’échange.',
+    fiatTitle: 'Montant estimé',
     termsChanged: 'Les conditions ont changé. Vérifiez les nouveaux chiffres et appuyez à nouveau.',
     title: 'Échange',
     unavailable: 'Les échanges ne sont pas disponibles pour le moment. Réessayez un peu plus tard.',

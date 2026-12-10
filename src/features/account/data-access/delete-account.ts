@@ -23,7 +23,15 @@ import { formatError } from '@/features/wallet/util/format-error'
 // is still theirs and a phone that forgot it.
 
 /** Every key-value store of the app (react-native-mmkv ids), wiped whole. */
-const PHONE_STORES = ['app', 'lunko-dev', 'lunko-features', 'lunko-look', 'lunko-pay', 'lunko-wallet-link'] as const
+const PHONE_STORES = [
+  'app',
+  'lunko-currency',
+  'lunko-dev',
+  'lunko-features',
+  'lunko-look',
+  'lunko-pay',
+  'lunko-wallet-link',
+] as const
 
 /** What the screen passes in: the steps that live in React hooks. */
 export interface DeletionHooks {

@@ -21,10 +21,10 @@ describe('My money on the Money screen', () => {
     expect(text).toContain('<MoneyUiHoldings holdings={holdings} prices={prices} />')
   })
 
-  it('keeps every amount and «≈ ₴» under one Veil: veiled, no sum shows', () => {
+  it('keeps every amount and «≈» under one Veil: veiled, no sum shows', () => {
     const text = source(FUNDS)
     expect(text).toContain('revealed={shown}')
-    // The hryvnia line of SOL stands only when the Veil is cleared; so do the tokens and the sources.
+    // The «≈» line of SOL stands only when the Veil is cleared; so do the tokens and the sources.
     expect(text).not.toContain('<PayUiFiatLine')
     expect(text).toContain('shown && sol ?')
     expect(text).toContain('{shown && !practice ? (')
@@ -33,7 +33,7 @@ describe('My money on the Money screen', () => {
 
   it('pulling down on Money refreshes the tokens and their prices too', () => {
     const text = source('features/wallet/money-feature-home.tsx')
-    for (const key of ['wallet-tokens', 'token-price', 'uah-per-usd']) {
+    for (const key of ['wallet-tokens', 'token-price', 'usd-rate']) {
       expect(text).toContain(`queryClient.invalidateQueries({ queryKey: ['${key}'] })`)
     }
   })

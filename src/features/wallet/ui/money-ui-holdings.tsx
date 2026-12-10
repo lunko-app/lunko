@@ -4,12 +4,12 @@ import { Linking, Pressable, StyleSheet, View } from 'react-native'
 import type { Attribution } from '@/features/market/data-access/market-edge'
 import { MarketUiLogo } from '@/features/market/ui/market-ui-parts'
 import { formatClock } from '@/features/market/util/format'
-import { formatUahIn } from '@/features/pay/ui/pay-ui-parts'
 import { useSwapToken } from '@/features/swap/data-access/use-swap-token'
 import type { HoldingPrice, TokenEstimate } from '@/features/wallet/data-access/use-token-estimate'
 import { MONEY_COPY } from '@/features/wallet/money-copy'
 import type { TokenHolding } from '@/features/wallet/util/wallet-tokens'
 import { listedHoldings, shownAmount } from '@/features/wallet/util/holdings'
+import { approxFiat } from '@/i18n/currency'
 import { formatWords } from '@/i18n/format'
 import { useCopy, useUiLanguage } from '@/i18n/language'
 import { radius, space, usePalette } from '@/ui/look'
@@ -17,7 +17,7 @@ import { InfoButton } from '@/ui/sheet'
 import { Txt } from '@/ui/text'
 
 // The tokens beside SOL in "My money" (P-03, P-15): USDC, SKR, a bought stock. They show with the
-// rest of the card when its Veil clears, one row each with the amount and «≈ ₴», the largest first;
+// rest of the card when its Veil clears, one row each with the amount and «≈», the largest first;
 // a tap opens the token's Living Card, where its risk signals stand (P-17). "As of" and the data
 // sources stand once, under the whole card. A token Edge does not price is never named here: anyone
 // can send one, often with a link for a name, so it is only counted in one quiet line.
@@ -56,7 +56,7 @@ function HoldingRow({ estimate, holding }: { estimate: TokenEstimate | null; hol
   const token = useSwapToken(holding.mint).data ?? null
   const symbol = token?.symbol ?? '…'
   const amount = shownAmount(holding.units, holding.decimals, lang)
-  const uah = estimate ? formatUahIn(estimate.uah, lang) : null
+  const fiat = estimate ? approxFiat(estimate.value, estimate.currency, lang) : null
 
   function open() {
     const params: Record<string, string> = { id: holding.mint, kind: 'token', mint: holding.mint, symbol }
@@ -67,7 +67,7 @@ function HoldingRow({ estimate, holding }: { estimate: TokenEstimate | null; hol
 
   return (
     <Pressable
-      accessibilityLabel={[symbol, amount, uah].filter(Boolean).join(', ')}
+      accessibilityLabel={[symbol, amount, fiat].filter(Boolean).join(', ')}
       accessibilityRole="button"
       onPress={open}
       style={({ pressed }) => [styles.row, pressed ? { backgroundColor: palette.sunken } : null]}
@@ -80,9 +80,9 @@ function HoldingRow({ estimate, holding }: { estimate: TokenEstimate | null; hol
         <Txt tabular variant="bodyStrong">
           {amount}
         </Txt>
-        {uah ? (
+        {fiat ? (
           <Txt tabular tone="secondary" variant="footnote">
-            {uah}
+            {fiat}
           </Txt>
         ) : null}
       </View>

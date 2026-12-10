@@ -23,7 +23,7 @@ export interface ListedHolding {
 }
 
 /**
- * The holdings Edge prices, the largest in hryvnias first (one still waiting for the hryvnia rate
+ * The holdings Edge prices, the largest estimate first (one still waiting for the dollar's rate
  * last), and how many it does not price: those are counted, never named.
  */
 export function listedHoldings(
@@ -37,7 +37,7 @@ export function listedHoldings(
     if (price?.kind === 'priced') listed.push({ estimate: price.estimate, holding })
     if (price?.kind === 'none') unpriced += 1
   })
-  listed.sort((a, b) => (b.estimate?.uah ?? -1) - (a.estimate?.uah ?? -1))
+  listed.sort((a, b) => (b.estimate?.value ?? -1) - (a.estimate?.value ?? -1))
   return { listed, unpriced }
 }
 

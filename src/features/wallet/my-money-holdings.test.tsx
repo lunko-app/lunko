@@ -5,6 +5,7 @@ import type { StyleProp, ViewStyle } from 'react-native'
 import type { HoldingPrice } from '@/features/wallet/data-access/use-token-estimate'
 import { MoneyUiHoldings } from '@/features/wallet/ui/money-ui-holdings'
 import { holdingsFrom, type ParsedTokenAccount } from '@/features/wallet/util/wallet-tokens'
+import type { FiatCurrency } from '@/i18n/currency'
 
 // Anyone can send any token to any address, often with a link for a name ("Claim $5000 at …"). In
 // "My money" such a token is never named: react-dom draws the list the way it comes on the screen,
@@ -49,7 +50,6 @@ jest.mock('@/features/swap/data-access/use-swap-token', () => ({
   }),
 }))
 jest.mock('@/features/market/ui/market-ui-parts', () => ({ MarketUiLogo: () => null }))
-jest.mock('@/features/pay/ui/pay-ui-parts', () => ({ formatUahIn: (uah: number) => `≈ ${Math.round(uah)} ₴` }))
 // The (i) as its title and the one short answer behind it.
 jest.mock('@/ui/sheet', () => {
   const { createElement } = jest.requireActual<typeof import('react')>('react')
@@ -90,8 +90,8 @@ const HOLDINGS = holdingsFrom([
   account(STOCK, '15000000', 8),
 ])
 
-function priced(uah: number): HoldingPrice {
-  return { estimate: { asOf: '2026-12-10T19:47:00.000Z', attribution: [], uah }, kind: 'priced' }
+function priced(value: number, currency: FiatCurrency = 'uah'): HoldingPrice {
+  return { estimate: { asOf: '2026-12-10T19:47:00.000Z', attribution: [], currency, value }, kind: 'priced' }
 }
 
 function drawn(prices: HoldingPrice[]): string {
@@ -112,6 +112,13 @@ describe('a token nobody asked for in My money', () => {
     const markup = drawn([priced(5678), priced(10), priced(2343)])
     expect(markup).toContain('sol-gift.xyz')
     expect(markup).not.toContain('без ціни')
+  })
+
+  it("writes each estimate in the person's currency (C-139)", () => {
+    const markup = drawn([priced(5678, 'eur'), { kind: 'none' }, priced(2343.4, 'usd')])
+    expect(markup).toContain('≈ 5\u202f678\u00a0€')
+    expect(markup).toContain('≈ 2\u202f343\u00a0$')
+    expect(markup).not.toContain('₴')
   })
 
   it('draws nothing of a token while its price is still loading', () => {

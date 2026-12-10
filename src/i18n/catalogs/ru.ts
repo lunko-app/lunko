@@ -594,6 +594,7 @@ export const ru: Catalog = {
       title: 'Имя для друзей',
     },
     language: 'Язык',
+    currency: 'Валюта',
     look: 'Вид',
     modes: {
       friends: { hint: 'Чаты, переводы денег, перевод текста', title: 'Друзья и поездки' },
@@ -693,8 +694,8 @@ export const ru: Catalog = {
     reserveBody: (amount) => `${amount} остаётся на комиссию сети.`,
     reserveTitle: 'Почему не весь баланс',
     shareLabel: (n) => `${n} % баланса`,
-    usdBody: 'Примерно, по рыночной цене — не сумма обмена.',
-    usdTitle: 'Сумма в долларах',
+    fiatBody: 'Примерно, по рыночной цене — не сумма обмена.',
+    fiatTitle: 'Примерная сумма',
     termsChanged: 'Условия изменились. Проверь новые цифры и нажми ещё раз.',
     title: 'Обмен',
     unavailable: 'Обмен сейчас недоступен. Попробуй чуть позже.',
