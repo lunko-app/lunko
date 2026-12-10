@@ -580,7 +580,7 @@ export const es: Catalog = {
     friendsName: {
       edit: 'Cambiar el nombre para amigos',
       info: 'Solo tus amigos ven el nombre, en los chats. Viaja cifrado: el servidor de LUNKO no puede verlo.',
-      ours: 'Este nombre se parece a LUNKO. Elige otro.',
+      ours: 'Este nombre pertenece a LUNKO. Elige otro.',
       save: 'Guardar',
       title: 'Nombre para amigos',
     },

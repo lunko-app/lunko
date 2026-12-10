@@ -579,7 +579,7 @@ export const id: Catalog = {
     friendsName: {
       edit: 'Ubah nama untuk teman',
       info: 'Hanya teman yang melihat nama ini, di chat. Nama dikirim terenkripsi: server LUNKO tidak dapat melihatnya.',
-      ours: 'Nama ini mirip LUNKO. Pilih nama lain.',
+      ours: 'Nama ini milik LUNKO. Pilih nama lain.',
       save: 'Simpan',
       title: 'Nama untuk teman',
     },

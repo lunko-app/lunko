@@ -572,7 +572,7 @@ export const lv: Catalog = {
     friendsName: {
       edit: 'Mainīt vārdu draugiem',
       info: 'Vārdu redz tikai draugi, tērzēšanā. Tas tiek sūtīts šifrēts: LUNKO serveris to neredz.',
-      ours: 'Šis vārds līdzinās LUNKO. Izvēlies citu.',
+      ours: 'Šis vārds pieder LUNKO. Izvēlies citu.',
       save: 'Saglabāt',
       title: 'Vārds draugiem',
     },

@@ -46,7 +46,7 @@ const EN: SettingsCopy = {
   friendsName: {
     edit: 'Change your name for friends',
     info: 'Only friends see the name, in chats. It travels encrypted: the LUNKO server can’t see it.',
-    ours: 'This name looks like LUNKO. Choose another.',
+    ours: 'This name belongs to LUNKO. Choose another.',
     save: 'Save',
     title: 'Name for friends',
   },
@@ -98,7 +98,7 @@ const UK: SettingsCopy = {
   friendsName: {
     edit: 'Змінити ім’я для друзів',
     info: 'Ім’я бачать лише друзі в чатах. Воно йде зашифрованим: сервер LUNKO його не бачить.',
-    ours: 'Це ім’я схоже на LUNKO. Вибери інше.',
+    ours: 'Це ім’я належить LUNKO. Обери інше.',
     save: 'Зберегти',
     title: 'Ім’я для друзів',
   },

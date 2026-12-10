@@ -577,7 +577,7 @@ export const et: Catalog = {
     friendsName: {
       edit: 'Muuda nime sõpradele',
       info: 'Nime näevad ainult sõbrad, vestlustes. See liigub krüpteeritult: LUNKO server ei näe seda.',
-      ours: 'See nimi sarnaneb LUNKO-ga. Vali teine.',
+      ours: 'See nimi kuulub LUNKO-le. Vali teine.',
       save: 'Salvesta',
       title: 'Nimi sõpradele',
     },

@@ -572,7 +572,7 @@ export const pl: Catalog = {
     friendsName: {
       edit: 'Zmień imię dla znajomych',
       info: 'Imię widzą tylko znajomi, w czatach. Jest przesyłane zaszyfrowane: serwer LUNKO go nie widzi.',
-      ours: 'To imię przypomina LUNKO. Wybierz inne.',
+      ours: 'To imię należy do LUNKO. Wybierz inne.',
       save: 'Zapisz',
       title: 'Imię dla znajomych',
     },

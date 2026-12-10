@@ -587,7 +587,7 @@ export const lt: Catalog = {
     friendsName: {
       edit: 'Keisti vardą draugams',
       info: 'Vardą mato tik draugai, pokalbiuose. Jis keliauja užšifruotas: LUNKO serveris jo nemato.',
-      ours: 'Šis vardas panašus į LUNKO. Pasirink kitą.',
+      ours: 'Šis vardas priklauso LUNKO. Pasirink kitą.',
       save: 'Išsaugoti',
       title: 'Vardas draugams',
     },

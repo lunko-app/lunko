@@ -576,7 +576,7 @@ export const vi: Catalog = {
     friendsName: {
       edit: 'Đổi tên cho bạn bè',
       info: 'Chỉ bạn bè thấy tên này, trong các cuộc trò chuyện. Tên được gửi mã hóa: máy chủ LUNKO không thể thấy.',
-      ours: 'Tên này giống LUNKO. Hãy chọn tên khác.',
+      ours: 'Tên này thuộc về LUNKO. Hãy chọn tên khác.',
       save: 'Lưu',
       title: 'Tên cho bạn bè',
     },

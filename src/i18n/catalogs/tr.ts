@@ -570,7 +570,7 @@ export const tr: Catalog = {
     friendsName: {
       edit: 'Arkadaşlar için adı değiştir',
       info: 'Adı yalnızca arkadaşlar, sohbetlerde görür. Şifreli gider: LUNKO sunucusu onu göremez.',
-      ours: 'Bu ad LUNKO’ya benziyor. Başka bir ad seçin.',
+      ours: 'Bu ad LUNKO’ya ait. Başka bir ad seçin.',
       save: 'Kaydet',
       title: 'Arkadaşlar için ad',
     },
