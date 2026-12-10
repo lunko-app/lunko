@@ -172,6 +172,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     // The optional module's native signer is linked only with LUNKO_PQ=1, read when Gradle runs; never
     // into a native project made for the store's id.
     ['./plugins/with-pq-flag.js', { storePackage: STORE_PACKAGE }],
+    // A store project builds for arm64 phones only (plugins/with-store-abi.js).
+    ['./plugins/with-store-abi.js', { storePackage: STORE_PACKAGE }],
     // R8 in release builds, with keep rules for Mobile Wallet Adapter and the messaging bridge.
     './plugins/with-release-rules.js',
     // The wallet may take three minutes, not the adapter's 90 seconds (A-06).

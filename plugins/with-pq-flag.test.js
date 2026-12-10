@@ -47,9 +47,13 @@ describe('with-pq-flag', () => {
     expect(out).not.toContain(LINE)
     const guard = "if (System.getenv('LUNKO_PQ')?.trim() == '1') throw new GradleException("
     expect(out).toContain(guard)
-    expect(out).toContain("expoAutolinking.exclude = ['practice-vault']\n")
+    expect(out).toContain("expoAutolinking.exclude = ['practice-vault', 'private-rings']\n")
     expect(out.indexOf(guard)).toBeLessThan(out.indexOf('autolinkLibrariesFromCommand'))
     expect(out.match(/expoAutolinking\.exclude/g)).toHaveLength(1)
+  })
+
+  it('keeps the private-rings wallet in a development project, for the spike', () => {
+    expect(addExclusion(SETTINGS)).not.toContain('private-rings')
   })
 
   it('switches a native project between the two kinds in place, never doubling the lines', () => {

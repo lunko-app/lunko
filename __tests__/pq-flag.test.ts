@@ -57,6 +57,7 @@ describe('LUNKO_PQ build flag', () => {
 
   it('links the native signer only through the flag, never into a project made for the store', () => {
     expect(appConfigWith({}).plugins).toContainEqual(['./plugins/with-pq-flag.js', { storePackage: 'app.lunko' }])
+    expect(appConfigWith({}).plugins).toContainEqual(['./plugins/with-store-abi.js', { storePackage: 'app.lunko' }])
   })
 
   it('refuses the flag in a store build when the config loads', () => {
