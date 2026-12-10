@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import { onDeviceTranslation } from '@/adapters/translate/on-device'
 import { EDGE_URL } from '@/core/config'
 import { useReaderLanguage } from '@/features/account/data-access/account-store'
+import { hasWordsToTranslate, translateKeeping } from '@/features/chats/util/translation-pieces'
 import { formatError } from '@/features/wallet/util/format-error'
 
 export type Translation =
@@ -99,6 +100,8 @@ export function useTranslatedText(text: string, enabled: boolean): { translation
             status: 'unavailable',
           })
         }
+        // Tickers, amounts, names, links and emoji alone: nothing to translate.
+        if (!hasWordsToTranslate(text)) return setTranslation({ status: 'same-language' })
         const { language: source } = await onDeviceTranslation.identifyLanguage(text)
         if (cancelled) return
         if (source === 'und' || source === readerLanguage) return setTranslation({ status: 'same-language' })
@@ -116,7 +119,10 @@ export function useTranslatedText(text: string, enabled: boolean): { translation
           )
         }
         setTranslation({ source, status: 'translating' })
-        const done = await onDeviceTranslation.translate(text, source, readerLanguage)
+        // Tickers, amounts, names, links and emoji come back exactly as they were («1 SOL», never «1 соль»).
+        const done = await translateKeeping(text, readerLanguage, (words) =>
+          onDeviceTranslation.translate(words, source, readerLanguage),
+        )
         // Time only: nothing about the message goes to the device log.
         console.info(`[translate] on device in ${done.ms} ms`)
         if (!cancelled) setTranslation({ ms: done.ms, source, status: 'translated', text: done.text })
