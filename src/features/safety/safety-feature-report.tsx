@@ -4,9 +4,11 @@ import { useMemo, useState } from 'react'
 import { Pressable, StyleSheet, View } from 'react-native'
 
 import { EdgeBusyError, type ReportSent, sendReport } from '@/features/account/data-access/edge-account'
+import { type ChatsCopy, CHATS_COPY } from '@/features/chats/chats-copy'
 import { $contacts, blockPerson } from '@/features/chats/data-access/chat-directory'
 import { useConversation } from '@/features/chats/data-access/use-conversation'
 import { INBOX_ID } from '@/features/chats/util/invite'
+import { messageLabel } from '@/features/chats/util/message-label'
 import {
   buildReport,
   REPORT_MAX_MESSAGES,
@@ -28,7 +30,9 @@ import { Txt } from '@/ui/text'
 
 // A report about a person (SOCIAL «Блок, скарга, видалення облікового запису»). The person picks the
 // reason and marks the messages; before anything is sent, a sheet shows exactly what goes. Nothing
-// from the chat leaves the phone unless it was marked here, and no AI reads it.
+// from the chat leaves the phone unless it was marked here, and no AI reads it. A message with a link
+// (a card, a payment request, a receipt, a wallet piece) is named as the chat names it, never shown as
+// its raw link (B-09); the report still carries the message as it was received.
 
 const NO_CONVERSATION = '0'.repeat(32)
 
@@ -41,6 +45,7 @@ type Sending =
 
 export function SafetyFeatureReport({ inboxId, block: blockFirst }: { inboxId: string; block: boolean }) {
   const copy = useCopy(SAFETY_COPY)
+  const chats = useCopy(CHATS_COPY)
   const router = useRouter()
   const palette = usePalette()
   const contacts = useStore($contacts)
@@ -145,6 +150,7 @@ export function SafetyFeatureReport({ inboxId, block: blockFirst }: { inboxId: s
         <View style={styles.messages}>
           {texts.map((text) => {
             const on = marked.has(text.id)
+            const label = messageLabel(text.text, chats)
             return (
               <Pressable
                 accessibilityRole="checkbox"
@@ -160,9 +166,15 @@ export function SafetyFeatureReport({ inboxId, block: blockFirst }: { inboxId: s
                     on ? { borderColor: palette.accent, borderWidth: 2 } : null,
                   ]}
                 >
-                  <Txt color={palette.bubbleText} numberOfLines={6} variant="callout">
-                    {text.text}
-                  </Txt>
+                  {label ? (
+                    <Txt color={palette.bubbleText} numberOfLines={2} variant="callout" weight={600}>
+                      {label}
+                    </Txt>
+                  ) : (
+                    <Txt color={palette.bubbleText} numberOfLines={6} variant="callout">
+                      {text.text}
+                    </Txt>
+                  )}
                 </View>
                 <Icon
                   color={on ? palette.accent : palette.text3}
@@ -200,7 +212,7 @@ export function SafetyFeatureReport({ inboxId, block: blockFirst }: { inboxId: s
         ) : (
           <>
             <Txt tone="secondary">{copy.reportPreviewBody}</Txt>
-            {input ? <ReportPreview copy={copy} input={input} /> : null}
+            {input ? <ReportPreview chats={chats} copy={copy} input={input} /> : null}
             {sending.status === 'failed' ? (
               <Txt color={palette.mood.danger.text} variant="subhead">
                 {sending.busy ? copy.reportBusy : copy.reportFailed}
@@ -216,7 +228,7 @@ export function SafetyFeatureReport({ inboxId, block: blockFirst }: { inboxId: s
   )
 }
 
-function ReportPreview({ copy, input }: { copy: SafetyCopy; input: ReportInput }) {
+function ReportPreview({ chats, copy, input }: { chats: ChatsCopy; copy: SafetyCopy; input: ReportInput }) {
   const palette = usePalette()
   const lines = reportPreview(input)
   return (
@@ -236,7 +248,7 @@ function ReportPreview({ copy, input }: { copy: SafetyCopy; input: ReportInput }
               {line.fromMe ? copy.reportFromMe : copy.reportFromThem}
             </Txt>
             <Txt numberOfLines={4} variant="subhead">
-              {line.text}
+              {messageLabel(line.text, chats) ?? line.text}
             </Txt>
           </View>
         ))

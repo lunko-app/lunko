@@ -7,9 +7,9 @@ import { type ChatsCopy, CHATS_COPY } from '@/features/chats/chats-copy'
 import { MiaAvatar } from '@/features/chats/chats-feature-mia'
 import { $chatList, $contacts, refreshChats } from '@/features/chats/data-access/chat-directory'
 import { BotPill } from '@/features/chats/ui/chat-ui-bot-pill'
-import { parseChatLink } from '@/features/chats/util/chat-links'
 import type { Contact } from '@/features/chats/util/contacts'
 import { readHello } from '@/features/chats/util/invite'
+import { messageLabel } from '@/features/chats/util/message-label'
 import { useCopy } from '@/i18n/language'
 import { Avatar, initials } from '@/ui/avatar'
 import { Button, IconButton } from '@/ui/button'
@@ -138,14 +138,8 @@ function preview(chat: ChatSummary, copy: ChatsCopy, request: boolean): string {
   const text = chat.last?.text
   if (!text) return ''
   if (readHello(text)) return copy.viaInvite
-  const link = parseChatLink(text)
-  if (link?.kind === 'asset') return request ? copy.hiddenUntilAccepted : copy.previewCard
-  if (link?.kind === 'verified-request' || link?.kind === 'request') {
-    return request ? copy.hiddenUntilAccepted : copy.previewRequest
-  }
-  if (link?.kind === 'paid') return request ? copy.hiddenUntilAccepted : copy.previewReceipt
-  if (link?.kind === 'wallet-ask') return request ? copy.hiddenUntilAccepted : copy.previewWalletAsk
-  if (link?.kind === 'wallet') return request ? copy.hiddenUntilAccepted : copy.previewWallet
+  const label = messageLabel(text, copy)
+  if (label) return request ? copy.hiddenUntilAccepted : label
   if (request && /lunko:\/\/|https?:\/\//i.test(text)) return copy.hiddenUntilAccepted
   return text.replace(/\s+/g, ' ')
 }
