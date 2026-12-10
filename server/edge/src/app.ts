@@ -34,6 +34,16 @@ import {
   parseSearchQuery,
   parseTokenChartRange,
 } from './market.ts'
+import {
+  createFeedbackStore,
+  dayOf,
+  FEEDBACK_MAX_BYTES,
+  feedbackCounter,
+  feedbackReady,
+  type FeedbackStore,
+  forwardFeedback,
+  parseFeedback,
+} from './feedback.ts'
 import { RateLimiter } from './rate-limit.ts'
 import { createReportStore, parseReport, REPORT_KEEP_MS, REPORT_MAX_BYTES, type ReportStore } from './reports.ts'
 import { createPostgresNameStore, MemoryNameStore, parseHandle, type NameStore } from './names.ts'
@@ -51,7 +61,7 @@ import { telegramReady, telegramRoutes } from './telegram.ts'
 import { inboxIdOf, parseInboxId, signerAddress } from './xmtp-identity.ts'
 import { createTokenIssuer } from './xmtp-tokens.ts'
 
-export const VERSION = '0.3.5'
+export const VERSION = '0.3.6'
 
 /**
  * "Is this inbox @handle's?" per account (a device key with a @name, or a service key), on top of the
@@ -75,6 +85,8 @@ export interface EdgeDeps {
   accounts?: AccountStore
   /** Reports; by default beside the stores above. */
   reports?: ReportStore
+  /** The feedback counters; by default in the same database, or in memory without one. */
+  feedback?: FeedbackStore
 }
 
 /** What mainnet says about a bound wallet, cached for a minute: badges are checked at every display (H-07). */
@@ -100,7 +112,7 @@ const ALWAYS_ROUTE = /^\/(reservations\/delete|reservations\/passkey\/challenge|
 const SECRET_ROUTE = /^\/(telegram\/webhook|cron\/sweep)$/
 
 /** The parts of the sweep, in the order they run. */
-type SweepPart = 'reports' | 'holds' | 'reservations'
+type SweepPart = 'reports' | 'feedback' | 'holds' | 'reservations'
 
 /** What the reservation part counts when it failed: nothing. */
 const NOTHING_SWEPT: SweepReport = {
@@ -139,6 +151,7 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
     (config.names.databaseUrl ? createPostgresInboxStore(config.names.databaseUrl, now) : new MemoryInboxStore(now))
   const accounts = deps.accounts ?? createAccountStore(config.names.databaseUrl, { inboxes, names, wallets }, now)
   const reports = deps.reports ?? createReportStore(config.names.databaseUrl, { inboxes, names }, now)
+  const feedback = deps.feedback ?? createFeedbackStore(config.names.databaseUrl, now)
   // The operator panel exists only with a wallet that may open it (README «Operator panel»).
   const adminOn = config.admin.wallets.size > 0
   const operator = adminOn
@@ -259,6 +272,11 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
           wallets: { store: wallets.kind, mainnetCalls: mainnet.calls },
           inboxes: { store: inboxes.kind },
           reports: { store: reports.kind },
+          // Whether in-app feedback reaches the owner's bot; never the token or the chat.
+          feedback: {
+            store: feedback.kind,
+            telegram: feedbackReady(config.feedback) ? 'ready' : config.feedback.incomplete ? 'incomplete' : 'not_ready',
+          },
           // Whether the operator panel's routes exist and can show traffic; never its wallets or token.
           admin: { on: adminOn, traffic: adminOn && traffic.configured },
         }),
@@ -708,6 +726,50 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
         throw new HttpError(503, 'reports_busy', 'too many reports today; try again later', { headers })
       },
     },
+    {
+      // In-app feedback (src/feedback.ts, DECISIONS P-24): the text, the screenshots and the four facts
+      // the person saw on their phone. The device key signs the digest of the feedback text, so what goes
+      // to the owner is what they saw; the @name goes only when they ticked it, read here from the key.
+      // Edge counts it and forwards it to the owner's bot, and keeps none of it.
+      method: 'POST',
+      name: '/feedback',
+      pattern: /^\/feedback$/,
+      handler: async ({ req, res }) => {
+        if (!feedbackReady(config.feedback)) {
+          throw new HttpError(503, 'feedback_off', 'feedback is not set up on this server')
+        }
+        // The feedback travels as a JSON string inside the body: base64 needs no escaping, the text little.
+        const body = (await readJsonBody(req, FEEDBACK_MAX_BYTES + 32 * 1024)) as SignedBody & { feedback?: unknown }
+        const text = typeof body?.feedback === 'string' ? body.feedback : ''
+        const said = parseFeedback(text)
+        const digest = createHash('sha256').update(text, 'utf8').digest('hex')
+        const { publicKey, nonce } = signedKey(body, (challenge) => SIGNED_MESSAGE.feedback(digest, challenge))
+        const subject = keySubject(publicKey)
+        const handle = await names.nameOf(subject)
+        if (handle === null) throw new HttpError(403, 'no_name', 'claim a @name first')
+        await spendChallenge(nonce)
+        const counter = feedbackCounter(config.auth.challengeSecret, subject)
+        const bytes = Buffer.byteLength(text, 'utf8')
+        const taken = await feedback.take(counter, bytes)
+        if (taken.status !== 'taken') {
+          const headers = { 'retry-after': String(Math.max(1, Math.ceil(taken.retryAfterMs / 1000))) }
+          if (taken.status === 'limited') {
+            throw new HttpError(429, 'rate_limited', 'too much feedback from this account today', { headers })
+          }
+          throw new HttpError(503, 'feedback_busy', 'too much feedback today; try again tomorrow', { headers })
+        }
+        const delivery = await forwardFeedback(config.feedback, said, said.reply ? handle : null, deps.fetchImpl)
+        log(`feedback ${delivery} images=${said.images.length}`)
+        if (delivery === 'not_sent') {
+          // It is surely not in the owner's chat: the person may send it again, and it counts once.
+          await feedback.giveBack(counter, bytes, taken.day).catch(() => log('feedback give_back failed'))
+          throw new HttpError(503, 'feedback_unavailable', 'the feedback could not be delivered; try again later', {
+            headers: { 'retry-after': '60' },
+          })
+        }
+        sendJson(res, 201, { received: true })
+      },
+    },
     ...(operator ? operatorRoutes({ config, now, wallets, operator, traffic, reports }) : []),
     {
       method: 'GET',
@@ -772,13 +834,18 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
   )
 
   /**
-   * The reports and the name holds whose time is over (PRIVACY «Строки зберігання»); then lapses, wave
-   * times and the one Telegram message. Three parts, each on its own: one that throws leaves the others
+   * The reports, the feedback counters and the name holds whose time is over (PRIVACY «Строки
+   * зберігання»); then lapses, wave times and the one Telegram message. Four parts, each on its own: one that throws leaves the others
    * to run, and is named in `failed` (a part that failed counts nothing). Reports go first, so that
    * their keeping period never waits on the rest. On Vercel from the scheduler, locally from main.ts.
    */
   async function sweep(): Promise<
-    SweepReport & { reports: { removed: number }; holds: { ended: number }; failed?: SweepPart[] }
+    SweepReport & {
+      reports: { removed: number }
+      feedback: { removed: number }
+      holds: { ended: number }
+      failed?: SweepPart[]
+    }
   > {
     const failed: SweepPart[] = []
     async function part<T>(name: SweepPart, run: () => Promise<T>, none: T): Promise<T> {
@@ -791,10 +858,18 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
       }
     }
     const removed = await part('reports', () => reports.sweep(now() - REPORT_KEEP_MS), 0)
+    // A day's feedback counters go once the next day is over (PRIVACY «Строки зберігання»).
+    const counters = await part('feedback', () => feedback.sweep(dayOf(now() - 86_400_000)), 0)
     const ended = await part('holds', () => accounts.endHolds(), 0)
     const report = await part('reservations', () => runSweep({ config, reservations, now, log }), NOTHING_SWEPT)
-    log(`sweep reports=${removed} holds=${ended}`)
-    return { ...report, holds: { ended }, reports: { removed }, ...(failed.length > 0 ? { failed } : {}) }
+    log(`sweep reports=${removed} feedback=${counters} holds=${ended}`)
+    return {
+      ...report,
+      feedback: { removed: counters },
+      holds: { ended },
+      reports: { removed },
+      ...(failed.length > 0 ? { failed } : {}),
+    }
   }
 
   async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
@@ -867,7 +942,22 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
     }
   }
 
-  return { handle, sweep, tokens, market, rpc, spr, names, reservations, dflow, inboxes, operator, accounts, reports }
+  return {
+    handle,
+    sweep,
+    tokens,
+    market,
+    rpc,
+    spr,
+    names,
+    reservations,
+    dflow,
+    inboxes,
+    operator,
+    accounts,
+    reports,
+    feedback,
+  }
 }
 
 /** Reservations share the registry: in Postgres the same database, in memory the same name store. */

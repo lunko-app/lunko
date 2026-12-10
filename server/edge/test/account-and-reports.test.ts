@@ -11,6 +11,7 @@ import type { AddressInfo } from 'node:net'
 import { after, before, describe, it } from 'node:test'
 
 import { MemoryAccountStore, NAME_HOLD_MS } from '../src/accounts.ts'
+import { MemoryFeedbackStore } from '../src/feedback.ts'
 import { createEdgeApp, VERSION } from '../src/app.ts'
 import { keySubject, SIGNED_MESSAGE } from '../src/auth.ts'
 import { loadConfig } from '../src/config.ts'
@@ -41,7 +42,7 @@ const DAY_MS = 86_400_000
 const CRON_SECRET = 'c'.repeat(32)
 const admin = newKeys()
 
-type SweepPart = 'reports' | 'holds' | 'reservations'
+type SweepPart = 'reports' | 'feedback' | 'holds' | 'reservations'
 
 /**
  * Edge on memory stores. `broken` makes one part of the sweep throw; `reports` replaces the report
@@ -63,6 +64,9 @@ async function startEdge(options: { broken?: SweepPart; reports?: ReportStore } 
   }
   const sweepReports = memoryReports.sweep.bind(memoryReports)
   memoryReports.sweep = async (before: number) => (step('reports'), sweepReports(before))
+  const feedback = new MemoryFeedbackStore(now)
+  const sweepFeedback = feedback.sweep.bind(feedback)
+  feedback.sweep = async (day: string) => (step('feedback'), sweepFeedback(day))
   const endHolds = accounts.endHolds.bind(accounts)
   accounts.endHolds = async () => (step('holds'), endHolds())
   const sweepReservations = reservations.sweep.bind(reservations)
@@ -79,6 +83,7 @@ async function startEdge(options: { broken?: SweepPart; reports?: ReportStore } 
   })
   const app = createEdgeApp(config, {
     accounts,
+    feedback,
     fetchImpl: async () => {
       throw new Error('these routes call no provider')
     },
@@ -555,20 +560,20 @@ describe('Lunko Edge · report limits, counted with the reports', () => {
   })
 })
 
-describe('Lunko Edge · the sweep runs its three parts on their own', () => {
-  it('runs reports first, then holds, then reservations', async () => {
+describe('Lunko Edge · the sweep runs its four parts on their own', () => {
+  it('runs reports first, then the feedback counters, then holds, then reservations', async () => {
     const edge = await startEdge()
     try {
       const run = await edge.cron()
       assert.equal(run.status, 200)
-      assert.deepEqual(edge.ran, ['reports', 'holds', 'reservations'])
+      assert.deepEqual(edge.ran, ['reports', 'feedback', 'holds', 'reservations'])
       assert.equal((await json(run)).failed, undefined)
     } finally {
       edge.close()
     }
   })
 
-  for (const broken of ['reservations', 'reports', 'holds'] as const) {
+  for (const broken of ['reservations', 'reports', 'feedback', 'holds'] as const) {
     it(`keeps the other parts when ${broken} fails, and tells the scheduler`, async () => {
       const edge = await startEdge({ broken })
       try {
@@ -583,7 +588,7 @@ describe('Lunko Edge · the sweep runs its three parts on their own', () => {
         const body = await json(run)
         assert.equal(body.error, 'sweep_failed')
         assert.deepEqual(body.failed, [broken])
-        assert.deepEqual(edge.ran, ['reports', 'holds', 'reservations'], 'every part ran')
+        assert.deepEqual(edge.ran, ['reports', 'feedback', 'holds', 'reservations'], 'every part ran')
         assert.equal(body.reports.removed, broken === 'reports' ? 0 : 1)
         assert.equal(body.holds.ended, broken === 'holds' ? 0 : 1)
         const page = await json(await edge.post('/admin/reports', { token: await adminToken(edge) }))

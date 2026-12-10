@@ -109,7 +109,8 @@ export type SendResult =
 /** Errors that mean the request never reached Telegram, so nothing can have been delivered. */
 const NOT_SENT = new Set(['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'ENETUNREACH', 'EHOSTUNREACH', 'UND_ERR_CONNECT_TIMEOUT'])
 
-function neverSent(error: unknown): boolean {
+/** Whether a failed call never reached Telegram, so nothing can have been delivered. */
+export function neverSent(error: unknown): boolean {
   const code = (error as { cause?: { code?: unknown } } | null)?.cause?.code
   return typeof code === 'string' && NOT_SENT.has(code)
 }

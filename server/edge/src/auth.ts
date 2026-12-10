@@ -33,6 +33,8 @@ export const SIGNED_MESSAGE = {
   /** A report about `inboxId`; `sha256` is the hex digest of the report text exactly as sent (src/reports.ts). */
   report: (inboxId: string, sha256: string, nonce: string) =>
     `LUNKO report v1\ninbox: ${inboxId}\nsha256: ${sha256}\nnonce: ${nonce}`,
+  /** In-app feedback; `sha256` is the hex digest of the feedback text exactly as sent (src/feedback.ts). */
+  feedback: (sha256: string, nonce: string) => `LUNKO feedback v1\nsha256: ${sha256}\nnonce: ${nonce}`,
 } as const
 
 export interface Challenge {

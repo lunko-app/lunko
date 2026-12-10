@@ -1,6 +1,6 @@
 {
   "name": "@lunko/edge",
-  "version": "0.3.5",
+  "version": "0.3.6",
   "private": true,
   "description": "Lunko Edge: the only component that talks to third-party APIs (market data, Solana RPC) and issues messaging tokens.",
   "type": "module",
@@ -14,6 +14,7 @@
     "dev:reservations": "node --env-file-if-exists=.env --env-file=dev/reservations.env src/main.ts",
     "smoke:reservations": "node scripts/reservation-smoke.ts",
     "telegram:setup": "node --env-file-if-exists=.env scripts/telegram-setup.ts",
+    "feedback:chat-id": "node scripts/feedback-chat-id.ts",
     "build:vercel": "node scripts/build-vercel.mjs",
     "typecheck": "tsc --noEmit",
     "test": "node --test \"test/**/*.test.ts\"",

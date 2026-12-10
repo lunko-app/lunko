@@ -1580,6 +1580,7 @@ describe('Lunko Edge · reservation limits and waves', () => {
         lapsed: 0,
         purged: 0,
         telegram: { sent: 0, gone: 0, unsure: 0, retried: 0, dropped: 0, paused: false, stopped: false },
+        feedback: { removed: 0 },
         holds: { ended: 0 },
         reports: { removed: 0 },
       })
@@ -1675,7 +1676,7 @@ describe('Lunko Edge · reservation limits and waves', () => {
       assert.equal((await fetch(`${edge.base}/cron/sweep`, { headers: { authorization: `Bearer ${'d'.repeat(32)}` } })).status, 401)
       const run = await fetch(`${edge.base}/cron/sweep`, { headers: { authorization: `Bearer ${secret}` } })
       assert.equal(run.status, 200)
-      assert.deepEqual(Object.keys(await json(run)).sort(), ['holds', 'lapsed', 'opened', 'purged', 'reports', 'telegram'])
+      assert.deepEqual(Object.keys(await json(run)).sort(), ['feedback', 'holds', 'lapsed', 'opened', 'purged', 'reports', 'telegram'])
       assert.equal((await json(await fetch(`${edge.base}/health`))).reservations.sweep, 'scheduled')
       assert.ok(!edge.logs.join('\n').includes(secret))
     } finally {

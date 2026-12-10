@@ -3,6 +3,7 @@
 
 import { randomBytes } from 'node:crypto'
 
+import type { FeedbackConfig } from './feedback.ts'
 import { isWalletAddress } from './solana-identity.ts'
 
 export interface EdgeConfig {
@@ -100,6 +101,8 @@ export interface EdgeConfig {
   }
   /** The bot that sends the one message about a wave (README "Telegram"). Without a token it is off. */
   telegram: TelegramConfig
+  /** The owner's feedback bot (README "Feedback"): in-app feedback goes there. Without both it is off. */
+  feedback: FeedbackConfig
   /** The shared secret the scheduler sends to `/cron/sweep`; without it the route does not exist. */
   cron: { secret: string | null }
   /** The operator panel (README «Operator panel»): read-only figures for the wallets listed here. */
@@ -212,7 +215,12 @@ function readSecret(name: string, value: string | undefined, pattern: RegExp, fo
 }
 
 function readTelegram(env: NodeJS.ProcessEnv): TelegramConfig {
-  const token = readSecret('TELEGRAM_BOT_TOKEN', env.TELEGRAM_BOT_TOKEN, /^\d{5,16}:[A-Za-z0-9_-]{30,64}$/, 'the token BotFather gave')
+  const token = readSecret(
+    'TELEGRAM_BOT_TOKEN',
+    env.TELEGRAM_BOT_TOKEN,
+    /^\d{5,16}:[A-Za-z0-9_-]{30,64}$/,
+    'the token BotFather gave',
+  )
   const webhookSecret = readSecret(
     'TELEGRAM_WEBHOOK_SECRET',
     env.TELEGRAM_WEBHOOK_SECRET,
@@ -235,6 +243,41 @@ function readTelegram(env: NodeJS.ProcessEnv): TelegramConfig {
   }
 }
 
+/**
+ * The owner's feedback bot: its token and his chat with it. Unlike the reservation bot, one without the
+ * other does not stop Edge: feedback stays off and `/health` says the setup is incomplete, so a deploy
+ * between setting the two leaves every other route working.
+ */
+/**
+ * The owner's feedback bot and his chat with it. The bot is a bot of its own when
+ * TELEGRAM_FEEDBACK_BOT_TOKEN is set, or else the name bot of TELEGRAM_BOT_TOKEN: either way the
+ * messages go only to the chat of TELEGRAM_FEEDBACK_CHAT_ID, so feedback is on once that chat is set.
+ */
+function readFeedback(env: NodeJS.ProcessEnv, nameBotToken: string | null): FeedbackConfig {
+  const ownToken = readSecret(
+    'TELEGRAM_FEEDBACK_BOT_TOKEN',
+    env.TELEGRAM_FEEDBACK_BOT_TOKEN,
+    /^\d{5,16}:[A-Za-z0-9_-]{30,64}$/,
+    'the token BotFather gave',
+  )
+  const token = ownToken ?? nameBotToken
+  const chatId = readSecret(
+    'TELEGRAM_FEEDBACK_CHAT_ID',
+    env.TELEGRAM_FEEDBACK_CHAT_ID,
+    /^-?[1-9][0-9]{0,19}$/,
+    'a chat id',
+  )
+  const both = token !== null && chatId !== null
+  return {
+    apiBase: readUpstream('TELEGRAM_API_URL', env.TELEGRAM_API_URL, 'https://api.telegram.org').replace(/\/+$/, ''),
+    chatId: both ? chatId : null,
+    // A bot of its own without the chat, or the chat without any bot. The name bot alone is not a half:
+    // it has its own work, and feedback is simply off until the chat is set.
+    incomplete: (ownToken !== null && chatId === null) || (chatId !== null && token === null),
+    token: both ? token : null,
+  }
+}
+
 /** The operator panel's wallets: base58 addresses of 32 bytes. An error names the variable, never a value. */
 function readAdminWallets(value: string | undefined): ReadonlySet<string> {
   const wallets = (value ?? '')
@@ -249,17 +292,29 @@ function readAdminWallets(value: string | undefined): ReadonlySet<string> {
 
 /** All three or none: a token without its project, or the reverse, is a mistake that stops the start. */
 function readAnalytics(env: NodeJS.ProcessEnv): AnalyticsAccess | null {
-  const token = readSecret('VERCEL_ANALYTICS_TOKEN', env.VERCEL_ANALYTICS_TOKEN, /^[A-Za-z0-9_.-]{16,512}$/, 'a Vercel access token')
+  const token = readSecret(
+    'VERCEL_ANALYTICS_TOKEN',
+    env.VERCEL_ANALYTICS_TOKEN,
+    /^[A-Za-z0-9_.-]{16,512}$/,
+    'a Vercel access token',
+  )
   const projectId = readSecret(
     'VERCEL_ANALYTICS_PROJECT_ID',
     env.VERCEL_ANALYTICS_PROJECT_ID,
     /^prj_[A-Za-z0-9]{8,64}$/,
     'a project id such as prj_…',
   )
-  const teamId = readSecret('VERCEL_ANALYTICS_TEAM_ID', env.VERCEL_ANALYTICS_TEAM_ID, /^team_[A-Za-z0-9]{8,64}$/, 'a team id such as team_…')
+  const teamId = readSecret(
+    'VERCEL_ANALYTICS_TEAM_ID',
+    env.VERCEL_ANALYTICS_TEAM_ID,
+    /^team_[A-Za-z0-9]{8,64}$/,
+    'a team id such as team_…',
+  )
   if (token && projectId && teamId) return { token, projectId, teamId }
   if (token || projectId || teamId) {
-    throw new Error('VERCEL_ANALYTICS_TOKEN, VERCEL_ANALYTICS_PROJECT_ID and VERCEL_ANALYTICS_TEAM_ID go together: all three or none')
+    throw new Error(
+      'VERCEL_ANALYTICS_TOKEN, VERCEL_ANALYTICS_PROJECT_ID and VERCEL_ANALYTICS_TEAM_ID go together: all three or none',
+    )
   }
   return null
 }
@@ -268,13 +323,19 @@ function readInteger(name: string, value: string | undefined, fallback: number, 
   const raw = value?.trim()
   if (!raw) return fallback
   const number = /^[0-9]{1,15}$/.test(raw) ? Number(raw) : Number.NaN
-  if (!Number.isInteger(number) || number < min || number > max) throw new Error(`${name} must be an integer ${min}–${max}`)
+  if (!Number.isInteger(number) || number < min || number > max)
+    throw new Error(`${name} must be an integer ${min}–${max}`)
   return number
 }
 
 function readOrigins(value: string | undefined): ReadonlySet<string> {
   const raw = value?.trim()
-  const origins = raw ? raw.split(',').map((origin) => origin.trim()).filter(Boolean) : [...DEFAULT_CORS_ORIGINS]
+  const origins = raw
+    ? raw
+        .split(',')
+        .map((origin) => origin.trim())
+        .filter(Boolean)
+    : [...DEFAULT_CORS_ORIGINS]
   for (const origin of origins) {
     let url: URL
     try {
@@ -296,7 +357,8 @@ function readPasskeyOrigins(value: string | undefined): string[] {
   for (const origin of origins) {
     const app = /^android:apk-key-hash:[A-Za-z0-9_-]{43}$/.test(origin)
     const site = /^https:\/\/[a-z0-9.-]+(:\d+)?$/.test(origin) || /^http:\/\/localhost(:\d+)?$/.test(origin)
-    if (!app && !site) throw new Error('PASSKEY_ORIGINS: https origins, http://localhost:<port> or android:apk-key-hash:<hash>')
+    if (!app && !site)
+      throw new Error('PASSKEY_ORIGINS: https origins, http://localhost:<port> or android:apk-key-hash:<hash>')
   }
   return origins
 }
@@ -320,7 +382,8 @@ function readSwitch(name: string, value: string | undefined, fallback: boolean):
 }
 
 /** An ISO time with its zone, such as 2027-01-31T00:00:00Z or 2027-01-31T02:00+02:00. */
-const ISO_TIME = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,3})?)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/
+const ISO_TIME =
+  /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,3})?)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/
 
 /**
  * A moment given as an ISO time with its zone; empty is null. Date.parse alone also reads "12" as
@@ -360,6 +423,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): EdgeConfig {
   }
   const databaseUrl = env.NAMES_DATABASE_URL?.trim() || undefined
   const dflowKey = env.DFLOW_API_KEY?.trim() || undefined
+  const telegram = readTelegram(env)
   if (production && !databaseUrl) {
     throw new Error('NAMES_DATABASE_URL is required in production: names must outlive an instance')
   }
@@ -436,7 +500,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): EdgeConfig {
         rampStep: readInteger('POW_RAMP_STEP', env.POW_RAMP_STEP, 5000, 1, 10_000_000),
       },
     },
-    telegram: readTelegram(env),
+    telegram,
+    feedback: readFeedback(env, telegram.token),
     cron: {
       secret: readSecret('CRON_SECRET', env.CRON_SECRET, /^[!-~]{16,256}$/, '16–256 printable characters'),
     },

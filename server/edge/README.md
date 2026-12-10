@@ -10,6 +10,13 @@ This file is the contract. A route is described here before it is built, and the
 
 One line per change, newest first.
 
+- 2026-12-10 · v0.3.6 · In-app feedback (see «Feedback»): `POST /feedback` forwards what the person wrote,
+  the screenshots they picked and four facts about the phone, all signed by the device key, to the
+  owner's Telegram bot, and keeps none of it: only counters per UTC day (`edge.feedback_counts`, an
+  account under a keyed hash). Screenshots lose every metadata segment on the way. The @name goes only
+  with the person's tick, read from the signing key. `GET /cron/sweep` gains a fourth part that deletes
+  the counters of days that are over; `/health` gains `feedback: { store, telegram }`. Needs
+  `sql/2026-12-10-feedback-counters.sql`.
 - 2026-12-09 · v0.3.5 · Account deletion and reports (see «Account deletion and reports»):
   `POST /account/delete` deletes the @name of the key that signs, its inbox binding and its bound wallet,
   and holds the name and its look-alikes from others for the term of `docs/PRIVACY.md` (`edge.name_holds`);
@@ -1178,6 +1185,64 @@ franking); the panel says so on every page. `400 invalid_cursor`, `400 invalid_l
 | `POST /inbox/bind`, `POST /names/inbox` | The account's messaging inbox and the yes-or-no check of it (see «@name ↔ inbox») |
 | `POST /auth/messaging-token`, `GET /.well-known/jwks.json` | Messaging-server tokens for accounts with a @name |
 
+## Feedback
+
+A person writes from the app what does not work, what is awkward or an idea (DECISIONS P-24), with up to
+three screenshots they picked themselves, and sees on their phone exactly what goes before they send it.
+Edge forwards it to the owner's Telegram bot and keeps none of it. The bot's token and the owner's chat
+live only in Edge's environment.
+
+#### `POST /feedback`
+
+Body at most 3 MB + 32 KB: `{ "feedback", "publicKey", "nonce", "signature" }`. `feedback` is a JSON
+text, at most 3 MB in UTF-8 (`FEEDBACK_MAX_BYTES`), read strictly (an unknown field is refused):
+
+```json
+{ "v": 1, "kind": "broken | awkward | idea", "text": "<1–2000>", "images": ["<base64 JPEG>"],
+  "device": { "model": "Solana Seeker", "os": "Android 15", "app": "0.1.0 (12)", "language": "uk" },
+  "reply": false }
+```
+
+At most 3 screenshots, each a JPEG of at most 700 KB (`FEEDBACK_MAX_IMAGE_BYTES`, one budget with the
+app, which resizes and re-encodes every one). Edge keeps only the segments a picture needs (JFIF, the
+colour profile, Adobe's colour transform, the coding tables and the image data up to its end) and drops
+Exif, XMP, IPTC, comments, every other `APPn` and whatever follows the end of the image. The device
+facts have fixed forms (`model` letters, digits and `._()+,/-`, at most 64; `os` `Android|iOS|iPadOS`
+and a version; `app` a version with an optional build number; `language` a language tag). The device
+key signs the digest of the text exactly as sent:
+
+```text
+LUNKO feedback v1
+sha256: <hex SHA-256 of the feedback text, UTF-8>
+nonce: <nonce>
+```
+
+The key must hold a @name (`403 no_name`). With `"reply": true` Edge adds `Відповісти: @<name>`, the
+name it reads for the signing key itself; the app cannot name anyone. The owner gets one plain-text
+message: the kind, the text, `<model> · <os> · LUNKO <app> · <language>`, and that line. Without
+screenshots it is a `sendMessage`; with one, a `sendPhoto`; with two or three, a `sendMediaGroup`, the
+message as the caption. A message longer than a caption (1 024) goes first on its own, and the
+screenshots follow as an answer to it.
+
+Limits, per UTC day: 5 from one account, 300 from everyone together, 256 MB from everyone together.
+Counted in `edge.feedback_counts` before the forward (one row per account under `f1_<HMAC-SHA-256 of its
+key subject with AUTH_CHALLENGE_SECRET>`, one row `all`); the feedbacks of one account go one at a time.
+`201 { "received": true }` once Telegram took it, or when Telegram's answer did not come in time or was a
+server error (it may be there; never sent twice). When it surely did not get there (no connection, or a
+`4xx`: a wrong token, a gone chat), the count is given back and Edge answers `503 feedback_unavailable`
+with `retry-after: 60`. Refusals: `503 feedback_off` (the bot or the chat is not set), `400
+invalid_feedback` (with the field), `403 no_name`, `409 nonce_used`, `429 rate_limited` (5 from this
+account today), `503 feedback_busy` (everyone's day is full), the last two with `retry-after` until the
+end of the UTC day; the device proof's `400`/`401`. The log holds `feedback <sent|unsure|not_sent>
+images=<n>` only: never the text, the kind, the name, the phone, the chat or the token. The sweep deletes a
+day's counters once the next day is over.
+
+Feedback goes through the name bot of `TELEGRAM_BOT_TOKEN`, or through a bot of its own when
+`TELEGRAM_FEEDBACK_BOT_TOKEN` is set; either way only to the chat of `TELEGRAM_FEEDBACK_CHAT_ID`, the owner's
+chat with that bot (his Telegram user id, once he has pressed Start in it). For a bot of its own without a
+webhook, `npm run feedback:chat-id` finds that chat: it reads `TELEGRAM_FEEDBACK_BOT_TOKEN` or asks for the
+token without showing it, and prints only the bot's @username and the chat id.
+
 ## Configuration
 
 Environment only; `.env.example` lists every variable. Secrets never go into the repository, a log or
@@ -1203,7 +1268,8 @@ range, stops the start and names the variable; an empty one takes the default.
 | `TELEGRAM_BOT_TOKEN` | The bot's token from BotFather. Unset: the bot is off and `POST /telegram/link` answers `503 telegram_not_ready`. It goes with `TELEGRAM_WEBHOOK_SECRET`: one of the pair without the other stops the start |
 | `TELEGRAM_WEBHOOK_SECRET` | 32–256 characters `A–Z a–z 0–9 _ -`, made by the owner: Telegram sends it with every update |
 | `TELEGRAM_BOT_USERNAME` | The bot's name for the `t.me` link (default `LunkoApp_bot`); it must end in `bot` |
-| `TELEGRAM_API_URL` | The Bot API origin (default `https://api.telegram.org`; tests point it at a local fake) |
+| `TELEGRAM_FEEDBACK_CHAT_ID`, `TELEGRAM_FEEDBACK_BOT_TOKEN` | The owner's chat that feedback goes to, and optionally a bot of its own for it (see «Feedback»); without that token feedback goes through the name bot of `TELEGRAM_BOT_TOKEN`. Feedback is on once the chat and a bot are both there; a token of its own without the chat, or the chat without any bot, leaves Edge starting as usual, `POST /feedback` answering `503 feedback_off` and `/health` saying `"telegram": "incomplete"` |
+| `TELEGRAM_API_URL` | The Bot API origin of both bots (default `https://api.telegram.org`; tests point it at a local fake) |
 | `CRON_SECRET` | 16–256 characters: the scheduler's `Bearer` for `GET /cron/sweep`. Unset, the route answers `401` to everyone |
 | `EDGE_SWEEP_SCHEDULE` | Build time only (`npm run build:vercel`): the cron of `GET /cron/sweep`, default `*/5 * * * *`. A plan that runs crons once a day takes a daily one |
 | `POW_COST`, `POW_COUNTER_MAX` | Proof-of-work difficulty (defaults 5000 and 600) |
@@ -1224,8 +1290,8 @@ its client goes quiet for 10 s, so it never holds Edge's queries for long.
 
 | Folder | What |
 |---|---|
-| `sql/` | One file per change, applied in name order. `2026-12-07-name-skeletons.sql` (the look-alike form) goes in before v0.2. Applied 2026-12-08, before v0.3.3: `2026-12-08-name-reservations.sql` (the reservation tables, the founder number on `edge.names`, the Telegram chats, the spent Genesis Tokens and the wave times; `GET /cron/sweep` reads them even while reservations are off) and `2026-12-08-inbox-bindings.sql` (the inbox bindings and their spent challenges). Applied 2026-12-10, before v0.3.5: `2026-12-10-account-deletion-and-reports.sql` (`edge.name_holds`, `edge.reports`, the policy that lets Edge delete an app name while its hold exists) |
-| `sql/pending/` | Written and tested, not applied yet; empty while every change is in. A file moves into `sql/` under the date it is applied, and its undo in `sql/rollback/` takes the same name |
+| `sql/` | One file per change, applied in name order. `2026-12-07-name-skeletons.sql` (the look-alike form) goes in before v0.2. Applied 2026-12-08, before v0.3.3: `2026-12-08-name-reservations.sql` (the reservation tables, the founder number on `edge.names`, the Telegram chats, the spent Genesis Tokens and the wave times; `GET /cron/sweep` reads them even while reservations are off) and `2026-12-08-inbox-bindings.sql` (the inbox bindings and their spent challenges). Applied 2026-12-10, before v0.3.5: `2026-12-10-account-deletion-and-reports.sql` (`edge.name_holds`, `edge.reports`, the policy that lets Edge delete an app name while its hold exists); before v0.3.6: `2026-12-10-feedback-counters.sql` (`edge.feedback_counts`, the day counters of `POST /feedback`) |
+| `sql/pending/` | Written and tested, not applied yet (none now). A file moves into `sql/` under the date it is applied, and its undo in `sql/rollback/` takes the same name |
 | `sql/rollback/` | The undo of a change, run only to go back: never part of the name order |
 
 A migration goes in before the version that reads it, and the deploy is checked at once: v0.3.5 went out after
