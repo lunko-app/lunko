@@ -14,6 +14,13 @@
 // "receive". notYet never asks to pay again: a second payment is the one mistake a person cannot undo
 // here. refunded is sent only once the refund is confirmed on the chain: a fact, never a promise, with
 // no first person and no amount.
+//
+// The Ukrainian lines are written for the phone's translator into English (Google ML Kit, as the chat
+// runs it), each checked on a device. A ticker or an amount comes back changed from it (SOL as "sol",
+// 0,001 as 0.001), so the chat then translates the words before it on their own: a sentence with an
+// amount opens with a whole request and ends with the amount. Its imperative "надішли" reads as
+// "gave", so she asks with "відправ". It writes the name Mia in small letters, so the Ukrainian
+// greeting leaves her name to the chat's header.
 
 import type { MoneyAsk } from './money.ts'
 
@@ -43,7 +50,8 @@ const ukAmount = (amount: string) => amount.replace('.', ',')
 
 export const SCRIPTS: Readonly<Record<ScriptLanguage, Script>> = {
   en: {
-    hello: "Hi, I'm Mia, a Demo bot by LUNKO. This is a conversation with the LUNKO server. My replies are written in advance.",
+    hello:
+      "Hi, I'm Mia, a Demo bot by LUNKO. This is a conversation with the LUNKO server. My replies are written in advance.",
     asset: "What do you think of this coin? Let's check it first.",
     card: "Thanks for this coin's card. Let's look at the signals together.",
     request: (ask) =>
@@ -57,18 +65,18 @@ export const SCRIPTS: Readonly<Record<ScriptLanguage, Script>> = {
     offScript: 'Sorry, I can only answer from my script.',
   },
   uk: {
-    hello: 'Привіт, я Mia, Демо-бот LUNKO. Це розмова з сервером LUNKO. Мої відповіді написані заздалегідь.',
+    hello: 'Привіт! Я — Демо-бот LUNKO. Це розмова з сервером LUNKO. Мої відповіді написані заздалегідь.',
     asset: 'Що думаєш про цю монету? Давай спершу її перевіримо.',
     card: 'Дякую за картку цієї монети. Давай разом подивимося на сигнали.',
     request: (ask) =>
       ask.kind === 'practice'
-        ? `Надішли, будь ласка, ${ukAmount(ask.amount)} ${ask.currency}. Це не справжні гроші. Щойно платіж надійде, я відповім.`
-        : `Надішли, будь ласка, ${ukAmount(ask.amount)} ${ask.currency}. Гроші справжні, і я поверну їх у твій гаманець. Щойно платіж надійде, я відповім.`,
-    thanks: 'Платіж надійшов. Дякую!',
-    notYet: 'Поки не бачу грошей. Можливо, мережа перевантажена.',
+        ? `Будь ласка, відправ мені ${ukAmount(ask.amount)} ${ask.currency}. Це не справжні гроші. Я відповім, коли отримаю платіж.`
+        : `Будь ласка, відправ мені ${ukAmount(ask.amount)} ${ask.currency}. Це справжні гроші. Я поверну ці гроші на твій гаманець. Я відповім, коли отримаю платіж.`,
+    thanks: 'Платіж отримано. Дякую!',
+    notYet: 'Я ще не бачу грошей. Можливо, мережа зайнята.',
     notToMe: 'Цей платіж надіслано не мені.',
     refunded: 'Гроші повернулися у твій гаманець.',
-    offScript: 'Вибач, я відповідаю лише за сценарієм.',
+    offScript: 'Вибач, у мене є відповіді тільки зі сценарію.',
   },
 }
 
@@ -83,7 +91,12 @@ export function writesFor(reader: string | null): ScriptLanguage | null {
   return reader === 'en' ? 'uk' : 'en'
 }
 
-/** The language whose greeting `text` is; null for any other text. */
+/** Greetings she sent before the current ones: a conversation that has one keeps its language. */
+const EARLIER_HELLOS: ReadonlyMap<string, ScriptLanguage> = new Map([
+  ['Привіт, я Mia, Демо-бот LUNKO. Це розмова з сервером LUNKO. Мої відповіді написані заздалегідь.', 'uk'],
+])
+
+/** The language whose greeting `text` is, the current one or an earlier one; null for any other text. */
 export function helloLanguage(text: string): ScriptLanguage | null {
-  return LANGUAGES.find((language) => SCRIPTS[language].hello === text) ?? null
+  return LANGUAGES.find((language) => SCRIPTS[language].hello === text) ?? EARLIER_HELLOS.get(text) ?? null
 }

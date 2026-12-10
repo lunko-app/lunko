@@ -113,9 +113,12 @@ describe('the two scripts say the same', () => {
         assert.doesNotMatch(line, /(?:Mia|LUNKO|SOL|USDC|SKR)\p{L}/u, line)
         assert.doesNotMatch(line, /Міа|Мія|Лунко|ЛУНКО|СОЛ|ЮСДС|ЮЕСДІСІ/iu, line)
       }
-      assert.match(SCRIPTS[language].hello, /\bMia\b/)
       assert.equal(SCRIPTS[language].hello.match(/LUNKO/g)?.length, 2)
     }
+    // The phone's translator writes Mia in small letters: the Ukrainian greeting leaves her name to the
+    // chat's header, which shows it with "Demo bot".
+    assert.match(SCRIPTS.en.hello, /\bMia\b/)
+    assert.doesNotMatch(SCRIPTS.uk.hello, /Mia/)
     assert.ok(SCRIPTS.uk.request({ amount: '10', currency: 'SKR', kind: 'real' }).includes(' 10 SKR.'))
   })
 
@@ -131,12 +134,26 @@ describe('the two scripts say the same', () => {
     // Ukrainian writes a decimal comma.
     assert.equal(
       SCRIPTS.uk.request(PRACTICE),
-      'Надішли, будь ласка, 0,001 SOL. Це не справжні гроші. Щойно платіж надійде, я відповім.',
+      'Будь ласка, відправ мені 0,001 SOL. Це не справжні гроші. Я відповім, коли отримаю платіж.',
     )
     assert.equal(
       SCRIPTS.uk.request(REAL),
-      'Надішли, будь ласка, 0,1 USDC. Гроші справжні, і я поверну їх у твій гаманець. Щойно платіж надійде, я відповім.',
+      'Будь ласка, відправ мені 0,1 USDC. Це справжні гроші. Я поверну ці гроші на твій гаманець. Я відповім, коли отримаю платіж.',
     )
+  })
+
+  it('writes Ukrainian that the phone translator turns into plain English (each line checked on a device)', () => {
+    // On the device "надішли" came back as "gave", "Щойно платіж надійде" as "will receive", "надійшов"
+    // as "entered", "Поки не бачу" as "Until I see" and "відповідаю лише" as "responsible".
+    for (const line of linesOf(SCRIPTS.uk))
+      assert.doesNotMatch(line, /надішли|щойно|надійд|надійш|поки не|відповідаю лише/iu, line)
+    // The chat translates the words before an amount on their own: a sentence with an amount opens with
+    // a whole request and ends with the amount.
+    const asks: AskLine[] = [PRACTICE, REAL, { amount: '10', currency: 'SKR', kind: 'real' }]
+    for (const ask of asks) {
+      const first = SCRIPTS.uk.request(ask).split('. ')[0]
+      assert.equal(first, `Будь ласка, відправ мені ${ask.amount.replace('.', ',')} ${ask.currency}`)
+    }
   })
 
   it('promises no timing for money and calls no one to buy (CLAIMS.md, "Mia about money")', () => {
@@ -176,7 +193,14 @@ describe('the two scripts say the same', () => {
     assert.notEqual(SCRIPTS.en.hello, SCRIPTS.uk.hello)
     assert.equal(helloLanguage(SCRIPTS.en.hello), 'en')
     assert.equal(helloLanguage(SCRIPTS.uk.hello), 'uk')
-    for (const other of ['hi', '', SCRIPTS.en.asset, ` ${SCRIPTS.uk.hello}`]) assert.equal(helloLanguage(other), null)
+    // A conversation that began with her earlier greeting keeps its language.
+    assert.equal(
+      helloLanguage('Привіт, я Mia, Демо-бот LUNKO. Це розмова з сервером LUNKO. Мої відповіді написані заздалегідь.'),
+      'uk',
+    )
+    for (const other of ['hi', '', 'constructor', SCRIPTS.en.asset, ` ${SCRIPTS.uk.hello}`]) {
+      assert.equal(helloLanguage(other), null)
+    }
   })
 })
 
