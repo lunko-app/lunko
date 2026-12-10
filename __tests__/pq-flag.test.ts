@@ -55,9 +55,44 @@ describe('LUNKO_PQ build flag', () => {
     expect(config.resolver.sourceExts.slice(0, 2)).toEqual(['pq.tsx', 'pq.ts'])
   })
 
-  it('links the native signer only through the flag', () => {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const appConfig = require('../app.config').default as (ctx: { config: object }) => { plugins: unknown[] }
-    expect(appConfig({ config: {} }).plugins).toContain('./plugins/with-pq-flag.js')
+  it('links the native signer only through the flag, never into a project made for the store', () => {
+    expect(appConfigWith({}).plugins).toContainEqual(['./plugins/with-pq-flag.js', { storePackage: 'app.lunko' }])
+  })
+
+  it('refuses the flag in a store build when the config loads', () => {
+    expect(() => appConfigWith({ LUNKO_ANDROID_PACKAGE: 'app.lunko', LUNKO_PQ: '1' })).toThrow(
+      'LUNKO_PQ=1 cannot go into a store build',
+    )
+    expect(() => appConfigWith({ LUNKO_ANDROID_PACKAGE: ' app.lunko ', LUNKO_PQ: ' 1 ' })).toThrow('store build')
+    // The store build without the flag, and the flag with any other id, load as before.
+    expect(appConfigWith({ LUNKO_ANDROID_PACKAGE: 'app.lunko' }).android.package).toBe('app.lunko')
+    expect(appConfigWith({ LUNKO_ANDROID_PACKAGE: 'app.lunko', LUNKO_PQ: '0' }).android.package).toBe('app.lunko')
+    expect(appConfigWith({ LUNKO_PQ: '1' }).android.package).toBe('app.lunko.dev')
+    expect(appConfigWith({ LUNKO_ANDROID_PACKAGE: 'app.lunko.preview', LUNKO_PQ: '1' }).android.package).toBe(
+      'app.lunko.preview',
+    )
   })
 })
+
+type Env = { LUNKO_ANDROID_PACKAGE?: string; LUNKO_PQ?: string }
+type LoadedConfig = { android: { package: string }; plugins: unknown[] }
+
+/** app.config.ts as Expo loads it, with these two variables set and every other one as it was. */
+function appConfigWith(env: Env): LoadedConfig {
+  const names = ['LUNKO_ANDROID_PACKAGE', 'LUNKO_PQ'] as const
+  const before = names.map((name) => process.env[name])
+  for (const name of names) {
+    if (env[name] === undefined) delete process.env[name]
+    else process.env[name] = env[name]
+  }
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const appConfig = require('../app.config').default as (ctx: { config: object }) => LoadedConfig
+    return appConfig({ config: {} })
+  } finally {
+    names.forEach((name, i) => {
+      if (before[i] === undefined) delete process.env[name]
+      else process.env[name] = before[i]
+    })
+  }
+}

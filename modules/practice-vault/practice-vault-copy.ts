@@ -61,6 +61,8 @@ export interface PracticeVaultCopy {
     noSigner: string
     tooEarly: string
   }
+  /** The (i) beside the wallet's refusal. `Devnet` is the wallet's own menu item, and stands only here (C-132). */
+  networkHint: { title: string; body: string }
 }
 
 const EN: PracticeVaultCopy = {
@@ -153,6 +155,10 @@ const EN: PracticeVaultCopy = {
     noSigner: 'This phone cannot make the key',
     tooEarly: 'A few more seconds. Try again',
   },
+  networkHint: {
+    title: 'Wallet on another network?',
+    body: 'The vault works with practice money. If your wallet said the network doesn’t match, open Settings → Network → Devnet in the wallet and try again. When you’re done, switch the wallet back to its main network there.',
+  },
 }
 
 const UK: PracticeVaultCopy = {
@@ -244,6 +250,10 @@ const UK: PracticeVaultCopy = {
     otherWallet: 'Цей сейф належить іншому гаманцю. Під’єднай той, яким його створено',
     noSigner: 'Цей телефон не може створити ключ',
     tooEarly: 'Ще кілька секунд. Спробуй ще раз',
+  },
+  networkHint: {
+    title: 'Гаманець в іншій мережі?',
+    body: 'Сейф працює з Тренувальними грошима. Якщо гаманець написав «Невідповідність мережі», відкрий у ньому Налаштування → Мережа → Devnet і спробуй ще раз. Коли закінчиш, поверни там основну мережу.',
   },
 }
 

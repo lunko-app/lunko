@@ -2,27 +2,36 @@
 // LUNKO_PQ=1: without the flag the build excludes the module from Expo autolinking, so the APK carries
 // neither its code nor its signing library. Gradle reads the flag when it runs, as Metro does for the bundle
 // (metro.config.js), so one environment variable decides both halves of a build.
+//
+// A store build never carries the module. app.config.ts refuses LUNKO_PQ=1 with the store's application id,
+// and a native project made for that id (the `storePackage` prop) excludes the module for good: its Gradle
+// run stops if the flag is set later, after prebuild, when app.config.ts no longer runs.
 const { withSettingsGradle } = require('expo/config-plugins')
 
 const MARKER = '// lunko: LUNKO_PQ flag'
 const LINE = `${MARKER}
 expoAutolinking.exclude = System.getenv('LUNKO_PQ')?.trim() == '1' ? [] : ['practice-vault']
 `
-/** A line this plugin wrote before, under any marker of ours: it is replaced, never doubled. */
-const WRITTEN = /\n\/\/ lunko: [^\n]*flag\nexpoAutolinking\.exclude = [^\n]*\n/
+const STORE_LINES = `${MARKER}
+if (System.getenv('LUNKO_PQ')?.trim() == '1') throw new GradleException('LUNKO_PQ=1 cannot go into a store build')
+expoAutolinking.exclude = ['practice-vault']
+`
+/** Lines this plugin wrote before, under any marker of ours: they are replaced, never doubled. */
+const WRITTEN = /\n\/\/ lunko: [^\n]*flag\n(?:if \(System\.getenv[^\n]*\n)?expoAutolinking\.exclude = [^\n]*\n/
 
-/** Puts the exclusion right after the plugins block, before autolinking runs. */
-function addExclusion(contents) {
+/** Puts the exclusion right after the plugins block, before autolinking runs; for good in a store project. */
+function addExclusion(contents, store = false) {
   const clean = contents.replace(WRITTEN, '')
   const plugins = /plugins\s*\{[^}]*id\("expo-autolinking-settings"\)[^}]*\}\n/
   if (!plugins.test(clean))
     throw new Error('with-pq-flag: settings.gradle has no expo-autolinking-settings plugins block')
-  return clean.replace(plugins, (block) => `${block}\n${LINE}`)
+  return clean.replace(plugins, (block) => `${block}\n${store ? STORE_LINES : LINE}`)
 }
 
-module.exports = function withPqFlag(config) {
+module.exports = function withPqFlag(config, { storePackage } = {}) {
+  const store = Boolean(storePackage) && config.android?.package === storePackage
   return withSettingsGradle(config, (mod) => {
-    mod.modResults.contents = addExclusion(mod.modResults.contents)
+    mod.modResults.contents = addExclusion(mod.modResults.contents, store)
     return mod
   })
 }

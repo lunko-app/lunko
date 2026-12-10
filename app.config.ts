@@ -21,19 +21,25 @@ import type { ConfigContext, ExpoConfig } from 'expo/config'
 // LUNKO_MIA_INBOX       inbox id of Mia, the demo contact. Defaults to Mia on our hosted
 //                       server; a local Mia (server/xmtp: npm run mia) prints her own.
 // LUNKO_ANDROID_PACKAGE application id. Development builds use the `.dev` id so that they
-//                       can sit next to a release build on the same phone.
+//                       can sit next to a release build on the same phone. `app.lunko` is the id
+//                       of a build for a store: every store build carries it.
 // LUNKO_DEVICE_TOOLS    `0` makes a build for people: its bundle carries no device check screens
 //                       (Tools tab, network settings) and no developer mode (metro.config.js).
 //                       By default a build carries them behind developer mode, off until seven
 //                       quick taps on the version line in Settings.
 // LUNKO_PQ             `1` adds the optional module in modules/practice-vault: its screens, words
 //                       and native signer. Off by default: a build without it carries none of them
-//                       (metro.config.js, plugins/with-pq-flag.js).
+//                       (metro.config.js, plugins/with-pq-flag.js). Never in a store build: this
+//                       file refuses it with the store's id, and the native project made for that
+//                       id stops a Gradle run that has it.
 // LUNKO_LOCAL_CLEARTEXT `1` lets a release build reach Edge and the messaging server on a
 //                       computer over `adb reverse` (plain HTTP to localhost only; see
 //                       plugins/with-local-cleartext.js). Never for a build that leaves our hands.
 const DEFAULT_IDENTITY_URI = 'https://lunko.app'
 const DEVICE_TOOLS = process.env.LUNKO_DEVICE_TOOLS?.trim() !== '0'
+const DEVELOPMENT_PACKAGE = 'app.lunko.dev'
+/** The application id of a build for a store (dApp Store, Google Play), the same for good. */
+const STORE_PACKAGE = 'app.lunko'
 
 // Our hosted servers: a build without settings works against them out of the box.
 const HOSTED_EDGE_URL = 'https://lunko-edge.vercel.app'
@@ -47,6 +53,17 @@ function readIdentityUri(): string {
     throw new Error(`LUNKO_IDENTITY_URI must use https, got "${url.protocol}"`)
   }
   return url.origin
+}
+
+function readAndroidPackage(): string {
+  const value = process.env.LUNKO_ANDROID_PACKAGE?.trim() || DEVELOPMENT_PACKAGE
+  if (value === STORE_PACKAGE && process.env.LUNKO_PQ?.trim() === '1') {
+    throw new Error(
+      `LUNKO_PQ=1 cannot go into a store build: ${STORE_PACKAGE} is the store's application id. ` +
+        `Build the optional module with ${DEVELOPMENT_PACKAGE}.`,
+    )
+  }
+  return value
 }
 
 function readEdgeUrl(): string {
@@ -90,7 +107,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       ...(config.android?.blockedPermissions ?? []),
       ...(DEVICE_TOOLS ? [] : ['android.permission.RECORD_AUDIO']),
     ],
-    package: process.env.LUNKO_ANDROID_PACKAGE?.trim() || 'app.lunko.dev',
+    package: readAndroidPackage(),
     versionCode: 1,
   },
   extra: {
@@ -139,8 +156,9 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
         ]
       : []),
     './plugins/with-cmake-object-path-max.js',
-    // The optional module's native signer is linked only with LUNKO_PQ=1, read when Gradle runs.
-    './plugins/with-pq-flag.js',
+    // The optional module's native signer is linked only with LUNKO_PQ=1, read when Gradle runs; never
+    // into a native project made for the store's id.
+    ['./plugins/with-pq-flag.js', { storePackage: STORE_PACKAGE }],
     // R8 in release builds, with keep rules for Mobile Wallet Adapter and the messaging bridge.
     './plugins/with-release-rules.js',
     // The wallet may take three minutes, not the adapter's 90 seconds (A-06).

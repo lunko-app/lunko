@@ -24,13 +24,13 @@ import { findVectorAccount } from '../data-access/vector'
 import {
   type ChainState,
   estimateCharge,
-  NETWORK_FEE,
   nextVaultPlace,
-  NotConfirmed,
   readChain,
   sendWithWallet,
-  WalletDidNotSend,
+  type VaultTransaction,
 } from '../data-access/vault-chain'
+import { COMPUTE_UNITS, fromWallet, networkFee } from '../data-access/vault-fees'
+import { problemOf, type VaultProblem, withNetworkHint } from '../data-access/vault-problem'
 import {
   createVault,
   executePayout,
@@ -41,22 +41,18 @@ import {
   VECTOR_PROGRAM,
   walletApproval,
 } from '../data-access/vault-instructions'
-import { solString, type Step, stepOf } from '../data-access/vault-steps'
+import { LISTED_STEPS, roundOf, solString, type Step, stepOf } from '../data-access/vault-steps'
 import { loadVaultRecord, saveVaultRecord, type VaultRecord } from '../data-access/vault-store'
 import { PRACTICE_VAULT_COPY } from '../practice-vault-copy'
 import { VaultHeader } from './practice-vault-header'
 import { PracticeVaultReview, type ReviewFact } from './practice-vault-review'
-import { PracticeVaultSteps, type StepMark } from './practice-vault-steps'
+import { PracticeVaultSteps } from './practice-vault-steps'
 
 interface Pending {
   facts: ReviewFact[]
   note?: string
   run: () => Promise<void>
 }
-
-/** The steps the screen lists, in order; connecting a wallet and topping the vault up are not among them. */
-const ORDER = ['create', 'request', 'wallet', 'key', 'wait', 'payout'] as const satisfies readonly Step[]
-const LISTED: readonly Step[] = ORDER
 
 export function PracticeVaultScreen() {
   const copy = useCopy(PRACTICE_VAULT_COPY)
@@ -68,7 +64,7 @@ export function PracticeVaultScreen() {
   const { client, cluster } = useAppCluster()
   const [record, setRecord] = useState<VaultRecord | null>(() => loadVaultRecord())
   const [stage, setStage] = useState<string | null>(null)
-  const [problem, setProblem] = useState<string | null>(null)
+  const [problem, setProblem] = useState<VaultProblem | null>(null)
   const [pending, setPending] = useState<Pending | null>(null)
   const [now, setNow] = useState(() => Date.now() / 1000)
   const walletAddress = wallet.account?.address as Address | undefined
@@ -95,7 +91,7 @@ export function PracticeVaultScreen() {
   const clusterNow = now + (chain?.clockOffset ?? 0)
   const step: Step = walletAddress ? stepOf(record, chain, clusterNow) : 'connect'
   const request = chain?.vault?.request ?? null
-  const paidOut = request?.status === 'Executed' && (step === 'request' || step === 'deposit')
+  const round = roundOf(step, request?.status ?? null)
   const sol = (lamports: bigint) => `${formatTokenAmount(solString(lamports), lang)} SOL`
   const requested =
     record?.requested && request && BigInt(record.requested.index) === request.index
@@ -104,22 +100,6 @@ export function PracticeVaultScreen() {
   const waitLeft = request?.approvedAt
     ? Math.max(0, Math.ceil(Number(request.approvedAt) + (chain?.vault?.timeLock ?? 0) - clusterNow))
     : 0
-
-  function markOf(s: Step): StepMark {
-    if (paidOut || step === 'request' || step === 'deposit') return s === 'create' || paidOut ? 'done' : 'later'
-    const at = LISTED.indexOf(step)
-    const here = LISTED.indexOf(s)
-    return here < at ? 'done' : here === at ? 'now' : 'later'
-  }
-
-  function problemOf(error: unknown): string {
-    if (error instanceof WalletDidNotSend) return copy.problem.wallet
-    if (error instanceof NotConfirmed) return copy.problem.notConfirmed
-    const message = error instanceof Error ? error.message : String(error)
-    if (/TimeLockNotReleased/.test(message)) return copy.problem.tooEarly
-    if (/insufficient/i.test(message)) return copy.problem.notEnough
-    return copy.problem.generic
-  }
 
   /** Runs one step: never twice at once, the chain read again after it whatever happened. */
   async function attempt(work: () => Promise<void>) {
@@ -135,7 +115,8 @@ export function PracticeVaultScreen() {
     }
   }
 
-  function facts(what: string, extra: ReviewFact[], charge: bigint | null): ReviewFact[] {
+  /** The review's lines. The fee is the one the transaction itself sets (vault-fees.ts), so it is exact. */
+  function facts(what: string, extra: ReviewFact[], charge: bigint | null, units: number): ReviewFact[] {
     return [
       { label: copy.review.what, value: what },
       ...extra,
@@ -144,23 +125,17 @@ export function PracticeVaultScreen() {
         label: copy.review.fromWallet,
         value: charge === null ? copy.review.walletShows : sol(charge),
       },
-      { label: copy.review.networkFee, value: sol(NETWORK_FEE) },
+      { label: copy.review.networkFee, value: sol(networkFee(units)) },
       { label: copy.review.network, value: copy.review.networkValue },
     ]
   }
 
-  async function review(
-    built: { v1: boolean; instructions: Parameters<typeof estimateCharge>[2]['instructions'] },
-    what: string,
-    extra: ReviewFact[],
-    after?: () => void,
-    note?: string,
-  ) {
+  async function review(built: VaultTransaction, what: string, extra: ReviewFact[], after?: () => void, note?: string) {
     if (!walletAddress) return
-    const charge = await estimateCharge(client, walletAddress, built)
+    const charge = fromWallet(await estimateCharge(client, walletAddress, built), networkFee(built.units))
     if (charge !== null && chain && chain.walletLamports < charge) throw new Error('insufficient practice money')
     setPending({
-      facts: facts(what, extra, charge),
+      facts: facts(what, extra, charge, built.units),
       note,
       run: async () => {
         setStage(copy.stage.signing)
@@ -202,7 +177,7 @@ export function PracticeVaultScreen() {
         ...place,
       })
       await review(
-        { instructions, v1: true },
+        { instructions, units: COMPUTE_UNITS.create, v1: true },
         copy.whatIs.create,
         [
           { label: copy.review.amount, value: sol(VAULT_DEPOSIT) },
@@ -218,7 +193,11 @@ export function PracticeVaultScreen() {
     deposit: async () => {
       if (!walletAddress || !record?.vault) return
       await review(
-        { instructions: [systemTransfer(walletAddress, record.vault, VAULT_DEPOSIT)], v1: false },
+        {
+          instructions: [systemTransfer(walletAddress, record.vault, VAULT_DEPOSIT)],
+          units: COMPUTE_UNITS.deposit,
+          v1: false,
+        },
         copy.whatIs.deposit,
         [
           { label: copy.review.amount, value: sol(VAULT_DEPOSIT) },
@@ -244,7 +223,7 @@ export function PracticeVaultScreen() {
         wallet: walletAddress,
       })
       await review(
-        { instructions, v1: false },
+        { instructions, units: COMPUTE_UNITS.request, v1: false },
         copy.whatIs.request,
         [
           { label: copy.review.amount, value: sol(lamports) },
@@ -261,7 +240,11 @@ export function PracticeVaultScreen() {
       if (!walletAddress || !record?.settings || !request) return
       const proposal = await S.proposalAddress(record.settings, request.index)
       await review(
-        { instructions: walletApproval(record.settings, walletAddress, proposal), v1: false },
+        {
+          instructions: walletApproval(record.settings, walletAddress, proposal),
+          units: COMPUTE_UNITS.wallet,
+          v1: false,
+        },
         copy.whatIs.wallet,
         [],
       )
@@ -273,10 +256,12 @@ export function PracticeVaultScreen() {
       const proposal = await S.proposalAddress(settings, request.index)
       // The phone's key signs only after the check: the review comes first, then the signature, then the wallet.
       setPending({
+        // The key's approval makes no account: it takes only its fee from the wallet.
         facts: facts(
           copy.whatIs.key,
           requested === null ? [] : [{ label: copy.review.amount, value: sol(requested) }],
-          NETWORK_FEE,
+          networkFee(COMPUTE_UNITS.key),
+          COMPUTE_UNITS.key,
         ),
         note: copy.review.keyNote,
         run: async () => {
@@ -290,7 +275,11 @@ export function PracticeVaultScreen() {
             wallet: walletAddress,
           })
           setStage(copy.stage.signing)
-          await sendWithWallet(client, walletAddress, wallet.getTransactionSigner, { instructions, v1: true })
+          await sendWithWallet(client, walletAddress, wallet.getTransactionSigner, {
+            instructions,
+            units: COMPUTE_UNITS.key,
+            v1: true,
+          })
         },
       })
     },
@@ -308,7 +297,7 @@ export function PracticeVaultScreen() {
         vault: record.vault,
         wallet: walletAddress,
       })
-      await review({ instructions, v1: false }, copy.whatIs.payout, [
+      await review({ instructions, units: COMPUTE_UNITS.payout, v1: false }, copy.whatIs.payout, [
         ...(requested === null ? [] : [{ label: copy.review.amount, value: sol(requested) }]),
         { label: copy.review.to, value: copy.review.toWallet },
       ])
@@ -330,7 +319,11 @@ export function PracticeVaultScreen() {
     ? copy.problem.network
     : otherWallet
       ? copy.problem.otherWallet
-      : (problem ?? connection.problem)
+      : problem
+        ? copy.problem[problem]
+        : connection.problem
+  // The wallet's refusal may be its other network: one tap says where to switch it (B-09, C-132).
+  const networkHint = practice && !otherWallet && withNetworkHint(problem)
 
   function press() {
     if (step === 'connect') return void connection.connect()
@@ -364,15 +357,15 @@ export function PracticeVaultScreen() {
       ) : null}
 
       <PracticeVaultSteps
-        lines={ORDER.map((s) => {
-          const mark = markOf(s)
+        lines={LISTED_STEPS.map((s) => {
+          const mark = round.marks[s]
           const icon: IconName = s === 'wait' ? 'timer' : s === 'key' ? 'key' : 'signature'
           const status = mark === 'done' ? copy.done : mark === 'now' ? copy.now : copy.later
           return { icon, id: s, mark, status, title: copy.steps[s] }
         })}
       />
 
-      {paidOut ? (
+      {round.paidOut ? (
         <Txt align="center" tone="secondary" variant="callout">
           {copy.paidOut}
         </Txt>
@@ -383,9 +376,12 @@ export function PracticeVaultScreen() {
         </Txt>
       ) : null}
       {shownProblem ? (
-        <Txt align="center" color={palette.danger} variant="footnote">
-          {shownProblem}
-        </Txt>
+        <View style={styles.problem}>
+          <Txt align="center" color={palette.danger} style={styles.shrink} variant="footnote">
+            {shownProblem}
+          </Txt>
+          {networkHint ? <InfoButton body={copy.networkHint.body} title={copy.networkHint.title} /> : null}
+        </View>
       ) : null}
 
       {/* Connecting a wallet looks and reads as it does in Money; the steps that sign are money buttons. */}
@@ -428,4 +424,6 @@ const styles = StyleSheet.create({
   lead: { alignItems: 'flex-start', flexDirection: 'row', gap: space[2] },
   leadCard: { gap: space[2] },
   list: { paddingHorizontal: space[4], paddingVertical: space[1] },
+  problem: { alignItems: 'center', flexDirection: 'row', gap: space[2], justifyContent: 'center' },
+  shrink: { flexShrink: 1 },
 })

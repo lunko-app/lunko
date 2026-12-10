@@ -5,7 +5,7 @@ import { space, usePalette } from '@/ui/look'
 import { Card } from '@/ui/surface'
 import { Txt } from '@/ui/text'
 
-export type StepMark = 'done' | 'now' | 'later'
+import type { StepMark } from '../data-access/vault-steps'
 
 export interface VaultStepLine {
   icon: IconName

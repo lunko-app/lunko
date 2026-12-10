@@ -9,11 +9,9 @@ import {
   getBase64EncodedWireTransaction,
   getBase64Encoder,
   pipe,
-  setTransactionMessageComputeUnitLimit,
   setTransactionMessageFeePayer,
   setTransactionMessageFeePayerSigner,
   setTransactionMessageLifetimeUsingBlockhash,
-  setTransactionMessageLoadedAccountsDataSizeLimit,
   signAndSendTransactionMessageWithSigners,
   type TransactionSendingSigner,
 } from '@solana/kit'
@@ -22,14 +20,13 @@ import { waitForConfirmation } from '@/features/chats/util/practice-receipt'
 import type { SolanaClient } from '@/features/cluster/data-access/create-solana-client'
 
 import * as S from './squads'
+import { withBudget } from './vault-fees'
 import * as V from './vector'
 
 // The practice vault on the chain: reading its state and sending what the wallet signs. The wallet
 // pays every fee and signs every transaction; the app never holds a wallet key.
 
 const CLOCK = address('SysvarC1ock11111111111111111111111111111111')
-/** What one signature costs on Solana without a priority fee. */
-export const NETWORK_FEE = 5_000n
 
 export interface VaultPlace {
   wallet: Address
@@ -125,21 +122,12 @@ export async function nextVaultPlace(client: SolanaClient) {
   return { programConfig, treasury: config.treasury, settings, vault: await S.vaultAddress(settings) }
 }
 
-type Built = { v1: boolean; instructions: V.Ix[] }
+/** One vault transaction: its instructions, its format and the compute units it may use (vault-fees.ts). */
+export type VaultTransaction = { v1: boolean; instructions: V.Ix[]; units: number }
 
 async function lifetime(client: SolanaClient) {
   const { context, value } = await client.rpc.getLatestBlockhash({ commitment: 'confirmed' }).send()
   return { slot: context.slot, blockhash: value }
-}
-
-function withLimits<T extends Parameters<typeof setTransactionMessageComputeUnitLimit>[1]>(message: T, v1: boolean): T {
-  if (!v1) return message
-  // A v1 message carries its own limits; one left out would be zero.
-  return pipe(
-    message,
-    (m) => setTransactionMessageComputeUnitLimit(1_400_000, m),
-    (m) => setTransactionMessageLoadedAccountsDataSizeLimit(64 * 1024 * 1024, m),
-  ) as T
 }
 
 /**
@@ -149,11 +137,11 @@ function withLimits<T extends Parameters<typeof setTransactionMessageComputeUnit
 export async function estimateCharge(
   client: SolanaClient,
   wallet: Address,
-  { v1, instructions }: Built,
+  { v1, instructions, units }: VaultTransaction,
 ): Promise<bigint | null> {
   try {
     const { blockhash } = await lifetime(client)
-    const message = withLimits(
+    const message = withBudget(
       pipe(
         createTransactionMessage({ version: v1 ? 1 : 0 }),
         (m) => setTransactionMessageFeePayer(wallet, m),
@@ -161,6 +149,7 @@ export async function estimateCharge(
         (m) => appendTransactionMessageInstructions(instructions, m),
       ),
       v1,
+      units,
     )
     const wire = getBase64EncodedWireTransaction(compileTransaction(message))
     const [{ value: before }, { value: sim }] = await Promise.all([
@@ -191,11 +180,11 @@ export async function sendWithWallet(
   client: SolanaClient,
   wallet: Address,
   getTransactionSigner: (address: Address, minContextSlot: bigint) => TransactionSendingSigner,
-  { v1, instructions }: Built,
+  { v1, instructions, units }: VaultTransaction,
 ): Promise<string> {
   const { slot, blockhash } = await lifetime(client)
   const signer = getTransactionSigner(wallet, slot)
-  const message = withLimits(
+  const message = withBudget(
     pipe(
       createTransactionMessage({ version: v1 ? 1 : 0 }),
       (m) => setTransactionMessageFeePayerSigner(signer, m),
@@ -203,6 +192,7 @@ export async function sendWithWallet(
       (m) => appendTransactionMessageInstructions(instructions, m),
     ),
     v1,
+    units,
   )
   assertIsTransactionMessageWithSingleSendingSigner(message)
   let signature: string
