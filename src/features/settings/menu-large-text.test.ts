@@ -3,6 +3,7 @@ import { readFileSync } from 'fs'
 import { join } from 'path'
 
 import { INVITE_COPY } from '@/features/chats/invite-copy'
+import { FEEDBACK_COPY } from '@/features/feedback/feedback-copy'
 import { FEATURE_KEYS } from '@/features/my-lunko/util/features'
 import { SAFETY_COPY } from '@/features/safety/safety-copy'
 import { SETTINGS_COPY } from '@/features/settings/settings-copy'
@@ -167,6 +168,7 @@ interface Label {
 }
 
 function menuLabels(lang: UiLanguage): Label[] {
+  const feedback = copyIn(FEEDBACK_COPY, lang)
   const invite = copyIn(INVITE_COPY, lang)
   const settings = copyIn(SETTINGS_COPY, lang)
   const money = copyIn(MONEY_COPY, lang)
@@ -198,6 +200,8 @@ function menuLabels(lang: UiLanguage): Label[] {
     hint('practiceOnHint', money.practiceOnHint, BESIDE_TOGGLE),
     title('about', settings.about, BESIDE_CHEVRON),
     hint('aboutHint', settings.aboutHint, BESIDE_CHEVRON),
+    title('feedback', feedback.menu, BESIDE_CHEVRON),
+    hint('feedbackHint', feedback.menuHint, BESIDE_CHEVRON),
     title('blocked', safety.blocked, BESIDE_CHEVRON),
     hint('blockedHint', safety.blockedHint, BESIDE_CHEVRON),
     title('deleteAccount', safety.deleteAccount, BESIDE_CHEVRON),
@@ -311,7 +315,7 @@ describe('the Menu rows wrap instead of cutting', () => {
   it.each([
     ['features/my-lunko/ui/my-lunko-card.tsx', 1],
     ['features/cluster/ui/cluster-ui-practice-switch.tsx', 1],
-    ['features/settings/settings-feature-entry.tsx', 4],
+    ['features/settings/settings-feature-entry.tsx', 5],
   ])('%s gives each row title two lines and the line under it whole', (path, rows) => {
     const text = source(path)
     expect(count(text, /<Row\b/g)).toBe(rows)

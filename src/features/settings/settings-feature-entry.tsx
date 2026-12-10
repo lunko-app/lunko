@@ -143,7 +143,9 @@ export function SettingsFeatureEntry() {
             }
             onPress={() => router.push('/settings/feedback')}
             subtitle={feedbackCopy.menuHint}
+            subtitleLines={0}
             title={feedbackCopy.menu}
+            titleLines={2}
           />
         ) : null}
       </Card>
