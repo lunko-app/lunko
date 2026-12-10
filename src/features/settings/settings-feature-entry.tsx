@@ -4,6 +4,8 @@ import { StyleSheet, View } from 'react-native'
 
 import { useAccount } from '@/features/account/data-access/account-store'
 import { CHATS_COPY } from '@/features/chats/chats-copy'
+import { openInviteSheet } from '@/features/chats/chats-feature-invite-sheet'
+import { INVITE_COPY } from '@/features/chats/invite-copy'
 import { ClusterUiPracticeSwitch } from '@/features/cluster/ui/cluster-ui-practice-switch'
 import { DevSecretTaps, DevSettingsLinks } from '@/features/dev/dev-gate'
 import { useFeatures } from '@/features/my-lunko/data-access/features-store'
@@ -20,12 +22,13 @@ import { Row } from '@/ui/row'
 import { Card, Screen } from '@/ui/surface'
 import { Txt } from '@/ui/text'
 
-// The Menu tab (P-03, C-97): the person and their QR code, "My LUNKO", Practice money while Money is on
-// (S-15), the look and the rest of the settings.
+// The Menu tab (P-03, C-97): the person and their QR code, "Invite a friend", "My LUNKO", Practice money while
+// Money is on (S-15), the look and the rest of the settings.
 
 export function SettingsFeatureEntry() {
   const copy = useCopy(SETTINGS_COPY)
   const chatsCopy = useCopy(CHATS_COPY)
+  const inviteCopy = useCopy(INVITE_COPY)
   const safetyCopy = useCopy(SAFETY_COPY)
   const palette = usePalette()
   const router = useRouter()
@@ -53,6 +56,22 @@ export function SettingsFeatureEntry() {
             icon="qr-code"
             onPress={() => router.push('/settings/qr')}
             tinted
+          />
+        </Card>
+      ) : null}
+      {profile ? (
+        <Card padded={false} style={styles.links}>
+          {/* The first row of Menu: the same «Invite» as in Chats (T-212). */}
+          <Row
+            chevron
+            leading={
+              <View style={[styles.rowIcon, { backgroundColor: palette.accentTint }]}>
+                <Icon color={palette.accentText} name="user-plus" size={20} />
+              </View>
+            }
+            onPress={openInviteSheet}
+            subtitle={inviteCopy.inviteFriendHint}
+            title={inviteCopy.inviteFriend}
           />
         </Card>
       ) : null}

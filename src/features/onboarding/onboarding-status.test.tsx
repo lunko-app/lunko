@@ -65,6 +65,9 @@ jest.mock('@/features/chats/data-access/use-keyboard-overlap', () => ({
   useKeyboardOverlap: () => ({ onLayout: undefined, overlap: 0, ref: undefined }),
 }))
 jest.mock('@/core/config', () => ({ EDGE_URL: 'http://edge.test' }))
+// The invite that waits for sign-in (T-212) is not what these tests read: no invite waits.
+jest.mock('@nanostores/react', () => ({ useStore: (store: { get: () => unknown }) => store.get() }))
+jest.mock('@/features/chats/data-access/pending-invite', () => ({ $pendingInvite: { get: () => null } }))
 
 // react-dom ships no types here; only its markup matters.
 const { renderToStaticMarkup } = jest.requireActual<{ renderToStaticMarkup: (element: ReactElement) => string }>(

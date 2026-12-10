@@ -5,10 +5,10 @@ import { Share, StyleSheet, View } from 'react-native'
 import { useAccount } from '@/features/account/data-access/account-store'
 import { CHATS_COPY } from '@/features/chats/chats-copy'
 import { myInviteCode } from '@/features/chats/data-access/chat-directory'
-import { inviteLink } from '@/features/chats/util/invite'
+import { inviteUrl } from '@/features/chats/util/invite'
 import { openSharedMessaging } from '@/features/messaging/data-access/shared-messaging'
 import { formatError } from '@/features/wallet/util/format-error'
-import { useCopy } from '@/i18n/language'
+import { useCopy, useUiLanguage } from '@/i18n/language'
 import { Button, IconButton } from '@/ui/button'
 import { radius, space } from '@/ui/look'
 import { QrCode } from '@/ui/qr-code'
@@ -19,7 +19,8 @@ import { TOKENS } from '@/ui/tokens.generated'
 
 // My QR code and invite link (SOCIAL «Як знайти людину без номера»): my @name, my messaging inbox
 // and a code my phone made. A friend who scans it opens a chat with me at once; their phone checks
-// the name with Lunko Edge before it shows it.
+// the name with Lunko Edge before it shows it. The code holds the same web link as the invite sheet,
+// so a phone camera without LUNKO opens our page and the way to install it.
 
 const QR_SIZE = 248
 
@@ -29,6 +30,7 @@ export function ChatsFeatureMyQr() {
   const copy = useCopy(CHATS_COPY)
   const router = useRouter()
   const account = useAccount()
+  const language = useUiLanguage()
   const handle = account.status === 'ready' ? account.profile.handle : null
   const [loaded, setLoaded] = useState<Loaded>({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
@@ -38,7 +40,8 @@ export function ChatsFeatureMyQr() {
     let cancelled = false
     void Promise.all([openSharedMessaging(), myInviteCode()])
       .then(([session, code]) => {
-        if (!cancelled) setLoaded({ link: inviteLink({ code, handle, inboxId: session.inboxId }), status: 'ready' })
+        if (!cancelled)
+          setLoaded({ link: inviteUrl({ code, handle, inboxId: session.inboxId }, language), status: 'ready' })
       })
       .catch((error: unknown) => {
         // The technical reason goes to the device log only (B-09).
@@ -48,7 +51,7 @@ export function ChatsFeatureMyQr() {
     return () => {
       cancelled = true
     }
-  }, [attempt, handle])
+  }, [attempt, handle, language])
 
   return (
     <Screen
@@ -79,9 +82,6 @@ export function ChatsFeatureMyQr() {
             {`@${handle}`}
           </Txt>
         ) : null}
-        <Txt align="center" tone="secondary" variant="subhead">
-          {copy.myQrHint}
-        </Txt>
       </Card>
       {loaded.status === 'failed' ? (
         <Button

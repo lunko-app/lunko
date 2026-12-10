@@ -4,6 +4,7 @@ import { atom } from 'nanostores'
 import type { ChatSummary, MessagingSession } from '@/adapters/messaging/xmtp'
 import { MIA_INBOX, XMTP_TEST_BOT } from '@/core/config'
 import { checkInboxOf, EdgeBusyError } from '@/features/account/data-access/edge-account'
+import { forgetInvitesOnDevice } from '@/features/chats/data-access/pending-invite'
 import { type Contact, nameToCheck, needsCheck, pauseAfter, withCheck, withClaim } from '@/features/chats/util/contacts'
 import {
   codeToShow,
@@ -268,6 +269,7 @@ export async function unblockPerson(peerInboxId: string): Promise<void> {
 export async function forgetChatsOnDevice(): Promise<void> {
   await SecureStore.deleteItemAsync(CONTACTS_KEY)
   await SecureStore.deleteItemAsync(CODES_KEY)
+  await forgetInvitesOnDevice()
   contactsLoaded = null
   looked.clear()
   scanned = null

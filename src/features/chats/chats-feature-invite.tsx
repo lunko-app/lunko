@@ -1,18 +1,23 @@
 import { useRouter } from 'expo-router'
 import { useEffect, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
+import Animated, { FadeInDown } from 'react-native-reanimated'
 
 import { $account } from '@/features/account/data-access/account-store'
 import { CHATS_COPY } from '@/features/chats/chats-copy'
 import { confirmName, refreshChats, wasScanned } from '@/features/chats/data-access/chat-directory'
+import { forgetPendingInvite } from '@/features/chats/data-access/pending-invite'
+import { INVITE_COPY } from '@/features/chats/invite-copy'
 import { claimState } from '@/features/chats/util/contacts'
 import { helloLink, type Invite } from '@/features/chats/util/invite'
+import { leaveToChats } from '@/features/chats/util/leave'
 import { openSharedMessaging } from '@/features/messaging/data-access/shared-messaging'
 import { formatError } from '@/features/wallet/util/format-error'
 import { useCopy } from '@/i18n/language'
+import { Avatar, initials } from '@/ui/avatar'
 import { Button, IconButton } from '@/ui/button'
 import { Icon } from '@/ui/icon'
-import { space, usePalette } from '@/ui/look'
+import { motion, radius, space, usePalette } from '@/ui/look'
 import { InfoButton } from '@/ui/sheet'
 import { Card, Screen } from '@/ui/surface'
 import { Txt } from '@/ui/text'
@@ -41,6 +46,7 @@ async function openChat(invite: Invite, router: ReturnType<typeof useRouter>): P
 
 export function ChatsFeatureInvite({ invite }: { invite: Invite | null }) {
   const copy = useCopy(CHATS_COPY)
+  const inviteCopy = useCopy(INVITE_COPY)
   const router = useRouter()
   const palette = usePalette()
   const [step, setStep] = useState<Step>(invite ? 'checking' : 'invalid')
@@ -49,6 +55,12 @@ export function ChatsFeatureInvite({ invite }: { invite: Invite | null }) {
   /** The question for a link from another app: my @name it would show, and whether Edge confirmed theirs. */
   const [ask, setAsk] = useState<{ me: string; nameChecked: boolean } | null>(null)
   const [scanned] = useState(() => invite !== null && wasScanned(invite))
+  const leave = () => leaveToChats(router)
+
+  // An invite that waited for sign-in is here now: it waits no longer.
+  useEffect(() => {
+    if (invite) forgetPendingInvite(invite)
+  }, [invite])
 
   useEffect(() => {
     if (!invite) return
@@ -83,35 +95,47 @@ export function ChatsFeatureInvite({ invite }: { invite: Invite | null }) {
 
   if ((step === 'ask' || (step === 'opening' && agreed)) && invite && ask) {
     return (
-      <Screen header={<BackHeader label={copy.back} onPress={() => router.back()} />}>
-        <Card style={styles.card}>
-          <Icon color={palette.accentText} filled name="chats-circle" size={28} />
-          <Txt variant="title3">{copy.startChatTitle(invite.handle)}</Txt>
-          {ask.nameChecked ? null : (
-            <View style={styles.unverified}>
-              <Txt color={palette.mood.caution.text} variant="footnote">
-                {copy.nameNotChecked}
-              </Txt>
-              <InfoButton body={copy.nameInfo} size={16} title={copy.nameInfoTitle} />
+      <Screen header={<BackHeader label={copy.back} onPress={leave} />}>
+        <Animated.View entering={FadeInDown.duration(motion.duration.slow)}>
+          <Card level={3} style={styles.ask}>
+            <Avatar label={initials(invite.handle)} seed={invite.handle} size={72} />
+            <Txt align="center" variant="title2">{`@${invite.handle}`}</Txt>
+            {ask.nameChecked ? (
+              // Edge confirmed that this inbox is this @name's. Not a badge of the account.
+              <View style={[styles.checked, { backgroundColor: palette.semantic.success.bg }]}>
+                <Icon color={palette.semantic.success.fg} filled name="check-circle" size={16} />
+                <Txt color={palette.semantic.success.fg} variant="footnote">
+                  {inviteCopy.nameChecked}
+                </Txt>
+              </View>
+            ) : (
+              <View style={styles.unverified}>
+                <Txt color={palette.mood.caution.text} variant="footnote">
+                  {copy.nameNotChecked}
+                </Txt>
+                <InfoButton body={copy.nameInfo} size={16} title={copy.nameInfoTitle} />
+              </View>
+            )}
+            <Txt align="center" style={styles.askLine} tone="secondary" variant="subhead">
+              {inviteCopy.seenAs(ask.me)}
+            </Txt>
+            <View style={styles.askActions}>
+              <Button
+                icon="paper-plane-tilt"
+                loading={step === 'opening'}
+                onPress={() => {
+                  setStep('opening')
+                  setAgreed(true)
+                }}
+              >
+                {copy.startChat}
+              </Button>
+              <Button kind="ghost" onPress={leave}>
+                {inviteCopy.notNow}
+              </Button>
             </View>
-          )}
-          <Txt tone="secondary" variant="body">
-            {copy.startChatBody(invite.handle, ask.me)}
-          </Txt>
-          <Button
-            icon="paper-plane-tilt"
-            loading={step === 'opening'}
-            onPress={() => {
-              setStep('opening')
-              setAgreed(true)
-            }}
-          >
-            {copy.startChat}
-          </Button>
-          <Button kind="ghost" onPress={() => router.back()}>
-            {copy.cancel}
-          </Button>
-        </Card>
+          </Card>
+        </Animated.View>
       </Screen>
     )
   }
@@ -128,7 +152,7 @@ export function ChatsFeatureInvite({ invite }: { invite: Invite | null }) {
             : { body: copy.notInviteBody, icon: 'warning-circle', title: copy.notInviteTitle }
 
   return (
-    <Screen header={<BackHeader label={copy.back} onPress={() => router.back()} />}>
+    <Screen header={<BackHeader label={copy.back} onPress={leave} />}>
       {message ? (
         <Card style={styles.card}>
           <Icon
@@ -155,7 +179,7 @@ export function ChatsFeatureInvite({ invite }: { invite: Invite | null }) {
               {copy.tryAgain}
             </Button>
           ) : null}
-          <Button kind="ghost" onPress={() => router.back()}>
+          <Button kind="ghost" onPress={leave}>
             {copy.close}
           </Button>
         </Card>
@@ -177,7 +201,18 @@ function BackHeader({ label, onPress }: { label: string; onPress: () => void }) 
 }
 
 const styles = StyleSheet.create({
+  ask: { alignItems: 'center', gap: space[3], paddingBottom: space[4], paddingTop: space[8] },
+  askActions: { alignSelf: 'stretch', gap: space[1], marginTop: space[2] },
+  askLine: { marginTop: space[1] },
   card: { gap: space[3] },
+  checked: {
+    alignItems: 'center',
+    borderRadius: radius.pill,
+    flexDirection: 'row',
+    gap: space[1],
+    paddingHorizontal: space[3],
+    paddingVertical: space[1],
+  },
   checking: { paddingVertical: space[12] },
   header: { flexDirection: 'row', marginLeft: -space[2], paddingTop: space[1] },
   unverified: { alignItems: 'center', flexDirection: 'row', gap: space[1] },

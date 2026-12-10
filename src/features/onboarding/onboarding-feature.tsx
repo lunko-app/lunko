@@ -1,4 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons'
+import { useStore } from '@nanostores/react'
 import { Button } from 'heroui-native/button'
 import { useEffect, useState } from 'react'
 import { ActivityIndicator, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native'
@@ -13,6 +14,8 @@ import {
   type HandleReason,
 } from '@/features/account/data-access/edge-account'
 import { type HandleProblem, handleProblem, handleVariants, normalizeHandle } from '@/features/account/util/handle'
+import { $pendingInvite } from '@/features/chats/data-access/pending-invite'
+import { INVITE_COPY } from '@/features/chats/invite-copy'
 import {
   languageName,
   languageOwnName,
@@ -22,6 +25,7 @@ import {
 import { useKeyboardOverlap } from '@/features/chats/data-access/use-keyboard-overlap'
 import { onboardingCopy, type OnboardingCopy } from '@/features/onboarding/onboarding-copy'
 import { useTheme } from '@/features/shell/data-access/use-theme'
+import { toUiLanguage } from '@/i18n/language'
 
 // Sign-in in two screens (F-01): the language, then the handle and the display name. No wallet,
 // no e-mail, no phone number. The device key is created when the handle is claimed.
@@ -83,6 +87,8 @@ function LanguageStep({
           <Text className="text-base text-neutral-600 dark:text-neutral-400">{copy.tagline}</Text>
         </View>
 
+        <InviteWaiting language={language} />
+
         <View className="gap-1">
           <Text className="text-lg font-semibold text-neutral-900 dark:text-white">{copy.languageTitle}</Text>
           <Text className="text-sm text-neutral-600 dark:text-neutral-400">{copy.languageHint}</Text>
@@ -139,6 +145,25 @@ export type Check =
 
 export type Submit =
   { status: 'idle' } | { status: 'working' } | { status: 'offline' } | { status: 'later' } | { status: 'failed' }
+
+/** A friend's invite opened LUNKO before sign-in: it waits, and the chat opens after the handle (T-212). */
+function InviteWaiting({ language }: { language: string }) {
+  const pending = useStore($pendingInvite)
+  const { iconColor, indicatorColor } = useTheme()
+  if (!pending) return null
+  return (
+    <View
+      accessibilityRole="text"
+      className="flex-row items-center gap-2 self-start rounded-full px-4 py-2"
+      style={{ backgroundColor: indicatorColor }}
+    >
+      <Ionicons color={iconColor.selected} name="mail-open-outline" size={18} />
+      <Text className="text-sm font-semibold" style={{ color: iconColor.selected }}>
+        {INVITE_COPY[toUiLanguage(language)].waiting}
+      </Text>
+    </View>
+  )
+}
 
 /** What a failed check or claim tells the person: no internet, try again in a minute, or something else. */
 export function stopOf(error: unknown): 'offline' | 'later' | 'failed' {

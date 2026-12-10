@@ -1,7 +1,8 @@
 import '../global.css'
 
+import { useStore } from '@nanostores/react'
 import { useFonts } from 'expo-font'
-import { usePathname, useRouter } from 'expo-router'
+import { type Href, usePathname, useRouter } from 'expo-router'
 import { Tabs } from 'expo-router/js-tabs'
 import { ShareIntentProvider } from 'expo-share-intent'
 import * as SplashScreen from 'expo-splash-screen'
@@ -9,7 +10,10 @@ import { StatusBar } from 'expo-status-bar'
 import { useEffect, useRef } from 'react'
 
 import { loadAccount, useAccount } from '@/features/account/data-access/account-store'
+import { InviteSheetHost } from '@/features/chats/chats-feature-invite-sheet'
 import { ChatsListener } from '@/features/chats/chats-listener'
+import { $pendingInvite, loadPendingInvite } from '@/features/chats/data-access/pending-invite'
+import { invitePath } from '@/features/chats/util/invite'
 import { AppProviders } from '@/features/core/data-access/app-providers'
 import { devTabScreens } from '@/features/dev/dev-gate'
 import { useDeveloperMode } from '@/features/dev/dev-mode'
@@ -31,6 +35,8 @@ SplashScreen.preventAutoHideAsync().catch(() => undefined)
 export default function Layout() {
   useEffect(() => {
     void loadAccount()
+    // An invite tapped before sign-in waits on the phone; it opens once the person has signed in.
+    void loadPendingInvite()
   }, [])
 
   return (
@@ -54,6 +60,7 @@ function AppTabs() {
   const router = useRouter()
   const pathname = usePathname()
   const opened = useRef(false)
+  const pendingInvite = useStore($pendingInvite)
   useSystemBackground(palette)
 
   const ready = account.status !== 'loading' && (fontsLoaded || Boolean(fontError))
@@ -61,19 +68,28 @@ function AppTabs() {
 
   // The app opens on the start tab the person chose in My LUNKO (P-14 (9)), once per launch. The
   // bare root "/" is Money's own address (its group adds no segment), so the root goes to the start
-  // tab; a link that opened the app on another screen keeps that screen.
+  // tab; a link that opened the app on another screen keeps that screen, and so does an invite that
+  // waited for sign-in (below).
   const firstScreen = useRef<string | null>(null)
   useEffect(() => {
     if (!ready || !signedIn || opened.current) return
     opened.current = true
     firstScreen.current = pathname
-    if (pathname !== '/') return
+    if (pathname !== '/' || $pendingInvite.get()) return
     const start = effectiveStartTab($features.get())
     if (start === 'money') return
     // The addresses of Chats and Lunko are also their paths once the move has landed.
     firstScreen.current = START_ROUTES[start]
     router.navigate(START_ROUTES[start])
   }, [pathname, ready, router, signedIn])
+
+  // An invite that arrived before sign-in opens as soon as there is an account: the invite screen
+  // takes it and forgets it, so it opens once. It opens over the chat list, so «Not now» and «back»
+  // land on Chats.
+  useEffect(() => {
+    if (!ready || !signedIn || !pendingInvite) return
+    router.push(invitePath(pendingInvite) as Href, { withAnchor: true })
+  }, [pendingInvite, ready, router, signedIn])
 
   // The splash screen stays until the account and the typeface are read and the first screen is in
   // place, so neither sign-in, a fallback font nor Money on the way to the start tab shows for a
@@ -110,6 +126,8 @@ function AppTabs() {
       {signedIn && features.lens ? <LensShareListener /> : null}
       {/* A messenger keeps its chats current while it runs: new messages, new chats, requests. */}
       {signedIn ? <ChatsListener /> : null}
+      {/* «Invite to LUNKO»: one sheet, opened from Chats and from Menu. */}
+      {signedIn ? <InviteSheetHost /> : null}
       <Tabs
         screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: palette.canvas } }}
         tabBar={(props) => <TabBar {...props} />}

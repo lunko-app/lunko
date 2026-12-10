@@ -107,6 +107,19 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       ...(config.android?.blockedPermissions ?? []),
       ...(DEVICE_TOOLS ? [] : ['android.permission.RECORD_AUDIO']),
     ],
+    // An invite link (https://lunko.app/i/…) opens LUNKO itself where it is installed, from any messenger or
+    // browser. Android checks the site's /.well-known/assetlinks.json for this package and signing key; a
+    // build whose key is not listed there still opens the link through the site's «Open chat» button.
+    // Only the bare domain: www redirects to it, and on Android 11 and older one host that fails the check
+    // fails the whole filter.
+    intentFilters: [
+      {
+        action: 'VIEW',
+        autoVerify: true,
+        category: ['BROWSABLE', 'DEFAULT'],
+        data: [{ host: 'lunko.app', pathPrefix: '/i/', scheme: 'https' }],
+      },
+    ],
     package: readAndroidPackage(),
     versionCode: 1,
   },

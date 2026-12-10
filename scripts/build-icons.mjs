@@ -96,6 +96,12 @@ const ICONS = {
   'plus-circle': 'plus-circle',
   faders: 'faders',
   'x-circle': 'x-circle',
+  'address-book': 'address-book',
+  'chat-text': 'chat-text',
+  envelope: 'envelope-simple',
+  'envelope-open': 'envelope-simple-open',
+  link: 'link-simple',
+  'user-plus': 'user-plus',
 }
 
 const assets = process.argv[2]
