@@ -444,14 +444,7 @@ function ChatMessage({
   }
   if (link?.kind === 'verified-request' && !text.fromMe) {
     const paid = receipts.find((receipt) => receipt.requestId === link.request.requestId)
-    return (
-      <PayUiVerifiedRequest
-        fromBot={fromBot}
-        onPaid={onPaidRequest}
-        paidSignature={paid?.signature}
-        request={link.request}
-      />
-    )
+    return <PayUiVerifiedRequest onPaid={onPaidRequest} paidSignature={paid?.signature} request={link.request} />
   }
   if (link?.kind === 'request' && !text.fromMe) {
     const paid = receipts.find((receipt) => !receipt.requestId && receipt.at >= text.sentAt.getTime())

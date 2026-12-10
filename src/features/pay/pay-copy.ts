@@ -43,8 +43,9 @@ export interface PayCopy {
   verifiedRequest: string
   paymentRequest: string
   receipt: string
-  practice: string
   practiceShort: string
+  /** Under the card's (i): the amount line names practice money only (B-09, C-135). */
+  practiceValue: string
   network: string
   networkFee: string
   amount: string
@@ -64,9 +65,8 @@ export interface PayCopy {
   checking: string
   stage: { signing: string; checking: string; confirming: string; sendingReceipt: string }
   paid: string
-  wrongNetworkPractice: string
+  /** Under the (i) beside "Switch to real money" on a request in real money. */
   wrongNetworkReal: string
-  practiceOnly: string
   simulationFailed: string
   quoteFailed: string
   notAccepted: string
@@ -92,7 +92,6 @@ export interface PayCopy {
   /** The network has not shown the payment for the whole time a receipt looks for it (T-209). */
   receiptNotFound: string
   notLunko: string
-  switchToPractice: string
   connectClosed: string
   connectTimedOut: string
   connectFailed: string
@@ -156,9 +155,8 @@ const EN: PayCopy = {
   paid: 'Paid · the receipt is in the chat',
   pay: (amount) => `Pay ${amount}`,
   paymentRequest: 'Payment request',
-  practice: 'Practice money · no real value',
-  practiceOnly: 'This request is in practice money.',
   practiceShort: 'Practice money',
+  practiceValue: 'Practice money has no real value.',
   problems: {
     checkInternet: ' Check the internet connection.',
     checkLater: 'The wallet sent the payment, but the app could not check it yet. Check again in a minute.',
@@ -193,7 +191,6 @@ const EN: PayCopy = {
     sendingReceipt: 'Confirmed. Sending the receipt…',
     signing: 'Approve in your wallet within a minute…',
   },
-  switchToPractice: 'This receipt is in practice money.',
   to: 'To',
   toName: (name) => `To ${name}`,
   token: 'Token',
@@ -203,7 +200,6 @@ const EN: PayCopy = {
   viewInExplorer: 'View in Solana Explorer',
   walletShows: 'Your wallet shows the payment for you to approve.',
   noUndo: "Once you approve, it can't be canceled.",
-  wrongNetworkPractice: 'This request is in practice money.',
   wrongNetworkReal: 'This request is in real money.',
   you: 'You',
   yourAddress: 'Your address',
@@ -262,9 +258,8 @@ const UK: PayCopy = {
   paid: 'Оплачено · квитанція в чаті',
   pay: (amount) => `Оплатити ${amount}`,
   paymentRequest: 'Запит на оплату',
-  practice: 'Тренувальні гроші · без справжньої вартості',
-  practiceOnly: 'Цей запит — у Тренувальних грошах.',
   practiceShort: 'Тренувальні гроші',
+  practiceValue: 'Тренувальні гроші не мають справжньої вартості.',
   problems: {
     checkInternet: ' Перевір інтернет.',
     checkLater: 'Гаманець надіслав оплату, але застосунок ще не зміг її перевірити. Перевір ще раз за хвилину.',
@@ -298,7 +293,6 @@ const UK: PayCopy = {
     sendingReceipt: 'Підтверджено. Надсилаю квитанцію…',
     signing: 'Підтверди в гаманці протягом хвилини…',
   },
-  switchToPractice: 'Квитанція — у Тренувальних грошах.',
   to: 'Кому',
   toName: (name) => `Кому: ${name}`,
   token: 'Токен',
@@ -308,7 +302,6 @@ const UK: PayCopy = {
   viewInExplorer: 'Відкрити в Solana Explorer',
   walletShows: 'Гаманець покаже оплату — підтвердиш там.',
   noUndo: 'Скасувати після підпису не можна.',
-  wrongNetworkPractice: 'Цей запит — у Тренувальних грошах.',
   wrongNetworkReal: 'Цей запит — у справжніх грошах.',
   you: 'Ти',
   yourAddress: 'Твоя адреса',

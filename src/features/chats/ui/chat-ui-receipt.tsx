@@ -83,10 +83,8 @@ export function ChatUiReceipt({
       </View>
 
       {!onPracticeNetwork ? (
+        // The title already says practice money; the button carries the action (B-09, C-135).
         <View style={styles.body}>
-          <Txt tone="secondary" variant="subhead">
-            {copy.switchToPractice}
-          </Txt>
           <ClusterUiPracticeFix to="practice" />
         </View>
       ) : query.isError ? (

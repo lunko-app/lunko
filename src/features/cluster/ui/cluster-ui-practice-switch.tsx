@@ -81,12 +81,14 @@ export function ClusterUiPracticeSwitch() {
 }
 
 /**
- * The switch a request, receipt or swap needs, as one tap under its line (S-15): Practice money on at
- * once, with the wallet's steps under the (i); real money after the same question as the row asks.
+ * The switch a request, receipt or swap needs, as one tap (S-15): Practice money on at once, with the
+ * wallet's steps under the (i); real money after the same question as the row asks, with the reason
+ * under the (i). No line above repeats what the button or the card already says (B-09, C-135).
  */
-export function ClusterUiPracticeFix({ to }: { to: MoneyKind }) {
+export function ClusterUiPracticeFix({ info, to }: { info?: { body: string; title: string }; to: MoneyKind }) {
   const copy = useCopy(MONEY_COPY)
   const money = usePracticeMoney()
+  const reason = to === 'practice' ? { body: copy.practiceSteps, title: copy.practice } : info
 
   return (
     <View style={styles.fix}>
@@ -99,7 +101,7 @@ export function ClusterUiPracticeFix({ to }: { to: MoneyKind }) {
       >
         {to === 'practice' ? copy.practiceTurnOn : copy.realConfirm}
       </Button>
-      {to === 'practice' ? <InfoButton body={copy.practiceSteps} size={18} title={copy.practice} /> : null}
+      {reason ? <InfoButton body={reason.body} size={18} title={reason.title} /> : null}
       {money.sheet}
     </View>
   )

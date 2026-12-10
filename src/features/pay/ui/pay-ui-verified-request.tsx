@@ -4,7 +4,6 @@ import { useEffect, useRef, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 
 import { EdgeUnreachableError, fetchSeekerIdentity, isWalletBoundTo } from '@/features/account/data-access/edge-account'
-import { BotPill } from '@/features/chats/ui/chat-ui-bot-pill'
 import { waitForConfirmation } from '@/features/chats/util/practice-receipt'
 import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
 import { ClusterUiPracticeFix } from '@/features/cluster/ui/cluster-ui-practice-switch'
@@ -52,13 +51,11 @@ const CHECK_TONE: Record<CheckState, 'quiet' | 'caution' | 'danger'> = {
  * only after the network confirms the payment (A-06).
  */
 export function PayUiVerifiedRequest({
-  fromBot,
   mode = 'request',
   onPaid,
   paidSignature,
   request,
 }: {
-  fromBot: boolean
   /**
    * `send`: this person sends money on their own (UX_FLOWS F-08 step 1). The fields were made on
    * this phone from the address the recipient shared in the chat, so there is no request signature
@@ -304,10 +301,9 @@ export function PayUiVerifiedRequest({
         <Txt numberOfLines={2} style={styles.flex} variant="callout" weight={700}>
           {sending ? copy.send.title : copy.verifiedRequest}
         </Txt>
-        {fromBot ? <BotPill /> : null}
         <InfoButton
           accessibilityLabel={sending ? copy.send.details : copy.requestDetails}
-          body={sending ? copy.send.body(name) : copy.verifiedBody(name)}
+          body={`${sending ? copy.send.body(name) : copy.verifiedBody(name)}${practice ? ` ${copy.practiceValue}` : ''}`}
           rows={details}
           title={sending ? copy.send.title : copy.verifiedRequest}
         />
@@ -319,7 +315,7 @@ export function PayUiVerifiedRequest({
         </Txt>
         {practice ? (
           <Txt tone="secondary" variant="subhead">
-            {copy.practice}
+            {copy.practiceShort}
           </Txt>
         ) : (
           <PayUiFiatLine amount={request.amount} currency={request.currency} />
@@ -331,9 +327,12 @@ export function PayUiVerifiedRequest({
       {paidSignature ? (
         <PayUiLine text={copy.paid} tone="calm" />
       ) : !sameNetwork ? (
+        // Which money the request is in stands under the amount; the button carries the action.
         <View style={styles.body}>
-          <PayUiLine text={practice ? copy.wrongNetworkPractice : copy.wrongNetworkReal} tone="quiet" />
-          <ClusterUiPracticeFix to={practice ? 'practice' : 'real'} />
+          <ClusterUiPracticeFix
+            info={practice ? undefined : { body: copy.wrongNetworkReal, title: copy.verifiedRequest }}
+            to={practice ? 'practice' : 'real'}
+          />
         </View>
       ) : (
         <View style={styles.body}>

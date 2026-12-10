@@ -11,10 +11,11 @@ import { PRACTICE_VAULT_COPY } from '../../../modules/practice-vault/practice-va
 // The account store reads the phone's storage; these tests need only the dictionaries.
 jest.mock('@/features/account/data-access/account-store', () => ({ useReaderLanguage: () => 'en' }))
 
-// A line that a person cannot get past on this money has the one-tap switch right under it (S-15).
-// The line states the one fact and the button carries the action, so the line never repeats it and
-// never sends anyone round through the Menu or a setting (B-09, C-135: less text on every screen).
-// The wallet's network name stands only in the steps under the (i) (C-132).
+// Where a person cannot go on with this money, the one-tap switch carries the action (S-15). One fact
+// is said once: the card or the tag already names the money, so the reason a switch to real money
+// needs waits under the (i) beside it, one short fact that never repeats the button and never sends
+// anyone round through the Menu or a setting (B-09, C-135: less text on every screen). The wallet's
+// network name stands only in the steps under the (i) (C-132).
 
 const SOURCE_LANGUAGES = Object.keys(MONEY_COPY) as (keyof typeof MONEY_COPY)[]
 
@@ -47,17 +48,10 @@ function strings(copy: object): string[] {
   )
 }
 
-// The lines that stand right above a one-tap switch: a request, a receipt and a Verified Request on
-// the other money, and a swap on practice money.
-function linesAboveTheSwitch(lang: UiLanguage): string[] {
-  const pay = copyIn(PAY_COPY, lang)
-  return [
-    pay.practiceOnly,
-    pay.switchToPractice,
-    pay.wrongNetworkPractice,
-    pay.wrongNetworkReal,
-    copyIn(SWAP_COPY, lang).practice,
-  ]
+// The reasons under the (i) beside "Switch to real money": a Verified Request in real money, and a
+// swap on practice money.
+function reasonsBesideTheSwitch(lang: UiLanguage): string[] {
+  return [copyIn(PAY_COPY, lang).wrongNetworkReal, copyIn(SWAP_COPY, lang).practice]
 }
 
 function sentences(line: string): number {
@@ -74,12 +68,15 @@ describe('practice money copy', () => {
     expect(money.realConfirm).toMatch(BUTTON_VERB[lang])
   })
 
-  it.each(UI_LANGUAGES)('%s: each line above a one-tap switch states one fact and leaves the action to it', (lang) => {
-    for (const line of linesAboveTheSwitch(lang)) {
-      expect(line).not.toMatch(BUTTON_VERB[lang])
-      expect(sentences(line)).toBe(1)
-    }
-  })
+  it.each(UI_LANGUAGES)(
+    '%s: each reason beside a one-tap switch states one fact and leaves the action to it',
+    (lang) => {
+      for (const line of reasonsBesideTheSwitch(lang)) {
+        expect(line).not.toMatch(BUTTON_VERB[lang])
+        expect(sentences(line)).toBe(1)
+      }
+    },
+  )
 
   it.each(SOURCE_LANGUAGES)('%s: the practice vault line states one fact and leaves the action to it', (lang) => {
     const line = PRACTICE_VAULT_COPY[lang].problem.network
@@ -87,12 +84,34 @@ describe('practice money copy', () => {
     expect(sentences(line)).toBe(1)
   })
 
-  it.each(UI_LANGUAGES)('%s: the lines above the one-tap switch send nobody to the Menu or a setting', (lang) => {
+  it.each(UI_LANGUAGES)('%s: the reasons beside the one-tap switch send nobody to the Menu or a setting', (lang) => {
     const menu = copyIn(SETTINGS_COPY, lang).title.toLowerCase()
-    for (const line of linesAboveTheSwitch(lang)) {
+    for (const line of reasonsBesideTheSwitch(lang)) {
       expect(line).not.toMatch(SETTINGS_WORD)
       expect(line.toLowerCase()).not.toContain(menu)
     }
+  })
+
+  it.each(UI_LANGUAGES)(
+    '%s: the switch row says only that Practice money is on; the wallet waits under (i)',
+    (lang) => {
+      const line = copyIn(MONEY_COPY, lang).practiceOnHint
+      expect(sentences(line)).toBe(1)
+      expect(line.length).toBeLessThanOrEqual(16)
+    },
+  )
+
+  it.each(UI_LANGUAGES)('%s: a card says "no real value" in one sentence under its (i)', (lang) => {
+    const pay = copyIn(PAY_COPY, lang)
+    expect(sentences(pay.practiceValue)).toBe(1)
+    expect(pay.practiceShort).not.toContain('·')
+  })
+
+  it.each(UI_LANGUAGES)('%s: the swap says it is public in one short line, the full sentence under (i)', (lang) => {
+    const swap = copyIn(SWAP_COPY, lang)
+    expect(sentences(swap.publicShort)).toBe(1)
+    expect(swap.publicShort.length).toBeLessThan(swap.publicLine.length / 1.5)
+    expect(swap.publicShort).toContain('Solana')
   })
 
   it.each(UI_LANGUAGES)('%s: the network name stands only under the switch’s (i)', (lang) => {

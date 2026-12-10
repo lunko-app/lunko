@@ -2,7 +2,6 @@ import { useMobileWallet } from '@wallet-ui/react-native-kit'
 import { useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 
-import { BotPill } from '@/features/chats/ui/chat-ui-bot-pill'
 import { executePracticePayment } from '@/features/chats/util/execute-practice-payment'
 import { practiceCheckProblem, practicePaymentProblem } from '@/features/chats/util/practice-payment-problem'
 import { waitForConfirmation } from '@/features/chats/util/practice-receipt'
@@ -131,8 +130,12 @@ export function ChatUiPaymentRequest({
         <Txt numberOfLines={2} style={styles.flex} variant="callout" weight={700}>
           {copy.paymentRequest}
         </Txt>
-        <BotPill />
-        <InfoButton accessibilityLabel={copy.requestDetails} rows={details} title={copy.paymentRequest} />
+        <InfoButton
+          accessibilityLabel={copy.requestDetails}
+          body={copy.practiceValue}
+          rows={details}
+          title={copy.paymentRequest}
+        />
       </View>
 
       <View style={styles.amount}>
@@ -140,7 +143,7 @@ export function ChatUiPaymentRequest({
           {amountShown}
         </Txt>
         <Txt tone="secondary" variant="subhead">
-          {copy.practice}
+          {copy.practiceShort}
         </Txt>
         <Txt variant="subhead" weight={600}>
           {copy.toName(fromName)}
@@ -150,8 +153,8 @@ export function ChatUiPaymentRequest({
       {paidSignature ? (
         <PayUiLine text={copy.paid} tone="calm" />
       ) : !onPracticeNetwork ? (
+        // "Practice money" stands under the amount; the button carries the action (B-09, C-135).
         <View style={styles.body}>
-          <PayUiLine text={copy.practiceOnly} tone="caution" />
           <ClusterUiPracticeFix to="practice" />
         </View>
       ) : (

@@ -484,9 +484,8 @@ export const fr: Catalog = {
     paid: 'Payé · le reçu est dans la discussion',
     pay: (amount) => `Payer ${amount}`,
     paymentRequest: 'Demande de paiement',
-    practice: 'Argent d’entraînement · sans valeur réelle',
-    practiceOnly: 'Cette demande est en argent d’entraînement.',
     practiceShort: 'Argent d’entraînement',
+    practiceValue: 'L’argent d’entraînement n’a aucune valeur réelle.',
     problems: {
       checkInternet: ' Vérifiez la connexion Internet.',
       checkLater:
@@ -522,7 +521,6 @@ export const fr: Catalog = {
       sendingReceipt: 'Confirmé. Envoi du reçu…',
       signing: 'Approuvez dans votre portefeuille d’ici une minute…',
     },
-    switchToPractice: 'Ce reçu est en argent d’entraînement.',
     to: 'À',
     toName: (name) => `À ${name}`,
     token: 'Jeton',
@@ -532,7 +530,6 @@ export const fr: Catalog = {
     verifiedRequest: 'Demande vérifiée',
     viewInExplorer: 'Voir dans Solana Explorer',
     walletShows: 'Votre portefeuille vous montre le paiement à approuver.',
-    wrongNetworkPractice: 'Cette demande est en argent d’entraînement.',
     wrongNetworkReal: 'Cette demande est en argent réel.',
     you: 'Vous',
     yourAddress: 'Votre adresse',
@@ -601,7 +598,6 @@ export const fr: Catalog = {
     doneGot: (amount) => `Vous avez reçu ${amount}`,
     doneGotAbout: (amount) => `Vous avez reçu ≈ ${amount}`,
     doneTitle: 'Échange terminé',
-    enterAmount: 'Saisissez un montant pour voir ce que vous recevez.',
     expired: 'Le prix est devenu obsolète pendant que le portefeuille était ouvert. Rien n’a été prélevé — réessayez.',
     factAtLeast: 'Au moins',
     factFee: 'Frais de réseau',
@@ -626,10 +622,10 @@ export const fr: Catalog = {
       'Il n’y a pas de route d’échange pour cette paire pour le moment. Essayez un autre montant ou un autre actif.',
     popular: 'Populaires',
     practice: 'Les échanges fonctionnent uniquement avec de l’argent réel.',
-    publicInfo: 'Les échanges passent par DFlow comme des transactions Solana publiques ordinaires.',
     publicInfoTitle: 'Échange public',
     publicLine:
       'Les échanges et les achats sont publics : qui a acheté ou échangé quoi est visible sur le réseau Solana',
+    publicShort: 'L’échange est visible sur le réseau Solana',
     quoteFailed: 'Impossible d’obtenir un prix pour le moment. Réessayez dans un instant.',
     riskAck: 'Je vois les signaux de risque et je veux quand même acheter',
     riskAckUnknown: 'Les signaux de risque n’ont pas été vérifiés, et je veux quand même acheter',
@@ -709,7 +705,7 @@ export const fr: Catalog = {
     practiceInfo:
       'L’argent d’entraînement n’a aucune valeur réelle. Utilisez-le pour essayer d’envoyer, de demander et de payer sans aucun risque.',
     practiceNote: 'Argent d’entraînement · sans valeur réelle',
-    practiceOnHint: 'Activé. Votre portefeuille doit utiliser le même réseau',
+    practiceOnHint: 'Activé',
     practiceSteps:
       'L’argent d’entraînement, ce sont des SOL et des USDC sans valeur réelle. Essayez d’envoyer, de demander et de payer sans risque. Il n’y a pas de SKR ici. Votre portefeuille doit utiliser le même réseau. Ouvrez les réglages de votre portefeuille, trouvez le réseau et choisissez Devnet. Quand vous revenez à l’argent réel, remettez votre portefeuille sur son réseau principal.',
     practiceTurnOn: 'Activer l’argent d’entraînement',

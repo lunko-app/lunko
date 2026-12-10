@@ -136,7 +136,6 @@ export function PayUiSendSheet({
       {request && !draftStale ? (
         <View style={styles.body}>
           <PayUiVerifiedRequest
-            fromBot={false}
             mode="send"
             onPaid={async (signature, paid) => {
               sendDrafts.markSent(peerInboxId, signature)
@@ -203,7 +202,7 @@ export function PayUiSendSheet({
           </View>
           {payCluster === 'devnet' ? (
             <Txt tone="secondary" variant="footnote">
-              {copy.practice}
+              {copy.practiceShort}
             </Txt>
           ) : amount ? (
             <PayUiFiatLine amount={amount} currency={currency} />

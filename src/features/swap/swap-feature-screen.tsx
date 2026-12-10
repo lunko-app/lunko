@@ -542,22 +542,25 @@ export function SwapFeatureScreen() {
       </View>
 
       {fromMint === toMint ? <PayUiLine text={copy.sameAsset} tone="caution" /> : null}
-      {units === null && fromMint !== toMint ? <PayUiLine text={copy.enterAmount} tone="quiet" /> : null}
       {tooMuch ? <PayUiLine text={copy.notEnough} tone="caution" /> : null}
       {quote.isError && units !== null ? <PayUiLine text={quoteProblem(quote.error, copy)} tone="caution" /> : null}
 
+      {/* An empty swap says nothing: the empty field and the dash already ask for an amount (B-09, C-135).
+          "Not private" (P-15) stands with the order's facts, one short line, the full sentence under (i). */}
       {order && from && to ? (
-        <Facts check={check.data} connected={Boolean(account)} from={from} order={order} to={to} />
+        <>
+          <Facts check={check.data} connected={Boolean(account)} from={from} order={order} to={to} />
+          <View style={styles.publicLine}>
+            <View style={styles.flex}>
+              <PayUiLine icon="eye" text={copy.publicShort} tone="quiet" />
+            </View>
+            <InfoButton body={`${copy.publicLine}.`} size={18} title={copy.publicInfoTitle} />
+          </View>
+        </>
       ) : null}
 
       {order ? <Risk ack={ack} card={card.data} onAck={(given) => setTick({ given, line: risk })} risk={risk} /> : null}
 
-      <View style={styles.publicLine}>
-        <View style={styles.flex}>
-          <PayUiLine icon="eye" text={copy.publicLine} tone="quiet" />
-        </View>
-        <InfoButton body={copy.publicInfo} size={18} title={copy.publicInfoTitle} />
-      </View>
       {order?.execution === 'async' ? <PayUiLine text={copy.stockSteps} tone="quiet" /> : null}
 
       {stage !== 'idle' && stage !== 'unsure' && stage !== 'closed' ? (
@@ -591,10 +594,8 @@ export function SwapFeatureScreen() {
           )}
         </>
       ) : practice ? (
-        <>
-          <PayUiLine text={copy.practice} tone="caution" />
-          <ClusterUiPracticeFix to="real" />
-        </>
+        // The tag by the title already says practice money; why a swap needs real money waits under (i).
+        <ClusterUiPracticeFix info={{ body: copy.practice, title: copy.title }} to="real" />
       ) : !account ? (
         <>
           {connection.problem ? <PayUiLine text={connection.problem} tone="caution" /> : null}

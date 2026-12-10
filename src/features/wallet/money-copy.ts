@@ -124,7 +124,7 @@ const EN: MoneyCopy = {
   practiceHint: 'Money with no real value, to try things out',
   practiceInfo: 'Practice money has no real value. Use it to try sending, requesting and paying without any risk.',
   practiceNote: 'Practice money · no real value',
-  practiceOnHint: 'On. Your wallet must use the same network',
+  practiceOnHint: 'On',
   practiceSteps:
     'Practice money is SOL and USDC with no real value: try sending, requesting and paying without risk. There is no SKR here. Your wallet must use the same network: open your wallet’s settings, find the network and choose Devnet. When you go back to real money, set your wallet back to its main network.',
   practiceTurnOn: 'Turn on Practice money',
@@ -199,7 +199,7 @@ const UK: MoneyCopy = {
   practiceInfo:
     'Тренувальні гроші не мають справжньої вартості. На них можна спробувати надсилати, просити й платити без жодного ризику.',
   practiceNote: 'Тренувальні гроші · без справжньої вартості',
-  practiceOnHint: 'Увімкнено. Гаманець має працювати з тією ж мережею',
+  practiceOnHint: 'Увімкнено',
   practiceSteps:
     'Тренувальні гроші — SOL і USDC без справжньої вартості: спробуй надсилати, просити й платити без ризику. SKR тут немає. Гаманець має працювати з тією ж мережею: відкрий налаштування гаманця, знайди мережу й обери Devnet. Коли повернешся до справжніх грошей, поверни гаманець на його основну мережу.',
   practiceTurnOn: 'Увімкнути Тренувальні гроші',
