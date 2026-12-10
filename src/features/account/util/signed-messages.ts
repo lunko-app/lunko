@@ -23,4 +23,6 @@ export const SIGNED_MESSAGE = {
   /** A report: the device key signs the SHA-256 of the report text, so Edge keeps the text the person saw. */
   report: (inboxId: string, sha256: string, nonce: string) =>
     `LUNKO report v1\ninbox: ${inboxId}\nsha256: ${sha256}\nnonce: ${nonce}`,
+  /** Feedback to the team: the device key signs the SHA-256 of the feedback text, screenshots included. */
+  feedback: (sha256: string, nonce: string) => `LUNKO feedback v1\nsha256: ${sha256}\nnonce: ${nonce}`,
 } as const

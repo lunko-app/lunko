@@ -10,6 +10,7 @@ import { INVITE_COPY } from '@/features/chats/invite-copy'
 import { selfView } from '@/features/chats/util/display-name'
 import { ClusterUiPracticeSwitch } from '@/features/cluster/ui/cluster-ui-practice-switch'
 import { DevSecretTaps, DevSettingsLinks } from '@/features/dev/dev-gate'
+import { FEEDBACK_COPY } from '@/features/feedback/feedback-copy'
 import { useFeatures } from '@/features/my-lunko/data-access/features-store'
 import { MyLunkoCard } from '@/features/my-lunko/ui/my-lunko-card'
 import { SAFETY_COPY } from '@/features/safety/safety-copy'
@@ -33,6 +34,7 @@ export function SettingsFeatureEntry() {
   const chatsCopy = useCopy(CHATS_COPY)
   const inviteCopy = useCopy(INVITE_COPY)
   const safetyCopy = useCopy(SAFETY_COPY)
+  const feedbackCopy = useCopy(FEEDBACK_COPY)
   const palette = usePalette()
   const router = useRouter()
   const account = useAccount()
@@ -110,6 +112,20 @@ export function SettingsFeatureEntry() {
           subtitleLines={2}
           title={copy.about}
         />
+        {/* Feedback goes signed by the device key of an account, so it needs a @name (P-24). */}
+        {profile ? (
+          <Row
+            chevron
+            leading={
+              <View style={[styles.rowIcon, { backgroundColor: palette.accentTint }]}>
+                <Icon color={palette.accentText} name="megaphone" size={20} />
+              </View>
+            }
+            onPress={() => router.push('/settings/feedback')}
+            subtitle={feedbackCopy.menuHint}
+            title={feedbackCopy.menu}
+          />
+        ) : null}
       </Card>
       {profile ? (
         <Card padded={false} style={styles.links}>

@@ -1,6 +1,7 @@
 import type { ChatsCopy } from '@/features/chats/chats-copy'
 import type { InviteCopy } from '@/features/chats/invite-copy'
 import type { LensCopy } from '@/features/lens/lens-copy'
+import type { FeedbackCopy } from '@/features/feedback/feedback-copy'
 import type { MarketCopy } from '@/features/market/market-copy'
 import type { MarketScreenCopy } from '@/features/market/market-screen-copy'
 import type { RiskCopy } from '@/features/market/util/risk-signals'
@@ -77,6 +78,8 @@ export interface Catalog {
   pay: PayCopy
   /** Block, report and account deletion. */
   safety: SafetyCopy
+  /** Feedback to the LUNKO team. */
+  feedback: FeedbackCopy
   settings: SettingsCopy
   swap: SwapCopy
   money: MoneyCopy

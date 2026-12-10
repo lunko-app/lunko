@@ -39,7 +39,7 @@ const REPLACEMENT = '�'
  * A text Lunko Edge can keep: U+0000 and half of a surrogate pair become U+FFFD. Edge refuses both
  * (its database cannot hold them), and a message from another app may carry them.
  */
-function keepable(text: string): string {
+export function keepable(text: string): string {
   let kept = ''
   for (let index = 0; index < text.length; index += 1) {
     const unit = text.charCodeAt(index)

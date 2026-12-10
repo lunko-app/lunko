@@ -2,6 +2,7 @@ import { describe, expect, it, jest } from '@jest/globals'
 
 import { CHATS_COPY } from '@/features/chats/chats-copy'
 import { INVITE_COPY } from '@/features/chats/invite-copy'
+import { FEEDBACK_COPY } from '@/features/feedback/feedback-copy'
 import { LENS_COPY } from '@/features/lens/lens-copy'
 import { MARKET_COPY } from '@/features/market/market-copy'
 import { MARKET_SCREEN_COPY } from '@/features/market/market-screen-copy'
@@ -25,6 +26,7 @@ jest.mock('@/features/account/data-access/account-store', () => ({ useReaderLang
 
 const SOURCES: Record<Exclude<keyof Catalog, 'languageNames' | 'format'>, { en: unknown; uk: unknown }> = {
   chats: CHATS_COPY,
+  feedback: FEEDBACK_COPY,
   invite: INVITE_COPY,
   kit: KIT_COPY,
   lens: LENS_COPY,
@@ -84,8 +86,9 @@ const SAME_AS_ENGLISH: Partial<Record<string, readonly string[]>> = {
     'Top 10',
     'Wallet',
     'Spam',
+    'Feedback',
   ],
-  es: ['Top', 'Auto', 'Chats', 'Memes', 'Original', 'Pools', 'Spam', 'Token', 'Top 10'],
+  es: ['Top', 'Auto', 'Chats', 'Idea', 'Memes', 'Original', 'Pools', 'Spam', 'Token', 'Top 10'],
   fr: [
     'Top',
     'Auto',

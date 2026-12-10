@@ -104,9 +104,13 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     // A build for people records no sound (see expo-speech-recognition below): the manifest says so
     // even when android/ comes from an earlier prebuild that still had the permission.
     // app.json blocks the overlay permission; this adds to that list, never replaces it.
+    // Screenshots for feedback come from the system photo picker, which needs no permission: the
+    // storage permissions expo-image-picker's manifest declares for old Androids never reach LUNKO's.
     blockedPermissions: [
       ...(config.android?.blockedPermissions ?? []),
       ...(DEVICE_TOOLS ? [] : ['android.permission.RECORD_AUDIO']),
+      'android.permission.READ_EXTERNAL_STORAGE',
+      'android.permission.WRITE_EXTERNAL_STORAGE',
     ],
     // An invite link (https://lunko.app/i/…) opens LUNKO itself where it is installed, from any messenger or
     // browser. Android checks the site's /.well-known/assetlinks.json for this package and signing key; a

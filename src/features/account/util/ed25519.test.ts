@@ -66,5 +66,6 @@ describe('signed messages', () => {
     expect(SIGNED_MESSAGE.messagingToken('n2')).toBe('LUNKO messaging token v1\nnonce: n2')
     expect(SIGNED_MESSAGE.accountDelete('anna_k', 'n3')).toBe('LUNKO account delete v1\nhandle: anna_k\nnonce: n3')
     expect(SIGNED_MESSAGE.report('ab', 'cd', 'n4')).toBe('LUNKO report v1\ninbox: ab\nsha256: cd\nnonce: n4')
+    expect(SIGNED_MESSAGE.feedback('ef', 'n5')).toBe('LUNKO feedback v1\nsha256: ef\nnonce: n5')
   })
 })

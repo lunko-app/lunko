@@ -58,9 +58,12 @@ function retryAfterOf(value: string | null): number | null {
   return value !== null && Number.isFinite(seconds) && seconds > 0 ? seconds : null
 }
 
-async function callEdge(path: string, init: { method: 'GET' | 'POST'; body?: unknown; signal?: AbortSignal }) {
+async function callEdge(
+  path: string,
+  init: { method: 'GET' | 'POST'; body?: unknown; signal?: AbortSignal; timeoutMs?: number },
+) {
   const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS)
+  const timer = setTimeout(() => controller.abort(), init.timeoutMs ?? TIMEOUT_MS)
   const cancel = () => controller.abort()
   init.signal?.addEventListener('abort', cancel)
   try {
@@ -402,5 +405,25 @@ export async function sendReport(report: string, reportedInboxId: string): Promi
   const answer = await callEdge('/reports', { body: { report, ...proof }, method: 'POST' })
   if (answer.status === 201 && answer.body.received === true) return 'received'
   if (answer.status === 409 && answer.body.error === 'already_reported') return 'already_reported'
+  throw refused(answer)
+}
+
+/** Screenshots make feedback up to 3 MB, and Edge waits for the team's chat before it answers. */
+const FEEDBACK_TIMEOUT_MS = 45_000
+
+/**
+ * Sends feedback the person built and saw (DECISIONS P-24) to the LUNKO team through Edge, which
+ * forwards it and keeps none of it. The device key signs the digest of the very text shown. "Too much
+ * today" and "the team's chat cannot be reached now" come back as `EdgeBusyError`.
+ */
+export async function sendFeedback(feedback: string): Promise<void> {
+  const digest = await sha256Hex(feedback)
+  const proof = await signedProof((nonce) => SIGNED_MESSAGE.feedback(digest, nonce))
+  const answer = await callEdge('/feedback', {
+    body: { feedback, ...proof },
+    method: 'POST',
+    timeoutMs: FEEDBACK_TIMEOUT_MS,
+  })
+  if (answer.status === 201 && answer.body.received === true) return
   throw refused(answer)
 }

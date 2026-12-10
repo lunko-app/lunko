@@ -12,6 +12,7 @@ import {
   EdgeUnreachableError,
   fetchSeekerIdentity,
   isWalletBoundTo,
+  sendFeedback,
   sendReport,
 } from './edge-account'
 
@@ -504,5 +505,48 @@ describe('sendReport: POST /reports', () => {
     edgeAnswers({ body: { error: 'nonce_used' }, status: 409 })
 
     await expect(sendReport(report, inbox)).rejects.toMatchObject({ code: 'nonce_used', status: 409 })
+  })
+})
+
+describe('sendFeedback: POST /feedback', () => {
+  const feedback = JSON.stringify({
+    device: { app: '0.1.0 (1)', language: 'uk', model: 'Solana Seeker', os: 'Android 15' },
+    images: ['/9j/AA=='],
+    kind: 'idea',
+    reply: false,
+    text: 'Dark mode for the QR',
+    v: 1,
+  })
+
+  it('sends the feedback text as built and signs its SHA-256', async () => {
+    mockSignedByDevice.length = 0
+    const asked = edgeAnswers({ body: { received: true }, status: 201 })
+
+    await expect(sendFeedback(feedback)).resolves.toBeUndefined()
+
+    expect(asked[1]).toMatchObject({ body: { feedback }, method: 'POST', url: 'http://edge.test/feedback' })
+    // Only the text, the key and its signature: no @name, no wallet, nothing the person did not see.
+    expect(Object.keys(asked[1]?.body as object).sort()).toEqual(['feedback', 'nonce', 'publicKey', 'signature'])
+    const digest = createHash('sha256').update(feedback, 'utf8').digest('hex')
+    expect(mockSignedByDevice).toEqual([`LUNKO feedback v1\nsha256: ${digest}\nnonce: 1765000000.challenge`])
+  })
+
+  it('reads "too much today" and "the team cannot be reached now" as try-again-later', async () => {
+    edgeAnswers({ body: { error: 'rate_limited' }, retryAfter: '50400', status: 429 })
+    await expect(sendFeedback(feedback)).rejects.toMatchObject({ code: 'rate_limited', retryAfterSeconds: 50400 })
+
+    edgeAnswers({ body: { error: 'feedback_unavailable' }, retryAfter: '60', status: 503 })
+    await expect(sendFeedback(feedback)).rejects.toBeInstanceOf(EdgeBusyError)
+
+    edgeAnswers({ body: { error: 'feedback_off' }, status: 503 })
+    await expect(sendFeedback(feedback)).rejects.toBeInstanceOf(EdgeBusyError)
+  })
+
+  it('throws for any other refusal: a key without a @name, a spent challenge', async () => {
+    edgeAnswers({ body: { error: 'no_name' }, status: 403 })
+    await expect(sendFeedback(feedback)).rejects.toMatchObject({ code: 'no_name', status: 403 })
+
+    edgeAnswers({ body: { error: 'nonce_used' }, status: 409 })
+    await expect(sendFeedback(feedback)).rejects.toMatchObject({ code: 'nonce_used', status: 409 })
   })
 })

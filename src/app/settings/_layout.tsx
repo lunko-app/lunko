@@ -21,6 +21,8 @@ export default function SettingsLayout() {
       {/* Blocked people and account deletion draw their own tops too. */}
       <Stack.Screen name="blocked" options={{ headerShown: false }} />
       <Stack.Screen name="delete-account" options={{ headerShown: false }} />
+      {/* Feedback to the LUNKO team draws its own top, with ⓘ. */}
+      <Stack.Screen name="feedback" options={{ headerShown: false }} />
       {/* The network screen is a device check tool: a build for people has no such route (B-09). */}
       {devSettingsScreens(foregroundColor, tintColor)}
     </Stack>

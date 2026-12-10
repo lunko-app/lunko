@@ -1,5 +1,6 @@
 import { CHATS_COPY } from '@/features/chats/chats-copy'
 import { INVITE_COPY } from '@/features/chats/invite-copy'
+import { FEEDBACK_COPY } from '@/features/feedback/feedback-copy'
 import { LENS_COPY } from '@/features/lens/lens-copy'
 import { MARKET_COPY } from '@/features/market/market-copy'
 import { MARKET_SCREEN_COPY } from '@/features/market/market-screen-copy'
@@ -28,6 +29,7 @@ const PARTS = new Map<object, Part>([
   [ONBOARDING_COPY, 'onboarding'],
   [PAY_COPY, 'pay'],
   [SAFETY_COPY, 'safety'],
+  [FEEDBACK_COPY, 'feedback'],
   [SETTINGS_COPY, 'settings'],
   [SWAP_COPY, 'swap'],
   [MONEY_COPY, 'money'],
