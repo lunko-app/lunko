@@ -12,13 +12,15 @@ import {
   eraseSharedMessaging,
   openSharedMessaging,
 } from '@/features/messaging/data-access/shared-messaging'
+import { forgetPracticeVault } from '@/features/practice-vault-gate/gate'
 import { formatError } from '@/features/wallet/util/format-error'
 
 // Account deletion (SOCIAL «Блок, скарга, видалення облікового запису», IDENTITY): Lunko Edge
 // deletes the @name, the inbox link and the bound wallet first; then this phone wipes everything it
 // keeps for the account — chats and their keys, the device key, the profile, contacts, invite codes,
-// settings, the wallet session and the practice account. Without Edge's yes nothing on the phone
-// changes, so the person never ends up with a name that is still theirs and a phone that forgot it.
+// settings, the wallet session, the practice account and, in a build with the optional module, its
+// key. Without Edge's yes nothing on the phone changes, so the person never ends up with a name that
+// is still theirs and a phone that forgot it.
 
 /** Every key-value store of the app (react-native-mmkv ids), wiped whole. */
 const PHONE_STORES = ['app', 'lunko-dev', 'lunko-features', 'lunko-look', 'lunko-pay', 'lunko-wallet-link'] as const
@@ -61,6 +63,7 @@ export async function deleteAccount(handle: string, hooks: DeletionHooks): Promi
     await step('contacts', forgetChatsOnDevice),
     await step('inbox link', forgetInboxLink),
     await step('practice account', privateRings.forget),
+    await step('module key', forgetPracticeVault),
     await step('wallet', hooks.forgetWallet),
     ...(await Promise.all(PHONE_STORES.map((id) => step(`store ${id}`, () => createMMKV({ id }).clearAll())))),
     await step('device key', forgetDeviceKey),

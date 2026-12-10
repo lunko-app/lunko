@@ -11,6 +11,7 @@ import { MarketUiWeather } from '@/features/market/ui/market-ui-weather'
 import { useFeatures } from '@/features/my-lunko/data-access/features-store'
 import { swapVisible } from '@/features/my-lunko/util/features'
 import { PayUiLine, useWalletConnect } from '@/features/pay/ui/pay-ui-parts'
+import { PracticeVaultEntry } from '@/features/practice-vault-gate/gate'
 import { useWalletLink, WalletLinkUnfinished } from '@/features/wallet/data-access/use-wallet-link'
 import { MONEY_COPY } from '@/features/wallet/money-copy'
 import { MoneyUiFunds } from '@/features/wallet/ui/money-ui-funds'
@@ -143,6 +144,7 @@ export function MoneyFeatureHome() {
               title={copy.activity}
             />
           </Card>
+          <PracticeVaultEntry />
           <MoneyUiWallet account={account} disconnect={disconnect} />
         </>
       ) : null}

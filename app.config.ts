@@ -26,6 +26,9 @@ import type { ConfigContext, ExpoConfig } from 'expo/config'
 //                       (Tools tab, network settings) and no developer mode (metro.config.js).
 //                       By default a build carries them behind developer mode, off until seven
 //                       quick taps on the version line in Settings.
+// LUNKO_PQ             `1` adds the optional module in modules/practice-vault: its screens, words
+//                       and native signer. Off by default: a build without it carries none of them
+//                       (metro.config.js, plugins/with-pq-flag.js).
 // LUNKO_LOCAL_CLEARTEXT `1` lets a release build reach Edge and the messaging server on a
 //                       computer over `adb reverse` (plain HTTP to localhost only; see
 //                       plugins/with-local-cleartext.js). Never for a build that leaves our hands.
@@ -136,6 +139,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
         ]
       : []),
     './plugins/with-cmake-object-path-max.js',
+    // The optional module's native signer is linked only with LUNKO_PQ=1, read when Gradle runs.
+    './plugins/with-pq-flag.js',
     // R8 in release builds, with keep rules for Mobile Wallet Adapter and the messaging bridge.
     './plugins/with-release-rules.js',
     // The wallet may take three minutes, not the adapter's 90 seconds (A-06).

@@ -1,0 +1,63 @@
+import { afterEach, describe, expect, it, jest } from '@jest/globals'
+
+// The optional module in modules/practice-vault is a build flag (LUNKO_PQ=1, off by default). Without it
+// Metro must not crawl a single file of the module; with it the `*.pq` door wins.
+
+// The CSS layer's Metro wrapper loads Tailwind, which cannot run inside jest; the flag does not touch it.
+jest.mock('uniwind/metro', () => ({ withUniwindConfig: (config: unknown) => config }))
+
+type MetroConfig = { resolver: { blockList: RegExp[] | RegExp; sourceExts: string[] } }
+
+function metroWith(flag: string | undefined): MetroConfig {
+  const before = process.env.LUNKO_PQ
+  if (flag === undefined) delete process.env.LUNKO_PQ
+  else process.env.LUNKO_PQ = flag
+  let config: MetroConfig | undefined
+  jest.isolateModules(() => {
+    // Metro reads the flag when its config loads, so each case loads a fresh copy: this import stays a require.
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    config = require('../metro.config.js') as MetroConfig
+  })
+  if (before === undefined) delete process.env.LUNKO_PQ
+  else process.env.LUNKO_PQ = before
+  return config as MetroConfig
+}
+
+const blocked = (config: MetroConfig, file: string) =>
+  ([] as RegExp[]).concat(config.resolver.blockList).some((re) => re.test(file))
+
+const VAULT_FILES = [
+  'H:\\LUNKO\\app\\src\\app\\(wallet)\\practice-vault\\index.tsx',
+  '/home/ci/app/src/app/(wallet)/practice-vault/protected.tsx',
+  '/home/ci/app/modules/practice-vault/ui/practice-vault-screen.tsx',
+  '/home/ci/app/modules/practice-vault/practice-vault-copy.ts',
+  '/home/ci/app/src/features/practice-vault-gate/gate.pq.tsx',
+  'H:\\LUNKO\\app\\modules\\practice-vault\\signer.ts',
+]
+
+describe('LUNKO_PQ build flag', () => {
+  afterEach(() => {
+    jest.resetModules()
+  })
+
+  it('keeps every vault file out of a build without the flag', () => {
+    const config = metroWith(undefined)
+    for (const file of VAULT_FILES) expect(blocked(config, file)).toBe(true)
+    expect(blocked(config, '/home/ci/app/src/features/practice-vault-gate/gate.tsx')).toBe(false)
+    expect(blocked(config, '/home/ci/app/src/features/wallet/money-feature-home.tsx')).toBe(false)
+    expect(config.resolver.sourceExts).not.toContain('pq.tsx')
+    expect(blocked(metroWith('0'), VAULT_FILES[2])).toBe(true)
+  })
+
+  it('lets the vault in with LUNKO_PQ=1, the *.pq door first', () => {
+    const config = metroWith('1')
+    for (const file of VAULT_FILES) expect(blocked(config, file)).toBe(false)
+    expect(config.resolver.sourceExts.slice(0, 2)).toEqual(['pq.tsx', 'pq.ts'])
+  })
+
+  it('links the native signer only through the flag', () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const appConfig = require('../app.config').default as (ctx: { config: object }) => { plugins: unknown[] }
+    expect(appConfig({ config: {} }).plugins).toContain('./plugins/with-pq-flag.js')
+  })
+})

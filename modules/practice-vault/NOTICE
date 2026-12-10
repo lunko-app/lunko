@@ -1,0 +1,13 @@
+LUNKO optional module (modules/practice-vault)
+Copyright 2026 The LUNKO Authors
+
+Built into the app only with LUNKO_PQ=1. Distributed under the same licence as the app; see the LICENSE
+file at the root of the repository.
+
+The signer in android/ is compiled with mldsa-native (https://github.com/pq-code-package/mldsa-native),
+licensed under Apache-2.0 OR ISC OR MIT; the build fetches it at a pinned commit and this package does not
+include its code.
+
+data-access/vector.ts contains code adapted from the TypeScript SDK of Vector
+(https://github.com/blueshift-gg/vector), copyright 2026 Blueshift Labs Limited, licensed under the MIT
+License; its licence text is in data-access/VECTOR-LICENSE.txt.

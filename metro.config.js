@@ -30,10 +30,30 @@ if (PEOPLE_BUILD) {
   uniwindConfig.resolver.sourceExts = ['people.tsx', 'people.ts', ...uniwindConfig.resolver.sourceExts]
 }
 
+// The optional module in modules/practice-vault (LUNKO_PQ=1, off by default) is a build flag too. Without
+// it Metro never crawls that package or its two routes, and src/features/practice-vault-gate/gate.tsx
+// keeps its door in Money closed; with it `*.pq.ts(x)` files win (gate.pq.tsx opens the door).
+const PQ_BUILD = process.env.LUNKO_PQ?.trim() === '1'
+if (PQ_BUILD) {
+  uniwindConfig.resolver.sourceExts = ['pq.tsx', 'pq.ts', ...uniwindConfig.resolver.sourceExts]
+} else {
+  const vaultFiles = [
+    /^(?!.*node_modules).*[\\/]modules[\\/]practice-vault[\\/].*$/,
+    /^(?!.*node_modules).*[\\/]src[\\/]app[\\/]\(wallet\)[\\/]practice-vault[\\/].*$/,
+    /^(?!.*node_modules).*[\\/]src[\\/]features[\\/]practice-vault-gate[\\/].*\.pq\.tsx?$/,
+  ]
+  const blockList = uniwindConfig.resolver.blockList
+  uniwindConfig.resolver.blockList = [
+    ...(Array.isArray(blockList) ? blockList : blockList ? [blockList] : []),
+    ...vaultFiles,
+  ]
+}
+
 // Cache transforms per project; the machine-wide Metro cache can serve stale transforms from other projects.
-// The two kinds of build keep separate caches.
+// Each kind of build keeps its own cache.
+const cacheName = ['metro', PEOPLE_BUILD ? 'people' : null, PQ_BUILD ? 'pq' : null].filter(Boolean).join('-')
 uniwindConfig.cacheStores = ({ FileStore }) => [
-  new FileStore({ root: path.join(__dirname, 'node_modules', '.cache', PEOPLE_BUILD ? 'metro-people' : 'metro') }),
+  new FileStore({ root: path.join(__dirname, 'node_modules', '.cache', cacheName) }),
 ]
 
 module.exports = uniwindConfig

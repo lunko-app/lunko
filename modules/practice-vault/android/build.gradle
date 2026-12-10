@@ -1,0 +1,40 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'app.lunko.pqsigner'
+version = '0.1.0'
+
+// The app's native architectures (gradle.properties or -PreactNativeArchitectures).
+def architectures = (findProperty('reactNativeArchitectures') ?: 'armeabi-v7a,arm64-v8a,x86,x86_64').split(',')
+// CMakeLists.txt fetches mldsa-native by its pinned commit. LUNKO_MLDSA_NATIVE_SRC may name a checkout of
+// that same commit instead, for a build without network access; CMake checks the commit either way.
+def mldsaSource = System.getenv('LUNKO_MLDSA_NATIVE_SRC')?.trim()?.replace('\\', '/')
+
+android {
+  namespace "app.lunko.pqsigner"
+  if (rootProject.hasProperty("ndkVersion")) {
+    ndkVersion rootProject.ext.ndkVersion
+  }
+  defaultConfig {
+    versionCode 1
+    versionName "0.1.0"
+    ndk {
+      abiFilters.addAll(architectures)
+    }
+    externalNativeBuild {
+      cmake {
+        if (mldsaSource) {
+          arguments "-DFETCHCONTENT_SOURCE_DIR_MLDSA_NATIVE=${mldsaSource}"
+        }
+      }
+    }
+  }
+  // The signer: the shared core (src/main/cpp/pq_signer.c) on mldsa-native.
+  externalNativeBuild {
+    cmake {
+      path "CMakeLists.txt"
+    }
+  }
+}
