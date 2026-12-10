@@ -47,6 +47,12 @@ export class NoMarketData extends Error {
   }
 }
 
+/** The version Edge's health check names, or null when it names none. */
+export async function getEdgeVersion(signal?: AbortSignal): Promise<string | null> {
+  const response = await fetch(`${MARKET_EDGE_URL}/health`, { headers: { accept: 'application/json' }, signal })
+  return textOf(objectOf(await response.json().catch(() => null)).version)
+}
+
 export async function getEdge(path: string, signal?: AbortSignal): Promise<EdgeAnswer> {
   const response = await fetch(`${MARKET_EDGE_URL}${path}`, { headers: { accept: 'application/json' }, signal })
   if (response.status === 404) {

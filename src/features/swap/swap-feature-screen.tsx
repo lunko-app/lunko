@@ -24,14 +24,7 @@ import { ClusterUiPracticeTag } from '@/features/cluster/ui/cluster-ui-practice-
 import { type TokenCardData, useTokenCard } from '@/features/market/data-access/token-card'
 import { MarketUiLogo } from '@/features/market/ui/market-ui-parts'
 import { type CardState, cardState, cardStateText, riskSignals } from '@/features/market/util/risk-signals'
-import {
-  type LineTone,
-  PayUiCheckbox,
-  type PayUiFact,
-  PayUiFacts,
-  PayUiLine,
-  useWalletConnect,
-} from '@/features/pay/ui/pay-ui-parts'
+import { type LineTone, PayUiCheckbox, PayUiFacts, PayUiLine, useWalletConnect } from '@/features/pay/ui/pay-ui-parts'
 import { orderStateQuery, waitForOrder } from '@/features/swap/data-access/order-wait'
 import { fetchSwapOrder, type SwapOrder, SwapProblem, submitSwap } from '@/features/swap/data-access/swap-edge'
 import {
@@ -43,6 +36,7 @@ import {
   type SwapCheckProblem,
   type SwapGate,
 } from '@/features/swap/data-access/swap-guard'
+import { type SwapUsdPrice, useSwapUsdPrice } from '@/features/swap/data-access/use-swap-usd'
 import {
   isMajor,
   readTokenBalance,
@@ -53,18 +47,21 @@ import {
 } from '@/features/swap/data-access/use-swap-token'
 import { SWAP_COPY, type SwapCopy } from '@/features/swap/swap-copy'
 import { SwapUiPicker } from '@/features/swap/ui/swap-ui-picker'
+import { SwapUiBalanceLine, SwapUiShares, SwapUiUsd } from '@/features/swap/ui/swap-ui-shares'
 import { type RiskTick, tickFor } from '@/features/swap/util/risk-tick'
 import { cleanAmountInput, formatUnits, toUnits, unitsToInput } from '@/features/swap/util/swap-amount'
 import { receivedEnough, scaledAmount } from '@/features/swap/util/swap-check'
 import { landingDeadline, pastDeadline } from '@/features/swap/util/swap-deadline'
+import { swapFacts } from '@/features/swap/util/swap-facts'
 import { routeOf } from '@/features/swap/util/swap-route'
+import { isDollarStable, shareUnits, type SwapShare, usdValue } from '@/features/swap/util/swap-share'
 import { SOL_MINT, startingMints, type SwapSide } from '@/features/swap/util/swap-sides'
 import { within } from '@/features/swap/util/time-limit'
 import { isWalletClosedByPerson } from '@/features/wallet/util/wallet-errors'
 import { formatError } from '@/features/wallet/util/format-error'
 import { formatSol, formatSolExact } from '@/features/wallet/util/format-sol'
 import { type UiLanguage, useCopy, useUiLanguage } from '@/i18n/language'
-import { Button, IconButton, LinkText } from '@/ui/button'
+import { Button, IconButton } from '@/ui/button'
 import { Icon } from '@/ui/icon'
 import { radius, space, usePalette } from '@/ui/look'
 import { InfoButton } from '@/ui/sheet'
@@ -72,8 +69,8 @@ import { Card, Screen } from '@/ui/surface'
 import { Txt, textStyle } from '@/ui/text'
 
 // One swap screen for buying, selling and swapping any Solana token or tokenized stock (P-15 (1)(2)):
-// the amount, then every fact before the wallet — what you pay, what you get, the least you get, the
-// network fee, the fee for a new token account, the network and the risk (M-07) — and one main action
+// the amount given and got in the cards, then every other fact before the wallet once — the least you
+// get, the network fee, the fee for a new token account, the network and the risk (M-07) — and one main action
 // that opens the wallet. The provider builds the transaction, so LUNKO simulates it before the facts
 // are shown and again right before the wallet, and keeps the wallet closed when it does anything the
 // screen did not show (M-07, A-06). The swap is public on Solana and the screen says so (CLAIMS §8).
@@ -139,6 +136,8 @@ export function SwapFeatureScreen() {
   const [fromMint, setFromMint] = useState(start[0])
   const [toMint, setToMint] = useState(start[1])
   const [amountText, setAmountText] = useState('')
+  /** The share chip that filled the amount; typing by hand puts its light out. */
+  const [share, setShare] = useState<SwapShare | null>(null)
   const [picking, setPicking] = useState<'from' | 'to' | null>(null)
   const [stage, setStage] = useState<Stage>('idle')
   const [problem, setProblem] = useState<Problem | null>(null)
@@ -161,6 +160,9 @@ export function SwapFeatureScreen() {
   const from = useSwapToken(fromMint).data ?? null
   const to = useSwapToken(toMint).data ?? null
   const balance = useSwapBalance(account?.address, fromMint)
+  // Dollars beside a stablecoin would repeat its amount, so they are not asked for.
+  const fromUsd = useSwapUsdPrice(fromMint, !isDollarStable(fromMint)).data ?? null
+  const toUsd = useSwapUsdPrice(toMint, !isDollarStable(toMint)).data ?? null
   const units = from ? toUnits(amountText, from.decimals) : null
   const settledUnits = useSettled(units, QUOTE_DELAY)
   const busy = stage !== 'idle' && stage !== 'done' && stage !== 'closed'
@@ -227,6 +229,7 @@ export function SwapFeatureScreen() {
       if (mint === toMint) setToMint(fromMint)
       setFromMint(mint)
       setAmountText('')
+      setShare(null)
     } else if (picking === 'to') {
       if (mint === fromMint) setFromMint(toMint)
       setToMint(mint)
@@ -240,13 +243,21 @@ export function SwapFeatureScreen() {
     setFromMint(toMint)
     setToMint(fromMint)
     setAmountText('')
+    setShare(null)
     setTick({ given: false, line: risk })
     setProblem(null)
   }
 
-  function fillAll() {
-    if (!from || spendable === null || spendable <= 0n) return
-    setAmountText(unitsToInput(spendable, from.decimals, lang))
+  function typeAmount(text: string) {
+    setAmountText(text)
+    setShare(null)
+  }
+
+  function pickShare(next: SwapShare) {
+    const shareOf = shareUnits(spendable, next)
+    if (!from || shareOf === null) return
+    setAmountText(unitsToInput(shareOf, from.decimals, lang))
+    setShare(next)
   }
 
   async function readStatus(
@@ -501,21 +512,26 @@ export function SwapFeatureScreen() {
               decimals={from?.decimals ?? 9}
               editable={!busy}
               label={copy.youPay}
-              onChange={setAmountText}
+              onChange={typeAmount}
               value={amountText}
             />
           </View>
-          {account && available !== null && from ? (
-            <View style={styles.balanceRow}>
-              <Txt style={styles.flex} tabular tone={tooMuch ? 'primary' : 'tertiary'} variant="footnote">
-                {copy.have(
-                  fromMint === SOL_MINT
-                    ? formatSol(available, lang)
-                    : `${formatUnits(available, from.decimals, lang)} ${from.symbol}`,
-                )}
-              </Txt>
-              {spendable !== null && spendable > 0n && !busy ? <LinkText onPress={fillAll}>{copy.all}</LinkText> : null}
-            </View>
+          <SwapUiBalanceLine
+            have={
+              account && available !== null && from
+                ? copy.have(
+                    fromMint === SOL_MINT
+                      ? formatSol(available, lang)
+                      : `${formatUnits(available, from.decimals, lang)} ${from.symbol}`,
+                  )
+                : null
+            }
+            reserve={fromMint === SOL_MINT ? formatSol(SOL_RESERVE, lang) : null}
+            short={tooMuch}
+            usd={usdLine(units, from?.decimals, fromUsd)}
+          />
+          {from && shareUnits(spendable, 25) !== null ? (
+            <SwapUiShares disabled={busy} onSelect={pickShare} selected={share} />
           ) : null}
         </Card>
         <View style={styles.switch}>
@@ -538,6 +554,7 @@ export function SwapFeatureScreen() {
               {order && to ? `≈ ${formatUnits(order.outAmount, to.decimals, lang)}` : '—'}
             </Txt>
           </View>
+          {order && to && toUsd ? <GetUsd decimals={to.decimals} price={toUsd} units={order.outAmount} /> : null}
         </Card>
       </View>
 
@@ -549,7 +566,7 @@ export function SwapFeatureScreen() {
           "Not private" (P-15) stands with the order's facts, one short line, the full sentence under (i). */}
       {order && from && to ? (
         <>
-          <Facts check={check.data} connected={Boolean(account)} from={from} order={order} to={to} />
+          <Facts check={check.data} connected={Boolean(account)} order={order} to={to} />
           <View style={styles.publicLine}>
             <View style={styles.flex}>
               <PayUiLine icon="eye" text={copy.publicShort} tone="quiet" />
@@ -686,6 +703,23 @@ function AssetChip({ disabled, onPress, token }: { disabled: boolean; onPress: (
   )
 }
 
+/** The dollar line's figure, or nothing when there is no amount or no price. */
+function usdLine(units: bigint | null, decimals: number | undefined, price: SwapUsdPrice | null) {
+  if (decimals === undefined || !price) return null
+  const value = usdValue(units, decimals, price.priceUsd)
+  return value === null ? null : { price, value }
+}
+
+function GetUsd({ decimals, price, units }: { decimals: number; price: SwapUsdPrice; units: bigint }) {
+  const usd = usdLine(units, decimals, price)
+  if (!usd) return null
+  return (
+    <View style={styles.getUsd}>
+      <SwapUiUsd price={usd.price} value={usd.value} />
+    </View>
+  )
+}
+
 function AmountField({
   decimals,
   editable,
@@ -729,13 +763,11 @@ function SwitchButton({ disabled, label, onPress }: { disabled: boolean; label: 
 function Facts({
   check,
   connected,
-  from,
   order,
   to,
 }: {
   check: SwapCheck | undefined
   connected: boolean
-  from: SwapToken
   order: SwapOrder
   to: SwapToken
 }) {
@@ -751,26 +783,14 @@ function Facts({
         : simulated.ok
           ? formatSolExact(simulated.fee, lang)
           : '—'
-  const rows: PayUiFact[] = [
-    { label: copy.factPay, value: `${formatUnits(order.inAmount, from.decimals, lang)} ${from.symbol}` },
-    { label: copy.factGet, value: `${formatUnits(order.outAmount, to.decimals, lang)} ${to.symbol}` },
-    { label: copy.factAtLeast, value: `${formatUnits(order.minOutAmount, to.decimals, lang)} ${to.symbol}` },
-    { label: copy.factFee, value: fee },
-  ]
-  if (simulated?.ok && simulated.newAccountFee > 0n) {
-    // The info names the same figure as the row: the network's, never one written into the copy.
-    const newAccount = formatSolExact(simulated.newAccountFee, lang)
-    rows.push({
-      info: { body: copy.newAccountInfo(newAccount), title: copy.factNewAccount },
-      label: copy.factNewAccount,
-      value: newAccount,
-    })
-  }
-  // The route is shown before signing (CLAIMS section 8) under the network's info, not as a sixth row.
-  rows.push({
-    info: { body: `${copy.factRoute}: ${routeOf(order.venues)}`, title: copy.factNetwork },
-    label: copy.factNetwork,
-    value: 'Solana',
+  const newAccountFee =
+    simulated?.ok && simulated.newAccountFee > 0n ? formatSolExact(simulated.newAccountFee, lang) : null
+  const rows = swapFacts({
+    atLeast: `${formatUnits(order.minOutAmount, to.decimals, lang)} ${to.symbol}`,
+    copy,
+    fee,
+    newAccountFee,
+    route: routeOf(order.venues),
   })
   return <PayUiFacts rows={rows} />
 }
@@ -878,7 +898,6 @@ function Done({
 
 const styles = StyleSheet.create({
   amount: { flex: 1, minHeight: 48, padding: 0, textAlign: 'right' },
-  balanceRow: { alignItems: 'center', flexDirection: 'row', gap: space[2] },
   chip: {
     alignItems: 'center',
     borderRadius: radius.pill,
@@ -897,6 +916,7 @@ const styles = StyleSheet.create({
   header: { alignItems: 'center', flexDirection: 'row', gap: space[2], paddingTop: space[2] },
   pressed: { opacity: 0.8 },
   publicLine: { alignItems: 'center', flexDirection: 'row', gap: space[2] },
+  getUsd: { alignItems: 'flex-end', marginTop: -space[2] },
   side: { gap: space[3] },
   sideRow: { alignItems: 'center', flexDirection: 'row', gap: space[3] },
   switch: { alignItems: 'center', height: space[3], justifyContent: 'center', zIndex: 1 },

@@ -105,7 +105,7 @@ const SAME_AS_ENGLISH: Partial<Record<string, readonly string[]>> = {
     'Violet',
     'Volume',
   ],
-  id: ['Email', 'Menu', 'Spam'],
+  id: ['Email', 'Menu', 'Spam', 'Volume'],
   lt: ['Auto'],
   lv: ['Auto', 'Top 10'],
   pl: ['Top', 'Auto', 'Menu', 'Spam', 'Status', 'Token', 'Top 10'],

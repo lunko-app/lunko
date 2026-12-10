@@ -315,6 +315,21 @@ function coingecko(path: string, query: URLSearchParams): Response {
   }
   match = /^\/onchain\/networks\/solana\/tokens\/([^/]+)\/ohlcv\/(minute|hour|day)$/.exec(path)
   if (match) {
+    // One answer covers at most half a year: an older page is asked for with `before_timestamp`.
+    // The new token has two pages of history; the third page is empty.
+    const before = query.get('before_timestamp')
+    if (before !== null) {
+      const ohlcv_list =
+        Number(before) >= 1765005400
+          ? [
+              [1749000000, 0.5, 0.6, 0.4, 0.55, 300],
+              [1748900000, 0.4, 0.5, 0.4, 0.5, 200],
+            ]
+          : []
+      return json(200, { data: { attributes: { ohlcv_list } } })
+    }
+    // A quiet pool skips the minutes without trades: its last 60 minute candles reach back further than an hour.
+    const quietMinute = match[2] === 'minute' && query.get('aggregate') === '1' ? [[1765000000, 2, 2, 2, 2, 5]] : []
     return json(200, {
       data: {
         attributes: {
@@ -322,6 +337,7 @@ function coingecko(path: string, query: URLSearchParams): Response {
             [1765007200, 1, 2, 0.5, 1.5, 1000],
             [1765006300, 1, 1, 1, 1, 10],
             [1765005400, 'a', 1, 1, 1, 1],
+            ...quietMinute,
           ],
         },
       },
@@ -340,6 +356,16 @@ function coingecko(path: string, query: URLSearchParams): Response {
         volume_usd: { h24: '5000000' },
       }),
     })
+  }
+  match = /^\/coins\/([^/]+)\/ohlc$/.exec(path)
+  if (match) {
+    // The provider's candles: [close time ms, open, high, low, close], newest last; a row it cannot
+    // fill comes as null.
+    return json(200, [
+      [1765007200000, 0.9, 0.95, 0.88, 0.93],
+      [1765005400000, 0.91, 0.92, 0.89, 0.9],
+      [1765009000000, 0.93, null, 0.92, 0.94],
+    ])
   }
   match = /^\/coins\/([^/]+)\/market_chart$/.exec(path)
   if (match) {

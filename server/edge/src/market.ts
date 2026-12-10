@@ -15,7 +15,10 @@ export const PAGE_SIZE = 50
 export const MAX_PAGE = 5
 export const COIN_CHART_DAYS = ['1', '7', '30', '90', '365', 'max'] as const
 export type CoinChartDays = (typeof COIN_CHART_DAYS)[number]
-export const TOKEN_CHART_RANGES = ['1d', '7d', '30d', '90d', '1y'] as const
+/** Candles of a coin: the provider has none shorter than 30 minutes, so none for an hour. */
+export const COIN_OHLC_DAYS = ['1', '7', '30', '365', 'max'] as const
+export type CoinOhlcDays = (typeof COIN_OHLC_DAYS)[number]
+export const TOKEN_CHART_RANGES = ['1h', '1d', '7d', '30d', '90d', '1y', 'max'] as const
 export type TokenChartRange = (typeof TOKEN_CHART_RANGES)[number]
 
 /** SOL is traded as wrapped SOL. */
@@ -55,12 +58,24 @@ const COIN_CHART_TTL: Record<CoinChartDays, number> = {
   max: 6 * HOUR,
 }
 
-const TOKEN_CHART: Record<TokenChartRange, { timeframe: string; aggregate: string; limit: string; ttl: number }> = {
-  '1d': { timeframe: 'minute', aggregate: '15', limit: '96', ttl: 5 * MINUTE },
-  '7d': { timeframe: 'hour', aggregate: '1', limit: '168', ttl: 15 * MINUTE },
-  '30d': { timeframe: 'hour', aggregate: '4', limit: '180', ttl: HOUR },
-  '90d': { timeframe: 'day', aggregate: '1', limit: '90', ttl: 6 * HOUR },
-  '1y': { timeframe: 'day', aggregate: '1', limit: '365', ttl: 6 * HOUR },
+/**
+ * The provider answers at most half a year of candles a call (`before_timestamp` pages back), so a
+ * year is two pages and the whole history up to six: about three years, older than any pool there.
+ */
+const TOKEN_CHART: Record<
+  TokenChartRange,
+  { timeframe: string; aggregate: string; limit: string; ttl: number; pages?: number; spanSeconds?: number }
+> = {
+  // A range is a span of time, not a count of candles: a quiet pool has no candle for a minute without trades,
+  // so its last 60 minute candles can reach back hours. Each range keeps only its span before the newest candle.
+  '1h': { timeframe: 'minute', aggregate: '1', limit: '60', ttl: 2 * MINUTE, spanSeconds: 3_600 },
+  '1d': { timeframe: 'minute', aggregate: '15', limit: '96', ttl: 5 * MINUTE, spanSeconds: 86_400 },
+  '7d': { timeframe: 'hour', aggregate: '1', limit: '168', ttl: 15 * MINUTE, spanSeconds: 7 * 86_400 },
+  '30d': { timeframe: 'hour', aggregate: '4', limit: '180', ttl: HOUR, spanSeconds: 30 * 86_400 },
+  '90d': { timeframe: 'day', aggregate: '1', limit: '90', ttl: 6 * HOUR, spanSeconds: 90 * 86_400 },
+  '1y': { timeframe: 'day', aggregate: '1', limit: '365', ttl: 6 * HOUR, pages: 2, spanSeconds: 365 * 86_400 },
+  // The provider's longest answer: about 2.7 years of days, the whole life of almost every token.
+  max: { timeframe: 'day', aggregate: '1', limit: '1000', ttl: 6 * HOUR, pages: 6 },
 }
 
 const COINGECKO: Attribution = [ATTRIBUTION.coingecko]
@@ -207,9 +222,15 @@ export function parseCoinChartDays(value: string | null): CoinChartDays {
   return days
 }
 
+export function parseCoinOhlcDays(value: string | null): CoinOhlcDays {
+  const days = COIN_OHLC_DAYS.find((option) => option === value)
+  if (!days) throw new HttpError(400, 'invalid_query', 'days: 1, 7, 30, 365 or max')
+  return days
+}
+
 export function parseTokenChartRange(value: string | null): TokenChartRange {
   const range = TOKEN_CHART_RANGES.find((option) => option === (value ?? '7d'))
-  if (!range) throw new HttpError(400, 'invalid_query', 'range: 1d, 7d, 30d, 90d or 1y')
+  if (!range) throw new HttpError(400, 'invalid_query', 'range: 1h, 1d, 7d, 30d, 90d, 1y or max')
   return range
 }
 
@@ -571,26 +592,70 @@ export class MarketScreen {
     })
   }
 
-  tokenChart(mint: string, range: TokenChartRange): Promise<MarketResult<TokenChart>> {
-    const { timeframe, aggregate, limit, ttl } = TOKEN_CHART[range]
-    return this.cg.get(
-      `/onchain/networks/solana/tokens/${mint}/ohlcv/${timeframe}`,
-      { aggregate, currency: 'usd', limit },
-      ttl,
-      ONCHAIN,
-      {
-        name: 'candles',
-        transform: (raw) => {
-          const list = ((raw as { data?: { attributes?: { ohlcv_list?: unknown } } })?.data?.attributes?.ohlcv_list ??
-            []) as unknown[]
-          const candles = (Array.isArray(list) ? list : [])
-            .map((row) => (Array.isArray(row) ? row.slice(0, 6).map(num) : []))
-            .filter((row): row is number[] => row.length === 6 && row.every((value) => value !== null))
-            .sort((a, b) => (a[0] ?? 0) - (b[0] ?? 0))
-          return { range, candles }
-        },
+  /** Candles of a coin, oldest first: [close time ms, open, high, low, close] in US dollars. */
+  coinOhlc(id: string, days: CoinOhlcDays): Promise<MarketResult<CoinOhlc>> {
+    return this.cg.get(`/coins/${id}/ohlc`, { days, vs_currency: 'usd' }, COIN_CHART_TTL[days], COINGECKO, {
+      name: 'ohlc',
+      transform: (raw) => {
+        const candles = (Array.isArray(raw) ? raw : [])
+          .map((row) => (Array.isArray(row) ? row.slice(0, 5).map(num) : []))
+          .filter((row): row is number[] => row.length === 5 && row.every((value) => value !== null))
+          .sort((a, b) => (a[0] ?? 0) - (b[0] ?? 0))
+        return { days, candles }
       },
-    )
+    })
+  }
+
+  /** Candles of a token, oldest first: [unix seconds, open, high, low, close, volume in US dollars]. */
+  async tokenChart(mint: string, range: TokenChartRange): Promise<MarketResult<TokenChart>> {
+    const { timeframe, aggregate, limit, ttl, pages = 1, spanSeconds } = TOKEN_CHART[range]
+    const page = (before: number | null) =>
+      this.cg.get(
+        `/onchain/networks/solana/tokens/${mint}/ohlcv/${timeframe}`,
+        {
+          aggregate,
+          currency: 'usd',
+          // A minute without trades comes as the last close with no volume: the line stays flat
+          // there instead of drawing a smooth slope through time nobody traded.
+          include_empty_intervals: 'true',
+          limit,
+          ...(before === null ? {} : { before_timestamp: String(before) }),
+        },
+        ttl,
+        ONCHAIN,
+        { name: 'candles', transform: candlesOf },
+      )
+    const first = await page(null)
+    let candles = first.data
+    let asOf = first.asOf
+    let stale = first.stale === true
+    for (let more = 1; more < pages; more += 1) {
+      const oldest = candles[0]?.[0]
+      if (oldest === undefined) break
+      let older: MarketResult<number[][]>
+      try {
+        older = await page(oldest - 1)
+      } catch (error) {
+        // The token's history ended before this page: what came so far is all there is.
+        if (error instanceof HttpError && error.code === 'no_data') break
+        throw error
+      }
+      const earlier = older.data.filter((candle) => (candle[0] ?? Infinity) < oldest)
+      if (earlier.length === 0) break
+      candles = [...earlier, ...candles]
+      if (Date.parse(older.asOf) < Date.parse(asOf)) asOf = older.asOf
+      stale ||= older.stale === true
+    }
+    const newest = candles.at(-1)?.[0]
+    if (spanSeconds !== undefined && newest !== undefined) {
+      candles = candles.filter((candle) => (candle[0] ?? 0) > newest - spanSeconds)
+    }
+    return {
+      ...first,
+      asOf,
+      data: { range, candles },
+      ...(stale ? { stale: true as const } : {}),
+    }
   }
 }
 
@@ -648,6 +713,20 @@ export interface CoinChart {
   prices: Array<[number, number]>
   volumes: Array<[number, number]>
   marketCaps: Array<[number, number]>
+}
+
+/** The provider's candle list, whole rows only, oldest first. */
+function candlesOf(raw: unknown): number[][] {
+  const list = (raw as { data?: { attributes?: { ohlcv_list?: unknown } } })?.data?.attributes?.ohlcv_list
+  return (Array.isArray(list) ? list : [])
+    .map((row) => (Array.isArray(row) ? row.slice(0, 6).map(num) : []))
+    .filter((row): row is number[] => row.length === 6 && row.every((value) => value !== null))
+    .sort((a, b) => (a[0] ?? 0) - (b[0] ?? 0))
+}
+
+export interface CoinOhlc {
+  days: CoinOhlcDays
+  candles: number[][]
 }
 
 export interface TokenChart {

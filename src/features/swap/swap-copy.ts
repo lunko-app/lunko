@@ -19,8 +19,6 @@ export interface SwapCopy {
   clearSearch: string
   searchPlaceholder: string
   popular: string
-  factPay: string
-  factGet: string
   factAtLeast: string
   factFee: string
   feeLater: string
@@ -72,6 +70,16 @@ export interface SwapCopy {
   riskChecking: string
   riskUnknown: string
   quoteFailed: string
+  /** A share chip: "25 %". */
+  percent: (n: number) => string
+  /** The SOL kept for fees, under (i) beside the balance. */
+  reserveBody: (amount: string) => string
+  reserveTitle: string
+  /** What a screen reader says for a share chip. */
+  shareLabel: (n: number) => string
+  /** The "≈ $" figure's sheet: an estimate, with its time and source. */
+  usdBody: string
+  usdTitle: string
   termsChanged: string
 }
 
@@ -95,10 +103,8 @@ const EN: SwapCopy = {
   expired: 'The price went stale while the wallet was open. Nothing was taken — try again.',
   factAtLeast: 'At least',
   factFee: 'Network fee',
-  factGet: 'You get ≈',
   factNetwork: 'Network',
   factNewAccount: 'New token account',
-  factPay: 'You pay',
   factRoute: 'Route',
   failed: 'The swap did not go through. Nothing was taken — you can try again.',
   failedOnChain: 'The network refused the swap. Only the network fee was taken.',
@@ -138,6 +144,12 @@ const EN: SwapCopy = {
     'A tokenized stock purchase settles in two steps: the order first, then its execution. It cannot be cancelled.',
   swap: 'Swap',
   switchSides: 'Switch sides',
+  percent: (n) => `${n}%`,
+  reserveBody: (amount) => `${amount} stays for the network fee.`,
+  reserveTitle: 'Why not the whole balance',
+  shareLabel: (n) => `${n}% of the balance`,
+  usdBody: 'An estimate at the market price, not the amount of the swap.',
+  usdTitle: 'Amount in dollars',
   termsChanged: 'The terms changed. Check the new figures and press again.',
   title: 'Swap',
   unavailable: 'Swaps are not available right now. Try again a little later.',
@@ -168,16 +180,14 @@ const UK: SwapCopy = {
   expired: 'Ціна застаріла, поки був відкритий гаманець. Нічого не списано — спробуй ще раз.',
   factAtLeast: 'Щонайменше',
   factFee: 'Комісія мережі',
-  factGet: 'Отримаєш ≈',
   factNetwork: 'Мережа',
   factNewAccount: 'Новий рахунок токена',
-  factPay: 'Віддаєш',
   factRoute: 'Маршрут',
   failed: 'Обмін не відбувся. Нічого не списано — можна спробувати ще раз.',
   failedOnChain: 'Мережа відхилила обмін. Списано лише комісію мережі.',
   feeChecking: 'Перевіряю…',
   feeLater: 'Покажемо до підпису',
-  have: (amount) => `Є ${amount}`,
+  have: (amount) => `Маєш ${amount}`,
   mismatch:
     'Транзакція не збігається з показаними умовами, тож гаманець не відкрито. Спробуй пізніше або обери інший актив.',
   myFunds: 'Мої кошти',
@@ -210,6 +220,12 @@ const UK: SwapCopy = {
   stockSteps: 'Купівля токенізованої акції — у два кроки: спершу замовлення, потім виконання. Скасувати його не можна.',
   swap: 'Обміняти',
   switchSides: 'Поміняти місцями',
+  percent: (n) => `${n} %`,
+  reserveBody: (amount) => `${amount} лишається на комісію мережі.`,
+  reserveTitle: 'Чому не весь баланс',
+  shareLabel: (n) => `${n} % балансу`,
+  usdBody: 'Орієнтовно, за ринковою ціною — не сума обміну.',
+  usdTitle: 'Сума в доларах',
   termsChanged: 'Умови змінилися. Перевір нові цифри й натисни ще раз.',
   title: 'Обмін',
   unavailable: 'Обмін зараз недоступний. Спробуй трохи згодом.',

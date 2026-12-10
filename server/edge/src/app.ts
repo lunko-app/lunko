@@ -29,6 +29,7 @@ import { createPostgresInboxStore, MemoryInboxStore, type InboxStore } from './i
 import {
   MarketScreen,
   parseCoinChartDays,
+  parseCoinOhlcDays,
   parseCoinId,
   parseListQuery,
   parseSearchQuery,
@@ -61,7 +62,7 @@ import { telegramReady, telegramRoutes } from './telegram.ts'
 import { inboxIdOf, parseInboxId, signerAddress } from './xmtp-identity.ts'
 import { createTokenIssuer } from './xmtp-tokens.ts'
 
-export const VERSION = '0.3.6'
+export const VERSION = '0.3.7'
 
 /**
  * "Is this inbox @handle's?" per account (a device key with a @name, or a service key), on top of the
@@ -333,6 +334,15 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
       handler: async ({ res, params, url }) => {
         const id = parseCoinId(params[0])
         sendJson(res, 200, await screen.coinChart(id, parseCoinChartDays(url.searchParams.get('days'))))
+      },
+    },
+    {
+      method: 'GET',
+      name: '/market/coin/:id/ohlc',
+      pattern: /^\/market\/coin\/([^/]+)\/ohlc$/,
+      handler: async ({ res, params, url }) => {
+        const id = parseCoinId(params[0])
+        sendJson(res, 200, await screen.coinOhlc(id, parseCoinOhlcDays(url.searchParams.get('days'))))
       },
     },
     {

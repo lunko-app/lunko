@@ -1,11 +1,16 @@
 import { describe, expect, it, jest } from '@jest/globals'
 import {
+  candlesAvailable,
+  chartRanges,
+  coinSeries,
+  fullChartsAt,
+  parseCandles,
   parseCoinPage,
   parseGlobalChange,
   parseMarketItem,
   parseMarketList,
-  parsePricePoints,
   parseTrending,
+  tokenSeries,
 } from './market-screen'
 
 jest.mock('@/core/config', () => ({ EDGE_URL: 'http://edge.test', MARKET_EDGE_URL: 'http://edge.test' }))
@@ -87,21 +92,121 @@ describe('market screen answers', () => {
     expect(page?.data.supply.max).toBeNull()
   })
 
-  it('reads a coin chart and token candles as price points, oldest first', () => {
+  it('reads a coin chart: price, market cap, and volume as one bar a day', () => {
+    const HOUR = 3_600_000
+    const end = Date.UTC(2026, 11, 10, 14, 5)
+    // Hourly points over three days, the provider's 24-hour volume at each.
+    const hours = Array.from({ length: 73 }, (_, index) => end - (72 - index) * HOUR)
+    const chart = answer({
+      marketCaps: hours.map((at) => [at, 36e9]),
+      prices: [...hours].reverse().map((at, index) => [at, 60 + index]),
+      volumes: hours.map((at) => [
+        at,
+        at === end ? 3e9 : at === end - 24 * HOUR ? 2e9 : at === end - 48 * HOUR ? 1e9 : 5e9,
+      ]),
+    })
+    const week = coinSeries(chart, '7d')
+    expect(week.prices[0]).toEqual([hours[0], 132])
+    expect(week.prices.at(-1)).toEqual([end, 60])
+    expect(week.caps).toHaveLength(73)
+    expect(week.volumes).toEqual([
+      [end - 72 * HOUR, 5e9],
+      [end - 48 * HOUR, 1e9],
+      [end - 24 * HOUR, 2e9],
+      [end, 3e9],
+    ])
+    expect(week.candles).toBeNull()
+    // An hour is the tail of the day; a day or an hour of a coin has no volume bars.
+    const hour = coinSeries(chart, '1h')
+    expect(hour.prices.map(([at]) => at)).toEqual([end - HOUR, end])
+    expect(hour.volumes).toEqual([])
+    expect(coinSeries(chart, '1d').volumes).toEqual([])
+  })
+
+  it('reads daily volume without counting the newest part-day twice', () => {
+    const DAY = 86_400_000
+    const midnight = Date.UTC(2026, 11, 10)
+    const chart = answer({
+      prices: [],
+      volumes: [
+        [midnight - 2 * DAY, 1],
+        [midnight - DAY, 2],
+        [midnight, 3],
+        [midnight + 14 * 3_600_000, 9],
+      ],
+    })
+    expect(coinSeries(chart, '1y').volumes).toEqual([
+      [midnight - 2 * DAY, 1],
+      [midnight - DAY, 2],
+      [midnight, 3],
+    ])
+    expect(coinSeries(chart, 'max').volumes).toHaveLength(3)
+  })
+
+  it('reads token candles: the close is the line, each candle a volume bar, oldest first', () => {
+    const series = tokenSeries(
+      answer({
+        candles: [
+          [20, 1.5, 2, 1, 1.8, 300],
+          [10, 1, 2, 0.5, 1.5, 100],
+          [30, 'x', 2, 1, 1.8, 5],
+        ],
+      }),
+    )
+    expect(series.prices).toEqual([
+      [10_000, 1.5],
+      [20_000, 1.8],
+    ])
+    expect(series.volumes).toEqual([
+      [10_000, 100],
+      [20_000, 300],
+    ])
+    expect(series.candles).toEqual([
+      { at: 10_000, close: 1.5, high: 2, low: 0.5, open: 1 },
+      { at: 20_000, close: 1.8, high: 2, low: 1, open: 1.5 },
+    ])
+    expect(series.caps).toEqual([])
+  })
+
+  it('reads coin candles in milliseconds, whole rows only', () => {
     expect(
-      parsePricePoints(
+      parseCandles(
         answer({
-          prices: [
-            [2000, 2],
-            [1000, 1],
+          candles: [
+            [2000, 1, 3, 0.5, 2],
+            [1000, 1, 2, 0.5, 1],
+            [3000, 1, null, 0.5, 1],
           ],
         }),
+        'ms',
       ),
     ).toEqual([
-      [1000, 1],
-      [2000, 2],
+      { at: 1000, close: 1, high: 2, low: 0.5, open: 1 },
+      { at: 2000, close: 2, high: 3, low: 0.5, open: 1 },
     ])
-    expect(parsePricePoints(answer({ candles: [[10, 1, 2, 0.5, 1.5, 100]] }))).toEqual([[10_000, 1.5]])
+  })
+
+  it('offers only the charts an older Edge can draw, and everything when it cannot tell', () => {
+    // Edge v0.3.7 is the first with coin candles and with a token's hour and whole history.
+    expect(fullChartsAt('0.3.6')).toBe(false)
+    expect(fullChartsAt('0.2.9')).toBe(false)
+    expect(fullChartsAt('0.3.7')).toBe(true)
+    expect(fullChartsAt('0.3.10')).toBe(true)
+    expect(fullChartsAt('1.0.0')).toBe(true)
+    expect(fullChartsAt(null)).toBe(true)
+    expect(fullChartsAt('next')).toBe(true)
+
+    const coin = { id: 'solana', kind: 'coin' as const, mint: SOL.mint }
+    const token = { kind: 'token' as const, mint: 'JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN' }
+    expect(chartRanges(token, false)).toEqual(['1d', '7d', '30d', '1y'])
+    expect(chartRanges(token, true)).toEqual(['1h', '1d', '7d', '30d', '1y', 'max'])
+    // A coin's line comes from a route every Edge has: all six ranges.
+    expect(chartRanges(coin, false)).toEqual(['1h', '1d', '7d', '30d', '1y', 'max'])
+    // A token's candles are its line's own answer; a coin's need the newer Edge.
+    expect(candlesAvailable(token, '1d', false)).toBe(true)
+    expect(candlesAvailable(coin, '1d', false)).toBe(false)
+    expect(candlesAvailable(coin, '1d', true)).toBe(true)
+    expect(candlesAvailable({ ...coin, mint: null }, '1h', true)).toBe(false)
   })
 
   it('reads the change of the world market cap', () => {

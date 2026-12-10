@@ -3,11 +3,11 @@ import { type ReactNode, useState } from 'react'
 import { Pressable, StyleSheet, View } from 'react-native'
 
 import { ChatUiLivingCard } from '@/features/chats/ui/chat-ui-living-card'
-import { type CoinPage, type MarketKind, useCoinPage } from '@/features/market/data-access/market-screen'
+import { type MarketKind, useCoinPage } from '@/features/market/data-access/market-screen'
 import { useTokenCard } from '@/features/market/data-access/token-card'
 import { MARKET_COPY } from '@/features/market/market-copy'
 import { MARKET_SCREEN_COPY } from '@/features/market/market-screen-copy'
-import { MarketUiChange, MarketUiLogo, MarketUiSource } from '@/features/market/ui/market-ui-parts'
+import { MarketUiLogo, MarketUiSource } from '@/features/market/ui/market-ui-parts'
 import { MarketUiPriceChart } from '@/features/market/ui/market-ui-price-chart'
 import { formatCompact, formatPrice } from '@/features/market/util/format-price'
 import { useFeatures } from '@/features/my-lunko/data-access/features-store'
@@ -20,7 +20,7 @@ import { InfoButton } from '@/ui/sheet'
 import { Card, Screen, SectionTitle } from '@/ui/surface'
 import { Txt } from '@/ui/text'
 
-// An asset page (P-15, P-17): the price with its change, the chart, buy and sell, the numbers and,
+// An asset page (P-15, P-17): the chart and its readout, buy and sell, the numbers and,
 // for a Solana token, the Living Card's risk signals. Every number keeps its source and "as of".
 
 /** Wrapped SOL: SOL itself has no issuer, holders or pools to read signals from. */
@@ -142,27 +142,26 @@ function CoinBody({
   const page = answer.data
   return (
     <>
-      <PriceBlock
-        change={page.change['24h']}
+      {/* The big figure is the chart's readout (T-219): the range, the metric and a finger change it. */}
+      <MarketUiPriceChart
+        asset={{ id, kind: 'coin', mint }}
+        dayChange={page.change['24h']}
         price={page.priceUsd}
         // Below a kopiyka the estimate would read "≈ 0,00 ₴": no line beats a wrong one.
         uah={page.priceUah !== null && page.priceUah >= 0.01 ? formatUahIn(page.priceUah, lang) : null}
       />
-      <Card>
-        <MarketUiPriceChart asset={{ id, kind: 'coin' }} dayChange={page.change['24h']} />
-      </Card>
       <Trade kind="coin" mint={mint} symbol={symbol} />
-      <Changes page={page} />
       <SectionTitle>{copy.stats}</SectionTitle>
+      {/* What the chart's tabs already show comes after what only this card says. */}
       <Stats
         rows={[
+          [copy.fdv, formatCompact(page.fdv, lang)],
+          [copy.circulating, supplyText(page.supply.circulating, symbol, lang, copy.noData)],
           [copy.marketCap, formatCompact(page.marketCap, lang)],
           [copy.volume24h, formatCompact(page.volume24h, lang)],
           [copy.high24h, formatPrice(page.high24h, lang)],
           [copy.low24h, formatPrice(page.low24h, lang)],
-          [copy.fdv, formatCompact(page.fdv, lang)],
           [copy.rank, page.rank !== null ? `#${page.rank}` : copy.noData],
-          [copy.circulating, supplyText(page.supply.circulating, symbol, lang, copy.noData)],
           [copy.maxSupply, supplyText(page.supply.max, symbol, lang, copy.noData)],
         ]}
       />
@@ -181,16 +180,13 @@ function TokenBody({ kind, mint, symbol }: { kind: MarketKind; mint: string; sym
   const card = token.data
   return (
     <>
-      {card ? (
-        <PriceBlock change={card.change24hPercent} price={card.priceUsd} uah={null} />
-      ) : token.isError ? (
-        <Unavailable onRetry={() => void token.refetch()} />
-      ) : (
-        <PriceSkeleton />
-      )}
-      <Card>
-        <MarketUiPriceChart asset={{ kind: 'token', mint }} dayChange={card?.change24hPercent ?? null} />
-      </Card>
+      {token.isError && !card ? <Unavailable onRetry={() => void token.refetch()} /> : null}
+      <MarketUiPriceChart
+        asset={{ kind: 'token', mint }}
+        dayChange={card?.change24hPercent ?? null}
+        price={card?.priceUsd ?? null}
+        uah={null}
+      />
       <Trade kind={kind} mint={mint} symbol={symbol} />
       {kind === 'stock' ? (
         <Txt tone="secondary" variant="footnote">
@@ -217,29 +213,6 @@ function TokenBody({ kind, mint, symbol }: { kind: MarketKind; mint: string; sym
   )
 }
 
-function PriceBlock({ change, price, uah }: { change: number | null; price: number | null; uah: string | null }) {
-  const copy = useCopy(MARKET_SCREEN_COPY)
-  const lang = useUiLanguage()
-  return (
-    <View style={styles.price}>
-      <Txt tabular variant="display">
-        {formatPrice(price, lang)}
-      </Txt>
-      <View style={styles.changeLine}>
-        <MarketUiChange value={change} variant="callout" />
-        <Txt numberOfLines={1} tone="secondary" variant="callout">
-          {copy.in24h}
-        </Txt>
-        {uah ? (
-          <Txt tabular tone="tertiary" variant="callout">
-            {`· ${uah}`}
-          </Txt>
-        ) : null}
-      </View>
-    </View>
-  )
-}
-
 /** Buy and sell open the swap screen; the asset needs a Solana mint, and Swap must be on (P-14 (7)). */
 function Trade({ kind, mint, symbol }: { kind: MarketKind; mint: string | null; symbol: string }) {
   const copy = useCopy(MARKET_SCREEN_COPY)
@@ -262,25 +235,6 @@ function Trade({ kind, mint, symbol }: { kind: MarketKind; mint: string | null; 
       <Button kind="secondary" onPress={() => go('sell')} style={styles.flex}>
         {copy.sell}
       </Button>
-    </View>
-  )
-}
-
-const CHANGE_KEYS = ['1h', '24h', '7d', '30d', '1y'] as const
-
-function Changes({ page }: { page: CoinPage }) {
-  const copy = useCopy(MARKET_SCREEN_COPY)
-  const palette = usePalette()
-  return (
-    <View style={styles.changes}>
-      {CHANGE_KEYS.map((key) => (
-        <View key={key} style={[styles.changeCell, { backgroundColor: palette.sunken }]}>
-          <Txt adjustsFontSizeToFit minimumFontScale={0.75} numberOfLines={1} tone="tertiary" variant="caption">
-            {copy.changeLabels[key]}
-          </Txt>
-          <MarketUiChange compact value={page.change[key]} />
-        </View>
-      ))}
     </View>
   )
 }
@@ -381,16 +335,6 @@ function supplyText(value: number | null, symbol: string, lang: UiLanguage, noDa
 }
 
 const styles = StyleSheet.create({
-  changeCell: {
-    alignItems: 'center',
-    borderRadius: radius.sm,
-    flex: 1,
-    gap: 2,
-    paddingHorizontal: space[1],
-    paddingVertical: space[2],
-  },
-  changeLine: { alignItems: 'center', columnGap: space[2], flexDirection: 'row', flexWrap: 'wrap' },
-  changes: { flexDirection: 'row', gap: space[2] },
   flex: { flex: 1 },
   footer: { gap: space[2] },
   ghost: { borderRadius: radius.sm, opacity: 0.7 },

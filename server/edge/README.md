@@ -10,6 +10,15 @@ This file is the contract. A route is described here before it is built, and the
 
 One line per change, newest first.
 
+- 2026-12-10 · v0.3.7 · Charts for the asset page (T-219): `GET /market/coin/:id/ohlc?days=` serves a
+  coin's candles (`1`, `7`, `30`, `365`, `max`; the provider has none shorter than 30 minutes, so
+  there is no hour); `GET /market/token/solana/:mint/chart` takes `range=1h` (minute candles) and
+  `range=max` (the whole history, paged back half a year at a time). `range=1y` now really covers a
+  year: it asks a second page, where it used to show the half year one answer holds. Every range is now
+  a span of time before the newest candle: a quiet pool has no candle for a minute without trades, so
+  its last 60 minute candles could reach back hours under «1h». Token candles now ask for empty
+  intervals too: a minute without trades comes as the last close with no volume, so the line stays
+  flat there instead of sloping smoothly through time nobody traded.
 - 2026-12-10 · v0.3.6 · In-app feedback (see «Feedback»): `POST /feedback` forwards what the person wrote,
   the screenshots they picked and four facts about the phone, all signed by the device key, to the
   owner's Telegram bot, and keeps none of it: only counters per UTC day (`edge.feedback_counts`, an
@@ -218,6 +227,7 @@ Lists, trending and search return items of one shape:
 | `GET /market/search?q=` | Search coins, Solana tokens by mint, and stocks by ticker | 10 min |
 | `GET /market/coin/:id` | Asset page of a CoinGecko coin | 2 min |
 | `GET /market/coin/:id/chart?days=` | Price, volume and market-cap chart of a coin | 5 min – 6 h |
+| `GET /market/coin/:id/ohlc?days=` | Price candles of a coin | 5 min – 6 h |
 | `GET /market/token/solana/:mint` | On-chain token: price, supply, liquidity, 24 h volume, largest pools with their composition (raw provider `data`) | 10 min |
 | `GET /market/token/solana/:mint/info` | Holders count and distribution, issuer rights, GT Score (raw provider `data`) | 10 min |
 | `GET /market/token/solana/:mint/pools` | Up to 20 pools of the token by 24 h volume, unfiltered (raw provider `data`) | 10 min |
@@ -281,6 +291,14 @@ Unknown numbers are `null`. Currencies: `usd`, `eur`, `uah`.
 Points are 5 minutes apart for one day, hourly up to 90 days, daily beyond. Cache: 5 min (1 day),
 15 min (7), 1 h (30), 6 h (longer).
 
+#### `GET /market/coin/:id/ohlc?days=`
+
+`days`: `1` (30-minute candles), `7` and `30` (4-hour), `365` and `max` (4-day): the provider's own
+steps, and none shorter than 30 minutes, so an hour has no candles. `data`:
+`{ "days", "candles": [[ms, open, high, low, close]] }`, oldest first, in US dollars; the time is
+the candle's close; a row with a missing value is left out. No volume: the app takes it from the
+chart above. Cache: as the chart. Errors: `400 invalid_coin`, `400 invalid_query`, `404 no_data`.
+
 #### `GET /market/token/solana/:mint/pools`
 
 One provider page of the token's pools, asked with `sort=h24_volume_usd_desc&include=dex&page=1`.
@@ -300,10 +318,14 @@ signals still comes from `total_reserve_in_usd` of `GET /market/token/solana/:mi
 
 #### `GET /market/token/solana/:mint/chart?range=`
 
-For tokens and tokenized stocks that CoinGecko does not list as coins. `range`: `1d` (15-minute
-candles), `7d` (default, hourly), `30d` (4-hour), `90d` and `1y` (daily). `data`:
+For tokens and tokenized stocks that CoinGecko does not list as coins. `range`: `1h` (minute
+candles), `1d` (15-minute), `7d` (default, hourly), `30d` (4-hour), `90d` and `1y` (daily), `max`
+(daily). Each range but `max` keeps only its span before the newest candle (an hour, a day, 7, 30,
+90 or 365 days): a count of candles is not a span of time. Empty intervals are asked for, so a
+minute without trades comes as the last close with volume 0 and the line stays flat there. The provider answers at most half a year a call, so `1y` asks a second page, and `max` pages back up to six times (about three years) until a
+page is empty; a page that fails fails the answer, a page with no data ends the history. `data`:
 `{ "range", "candles": [[unixSeconds, open, high, low, close, volumeUsd]] }`, oldest first, in US
-dollars. Cache: 5 min, 15 min, 1 h, 6 h.
+dollars. Cache: 2 min (1h), 5 min, 15 min, 1 h, 6 h.
 
 Holders data is beta at the provider: when it is missing the screen says "No data". Holder
 addresses are never matched with LUNKO @names, and no list of the most profitable traders exists

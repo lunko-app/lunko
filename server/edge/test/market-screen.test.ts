@@ -260,6 +260,18 @@ describe('Lunko Edge · Market screen', () => {
     assert.equal(missing.body.error, 'no_data')
   })
 
+  it('keeps in-app feedback beside the charts: a deploy of this version does not take it away', async () => {
+    // The charts (v0.3.7) stand on top of in-app feedback (v0.3.6); the route must still answer.
+    const feedback = await getJson(edge, '/feedback', {
+      body: '{}',
+      headers: { 'content-type': 'application/json' },
+      method: 'POST',
+    })
+    assert.notEqual(feedback.status, 404, feedback.text)
+    const health = await getJson(edge, '/health')
+    assert.ok(health.body.feedback, health.text)
+  })
+
   it('serves the price chart of a coin and the candles of a Solana token', async () => {
     const chart = await getJson(edge, '/market/coin/jupiter-exchange-solana/chart')
     assert.equal(chart.status, 200)
@@ -280,7 +292,7 @@ describe('Lunko Edge · Market screen', () => {
     const candles = await getJson(edge, `/market/token/solana/${NEW_TOKEN}/chart?range=1d`)
     assert.equal(candles.status, 200)
     assert.ok(
-      edge.calls.at(-1)?.url.endsWith(`/tokens/${NEW_TOKEN}/ohlcv/minute?aggregate=15&currency=usd&limit=96`),
+      edge.calls.at(-1)?.url.endsWith(`/tokens/${NEW_TOKEN}/ohlcv/minute?aggregate=15&currency=usd&include_empty_intervals=true&limit=96`),
       edge.calls.at(-1)?.url,
     )
     assert.deepEqual(candles.body.data, {
@@ -292,9 +304,76 @@ describe('Lunko Edge · Market screen', () => {
     })
     assert.deepEqual(attribution(candles.body), ONCHAIN)
     await getJson(edge, `/market/token/solana/${NEW_TOKEN}/chart`)
-    assert.ok(edge.calls.at(-1)?.url.endsWith('/ohlcv/hour?aggregate=1&currency=usd&limit=168'))
+    assert.ok(edge.calls.at(-1)?.url.endsWith('/ohlcv/hour?aggregate=1&currency=usd&include_empty_intervals=true&limit=168'))
     assert.equal((await getJson(edge, `/market/token/solana/${NEW_TOKEN}/chart?range=2y`)).status, 400)
     assert.equal((await getJson(edge, '/market/token/solana/BONK/chart?range=1d')).status, 400)
+  })
+
+  it('serves candles of a coin for a day and longer, oldest first, with whole rows only', async () => {
+    const ohlc = await getJson(edge, '/market/coin/jupiter-exchange-solana/ohlc?days=30')
+    assert.equal(ohlc.status, 200)
+    assert.ok(
+      edge.calls.at(-1)?.url.endsWith('/coins/jupiter-exchange-solana/ohlc?days=30&vs_currency=usd'),
+      edge.calls.at(-1)?.url,
+    )
+    assert.deepEqual(ohlc.body.data, {
+      days: '30',
+      candles: [
+        [1765005400000, 0.91, 0.92, 0.89, 0.9],
+        [1765007200000, 0.9, 0.95, 0.88, 0.93],
+      ],
+    })
+    assert.deepEqual(attribution(ohlc.body), COINGECKO)
+    for (const days of ['1', '7', '365', 'max']) {
+      assert.equal((await getJson(edge, `/market/coin/jupiter-exchange-solana/ohlc?days=${days}`)).status, 200, days)
+    }
+    // The provider has no candle shorter than 30 minutes: there is no hour of candles to ask for.
+    for (const days of ['0.04', '14', 'MAX', '']) {
+      assert.equal((await getJson(edge, `/market/coin/jupiter-exchange-solana/ohlc?days=${days}`)).status, 400, days)
+    }
+    assert.equal((await getJson(edge, '/market/coin/BAD%20ID/ohlc?days=1')).status, 400)
+  })
+
+  it('serves an hour of minute candles and the whole history of a token', async () => {
+    const hour = await getJson(edge, `/market/token/solana/${NEW_TOKEN}/chart?range=1h`)
+    assert.equal(hour.status, 200)
+    assert.ok(edge.calls.at(-1)?.url.endsWith('/ohlcv/minute?aggregate=1&currency=usd&include_empty_intervals=true&limit=60'), edge.calls.at(-1)?.url)
+    assert.equal(hour.body.data.range, '1h')
+    // Each range is a span of time, not a count of candles: a minute without trades is not there, so the last
+    // 60 candles of a quiet pool can reach back hours. Only the hour before the newest candle is kept.
+    assert.deepEqual(
+      hour.body.data.candles.map((candle: number[]) => candle[0]),
+      [1765006300, 1765007200],
+    )
+    // The provider answers at most half a year a call: longer ranges page back from the oldest candle
+    // until a page comes back empty, oldest first, each candle once.
+    const before = edge.calls.length
+    const all = await getJson(edge, `/market/token/solana/${NEW_TOKEN}/chart?range=max`)
+    assert.equal(all.status, 200)
+    const pages = edge.calls.slice(before).map((call) => call.url)
+    assert.equal(pages.length, 3, pages.join('\n'))
+    assert.ok(pages[0]?.endsWith('/ohlcv/day?aggregate=1&currency=usd&include_empty_intervals=true&limit=1000'), pages[0])
+    assert.ok(pages[1]?.endsWith('/ohlcv/day?aggregate=1&before_timestamp=1765006299&currency=usd&include_empty_intervals=true&limit=1000'), pages[1])
+    assert.ok(pages[2]?.endsWith('/ohlcv/day?aggregate=1&before_timestamp=1748899999&currency=usd&include_empty_intervals=true&limit=1000'), pages[2])
+    assert.deepEqual(all.body.data, {
+      range: 'max',
+      candles: [
+        [1748900000, 0.4, 0.5, 0.4, 0.5, 200],
+        [1749000000, 0.5, 0.6, 0.4, 0.55, 300],
+        [1765006300, 1, 1, 1, 1, 10],
+        [1765007200, 1, 2, 0.5, 1.5, 1000],
+      ],
+    })
+    assert.deepEqual(attribution(all.body), ONCHAIN)
+    // A year is two pages at most, and keeps only the year before the newest candle.
+    const yearFrom = edge.calls.length
+    const year = await getJson(edge, `/market/token/solana/${NEW_TOKEN}/chart?range=1y`)
+    assert.equal(year.status, 200)
+    assert.equal(edge.calls.length - yearFrom, 2)
+    assert.deepEqual(
+      year.body.data.candles.map((candle: number[]) => candle[0]),
+      [1748900000, 1749000000, 1765006300, 1765007200].filter((time) => time > 1765007200 - 365 * 86400),
+    )
   })
 
   it('keeps provider keys out of answers, and coin ids, mints and search text out of the logs', async () => {

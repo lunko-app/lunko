@@ -1,4 +1,4 @@
-import type { ChartRange, MarketSection } from '@/features/market/data-access/market-screen'
+import type { ChartMetric, ChartRange, MarketSection } from '@/features/market/data-access/market-screen'
 import type { MarketWeather } from '@/features/market/util/market-weather'
 import type { SourceLanguage } from '@/i18n/language'
 
@@ -43,11 +43,19 @@ export interface MarketScreenCopy {
   provider: string
   riskTitle: string
   priceChange: string
-  changeLabels: Record<'1h' | '24h' | '7d' | '30d' | '1y', string>
   ranges: Record<ChartRange, string>
   rangeLong: Record<ChartRange, string>
   chartLabel: (period: string, change: string) => string
   chartEmpty: string
+  /** The chart could not be read: said in its place, with "Try again". */
+  chartFailed: string
+  /** The line and candle switch, for screen readers. */
+  chartLine: string
+  chartCandles: string
+  /** What the chart draws (T-219); market cap is shown for coins only. */
+  metrics: Record<ChartMetric, string>
+  /** Under the volume of a range: "разом за місяць", from `rangeLong`. */
+  volumeTotal: (period: string) => string
   weather: Record<MarketWeather, string>
   weatherQuiet: string
   rainyNote: string
@@ -64,6 +72,11 @@ const EN: MarketScreenCopy = {
   back: 'Back',
   buy: 'Buy',
   cantTrade: 'This asset has no Solana token, so it cannot be bought here.',
+  chartCandles: 'Candles',
+  chartFailed: 'The chart didn’t load',
+  chartLine: 'Line',
+  metrics: { cap: 'Market cap', price: 'Price', volume: 'Volume' },
+  volumeTotal: (period) => `total ${period}`,
   chartEmpty: 'No chart data for this period',
   chartLabel: (period, change) => `Price chart ${period}: ${change}`,
   circulating: 'Circulating',
@@ -82,13 +95,19 @@ const EN: MarketScreenCopy = {
   openMarket: 'Open the market',
   provider: 'Provider',
   rainyNote: 'No need to rush.',
-  rangeLong: { '1d': 'in 24h', '1y': 'in a year', '30d': 'in a month', '7d': 'in 7 days' },
-  ranges: { '1d': '1D', '1y': '1Y', '30d': '1M', '7d': '7D' },
+  rangeLong: {
+    '1h': 'in 1h',
+    '1d': 'in 24h',
+    '7d': 'in 7 days',
+    '30d': 'in a month',
+    '1y': 'in a year',
+    max: 'all time',
+  },
+  ranges: { '1h': '1H', '1d': '1D', '7d': '1W', '30d': '1M', '1y': '1Y', max: 'All' },
   rank: 'Rank',
   readMore: 'More',
   riskTitle: 'Risk signals',
   priceChange: 'Price change',
-  changeLabels: { '1h': '1h', '1y': '1y', '24h': '24h', '30d': '30d', '7d': '7d' },
   search: 'Search',
   searchPlaceholder: 'Name, ticker or address',
   sections: {
@@ -125,6 +144,11 @@ const UK: MarketScreenCopy = {
   back: 'Назад',
   buy: 'Купити',
   cantTrade: 'У цього активу немає токена в Solana, тож купити його тут не можна.',
+  chartCandles: 'Свічки',
+  chartFailed: 'Графік не завантажився',
+  chartLine: 'Лінія',
+  metrics: { cap: 'Капіталізація', price: 'Ціна', volume: 'Обсяг' },
+  volumeTotal: (period) => `разом ${period}`,
   chartEmpty: 'Немає даних графіка за цей період',
   chartLabel: (period, change) => `Графік ціни ${period}: ${change}`,
   circulating: 'В обігу',
@@ -143,13 +167,19 @@ const UK: MarketScreenCopy = {
   openMarket: 'Відкрити ринок',
   provider: 'Постачальник',
   rainyNote: 'Поспішати не треба.',
-  rangeLong: { '1d': 'за добу', '1y': 'за рік', '30d': 'за місяць', '7d': 'за 7 днів' },
-  ranges: { '1d': '1Д', '1y': '1Р', '30d': '1М', '7d': '7Д' },
+  rangeLong: {
+    '1h': 'за годину',
+    '1d': 'за день',
+    '7d': 'за тиждень',
+    '30d': 'за місяць',
+    '1y': 'за рік',
+    max: 'за весь час',
+  },
+  ranges: { '1h': '1 год', '1d': '1 день', '7d': '1 тиж', '30d': '1 міс', '1y': '1 рік', max: 'Усе' },
   rank: 'Місце',
   readMore: 'Більше',
   riskTitle: 'Сигнали ризику',
   priceChange: 'Зміна ціни',
-  changeLabels: { '1h': '1 год', '1y': '1 рік', '24h': '24 год', '30d': '30 днів', '7d': '7 днів' },
   search: 'Пошук',
   searchPlaceholder: 'Назва, тікер або адреса',
   sections: {
