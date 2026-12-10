@@ -5,6 +5,7 @@ import type { MarketScreenCopy } from '@/features/market/market-screen-copy'
 import type { RiskCopy } from '@/features/market/util/risk-signals'
 import type { OnboardingCopy } from '@/features/onboarding/onboarding-copy'
 import type { PayCopy } from '@/features/pay/pay-copy'
+import type { SafetyCopy } from '@/features/safety/safety-copy'
 import type { SettingsCopy } from '@/features/settings/settings-copy'
 import type { SwapCopy } from '@/features/swap/swap-copy'
 import type { MoneyCopy } from '@/features/wallet/money-copy'
@@ -16,7 +17,31 @@ import type { KitCopy } from '@/ui/kit-copy'
 
 /** The reader languages the chats name in a sentence ("translated from …"). */
 export const NAMED_LANGUAGES = [
-  'ar', 'cs', 'de', 'en', 'es', 'et', 'fr', 'hi', 'id', 'it', 'ja', 'ko', 'lt', 'lv', 'nl', 'pl', 'pt', 'ro', 'ru', 'sv', 'th', 'tr', 'uk', 'vi', 'zh',
+  'ar',
+  'cs',
+  'de',
+  'en',
+  'es',
+  'et',
+  'fr',
+  'hi',
+  'id',
+  'it',
+  'ja',
+  'ko',
+  'lt',
+  'lv',
+  'nl',
+  'pl',
+  'pt',
+  'ro',
+  'ru',
+  'sv',
+  'th',
+  'tr',
+  'uk',
+  'vi',
+  'zh',
 ] as const
 
 export type NamedLanguage = (typeof NAMED_LANGUAGES)[number]
@@ -47,6 +72,8 @@ export interface Catalog {
   risk: RiskCopy
   onboarding: OnboardingCopy
   pay: PayCopy
+  /** Block, report and account deletion. */
+  safety: SafetyCopy
   settings: SettingsCopy
   swap: SwapCopy
   money: MoneyCopy

@@ -1,5 +1,5 @@
 import type { ReportReason } from '@/features/chats/util/report'
-import type { UiLanguage } from '@/i18n/language'
+import type { SourceLanguage } from '@/i18n/language'
 
 // The words of blocking, reporting and account deletion (SOCIAL «Блок, скарга, видалення облікового
 // запису»). No technical text (B-09) and no retention periods: those live in docs/PRIVACY.md only.
@@ -200,4 +200,4 @@ const UK: SafetyCopy = {
   unblock: 'Розблокувати',
 }
 
-export const SAFETY_COPY: Record<UiLanguage, SafetyCopy> = { en: EN, uk: UK }
+export const SAFETY_COPY: Record<SourceLanguage, SafetyCopy> = { en: EN, uk: UK }

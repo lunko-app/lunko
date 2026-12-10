@@ -4,6 +4,7 @@ import { MARKET_COPY } from '@/features/market/market-copy'
 import { MARKET_SCREEN_COPY } from '@/features/market/market-screen-copy'
 import { ONBOARDING_COPY } from '@/features/onboarding/onboarding-copy'
 import { PAY_COPY } from '@/features/pay/pay-copy'
+import { SAFETY_COPY } from '@/features/safety/safety-copy'
 import { SETTINGS_COPY } from '@/features/settings/settings-copy'
 import { SWAP_COPY } from '@/features/swap/swap-copy'
 import { MONEY_COPY } from '@/features/wallet/money-copy'
@@ -24,6 +25,7 @@ const PARTS = new Map<object, Part>([
   [MARKET_SCREEN_COPY, 'marketScreen'],
   [ONBOARDING_COPY, 'onboarding'],
   [PAY_COPY, 'pay'],
+  [SAFETY_COPY, 'safety'],
   [SETTINGS_COPY, 'settings'],
   [SWAP_COPY, 'swap'],
   [MONEY_COPY, 'money'],

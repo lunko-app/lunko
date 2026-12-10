@@ -1,5 +1,4 @@
 import { createSolanaRpc } from '@solana/kit'
-import { useQuery } from '@tanstack/react-query'
 import { useMobileWallet } from '@wallet-ui/react-native-kit'
 import { useEffect } from 'react'
 import { StyleSheet, View } from 'react-native'
@@ -7,6 +6,7 @@ import { StyleSheet, View } from 'react-native'
 import { EDGE_RPC_URL } from '@/core/config'
 import type { SolanaClient } from '@/features/cluster/data-access/create-solana-client'
 import { formatClock } from '@/features/market/util/format'
+import { useReceiptQuery } from '@/features/pay/data-access/use-receipt-query'
 import { formatTokenAmount, PAY_COPY } from '@/features/pay/pay-copy'
 import { PayUiFiatLine, PayUiLine } from '@/features/pay/ui/pay-ui-parts'
 import { explorerTxUrl, formatTransferAmount, readChainTransfer } from '@/features/pay/util/chain-transfer'
@@ -53,11 +53,9 @@ export function PayUiReceipt({
   const lang = useUiLanguage()
   const palette = usePalette()
   const practice = cluster === 'devnet'
-  const query = useQuery({
-    queryFn: () => readChainTransfer(readerFor(cluster), signature),
-    queryKey: ['receipt', cluster, signature],
-    refetchInterval: (current) => (current.state.data?.status === 'pending' ? 2_000 : false),
-    staleTime: Infinity,
+  const { checkAgain, notFound, query } = useReceiptQuery({
+    key: ['receipt', cluster, signature],
+    read: () => readChainTransfer(readerFor(cluster), signature),
   })
   useEffect(() => {
     if (query.error) console.warn('Reading the receipt failed:', formatError(query.error))
@@ -111,6 +109,14 @@ export function PayUiReceipt({
           <PayUiLine text={copy.receiptFailed} tone="caution" />
           <Button icon="arrow-clockwise" kind="secondary" onPress={() => void query.refetch()} size="small">
             {copy.tryAgain}
+          </Button>
+        </View>
+      ) : notFound ? (
+        // The network has not shown the payment for the whole limit: it stops asking until the person checks again (T-209).
+        <View style={styles.body}>
+          <PayUiLine text={copy.receiptNotFound} tone="caution" />
+          <Button icon="arrow-clockwise" kind="secondary" onPress={checkAgain} size="small">
+            {copy.checkAgain}
           </Button>
         </View>
       ) : !receipt || receipt.status === 'pending' ? (

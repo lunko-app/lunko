@@ -10,8 +10,28 @@ const lower = (text: string) => `${text.charAt(0).toLowerCase()}${text.slice(1)}
 
 const signalsOk = (count: number) => plural('et', count, { one: 'signaal on korras', other: 'signaali on korras' })
 
+/** «This person» stands as it is; a handle gets «kasutaja» before it. */
+const THIS_PERSON = 'see inimene'
+const who = (name: string) => (name === THIS_PERSON ? name : `kasutaja ${name}`)
+
 export const et: Catalog = {
   chats: {
+    previewWallet: 'Rahakoti aadress',
+    previewWalletAsk: 'Palub rahakoti aadressi',
+    wallet: {
+      address: 'Rahakoti aadress',
+      askBody: (name) =>
+        `Jaga oma rahakoti aadressi kasutajaga ${name}. Kasutaja ${name} näeb seda ja koos sellega selle rahakoti saldot ja ülekandeid Solana võrgus.`,
+      askTitle: (name) => `Kasutaja ${name} tahab sulle raha saata`,
+      askedByMe: 'Palusid raha saatmiseks rahakoti aadressi',
+      needsLink: 'Seo kõigepealt jaotises Raha rahakott oma nimega.',
+      openMoney: 'Ava Raha',
+      sendMoney: 'Saada raha',
+      share: 'Jaga aadressi',
+      shared: 'Aadress jagatud',
+      sharedByMe: (name) => `Jagasid oma rahakoti aadressi kasutajaga ${name}`,
+      sharedTitle: (name) => `Rahakoti aadress kasutajalt ${name}`,
+    },
     back: 'Tagasi',
     botLabel: 'Demobot',
     botServerLine: 'See on vestlus LUNKO serveriga',
@@ -269,17 +289,29 @@ export const et: Catalog = {
     and: 'ja',
     concentration: (share, level) => {
       const text = `10 suurimal hoidjal on ${share} kõigist tokenitest`
-      return level === 'danger' ? `${text}: suurem osa` : level === 'caution' ? `${text} ja nad võivad hinda liigutada` : text
+      return level === 'danger'
+        ? `${text}: suurem osa`
+        : level === 'caution'
+          ? `${text} ja nad võivad hinda liigutada`
+          : text
     },
     concentrationAllLabel: 'Kõigi hoidjate esikümme',
     concentrationOrdinary: (share, level, issuer) => {
       const others = issuer ? 'poolid, börsid ja emitent' : 'poolid ja börsid'
       const text = `10 suurimal hoidjal (välja arvatud ${others}) on ${share} kõigist tokenitest`
-      return level === 'danger' ? `${text}: suurem osa` : level === 'caution' ? `${text} ja nad võivad hinda liigutada` : text
+      return level === 'danger'
+        ? `${text}: suurem osa`
+        : level === 'caution'
+          ? `${text} ja nad võivad hinda liigutada`
+          : text
     },
     developer: (share, level) => {
       const text = `Arendajal on ${share} kõigist tokenitest`
-      return level === 'danger' ? `${text}: väga suur osa` : level === 'caution' ? `${text} ja ta võib hinda liigutada` : text
+      return level === 'danger'
+        ? `${text}: väga suur osa`
+        : level === 'caution'
+          ? `${text} ja ta võib hinda liigutada`
+          : text
     },
     developerUnknown: 'Arendaja osa kohta andmed puuduvad, seega seda ei arvestata',
     facts: {
@@ -293,7 +325,8 @@ export const et: Catalog = {
       activeValue: 'Võimalik',
       closed: 'Keegi ei saa hoidjate tokeneid külmutada',
       closedValue: 'Suletud',
-      regulated: 'Emitent saab selle tokeni külmutada. Nii toimivad järelevalve all olevad stabiilsed mündid ja tokeniseeritud aktsiad',
+      regulated:
+        'Emitent saab selle tokeni külmutada. Nii toimivad järelevalve all olevad stabiilsed mündid ja tokeniseeritud aktsiad',
     },
     honeypot: {
       clear: 'Kontroll ei leidnud märke, et müük oleks blokeeritud',
@@ -393,6 +426,24 @@ export const et: Catalog = {
   },
 
   pay: {
+    noUndo: 'Pärast kinnitamist ei saa seda enam tühistada.',
+    receiptNotFound: 'Võrk ei näita seda makset veel.',
+    send: {
+      amountHint: 'Summa',
+      amountInvalid: 'Sisesta summa, näiteks 5 või 0,5.',
+      ask: 'Küsi aadressi',
+      askBody: (name) => `Raha saatmiseks on vaja kasutaja ${name} rahakoti aadressi. Küsime seda selles vestluses.`,
+      asked: (name) => `Küsitud. Kui kasutaja ${name} aadressi jagab, saad saata.`,
+      body: (name) =>
+        `LUNKO kontrollib, et aadress kuulub kasutajale ${name}: see tuli sellest vestlusest ja on rahakoti allkirjaga kasutajaga ${name} seotud.`,
+      button: (amount) => `Saada ${amount}`,
+      changeAmount: 'Muuda summat',
+      connectToSend: 'Saatmiseks ühenda rahakott. Rahakott näitab makset – kinnitad selle seal.',
+      details: 'Ülekande andmed',
+      knowRecipient: (name) => `Tunnen kasutajat ${name} ja tahan selle raha saata`,
+      next: 'Edasi',
+      title: 'Saada raha',
+    },
     addressOf: (name) => `Kasutaja ${name} aadress`,
     amount: 'Summa',
     checkAgain: 'Kontrolli uuesti',
@@ -406,7 +457,8 @@ export const et: Catalog = {
       skr: (skr) => `Nime ${skr} omanik on vahetunud.`,
       offline: (name) =>
         `Internetiühendus puudub, seega pole kasutaja ${name} aadressi kontrollitud. Kontrolli ühendust ja proovi uuesti.`,
-      unchecked: (name) => `Ei õnnestunud kontrollida, et see aadress kuulub kasutajale ${name}. Proovi minuti pärast uuesti.`,
+      unchecked: (name) =>
+        `Ei õnnestunud kontrollida, et see aadress kuulub kasutajale ${name}. Proovi minuti pärast uuesti.`,
     },
     confirmed: 'Kinnitatud',
     confirmedAt: (time) => `Kinnitatud · ${time}`,
@@ -435,7 +487,8 @@ export const et: Catalog = {
     practiceShort: 'Harjutusraha',
     problems: {
       checkInternet: ' Kontrolli internetiühendust.',
-      checkLater: 'Rahakott saatis makse, aga rakendus pole seda veel saanud kontrollida. Kontrolli minuti pärast uuesti.',
+      checkLater:
+        'Rahakott saatis makse, aga rakendus pole seda veel saanud kontrollida. Kontrolli minuti pärast uuesti.',
       closed: (nothingPaid) => `Rahakott suleti enne, kui makse läbi läks.${nothingPaid}`,
       declined: 'Makse lükati rahakotis tagasi. Midagi ei saadetud.',
       failed: (tail) => `Makse ei läinud läbi.${tail}`,
@@ -598,6 +651,12 @@ export const et: Catalog = {
   },
 
   money: {
+    opSent: 'Saadetud',
+    opReceived: 'Saadud',
+    opSwap: 'Vahetus',
+    otherToken: 'muu token',
+    amount: 'Summa',
+    receiveQr: 'Sinu aadressi QR-kood',
     activity: 'Tegevus',
     activityEmpty: 'Tehinguid veel pole.',
     activityFailed: 'Tegevus ei laadinud. Kontrolli internetiühendust ja proovi uuesti.',
@@ -660,6 +719,76 @@ export const et: Catalog = {
   kit: { close: 'Sulge', hidden: 'Summa on peidetud', hide: 'Peida', ok: 'Selge', reveal: 'Näita summat' },
 
   // The form `chats.translating` needs: «Tõlgin … inglise keelde».
+  safety: {
+    back: 'Tagasi',
+    block: 'Blokeeri',
+    blockAndReport: 'Blokeeri ja teata',
+    blockBody:
+      'Sa ei näe selle inimese sõnumeid ega uusi vestlusi üheski oma telefonis. Talle sellest ei öelda. Blokeeringu saad eemaldada menüüs.',
+    blockFailed: 'Blokeerimine ei õnnestunud. Kontrolli internetiühendust ja proovi uuesti.',
+    blockName: (name) => `Blokeeri ${who(name)}`,
+    blockTitle: (name) => `Kas blokeerida ${who(name)}?`,
+    blocked: 'Blokeeritud',
+    blockedEmpty: 'Sa pole kedagi blokeerinud.',
+    blockedFailed: 'Nimekiri ei laadinud. Kontrolli internetiühendust ja proovi uuesti.',
+    blockedHint: 'Inimesed, kelle sõnumeid sa ei näe',
+    cancel: 'Tühista',
+    checkConnection: 'Kontrolli internetiühendust ja proovi uuesti.',
+    close: 'Sulge',
+    deleteAccount: 'Kustuta konto',
+    deleteFailed: 'Kontot ei kustutatud. Kontrolli internetiühendust ja proovi uuesti.',
+    deleteForever: 'Kustuta jäädavalt',
+    deleteHint: 'Sinu @nimi, vestlused ja võtmed',
+    deleteKept: 'Rahakott ja raha selles jäävad sulle: LUNKO ei hoia neid kunagi.',
+    deleteNameInfo:
+      'Mõnda aega pärast kustutamist ei saa keegi sinu @nime võtta, ka sina mitte, et keegi ei saaks sinuna esineda. Pärast seda on see jälle vaba.',
+    deleteNameInfoTitle: 'Sinu @nimi pärast kustutamist',
+    deleteNoUndo: 'Seda ei saa tagasi võtta.',
+    deleteTitle: 'Mis juhtub',
+    deleteType: (handle) => `Kinnitamiseks sisesta @${handle}`,
+    deleteTypeLabel: 'Sinu @nimi',
+    deleteWhat: [
+      'Sinu @nimi kaob LUNKOst ja selle järgi sind enam ei leita.',
+      'Vestlused, kontaktid ja võtmed kustutatakse sellest telefonist.',
+      'Seotud rahakott eemaldatakse.',
+    ],
+    deleting: 'Kustutan…',
+    done: 'Valmis',
+    more: 'Veel',
+    thisPerson: THIS_PERSON,
+    reasons: {
+      abuse: 'Solvamine',
+      other: 'Muu',
+      scam: 'Pettus',
+      spam: 'Rämpspost',
+    },
+    report: 'Teata',
+    reportAlready: 'Sinu teade selle inimese kohta on juba käes. Uue saad saata hiljem.',
+    reportAlsoBlock: (name) => `Blokeeri ka ${who(name)}`,
+    reportBusy: 'Täna on liiga palju teateid. Proovi homme uuesti.',
+    reportFailed: 'Teadet ei saadetud. Kontrolli internetiühendust ja proovi uuesti.',
+    reportFromMe: 'Sina',
+    reportFromThem: 'Vestluskaaslane',
+    reportInfo:
+      'Vestlused on krüpteeritud, seega LUNKO neid ei loe. Teates on ainult põhjus ja sinu märgitud sõnumid – täpselt sellisena, nagu sa neid enne saatmist näed. Seda loeb LUNKO meeskond.',
+    reportInfoTitle: 'Mida teade saadab',
+    reportLimit: (max) => plural('et', max, { one: `Kuni ${max} sõnum`, other: `Kuni ${max} sõnumit` }),
+    reportNoMessages: 'Selles telefonis pole vestluses sõnumeid. Põhjuse saad ikkagi saata.',
+    reportPreviewBody: 'LUNKO meeskonnale läheb ainult see. Midagi muud su telefonist ei lahku.',
+    reportPreviewNone: 'Sõnumeid pole märgitud',
+    reportPreviewReason: 'Põhjus',
+    reportPreviewTitle: 'See läheb teele',
+    reportReview: 'Vaata teade üle',
+    reportSend: 'Saada teade',
+    reportSent: 'Teade saadetud',
+    reportSentAndBlocked: 'See inimene on blokeeritud: tema sõnumeid ja uusi taotlusi sa enam ei näe.',
+    reportSentBody: 'Aitäh. LUNKO meeskond loeb iga teadet.',
+    reportTitle: (name) => (name === THIS_PERSON ? 'Teata sellest inimesest' : `Teata kasutajast ${name}`),
+    reportWhich: 'Milliseid sõnumeid saata',
+    reportWhichHint: 'Puuduta sõnumeid, mis probleemi näitavad.',
+    reportWhy: 'Mis juhtus',
+    unblock: 'Eemalda blokeering',
+  },
   languageNames: {
     ar: 'araabia',
     cs: 'tšehhi',

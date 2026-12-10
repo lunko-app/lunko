@@ -8,10 +8,31 @@ import { plural } from '@/i18n/plural'
 const lower = (text: string) => `${text.charAt(0).toLowerCase()}${text.slice(1)}`
 
 const signalsOk = (count: number) =>
-  plural('ru', count, { one: 'сигнал в норме', few: 'сигнала в норме', many: 'сигналов в норме', other: 'сигнала в норме' })
+  plural('ru', count, {
+    one: 'сигнал в норме',
+    few: 'сигнала в норме',
+    many: 'сигналов в норме',
+    other: 'сигнала в норме',
+  })
 
 export const ru: Catalog = {
   chats: {
+    previewWallet: 'Адрес кошелька',
+    previewWalletAsk: 'Просит адрес кошелька',
+    wallet: {
+      address: 'Адрес кошелька',
+      askBody: (name) =>
+        `Поделись адресом кошелька с ${name}. ${name} увидит его, а с ним — баланс и переводы этого кошелька в сети Solana.`,
+      askTitle: (name) => `${name} хочет отправить тебе деньги`,
+      askedByMe: 'Запрос адреса кошелька отправлен',
+      needsLink: 'Сначала привяжи кошелёк к своему имени в Деньгах.',
+      openMoney: 'Открыть Деньги',
+      sendMoney: 'Отправить деньги',
+      share: 'Поделиться адресом',
+      shared: 'Адрес отправлен',
+      sharedByMe: (name) => `Адрес твоего кошелька отправлен: ${name}`,
+      sharedTitle: (name) => `Адрес кошелька от ${name}`,
+    },
     back: 'Назад',
     botLabel: 'Демо-бот',
     botServerLine: 'Это разговор с сервером LUNKO',
@@ -273,13 +294,21 @@ export const ru: Catalog = {
     and: 'и',
     concentration: (share, level) => {
       const text = `У 10 крупнейших держателей ${share} всех токенов`
-      return level === 'danger' ? `${text}: большая часть` : level === 'caution' ? `${text}, и они могут сдвинуть цену` : text
+      return level === 'danger'
+        ? `${text}: большая часть`
+        : level === 'caution'
+          ? `${text}, и они могут сдвинуть цену`
+          : text
     },
     concentrationAllLabel: 'Топ-10 всех держателей',
     concentrationOrdinary: (share, level, issuer) => {
       const others = issuer ? 'пулов, бирж и эмитента' : 'пулов и бирж'
       const text = `У 10 крупнейших держателей, кроме ${others}, ${share} всех токенов`
-      return level === 'danger' ? `${text}: большая часть` : level === 'caution' ? `${text}, и они могут сдвинуть цену` : text
+      return level === 'danger'
+        ? `${text}: большая часть`
+        : level === 'caution'
+          ? `${text}, и они могут сдвинуть цену`
+          : text
     },
     developer: (share, level) => {
       const text = `У разработчика ${share} всех токенов`
@@ -402,6 +431,24 @@ export const ru: Catalog = {
   },
 
   pay: {
+    noUndo: 'После подписи отменить нельзя.',
+    receiptNotFound: 'Сеть пока не показывает этот платёж.',
+    send: {
+      amountHint: 'Сумма',
+      amountInvalid: 'Введи сумму, например 5 или 0,5.',
+      ask: 'Попросить адрес',
+      askBody: (name) => `Чтобы отправить деньги, нужен адрес кошелька ${name}. Попросим его в этом чате.`,
+      asked: (name) => `Попросили. Как только ${name} поделится адресом, сможешь отправить.`,
+      body: (name) =>
+        `LUNKO проверяет, что адрес принадлежит ${name}: он пришёл из этого чата и привязан к ${name} подписью кошелька.`,
+      button: (amount) => `Отправить ${amount}`,
+      changeAmount: 'Изменить сумму',
+      connectToSend: 'Подключи кошелёк, чтобы отправить. Кошелёк покажет перевод — подтвердишь там.',
+      details: 'Детали перевода',
+      knowRecipient: (name) => `Я знаю ${name} и хочу отправить эти деньги`,
+      next: 'Далее',
+      title: 'Отправить деньги',
+    },
     addressOf: (name) => `Адрес ${name}`,
     amount: 'Сумма',
     checkAgain: 'Проверить ещё раз',
@@ -439,7 +486,8 @@ export const ru: Catalog = {
     pay: (amount) => `Оплатить ${amount}`,
     paymentRequest: 'Запрос на оплату',
     practice: 'Тренировочные деньги · без реальной стоимости',
-    practiceOnly: 'Этот запрос в тренировочных деньгах. Чтобы оплатить его, переключи деньги на тренировочные в настройках.',
+    practiceOnly:
+      'Этот запрос в тренировочных деньгах. Чтобы оплатить его, переключи деньги на тренировочные в настройках.',
     practiceShort: 'Тренировочные деньги',
     problems: {
       checkInternet: ' Проверь интернет.',
@@ -608,6 +656,12 @@ export const ru: Catalog = {
   },
 
   money: {
+    opSent: 'Отправлено',
+    opReceived: 'Получено',
+    opSwap: 'Обмен',
+    otherToken: 'другой токен',
+    amount: 'Сумма',
+    receiveQr: 'QR-код твоего адреса',
     activity: 'Активность',
     activityEmpty: 'Операций пока нет.',
     activityFailed: 'Активность не загрузилась. Проверь интернет и попробуй ещё раз.',
@@ -670,6 +724,82 @@ export const ru: Catalog = {
   kit: { close: 'Закрыть', hidden: 'Сумма скрыта', hide: 'Скрыть', ok: 'Понятно', reveal: 'Показать сумму' },
 
   // The form `chats.translating` needs: «Перевожу … на английский».
+  safety: {
+    back: 'Назад',
+    block: 'Заблокировать',
+    blockAndReport: 'Заблокировать и пожаловаться',
+    blockBody:
+      'Ты не будешь видеть сообщения и новые чаты от этого человека ни на одном своём телефоне. Ему об этом не скажут. Разблокировать можно в Меню.',
+    blockFailed: 'Не удалось заблокировать. Проверь интернет и попробуй ещё раз.',
+    blockName: (name) => `Заблокировать ${name}`,
+    blockTitle: (name) => `Заблокировать ${name}?`,
+    blocked: 'Заблокированные',
+    blockedEmpty: 'Заблокированных людей нет.',
+    blockedFailed: 'Список не загрузился. Проверь интернет и попробуй ещё раз.',
+    blockedHint: 'Люди, чьих сообщений ты не видишь',
+    cancel: 'Отмена',
+    checkConnection: 'Проверь интернет и попробуй ещё раз.',
+    close: 'Закрыть',
+    deleteAccount: 'Удалить аккаунт',
+    deleteFailed: 'Аккаунт не удалён. Проверь интернет и попробуй ещё раз.',
+    deleteForever: 'Удалить навсегда',
+    deleteHint: 'Твоё @имя, чаты и ключи',
+    deleteKept: 'Кошелёк и деньги в нём остаются твоими: LUNKO их не хранит.',
+    deleteNameInfo:
+      'После удаления твоё @имя какое-то время никто не сможет занять, даже ты, чтобы никто не выдал себя за тебя. Потом оно снова свободно.',
+    deleteNameInfoTitle: 'Твоё @имя после удаления',
+    deleteNoUndo: 'Это действие нельзя отменить.',
+    deleteTitle: 'Что произойдёт',
+    deleteType: (handle) => `Введи @${handle}, чтобы подтвердить`,
+    deleteTypeLabel: 'Твоё @имя',
+    deleteWhat: [
+      'Твоё @имя исчезнет из LUNKO, и по нему тебя больше не найдут.',
+      'Чаты, контакты и ключи сотрутся с этого телефона.',
+      'Привязанный кошелёк отвяжется.',
+    ],
+    deleting: 'Удаляем…',
+    done: 'Готово',
+    more: 'Ещё',
+    thisPerson: 'этого человека',
+    reasons: {
+      abuse: 'Оскорбления',
+      other: 'Другое',
+      scam: 'Мошенничество',
+      spam: 'Спам',
+    },
+    report: 'Пожаловаться',
+    reportAlready: 'Твоя жалоба на этого человека уже получена. Новую можно отправить позже.',
+    reportAlsoBlock: (name) => `Заблокировать ${name}`,
+    reportBusy: 'Слишком много жалоб за сегодня. Попробуй завтра.',
+    reportFailed: 'Жалоба не отправлена. Проверь интернет и попробуй ещё раз.',
+    reportFromMe: 'Ты',
+    reportFromThem: 'Собеседник',
+    reportInfo:
+      'Чаты зашифрованы, поэтому LUNKO их не читает. Жалоба несёт только причину и отмеченные тобой сообщения — именно такими, какими ты видишь их перед отправкой. Её читает команда LUNKO.',
+    reportInfoTitle: 'Что отправляет жалоба',
+    reportLimit: (max) =>
+      plural('ru', max, {
+        one: `До ${max} сообщения`,
+        few: `До ${max} сообщений`,
+        many: `До ${max} сообщений`,
+        other: `До ${max} сообщений`,
+      }),
+    reportNoMessages: 'На этом телефоне в чате нет сообщений. Причину можно отправить и так.',
+    reportPreviewBody: 'Команде LUNKO уйдёт только это. Больше ничего с телефона не уйдёт.',
+    reportPreviewNone: 'Сообщения не отмечены',
+    reportPreviewReason: 'Причина',
+    reportPreviewTitle: 'Вот что уйдёт',
+    reportReview: 'Посмотреть жалобу',
+    reportSend: 'Отправить жалобу',
+    reportSent: 'Жалоба отправлена',
+    reportSentAndBlocked: 'Этот человек заблокирован: его сообщений и новых запросов ты больше не увидишь.',
+    reportSentBody: 'Спасибо. Команда LUNKO читает каждую жалобу.',
+    reportTitle: (name) => `Жалоба на ${name}`,
+    reportWhich: 'Какие сообщения отправить',
+    reportWhichHint: 'Нажми на сообщения, которые показывают проблему.',
+    reportWhy: 'Что случилось',
+    unblock: 'Разблокировать',
+  },
   languageNames: {
     ar: 'арабский',
     cs: 'чешский',

@@ -76,7 +76,8 @@ const MONTHS: Record<'en' | 'uk', readonly string[]> = {
 /** The time of a point as the period needs it: "14:05" within a day, "7 груд." or "груд. 2025" beyond. */
 export function chartTime(at: number, range: ChartRange, lang: UiLanguage = 'en'): string {
   const date = new Date(at)
-  if (range !== '1d' && lang !== 'en' && lang !== 'uk') return range === '1y' ? monthAndYear(lang, date) : dayAndMonth(lang, date)
+  if (range !== '1d' && lang !== 'en' && lang !== 'uk')
+    return range === '1y' ? monthAndYear(lang, date) : dayAndMonth(lang, date)
   const month = lang === 'en' || lang === 'uk' ? (MONTHS[lang][date.getMonth()] ?? '') : ''
   if (range === '1d') {
     return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`

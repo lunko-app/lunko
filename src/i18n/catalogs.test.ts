@@ -7,6 +7,7 @@ import { MARKET_SCREEN_COPY } from '@/features/market/market-screen-copy'
 import { RISK_COPY } from '@/features/market/util/risk-signals'
 import { ONBOARDING_COPY } from '@/features/onboarding/onboarding-copy'
 import { PAY_COPY } from '@/features/pay/pay-copy'
+import { SAFETY_COPY } from '@/features/safety/safety-copy'
 import { SETTINGS_COPY } from '@/features/settings/settings-copy'
 import { SWAP_COPY } from '@/features/swap/swap-copy'
 import { MONEY_COPY } from '@/features/wallet/money-copy'
@@ -31,12 +32,14 @@ const SOURCES: Record<Exclude<keyof Catalog, 'languageNames' | 'format'>, { en: 
   onboarding: ONBOARDING_COPY,
   pay: PAY_COPY,
   risk: RISK_COPY,
+  safety: SAFETY_COPY,
   settings: SETTINGS_COPY,
   swap: SWAP_COPY,
 }
 
 /** Words that are the same in every language: names, tickers, units, attribution. */
-const SAME_EVERYWHERE = /^(?:[\p{Lu}\d\s.,:;/·•+−–—%$€₴@#()'’"«»„“”!?&×→←↑↓≈<>=*_-]*|LUNKO|Lunko|Mia|Solana|Seeker|OK|SOL|USDC|USDT|SKR|DFlow|Helius|CoinGecko|GeckoTerminal|Google|ML Kit|Privacy Rings|Lunko Edge|Solana Pay|GT Score)$/u
+const SAME_EVERYWHERE =
+  /^(?:[\p{Lu}\d\s.,:;/·•+−–—%$€₴@#()'’"«»„“”!?&×→←↑↓≈<>=*_-]*|LUNKO|Lunko|Mia|Solana|Seeker|OK|SOL|USDC|USDT|SKR|DFlow|Helius|CoinGecko|GeckoTerminal|Google|ML Kit|Privacy Rings|Lunko Edge|Solana Pay|GT Score)$/u
 
 type Leaf = { path: string; value: unknown }
 
@@ -62,14 +65,49 @@ function call(fn: unknown, arity: number): string | Error {
  * English line is a line someone forgot to translate.
  */
 const SAME_AS_ENGLISH: Partial<Record<string, readonly string[]>> = {
-  de: ['Top', 'Auto', 'Chats', 'Details', 'Memes', 'Mint', 'Orange', 'Original', 'Pink', 'Pools', 'Route', 'Status', 'Token', 'Top 10', 'Wallet'],
-  es: ['Top', 'Auto', 'Chats', 'Memes', 'Original', 'Pools', 'Token', 'Top 10'],
-  fr: ['Top', 'Auto', 'Crypto', 'Danger', 'Menu', 'Message', 'Orange', 'Original', 'Pools', 'Possible', 'Route', 'Signature', 'Top 10', 'Violet', 'Volume'],
-  id: ['Menu'],
+  de: [
+    'Top',
+    'Auto',
+    'Chats',
+    'Details',
+    'Memes',
+    'Mint',
+    'Orange',
+    'Original',
+    'Pink',
+    'Pools',
+    'Route',
+    'Status',
+    'Token',
+    'Top 10',
+    'Wallet',
+    'Spam',
+  ],
+  es: ['Top', 'Auto', 'Chats', 'Memes', 'Original', 'Pools', 'Spam', 'Token', 'Top 10'],
+  fr: [
+    'Top',
+    'Auto',
+    'Crypto',
+    'Danger',
+    'Menu',
+    'Message',
+    'Orange',
+    'Original',
+    'Pools',
+    'Possible',
+    'Route',
+    'Signature',
+    'Spam',
+    'Top 10',
+    'Violet',
+    'Volume',
+  ],
+  id: ['Menu', 'Spam'],
   lt: ['Auto'],
   lv: ['Auto', 'Top 10'],
-  pl: ['Top', 'Auto', 'Menu', 'Status', 'Token', 'Top 10'],
-  pt: ['Top', '1h', '24h', '30d', '7d', 'Menu', 'Volume'],
+  pl: ['Top', 'Auto', 'Menu', 'Spam', 'Status', 'Token', 'Top 10'],
+  pt: ['Top', '1h', '24h', '30d', '7d', 'Menu', 'Spam', 'Volume'],
+  tr: ['Spam'],
   vi: ['Menu'],
 }
 
@@ -95,7 +133,8 @@ describe('interface catalogs', () => {
             const en = english.get(path)
             if (typeof value === 'string') {
               if (!value.trim() && (en as string).trim()) empty.push(path)
-              else if (value === en && !SAME_EVERYWHERE.test(value) && !SAME_AS_ENGLISH[language]?.includes(value)) untranslated.push(`${path}: ${value}`)
+              else if (value === en && !SAME_EVERYWHERE.test(value) && !SAME_AS_ENGLISH[language]?.includes(value))
+                untranslated.push(`${path}: ${value}`)
             } else if (typeof value === 'function') {
               expect(typeof en).toBe('function')
               const arity = (en as (...a: unknown[]) => unknown).length

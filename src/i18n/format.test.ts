@@ -53,7 +53,8 @@ describe('plural forms', () => {
     const numbers = [...Array.from({ length: 230 }, (_, i) => i), 1001, 1011, 1021, 1.5, 0.5, 2.25]
     for (const language of UI_LANGUAGES) {
       const intl = new Intl.PluralRules(language === 'pt' ? 'pt-BR' : language)
-      for (const n of numbers) expect({ language, n, form: pluralFormWithoutIntl(language, n) }).toEqual({ language, n, form: intl.select(n) })
+      for (const n of numbers)
+        expect({ language, n, form: pluralFormWithoutIntl(language, n) }).toEqual({ language, n, form: intl.select(n) })
     }
   })
 

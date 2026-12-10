@@ -9,6 +9,22 @@ const upper = (text: string) => `${text.charAt(0).toUpperCase()}${text.slice(1)}
 
 export const pt: Catalog = {
   chats: {
+    previewWallet: 'Endereço da carteira',
+    previewWalletAsk: 'Pede um endereço de carteira',
+    wallet: {
+      address: 'Endereço da carteira',
+      askBody: (name) =>
+        `Compartilhe o endereço da sua carteira com ${name}. ${name} vai vê-lo e, com ele, o saldo e as transferências desta carteira na rede Solana.`,
+      askTitle: (name) => `${name} quer enviar dinheiro para você`,
+      askedByMe: 'Você pediu um endereço de carteira para enviar dinheiro',
+      needsLink: 'Primeiro vincule uma carteira ao seu nome em Dinheiro.',
+      openMoney: 'Abrir Dinheiro',
+      sendMoney: 'Enviar dinheiro',
+      share: 'Compartilhar o endereço',
+      shared: 'Endereço compartilhado',
+      sharedByMe: (name) => `Você compartilhou o endereço da sua carteira com ${name}`,
+      sharedTitle: (name) => `Endereço da carteira de ${name}`,
+    },
     back: 'Voltar',
     botLabel: 'Bot de demonstração',
     botServerLine: 'Esta é uma conversa com o servidor do LUNKO',
@@ -51,7 +67,8 @@ export const pt: Catalog = {
     delete: 'Excluir',
     encrypted: 'As mensagens são criptografadas no seu dispositivo com o padrão aberto MLS',
     hiddenUntilAccepted: 'Aparece depois que você aceitar',
-    inviteRefusedBody: 'O servidor do LUNKO diz que esta conversa pertence a outra pessoa. Nenhuma conversa foi aberta.',
+    inviteRefusedBody:
+      'O servidor do LUNKO diz que esta conversa pertence a outra pessoa. Nenhuma conversa foi aberta.',
     inviteRefusedTitle: (handle) => `Este convite não é de @${handle}`,
     listFailed: 'As conversas não carregaram',
     myQr: 'Meu QR code',
@@ -259,18 +276,30 @@ export const pt: Catalog = {
   risk: {
     age: (age, level) => {
       const seen = `no mercado há ${lower(age)}`
-      return level === 'danger' ? `Um token muito novo: ${seen}` : level === 'caution' ? `Um token novo: ${seen}` : upper(seen)
+      return level === 'danger'
+        ? `Um token muito novo: ${seen}`
+        : level === 'caution'
+          ? `Um token novo: ${seen}`
+          : upper(seen)
     },
     and: 'e',
     concentration: (share, level) => {
       const text = `Os 10 maiores detentores têm ${share} da oferta`
-      return level === 'danger' ? `${text}: a maior parte` : level === 'caution' ? `${text} e podem mexer no preço` : text
+      return level === 'danger'
+        ? `${text}: a maior parte`
+        : level === 'caution'
+          ? `${text} e podem mexer no preço`
+          : text
     },
     concentrationAllLabel: '10 maiores, todos os detentores',
     concentrationOrdinary: (share, level, issuer) => {
       const others = issuer ? 'pools, corretoras e o emissor' : 'pools e corretoras'
       const text = `Os 10 maiores detentores, fora ${others}, têm ${share} da oferta`
-      return level === 'danger' ? `${text}: a maior parte` : level === 'caution' ? `${text} e podem mexer no preço` : text
+      return level === 'danger'
+        ? `${text}: a maior parte`
+        : level === 'caution'
+          ? `${text} e podem mexer no preço`
+          : text
     },
     developer: (share, level) => {
       const text = `O desenvolvedor tem ${share} da oferta`
@@ -392,6 +421,25 @@ export const pt: Catalog = {
   },
 
   pay: {
+    noUndo: 'Depois que você aprovar, não dá para cancelar.',
+    receiptNotFound: 'A rede ainda não mostra este pagamento.',
+    send: {
+      amountHint: 'Valor',
+      amountInvalid: 'Digite um valor, como 5 ou 0,5.',
+      ask: 'Pedir o endereço',
+      askBody: (name) =>
+        `Para enviar dinheiro, você precisa do endereço da carteira de ${name}. Vamos pedir nesta conversa.`,
+      asked: (name) => `Pedido feito. Quando ${name} compartilhar o endereço, você poderá enviar.`,
+      body: (name) =>
+        `O LUNKO verifica se o endereço é de ${name}: ele veio desta conversa e está vinculado a ${name} por uma assinatura da carteira.`,
+      button: (amount) => `Enviar ${amount}`,
+      changeAmount: 'Mudar o valor',
+      connectToSend: 'Conecte uma carteira para enviar. Sua carteira mostra o pagamento para você aprovar.',
+      details: 'Detalhes da transferência',
+      knowRecipient: (name) => `Conheço ${name} e quero enviar este dinheiro`,
+      next: 'Avançar',
+      title: 'Enviar dinheiro',
+    },
     addressOf: (name) => `Endereço de ${name}`,
     amount: 'Valor',
     checkAgain: 'Verificar de novo',
@@ -405,7 +453,8 @@ export const pt: Catalog = {
       skr: (skr) => `O nome ${skr} mudou de dono.`,
       offline: (name) =>
         `Sem internet, então não foi possível verificar o endereço de ${name}. Verifique sua conexão e tente de novo.`,
-      unchecked: (name) => `Não foi possível verificar se este endereço pertence a ${name}. Tente de novo daqui a pouco.`,
+      unchecked: (name) =>
+        `Não foi possível verificar se este endereço pertence a ${name}. Tente de novo daqui a pouco.`,
     },
     confirmed: 'Confirmado',
     confirmedAt: (time) => `Confirmado · ${time}`,
@@ -434,7 +483,8 @@ export const pt: Catalog = {
     practiceShort: 'Dinheiro de treino',
     problems: {
       checkInternet: ' Verifique a conexão com a internet.',
-      checkLater: 'A carteira enviou o pagamento, mas o app ainda não conseguiu verificá-lo. Verifique de novo em um minuto.',
+      checkLater:
+        'A carteira enviou o pagamento, mas o app ainda não conseguiu verificá-lo. Verifique de novo em um minuto.',
       closed: (nothingPaid) => `A carteira fechou antes de o pagamento ser concluído.${nothingPaid}`,
       declined: 'Você recusou o pagamento na sua carteira. Nada foi enviado.',
       failed: (tail) => `O pagamento não foi concluído.${tail}`,
@@ -444,7 +494,8 @@ export const pt: Catalog = {
       notAllowed: 'A carteira não permitiu a conexão. Nada foi enviado.',
       notSent: (nothingPaid) => `A carteira não conseguiu enviar o pagamento.${nothingPaid}`,
       nothingPaid: ' Nada foi pago, então você pode tentar de novo.',
-      shortfall: (currency, has, needs) => `${currency} insuficiente: você tem ${has}, este pagamento precisa de ${needs}.`,
+      shortfall: (currency, has, needs) =>
+        `${currency} insuficiente: você tem ${has}, este pagamento precisa de ${needs}.`,
       timedOut: (nothingPaid) => `A carteira não respondeu a tempo.${nothingPaid}`,
       unchecked:
         'O app não conseguiu verificar se o pagamento foi concluído. Verifique a conexão com a internet antes de pagar de novo.',
@@ -470,7 +521,8 @@ export const pt: Catalog = {
     toName: (name) => `Para ${name}`,
     token: 'Moeda',
     tryAgain: 'Tentar de novo',
-    verifiedBody: (name) => `A carteira de ${name} assinou este pedido, e o LUNKO verifica que o endereço pertence a ${name}.`,
+    verifiedBody: (name) =>
+      `A carteira de ${name} assinou este pedido, e o LUNKO verifica que o endereço pertence a ${name}.`,
     verifiedRequest: 'Pedido verificado',
     viewInExplorer: 'Ver no Solana Explorer',
     walletShows: 'Sua carteira mostra o pagamento para você aprovar.',
@@ -600,6 +652,12 @@ export const pt: Catalog = {
   },
 
   money: {
+    opSent: 'Enviado',
+    opReceived: 'Recebido',
+    opSwap: 'Troca',
+    otherToken: 'outro token',
+    amount: 'Valor',
+    receiveQr: 'QR code do seu endereço',
     activity: 'Atividade',
     activityEmpty: 'Nenhuma operação ainda.',
     activityFailed: 'A atividade não carregou. Verifique a internet e tente de novo.',
@@ -629,14 +687,16 @@ export const pt: Catalog = {
     linkFailed: 'Não foi possível vincular a carteira. Tente de novo daqui a pouco.',
     linkInfo: 'A carteira assina uma vez. Assim, quem paga seus pedidos vê que este endereço é seu.',
     linkTo: (handle) => `Vincular a @${handle}`,
-    linkUnfinished: 'Carteira conectada. O vínculo com o seu nome não terminou — tente de novo pelo cartão da carteira.',
+    linkUnfinished:
+      'Carteira conectada. O vínculo com o seu nome não terminou — tente de novo pelo cartão da carteira.',
     linked: (handle) => `Vinculada a @${handle}`,
     linking: 'Aguardando a carteira…',
     market: 'Mercado',
     marketAll: 'Tudo',
     myFunds: 'Meu dinheiro',
     practice: 'Dinheiro de treino',
-    practiceInfo: 'O dinheiro de treino não tem valor real. Use para testar envios, pedidos e pagamentos sem nenhum risco.',
+    practiceInfo:
+      'O dinheiro de treino não tem valor real. Use para testar envios, pedidos e pagamentos sem nenhum risco.',
     practiceNote: 'Dinheiro de treino · sem valor real',
     receive: 'Receber',
     receiveBody: 'Compartilhe este endereço com quem vai pagar você. O dinheiro chega na sua carteira.',
@@ -660,6 +720,76 @@ export const pt: Catalog = {
 
   kit: { close: 'Fechar', hidden: 'Valor oculto', hide: 'Ocultar', ok: 'Entendi', reveal: 'Mostrar valor' },
 
+  safety: {
+    back: 'Voltar',
+    block: 'Bloquear',
+    blockAndReport: 'Bloquear e denunciar',
+    blockBody:
+      'Você não vai ver mensagens nem novas conversas dessa pessoa em nenhum dos seus celulares. Ela não é avisada. Dá para desbloquear no Menu.',
+    blockFailed: 'Não foi possível bloquear. Verifique sua conexão com a internet e tente de novo.',
+    blockName: (name) => `Bloquear ${name}`,
+    blockTitle: (name) => `Bloquear ${name}?`,
+    blocked: 'Bloqueados',
+    blockedEmpty: 'Você não bloqueou ninguém.',
+    blockedFailed: 'A lista não carregou. Verifique sua conexão com a internet e tente de novo.',
+    blockedHint: 'Pessoas cujas mensagens você não vê',
+    cancel: 'Cancelar',
+    checkConnection: 'Verifique sua conexão com a internet e tente de novo.',
+    close: 'Fechar',
+    deleteAccount: 'Excluir conta',
+    deleteFailed: 'A conta não foi excluída. Verifique sua conexão com a internet e tente de novo.',
+    deleteForever: 'Excluir para sempre',
+    deleteHint: 'Seu @nome, suas conversas e chaves',
+    deleteKept: 'Sua carteira e o dinheiro nela continuam seus: o LUNKO nunca guarda nada disso.',
+    deleteNameInfo:
+      'Por um tempo depois da exclusão, ninguém pode pegar o seu @nome, nem você, para que ninguém se passe por você. Depois ele fica livre de novo.',
+    deleteNameInfoTitle: 'Seu @nome depois da exclusão',
+    deleteNoUndo: 'Isso não pode ser desfeito.',
+    deleteTitle: 'O que acontece',
+    deleteType: (handle) => `Digite @${handle} para confirmar`,
+    deleteTypeLabel: 'Seu @nome',
+    deleteWhat: [
+      'Seu @nome sai do LUNKO, e ninguém mais encontra você por ele.',
+      'Suas conversas, contatos e chaves são apagados deste celular.',
+      'Sua carteira vinculada é desvinculada.',
+    ],
+    deleting: 'Excluindo…',
+    done: 'Pronto',
+    more: 'Mais',
+    thisPerson: 'esta pessoa',
+    reasons: {
+      abuse: 'Ofensas',
+      other: 'Outro motivo',
+      scam: 'Golpe',
+      spam: 'Spam',
+    },
+    report: 'Denunciar',
+    reportAlready: 'Já recebemos sua denúncia sobre essa pessoa. Você pode enviar uma nova mais tarde.',
+    reportAlsoBlock: (name) => `Bloquear também ${name}`,
+    reportBusy: 'Denúncias demais hoje. Tente de novo amanhã.',
+    reportFailed: 'A denúncia não foi enviada. Verifique sua conexão com a internet e tente de novo.',
+    reportFromMe: 'Você',
+    reportFromThem: 'A outra pessoa',
+    reportInfo:
+      'As conversas são criptografadas, então o LUNKO não consegue lê-las. Uma denúncia leva só o motivo e as mensagens que você marcar, exatamente como você as vê antes de enviar. A equipe do LUNKO lê.',
+    reportInfoTitle: 'O que uma denúncia envia',
+    reportLimit: (max) => plural('pt', max, { one: `Até ${max} mensagem`, other: `Até ${max} mensagens` }),
+    reportNoMessages: 'Não há mensagens nesta conversa neste celular. Você ainda pode enviar o motivo.',
+    reportPreviewBody: 'Só isto vai para a equipe do LUNKO. Nada mais sai do seu celular.',
+    reportPreviewNone: 'Nenhuma mensagem marcada',
+    reportPreviewReason: 'Motivo',
+    reportPreviewTitle: 'Isto é o que vai',
+    reportReview: 'Revisar a denúncia',
+    reportSend: 'Enviar denúncia',
+    reportSent: 'Denúncia enviada',
+    reportSentAndBlocked: 'Essa pessoa está bloqueada: você não vai mais ver as mensagens nem os novos pedidos dela.',
+    reportSentBody: 'Obrigado. A equipe do LUNKO lê cada denúncia.',
+    reportTitle: (name) => `Denunciar ${name}`,
+    reportWhich: 'Mensagens que vão junto',
+    reportWhichHint: 'Toque nas mensagens que mostram o problema.',
+    reportWhy: 'O que aconteceu',
+    unblock: 'Desbloquear',
+  },
   languageNames: {
     ar: 'árabe',
     cs: 'tcheco',

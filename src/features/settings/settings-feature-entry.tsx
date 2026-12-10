@@ -64,6 +64,7 @@ export function SettingsFeatureEntry() {
           }
           onPress={() => router.push('/settings/about')}
           subtitle={copy.aboutHint}
+          subtitleLines={2}
           title={copy.about}
         />
       </Card>
@@ -78,6 +79,7 @@ export function SettingsFeatureEntry() {
             }
             onPress={() => router.push('/settings/blocked')}
             subtitle={safetyCopy.blockedHint}
+            subtitleLines={2}
             title={safetyCopy.blocked}
           />
           <Row
@@ -89,6 +91,7 @@ export function SettingsFeatureEntry() {
             }
             onPress={() => router.push('/settings/delete-account')}
             subtitle={safetyCopy.deleteHint}
+            subtitleLines={2}
             title={safetyCopy.deleteAccount}
           />
         </Card>

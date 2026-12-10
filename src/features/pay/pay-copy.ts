@@ -89,6 +89,8 @@ export interface PayCopy {
   confirmedAt: (time: string) => string
   readingReceipt: string
   receiptFailed: string
+  /** The network has not shown the payment for the whole time a receipt looks for it (T-209). */
+  receiptNotFound: string
   notLunko: string
   switchToPractice: string
   connectClosed: string
@@ -181,6 +183,7 @@ const EN: PayCopy = {
   receiptBody: 'The receipt is read from the network on every phone, not taken from the message.',
   receiptDetails: 'Receipt details',
   receiptFailed: 'The receipt did not load. Check your internet connection and try again.',
+  receiptNotFound: 'The network has not shown this payment yet.',
   requestDetails: 'Request details',
   signature: 'Signature',
   simulationFailed: 'The network says this payment would not go through right now. Try again in a minute.',
@@ -285,6 +288,7 @@ const UK: PayCopy = {
   receiptBody: 'Квитанцію кожен телефон читає з мережі, а не з повідомлення.',
   receiptDetails: 'Деталі квитанції',
   receiptFailed: 'Квитанція не завантажилась. Перевір інтернет і спробуй ще раз.',
+  receiptNotFound: 'Мережа поки не показує цю оплату.',
   requestDetails: 'Деталі запиту',
   signature: 'Підпис',
   simulationFailed: 'Мережа каже, що зараз ця оплата не пройде. Спробуй за хвилину.',

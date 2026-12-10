@@ -247,7 +247,9 @@ describe('paying a Verified request', () => {
     const { client } = fakeNetwork()
     const { records, store } = memoryPending()
     let clock = 0
-    client.rpc.getBlockHeight = (() => ({ send: async () => chainHeight })) as unknown as typeof client.rpc.getBlockHeight
+    client.rpc.getBlockHeight = (() => ({
+      send: async () => chainHeight,
+    })) as unknown as typeof client.rpc.getBlockHeight
     const failure = await executePayment({
       account,
       client,

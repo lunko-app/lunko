@@ -9,6 +9,22 @@ const upper = (text: string) => `${text.charAt(0).toUpperCase()}${text.slice(1)}
 
 export const id: Catalog = {
   chats: {
+    previewWallet: 'Alamat dompet',
+    previewWalletAsk: 'Meminta alamat dompet',
+    wallet: {
+      address: 'Alamat dompet',
+      askBody: (name) =>
+        `Bagikan alamat dompet Anda kepada ${name}. ${name} akan melihatnya, dan bersama itu saldo serta transfer dompet ini di jaringan Solana.`,
+      askTitle: (name) => `${name} ingin mengirimi Anda uang`,
+      askedByMe: 'Anda meminta alamat dompet untuk mengirim uang',
+      needsLink: 'Hubungkan dulu dompet ke nama Anda di Uang.',
+      openMoney: 'Buka Uang',
+      sendMoney: 'Kirim uang',
+      share: 'Bagikan alamat',
+      shared: 'Alamat dibagikan',
+      sharedByMe: (name) => `Anda membagikan alamat dompet Anda kepada ${name}`,
+      sharedTitle: (name) => `Alamat dompet dari ${name}`,
+    },
     title: 'Chat',
     back: 'Kembali',
     botLabel: 'Bot demo',
@@ -339,7 +355,11 @@ export const id: Catalog = {
     developerUnknown: 'Tidak ada data porsi pengembang, jadi tidak dihitung',
     age: (age, level) => {
       const seen = `di pasar selama ${lower(age)}`
-      return level === 'danger' ? `Token sangat baru: ${seen}` : level === 'caution' ? `Token baru: ${seen}` : upper(seen)
+      return level === 'danger'
+        ? `Token sangat baru: ${seen}`
+        : level === 'caution'
+          ? `Token baru: ${seen}`
+          : upper(seen)
     },
     states: {
       calm: 'Tidak ada sinyal risiko yang jelas',
@@ -401,6 +421,24 @@ export const id: Catalog = {
   },
 
   pay: {
+    noUndo: 'Setelah Anda setujui, ini tidak bisa dibatalkan.',
+    receiptNotFound: 'Jaringan belum menampilkan pembayaran ini.',
+    send: {
+      amountHint: 'Jumlah',
+      amountInvalid: 'Masukkan jumlah, misalnya 5 atau 0,5.',
+      ask: 'Minta alamat',
+      askBody: (name) => `Untuk mengirim uang, Anda perlu alamat dompet ${name}. Kami akan memintanya di chat ini.`,
+      asked: (name) => `Sudah diminta. Begitu ${name} membagikan alamatnya, Anda bisa mengirim.`,
+      body: (name) =>
+        `LUNKO memeriksa bahwa alamat ini milik ${name}: alamat datang dari chat ini dan terhubung ke ${name} lewat tanda tangan dompet.`,
+      button: (amount) => `Kirim ${amount}`,
+      changeAmount: 'Ubah jumlah',
+      connectToSend: 'Hubungkan dompet untuk mengirim. Dompet Anda menampilkan pembayaran untuk Anda setujui.',
+      details: 'Detail transfer',
+      knowRecipient: (name) => `Saya kenal ${name} dan memang ingin mengirim uang ini`,
+      next: 'Lanjut',
+      title: 'Kirim uang',
+    },
     verifiedRequest: 'Permintaan Terverifikasi',
     paymentRequest: 'Permintaan pembayaran',
     receipt: 'Tanda terima',
@@ -486,7 +524,8 @@ export const id: Catalog = {
       failed: (tail) => `Pembayaran tidak berhasil.${tail}`,
       nothingPaid: ' Tidak ada yang terbayar, jadi Anda bisa mencoba lagi.',
       checkInternet: ' Periksa koneksi internet.',
-      checkLater: 'Dompet sudah mengirim pembayaran, tetapi aplikasi belum dapat memeriksanya. Periksa lagi dalam semenit.',
+      checkLater:
+        'Dompet sudah mengirim pembayaran, tetapi aplikasi belum dapat memeriksanya. Periksa lagi dalam semenit.',
     },
   },
 
@@ -563,8 +602,7 @@ export const id: Catalog = {
       'Pembelian pertama sebuah token membuka akun untuknya di jaringan — jaringan memungut sekitar 0,002 SOL untuk itu, satu kali.',
     factNetwork: 'Jaringan',
     factRoute: 'Rute',
-    publicLine:
-      'Penukaran dan pembelian bersifat publik: siapa membeli atau menukar apa terlihat di jaringan Solana',
+    publicLine: 'Penukaran dan pembelian bersifat publik: siapa membeli atau menukar apa terlihat di jaringan Solana',
     publicInfo: 'Penukaran berjalan melalui DFlow sebagai transaksi Solana publik biasa.',
     publicInfoTitle: 'Penukaran publik',
     connect: 'Hubungkan dompet',
@@ -611,6 +649,12 @@ export const id: Catalog = {
   },
 
   money: {
+    opSent: 'Terkirim',
+    opReceived: 'Diterima',
+    opSwap: 'Tukar',
+    otherToken: 'token lain',
+    amount: 'Jumlah',
+    receiveQr: 'Kode QR alamat Anda',
     title: 'Uang',
     myFunds: 'Uang saya',
     fundsInfo: 'Non-kustodial: kunci tetap di dompet Anda. Kami tidak dapat memindahkan uang Anda.',
@@ -674,6 +718,76 @@ export const id: Catalog = {
   kit: { close: 'Tutup', ok: 'OK', reveal: 'Tampilkan jumlah', hide: 'Sembunyikan', hidden: 'Jumlah tersembunyi' },
 
   // After «ke bahasa …» in the chats: the name without the word for language.
+  safety: {
+    back: 'Kembali',
+    block: 'Blokir',
+    blockAndReport: 'Blokir dan laporkan',
+    blockBody:
+      'Anda tidak akan melihat pesan atau chat baru dari orang ini di ponsel mana pun milik Anda. Mereka tidak diberi tahu. Anda bisa membuka blokir di Menu.',
+    blockFailed: 'Gagal memblokir. Periksa koneksi internet Anda, lalu coba lagi.',
+    blockName: (name) => `Blokir ${name}`,
+    blockTitle: (name) => `Blokir ${name}?`,
+    blocked: 'Diblokir',
+    blockedEmpty: 'Anda belum memblokir siapa pun.',
+    blockedFailed: 'Daftar tidak termuat. Periksa koneksi internet Anda, lalu coba lagi.',
+    blockedHint: 'Orang yang pesannya tidak Anda lihat',
+    cancel: 'Batal',
+    checkConnection: 'Periksa koneksi internet Anda, lalu coba lagi.',
+    close: 'Tutup',
+    deleteAccount: 'Hapus akun',
+    deleteFailed: 'Akun tidak terhapus. Periksa koneksi internet Anda, lalu coba lagi.',
+    deleteForever: 'Hapus selamanya',
+    deleteHint: '@nama, chat, dan kunci Anda',
+    deleteKept: 'Dompet Anda dan uang di dalamnya tetap milik Anda: LUNKO tidak pernah memegangnya.',
+    deleteNameInfo:
+      'Selama beberapa waktu setelah dihapus, tidak ada yang bisa memakai @nama Anda, termasuk Anda, agar tidak ada yang menyamar sebagai Anda. Setelah itu @nama tersebut bebas lagi.',
+    deleteNameInfoTitle: '@nama Anda setelah dihapus',
+    deleteNoUndo: 'Ini tidak bisa dibatalkan.',
+    deleteTitle: 'Yang akan terjadi',
+    deleteType: (handle) => `Ketik @${handle} untuk mengonfirmasi`,
+    deleteTypeLabel: '@nama Anda',
+    deleteWhat: [
+      '@nama Anda keluar dari LUNKO, dan orang tidak bisa lagi menemukan Anda dengan nama itu.',
+      'Chat, kontak, dan kunci Anda dihapus dari ponsel ini.',
+      'Dompet yang terhubung dilepas.',
+    ],
+    deleting: 'Menghapus…',
+    done: 'Selesai',
+    more: 'Lainnya',
+    thisPerson: 'orang ini',
+    reasons: {
+      abuse: 'Pelecehan',
+      other: 'Lainnya',
+      scam: 'Penipuan',
+      spam: 'Spam',
+    },
+    report: 'Laporkan',
+    reportAlready: 'Laporan Anda tentang orang ini sudah kami terima. Anda bisa mengirim yang baru nanti.',
+    reportAlsoBlock: (name) => `Blokir juga ${name}`,
+    reportBusy: 'Terlalu banyak laporan hari ini. Silakan coba lagi besok.',
+    reportFailed: 'Laporan tidak terkirim. Periksa koneksi internet Anda, lalu coba lagi.',
+    reportFromMe: 'Anda',
+    reportFromThem: 'Lawan bicara',
+    reportInfo:
+      'Chat terenkripsi, jadi LUNKO tidak bisa membacanya. Laporan hanya berisi alasan dan pesan yang Anda tandai, persis seperti yang Anda lihat sebelum mengirim. Tim LUNKO yang membacanya.',
+    reportInfoTitle: 'Isi sebuah laporan',
+    reportLimit: (max) => `Maksimal ${max} pesan`,
+    reportNoMessages: 'Tidak ada pesan di chat ini di ponsel ini. Anda tetap bisa mengirim alasannya.',
+    reportPreviewBody: 'Hanya ini yang dikirim ke tim LUNKO. Tidak ada hal lain yang keluar dari ponsel Anda.',
+    reportPreviewNone: 'Tidak ada pesan yang ditandai',
+    reportPreviewReason: 'Alasan',
+    reportPreviewTitle: 'Inilah yang dikirim',
+    reportReview: 'Tinjau laporan',
+    reportSend: 'Kirim laporan',
+    reportSent: 'Laporan terkirim',
+    reportSentAndBlocked: 'Orang ini diblokir: Anda tidak akan melihat pesan atau permintaan barunya.',
+    reportSentBody: 'Terima kasih. Tim LUNKO membaca setiap laporan.',
+    reportTitle: (name) => `Laporkan ${name}`,
+    reportWhich: 'Pesan yang dikirim',
+    reportWhichHint: 'Ketuk pesan yang menunjukkan masalahnya.',
+    reportWhy: 'Apa masalahnya',
+    unblock: 'Buka blokir',
+  },
   languageNames: {
     ar: 'Arab',
     cs: 'Ceko',

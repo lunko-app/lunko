@@ -12,8 +12,28 @@ const upper = (text: string) => `${text.charAt(0).toUpperCase()}${text.slice(1)}
 /** "signalas", "signalai" or "signalų" after a number. */
 const signals = (count: number) => plural('lt', count, { one: 'signalas', few: 'signalai', other: 'signalų' })
 
+/** «This person» already stands in the accusative; a handle gets «naudotoją» before it. */
+const THIS_PERSON = 'šį žmogų'
+const whom = (name: string) => (name === THIS_PERSON ? name : `naudotoją ${name}`)
+
 export const lt: Catalog = {
   chats: {
+    previewWallet: 'Piniginės adresas',
+    previewWalletAsk: 'Prašo piniginės adreso',
+    wallet: {
+      address: 'Piniginės adresas',
+      askBody: (name) =>
+        `Pasidalyk piniginės adresu su naudotoju ${name}. Jis matys adresą, o kartu ir šios piniginės likutį bei pervedimus Solana tinkle.`,
+      askTitle: (name) => `Naudotojas ${name} nori tau atsiųsti pinigų`,
+      askedByMe: 'Paprašei piniginės adreso, kad galėtum siųsti pinigus',
+      needsLink: 'Pirmiausia skiltyje Pinigai susiek piniginę su savo vardu.',
+      openMoney: 'Atidaryti Pinigus',
+      sendMoney: 'Siųsti pinigus',
+      share: 'Pasidalyti adresu',
+      shared: 'Adresu pasidalyta',
+      sharedByMe: (name) => `Pasidalijai piniginės adresu su naudotoju ${name}`,
+      sharedTitle: (name) => `Piniginės adresas iš naudotojo ${name}`,
+    },
     back: 'Atgal',
     botLabel: 'Demo botas',
     botServerLine: 'Tai pokalbis su LUNKO serveriu',
@@ -170,7 +190,8 @@ export const lt: Catalog = {
     littleData: 'mažai duomenų',
     loading: 'Įkeliama…',
     locked: 'užrakinta',
-    lockedAll: (pools) => (pools === 1 ? 'Užrakinta didžiausiame telkinyje' : `Užrakinta ${pools} didžiausiuose telkiniuose`),
+    lockedAll: (pools) =>
+      pools === 1 ? 'Užrakinta didžiausiame telkinyje' : `Užrakinta ${pools} didžiausiuose telkiniuose`,
     lockedNone: 'Užrakintas likvidumas',
     lockedSome: (known, total) => `Užrakinta ${known} iš ${total} didžiausių telkinių`,
     marketCap: 'Rinkos vertė',
@@ -274,13 +295,21 @@ export const lt: Catalog = {
     and: 'ir',
     concentration: (share, level) => {
       const text = `10 didžiausių turėtojų turi ${share} visų žetonų`
-      return level === 'danger' ? `${text}: didžiąją dalį` : level === 'caution' ? `${text} ir gali pajudinti kainą` : text
+      return level === 'danger'
+        ? `${text}: didžiąją dalį`
+        : level === 'caution'
+          ? `${text} ir gali pajudinti kainą`
+          : text
     },
     concentrationAllLabel: '1–10, visi turėtojai',
     concentrationOrdinary: (share, level, issuer) => {
       const others = issuer ? 'telkinių, biržų ir emitento' : 'telkinių ir biržų'
       const text = `10 didžiausių turėtojų, neįskaitant ${others}, turi ${share} visų žetonų`
-      return level === 'danger' ? `${text}: didžiąją dalį` : level === 'caution' ? `${text} ir gali pajudinti kainą` : text
+      return level === 'danger'
+        ? `${text}: didžiąją dalį`
+        : level === 'caution'
+          ? `${text} ir gali pajudinti kainą`
+          : text
     },
     developer: (share, level) => {
       const text = `Kūrėjas turi ${share} visų žetonų`
@@ -304,7 +333,8 @@ export const lt: Catalog = {
       activeValue: 'Galima',
       closed: 'Niekas negali įšaldyti turėtojų žetonų',
       closedValue: 'Atsisakyta',
-      regulated: 'Emitentas gali įšaldyti šį žetoną. Taip veikia reglamentuojamos stabiliosios monetos ir tokenizuotos akcijos',
+      regulated:
+        'Emitentas gali įšaldyti šį žetoną. Taip veikia reglamentuojamos stabiliosios monetos ir tokenizuotos akcijos',
     },
     honeypot: {
       clear: 'Honeypot patikra nerado ženklų, kad pardavimas užblokuotas',
@@ -404,6 +434,25 @@ export const lt: Catalog = {
   },
 
   pay: {
+    noUndo: 'Patvirtinus atšaukti nebegalima.',
+    receiptNotFound: 'Tinklas šio mokėjimo dar nerodo.',
+    send: {
+      amountHint: 'Suma',
+      amountInvalid: 'Įvesk sumą, pavyzdžiui, 5 arba 0,5.',
+      ask: 'Paprašyti adreso',
+      askBody: (name) =>
+        `Kad nusiųstum pinigų, reikia naudotojo ${name} piniginės adreso. Paprašysime jo šiame pokalbyje.`,
+      asked: (name) => `Paprašyta. Kai naudotojas ${name} pasidalys adresu, galėsi siųsti.`,
+      body: (name) =>
+        `LUNKO patikrina, kad adresas priklauso naudotojui ${name}: jis atėjo iš šio pokalbio ir su naudotoju ${name} susietas piniginės parašu.`,
+      button: (amount) => `Siųsti ${amount}`,
+      changeAmount: 'Keisti sumą',
+      connectToSend: 'Prijunk piniginę, kad galėtum siųsti. Piniginė parodys pervedimą, kad jį patvirtintum.',
+      details: 'Pervedimo duomenys',
+      knowRecipient: (name) => `Pažįstu naudotoją ${name} ir noriu nusiųsti šiuos pinigus`,
+      next: 'Toliau',
+      title: 'Siųsti pinigus',
+    },
     addressOf: (name) => `Naudotojo ${name} adresas`,
     amount: 'Suma',
     checkAgain: 'Tikrinti dar kartą',
@@ -417,7 +466,8 @@ export const lt: Catalog = {
       skr: (skr) => `Vardo ${skr} savininkas pasikeitė.`,
       offline: (name) =>
         `Nėra interneto, todėl nepavyko patikrinti naudotojo ${name} adreso. Patikrink ryšį ir pabandyk dar kartą.`,
-      unchecked: (name) => `Nepavyko patikrinti, ar šis adresas priklauso naudotojui ${name}. Pabandyk dar kartą po akimirkos.`,
+      unchecked: (name) =>
+        `Nepavyko patikrinti, ar šis adresas priklauso naudotojui ${name}. Pabandyk dar kartą po akimirkos.`,
     },
     confirmed: 'Patvirtinta',
     confirmedAt: (time) => `Patvirtinta · ${time}`,
@@ -442,11 +492,13 @@ export const lt: Catalog = {
     pay: (amount) => `Mokėti ${amount}`,
     paymentRequest: 'Mokėjimo užklausa',
     practice: 'Treniruočių pinigai · be tikros vertės',
-    practiceOnly: 'Ši užklausa – treniruočių pinigais. Kad ją apmokėtum, nustatymuose perjunk tinklą į treniruočių režimą.',
+    practiceOnly:
+      'Ši užklausa – treniruočių pinigais. Kad ją apmokėtum, nustatymuose perjunk tinklą į treniruočių režimą.',
     practiceShort: 'Treniruočių pinigai',
     problems: {
       checkInternet: ' Patikrink interneto ryšį.',
-      checkLater: 'Piniginė išsiuntė mokėjimą, bet programėlė dar nespėjo jo patikrinti. Patikrink dar kartą po minutės.',
+      checkLater:
+        'Piniginė išsiuntė mokėjimą, bet programėlė dar nespėjo jo patikrinti. Patikrink dar kartą po minutės.',
       closed: (nothingPaid) => `Piniginė užsidarė anksčiau, nei mokėjimas įvyko.${nothingPaid}`,
       declined: 'Atmetei mokėjimą piniginėje. Nieko neišsiųsta.',
       failed: (tail) => `Mokėjimas neįvyko.${tail}`,
@@ -458,7 +510,8 @@ export const lt: Catalog = {
       nothingPaid: ' Nieko nesumokėta, todėl gali bandyti dar kartą.',
       shortfall: (currency, has, needs) => `Nepakanka ${currency}: turi ${has}, šiam mokėjimui reikia ${needs}.`,
       timedOut: (nothingPaid) => `Piniginė laiku neatsakė.${nothingPaid}`,
-      unchecked: 'Programėlė negalėjo patikrinti, ar mokėjimas įvyko. Prieš mokant dar kartą, patikrink interneto ryšį.',
+      unchecked:
+        'Programėlė negalėjo patikrinti, ar mokėjimas įvyko. Prieš mokant dar kartą, patikrink interneto ryšį.',
       unsupportedToken: 'Ši programėlė negali mokėti šiuo žetonu.',
     },
     quoteFailed: 'Programėlė negalėjo paruošti mokėjimo. Patikrink interneto ryšį ir pabandyk dar kartą.',
@@ -612,6 +665,12 @@ export const lt: Catalog = {
   },
 
   money: {
+    opSent: 'Išsiųsta',
+    opReceived: 'Gauta',
+    opSwap: 'Keitimas',
+    otherToken: 'kitas žetonas',
+    amount: 'Suma',
+    receiveQr: 'Tavo adreso QR kodas',
     activity: 'Veikla',
     activityEmpty: 'Operacijų dar nėra.',
     activityFailed: 'Veikla neįsikėlė. Patikrink internetą ir pabandyk dar kartą.',
@@ -639,9 +698,11 @@ export const lt: Catalog = {
     fundsInfo: 'Tavo lėšų nelaikome: raktai lieka tavo piniginėje. Mes negalime pervesti tavo pinigų.',
     linkClosed: 'Piniginė užsidarė anksčiau, nei pasirašė. Pabandyk dar kartą, kai tau bus patogu.',
     linkFailed: 'Nepavyko susieti piniginės. Pabandyk dar kartą po akimirkos.',
-    linkInfo: 'Piniginė pasirašo vieną kartą. Tada tie, kas apmoka tavo užklausas, mato, kad šis adresas priklauso tau.',
+    linkInfo:
+      'Piniginė pasirašo vieną kartą. Tada tie, kas apmoka tavo užklausas, mato, kad šis adresas priklauso tau.',
     linkTo: (handle) => `Susieti su @${handle}`,
-    linkUnfinished: 'Piniginė prijungta. Susiejimas su tavo vardu nebaigtas – pabandyk dar kartą iš piniginės kortelės.',
+    linkUnfinished:
+      'Piniginė prijungta. Susiejimas su tavo vardu nebaigtas – pabandyk dar kartą iš piniginės kortelės.',
     linked: (handle) => `Susieta su @${handle}`,
     linking: 'Laukiama piniginės…',
     market: 'Rinka',
@@ -674,6 +735,82 @@ export const lt: Catalog = {
   kit: { close: 'Uždaryti', hidden: 'Suma paslėpta', hide: 'Slėpti', ok: 'Gerai', reveal: 'Rodyti sumą' },
 
   // The word before «kalbą» in `chats.translating`: «Verčiama šiame telefone į lietuvių kalbą…».
+  safety: {
+    back: 'Atgal',
+    block: 'Blokuoti',
+    blockAndReport: 'Blokuoti ir pranešti',
+    blockBody:
+      'Nematysi šio žmogaus žinučių ir naujų pokalbių jokiame savo telefone. Jam apie tai nepranešama. Atblokuoti gali Meniu.',
+    blockFailed: 'Nepavyko užblokuoti. Patikrink interneto ryšį ir pabandyk dar kartą.',
+    blockName: (name) => `Blokuoti ${whom(name)}`,
+    blockTitle: (name) => `Blokuoti ${whom(name)}?`,
+    blocked: 'Užblokuoti',
+    blockedEmpty: 'Nieko neužblokavai.',
+    blockedFailed: 'Sąrašas neįsikėlė. Patikrink interneto ryšį ir pabandyk dar kartą.',
+    blockedHint: 'Žmonės, kurių žinučių nematai',
+    cancel: 'Atšaukti',
+    checkConnection: 'Patikrink interneto ryšį ir pabandyk dar kartą.',
+    close: 'Uždaryti',
+    deleteAccount: 'Ištrinti paskyrą',
+    deleteFailed: 'Paskyra neištrinta. Patikrink interneto ryšį ir pabandyk dar kartą.',
+    deleteForever: 'Ištrinti visam laikui',
+    deleteHint: 'Tavo @vardas, pokalbiai ir raktai',
+    deleteKept: 'Piniginė ir pinigai joje lieka tavo: LUNKO jų niekada nelaiko.',
+    deleteNameInfo:
+      'Kurį laiką po ištrynimo niekas negali užimti tavo @vardo, net tu, kad niekas neapsimestų tavimi. Vėliau jis vėl laisvas.',
+    deleteNameInfoTitle: 'Tavo @vardas po ištrynimo',
+    deleteNoUndo: 'To nebus galima atšaukti.',
+    deleteTitle: 'Kas nutiks',
+    deleteType: (handle) => `Įvesk @${handle}, kad patvirtintum`,
+    deleteTypeLabel: 'Tavo @vardas',
+    deleteWhat: [
+      'Tavo @vardas dings iš LUNKO, ir pagal jį tavęs nebeberas.',
+      'Pokalbiai, kontaktai ir raktai bus ištrinti iš šio telefono.',
+      'Susieta piniginė bus atsieta.',
+    ],
+    deleting: 'Trinama…',
+    done: 'Atlikta',
+    more: 'Daugiau',
+    thisPerson: THIS_PERSON,
+    reasons: {
+      abuse: 'Įžeidinėjimai',
+      other: 'Kita',
+      scam: 'Sukčiavimas',
+      spam: 'Brukalas',
+    },
+    report: 'Pranešti',
+    reportAlready: 'Tavo pranešimą apie šį žmogų jau gavome. Naują galėsi išsiųsti vėliau.',
+    reportAlsoBlock: (name) => `Taip pat blokuoti ${whom(name)}`,
+    reportBusy: 'Šiandien per daug pranešimų. Pabandyk rytoj.',
+    reportFailed: 'Pranešimas neišsiųstas. Patikrink interneto ryšį ir pabandyk dar kartą.',
+    reportFromMe: 'Tu',
+    reportFromThem: 'Pašnekovas',
+    reportInfo:
+      'Pokalbiai užšifruoti, todėl LUNKO jų neskaito. Pranešime yra tik priežastis ir tavo pažymėtos žinutės – būtent tokios, kokias matai prieš siųsdamas. Jį skaito LUNKO komanda.',
+    reportInfoTitle: 'Ką siunčia pranešimas',
+    reportLimit: (max) =>
+      plural('lt', max, {
+        one: `Iki ${max} žinutės`,
+        few: `Iki ${max} žinučių`,
+        many: `Iki ${max} žinutės`,
+        other: `Iki ${max} žinučių`,
+      }),
+    reportNoMessages: 'Šiame telefone pokalbyje žinučių nėra. Priežastį vis tiek gali išsiųsti.',
+    reportPreviewBody: 'LUNKO komandai keliauja tik tai. Daugiau niekas iš telefono neišeina.',
+    reportPreviewNone: 'Žinučių nepažymėta',
+    reportPreviewReason: 'Priežastis',
+    reportPreviewTitle: 'Štai kas bus išsiųsta',
+    reportReview: 'Peržiūrėti pranešimą',
+    reportSend: 'Siųsti pranešimą',
+    reportSent: 'Pranešimas išsiųstas',
+    reportSentAndBlocked: 'Šis žmogus užblokuotas: jo žinučių ir naujų užklausų nebematysi.',
+    reportSentBody: 'Ačiū. LUNKO komanda skaito kiekvieną pranešimą.',
+    reportTitle: (name) => `Pranešti apie ${whom(name)}`,
+    reportWhich: 'Kurias žinutes siųsti',
+    reportWhichHint: 'Paliesk žinutes, kurios rodo problemą.',
+    reportWhy: 'Kas nutiko',
+    unblock: 'Atblokuoti',
+  },
   languageNames: {
     ar: 'arabų',
     cs: 'čekų',

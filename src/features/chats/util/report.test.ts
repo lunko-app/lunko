@@ -45,7 +45,12 @@ describe('a report', () => {
   it('keeps the newest twenty messages, each once', () => {
     const messages = Array.from({ length: 30 }, (_, index) => message(index + 1))
     const report = JSON.parse(
-      buildReport({ conversationId: CONVERSATION, inboxId: INBOX, messages: [...messages, messages[29]], reason: 'spam' }),
+      buildReport({
+        conversationId: CONVERSATION,
+        inboxId: INBOX,
+        messages: [...messages, messages[29]],
+        reason: 'spam',
+      }),
     )
     expect(report.messages).toHaveLength(REPORT_MAX_MESSAGES)
     expect(report.messages[0].text).toBe('text 11')

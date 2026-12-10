@@ -51,10 +51,21 @@ function partsOf(format: Intl.NumberFormat, value: number): Part[] | null {
 export function intlMarks(language: UiLanguage): NumberMarks | null {
   try {
     const tag = LANGUAGE_TAG[language]
-    const number = partsOf(new Intl.NumberFormat(tag, { maximumFractionDigits: 1, minimumFractionDigits: 1, useGrouping: true }), 1234567.5)
-    const percent = partsOf(new Intl.NumberFormat(tag, { maximumFractionDigits: 1, minimumFractionDigits: 1, style: 'percent' }), 0.125)
+    const number = partsOf(
+      new Intl.NumberFormat(tag, { maximumFractionDigits: 1, minimumFractionDigits: 1, useGrouping: true }),
+      1234567.5,
+    )
+    const percent = partsOf(
+      new Intl.NumberFormat(tag, { maximumFractionDigits: 1, minimumFractionDigits: 1, style: 'percent' }),
+      0.125,
+    )
     const money = partsOf(
-      new Intl.NumberFormat(tag, { currency: 'UAH', currencyDisplay: 'narrowSymbol', minimumFractionDigits: 2, style: 'currency' }),
+      new Intl.NumberFormat(tag, {
+        currency: 'UAH',
+        currencyDisplay: 'narrowSymbol',
+        minimumFractionDigits: 2,
+        style: 'currency',
+      }),
       12.5,
     )
     if (!number || !percent || !money) return null
@@ -63,7 +74,9 @@ export function intlMarks(language: UiLanguage): NumberMarks | null {
     if (!group || !decimal) return null
     const pattern = (parts: Part[], sign: string, symbol: string) =>
       parts
-        .map((p) => (p.type === sign ? symbol : ['integer', 'group', 'decimal', 'fraction'].includes(p.type) ? '\u0000' : p.value))
+        .map((p) =>
+          p.type === sign ? symbol : ['integer', 'group', 'decimal', 'fraction'].includes(p.type) ? '\u0000' : p.value,
+        )
         .join('')
         .replace(/\u0000+/, '{n}')
     return {

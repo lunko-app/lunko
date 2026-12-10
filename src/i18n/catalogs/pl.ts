@@ -8,10 +8,27 @@ const lower = (text: string) => `${text.charAt(0).toLowerCase()}${text.slice(1)}
 const upper = (text: string) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`
 
 /** "sygnał", "sygnały" or "sygnałów" after a number. */
-const signals = (count: number) => plural('pl', count, { one: 'sygnał', few: 'sygnały', many: 'sygnałów', other: 'sygnału' })
+const signals = (count: number) =>
+  plural('pl', count, { one: 'sygnał', few: 'sygnały', many: 'sygnałów', other: 'sygnału' })
 
 export const pl: Catalog = {
   chats: {
+    previewWallet: 'Adres portfela',
+    previewWalletAsk: 'Prosi o adres portfela',
+    wallet: {
+      address: 'Adres portfela',
+      askBody: (name) =>
+        `Udostępnij adres swojego portfela: ${name}. Ta osoba zobaczy go, a razem z nim saldo i przelewy tego portfela w sieci Solana.`,
+      askTitle: (name) => `${name} chce wysłać ci pieniądze`,
+      askedByMe: 'Wysłano prośbę o adres portfela',
+      needsLink: 'Najpierw połącz portfel ze swoją nazwą w Pieniądzach.',
+      openMoney: 'Otwórz Pieniądze',
+      sendMoney: 'Wyślij pieniądze',
+      share: 'Udostępnij adres',
+      shared: 'Adres udostępniony',
+      sharedByMe: (name) => `Adres twojego portfela udostępniono: ${name}`,
+      sharedTitle: (name) => `Adres portfela od ${name}`,
+    },
     back: 'Wstecz',
     botLabel: 'Bot demo',
     botServerLine: 'To rozmowa z serwerem LUNKO',
@@ -299,7 +316,8 @@ export const pl: Catalog = {
       activeValue: 'Możliwe',
       closed: 'Nikt nie może zamrozić tokenów posiadaczy',
       closedValue: 'Wyłączone',
-      regulated: 'Emitent może zamrozić ten token. Tak działają stablecoiny podlegające regulacjom i tokenizowane akcje',
+      regulated:
+        'Emitent może zamrozić ten token. Tak działają stablecoiny podlegające regulacjom i tokenizowane akcje',
     },
     honeypot: {
       clear: 'Test na pułapkę nie znalazł śladów, że sprzedaż jest zablokowana',
@@ -404,6 +422,25 @@ export const pl: Catalog = {
   },
 
   pay: {
+    noUndo: 'Po zatwierdzeniu nie da się tego anulować.',
+    receiptNotFound: 'Sieć jeszcze nie pokazuje tej płatności.',
+    send: {
+      amountHint: 'Kwota',
+      amountInvalid: 'Wpisz kwotę, na przykład 5 albo 0,5.',
+      ask: 'Poproś o adres',
+      askBody: (name) =>
+        `Żeby wysłać pieniądze, potrzebny jest adres portfela ${name}. Poprosimy o niego w tym czacie.`,
+      asked: (name) => `Poproszono. Gdy ${name} udostępni adres, będzie można wysłać.`,
+      body: (name) =>
+        `LUNKO sprawdza, że adres należy do ${name}: przyszedł z tego czatu i jest powiązany z ${name} podpisem portfela.`,
+      button: (amount) => `Wyślij ${amount}`,
+      changeAmount: 'Zmień kwotę',
+      connectToSend: 'Połącz portfel, żeby wysłać. Portfel pokaże ci przelew do zatwierdzenia.',
+      details: 'Szczegóły przelewu',
+      knowRecipient: (name) => `Znam ${name} i chcę wysłać te pieniądze`,
+      next: 'Dalej',
+      title: 'Wyślij pieniądze',
+    },
     addressOf: (name) => `Adres ${name}`,
     amount: 'Kwota',
     checkAgain: 'Sprawdź ponownie',
@@ -442,7 +479,8 @@ export const pl: Catalog = {
     pay: (amount) => `Zapłać ${amount}`,
     paymentRequest: 'Prośba o płatność',
     practice: 'Pieniądze treningowe · bez realnej wartości',
-    practiceOnly: 'Ta prośba jest w pieniądzach treningowych. Żeby ją opłacić, przełącz sieć na treningową w Ustawieniach.',
+    practiceOnly:
+      'Ta prośba jest w pieniądzach treningowych. Żeby ją opłacić, przełącz sieć na treningową w Ustawieniach.',
     practiceShort: 'Pieniądze treningowe',
     problems: {
       checkInternet: ' Sprawdź połączenie z internetem.',
@@ -486,7 +524,8 @@ export const pl: Catalog = {
     verifiedRequest: 'Zweryfikowana prośba',
     viewInExplorer: 'Zobacz w Solana Explorer',
     walletShows: 'Portfel pokaże ci płatność do zatwierdzenia.',
-    wrongNetworkPractice: 'Ta prośba jest w pieniądzach treningowych, a aplikacja jest ustawiona na prawdziwe pieniądze.',
+    wrongNetworkPractice:
+      'Ta prośba jest w pieniądzach treningowych, a aplikacja jest ustawiona na prawdziwe pieniądze.',
     wrongNetworkReal: 'Ta prośba jest w prawdziwych pieniądzach, a aplikacja jest ustawiona na pieniądze treningowe.',
     you: 'Ty',
     yourAddress: 'Twój adres',
@@ -612,6 +651,12 @@ export const pl: Catalog = {
   },
 
   money: {
+    opSent: 'Wysłano',
+    opReceived: 'Otrzymano',
+    opSwap: 'Wymiana',
+    otherToken: 'inny token',
+    amount: 'Kwota',
+    receiveQr: 'Kod QR twojego adresu',
     activity: 'Aktywność',
     activityEmpty: 'Na razie brak operacji.',
     activityFailed: 'Nie udało się wczytać aktywności. Sprawdź internet i spróbuj ponownie.',
@@ -641,7 +686,8 @@ export const pl: Catalog = {
     linkFailed: 'Nie udało się powiązać portfela. Spróbuj ponownie za chwilę.',
     linkInfo: 'Portfel podpisuje raz. Wtedy osoby, które opłacają twoje prośby, widzą, że ten adres należy do ciebie.',
     linkTo: (handle) => `Powiąż z @${handle}`,
-    linkUnfinished: 'Portfel połączony. Powiązanie z twoją nazwą się nie zakończyło — spróbuj ponownie z karty portfela.',
+    linkUnfinished:
+      'Portfel połączony. Powiązanie z twoją nazwą się nie zakończyło — spróbuj ponownie z karty portfela.',
     linked: (handle) => `Powiązany z @${handle}`,
     linking: 'Czekam na portfel…',
     market: 'Rynek',
@@ -673,6 +719,82 @@ export const pl: Catalog = {
 
   kit: { close: 'Zamknij', hidden: 'Ukryta kwota', hide: 'Ukryj', ok: 'Rozumiem', reveal: 'Pokaż kwotę' },
 
+  safety: {
+    back: 'Wstecz',
+    block: 'Zablokuj',
+    blockAndReport: 'Zablokuj i zgłoś',
+    blockBody:
+      'Nie zobaczysz wiadomości ani nowych czatów od tej osoby na żadnym ze swoich telefonów. Nikt jej o tym nie powie. Odblokować możesz w Menu.',
+    blockFailed: 'Nie udało się zablokować. Sprawdź połączenie z internetem i spróbuj ponownie.',
+    blockName: (name) => `Zablokuj ${name}`,
+    blockTitle: (name) => `Zablokować ${name}?`,
+    blocked: 'Zablokowani',
+    blockedEmpty: 'Nikogo nie zablokowano.',
+    blockedFailed: 'Lista się nie wczytała. Sprawdź połączenie z internetem i spróbuj ponownie.',
+    blockedHint: 'Osoby, których wiadomości nie widzisz',
+    cancel: 'Anuluj',
+    checkConnection: 'Sprawdź połączenie z internetem i spróbuj ponownie.',
+    close: 'Zamknij',
+    deleteAccount: 'Usuń konto',
+    deleteFailed: 'Konto nie zostało usunięte. Sprawdź połączenie z internetem i spróbuj ponownie.',
+    deleteForever: 'Usuń na zawsze',
+    deleteHint: 'Twoja @nazwa, czaty i klucze',
+    deleteKept: 'Portfel i pieniądze w nim pozostają twoje: LUNKO nigdy ich nie przechowuje.',
+    deleteNameInfo:
+      'Przez jakiś czas po usunięciu nikt nie może zająć twojej @nazwy, nawet ty, żeby nikt się pod ciebie nie podszył. Potem znów jest wolna.',
+    deleteNameInfoTitle: 'Twoja @nazwa po usunięciu',
+    deleteNoUndo: 'Tego nie da się cofnąć.',
+    deleteTitle: 'Co się stanie',
+    deleteType: (handle) => `Wpisz @${handle}, żeby potwierdzić`,
+    deleteTypeLabel: 'Twoja @nazwa',
+    deleteWhat: [
+      'Twoja @nazwa zniknie z LUNKO i nikt już cię po niej nie znajdzie.',
+      'Czaty, kontakty i klucze zostaną usunięte z tego telefonu.',
+      'Połączony portfel zostanie odłączony.',
+    ],
+    deleting: 'Usuwanie…',
+    done: 'Gotowe',
+    more: 'Więcej',
+    thisPerson: 'tę osobę',
+    reasons: {
+      abuse: 'Obrażanie',
+      other: 'Coś innego',
+      scam: 'Oszustwo',
+      spam: 'Spam',
+    },
+    report: 'Zgłoś',
+    reportAlready: 'Mamy już twoje zgłoszenie dotyczące tej osoby. Nowe możesz wysłać później.',
+    reportAlsoBlock: (name) => `Zablokuj też ${name}`,
+    reportBusy: 'Za dużo zgłoszeń na dziś. Spróbuj jutro.',
+    reportFailed: 'Zgłoszenie nie zostało wysłane. Sprawdź połączenie z internetem i spróbuj ponownie.',
+    reportFromMe: 'Ty',
+    reportFromThem: 'Rozmówca',
+    reportInfo:
+      'Czaty są szyfrowane, więc LUNKO ich nie czyta. Zgłoszenie zawiera tylko powód i zaznaczone przez ciebie wiadomości — dokładnie takie, jakie widzisz przed wysłaniem. Czyta je zespół LUNKO.',
+    reportInfoTitle: 'Co wysyła zgłoszenie',
+    reportLimit: (max) =>
+      plural('pl', max, {
+        one: `Do ${max} wiadomości`,
+        few: `Do ${max} wiadomości`,
+        many: `Do ${max} wiadomości`,
+        other: `Do ${max} wiadomości`,
+      }),
+    reportNoMessages: 'Na tym telefonie w tym czacie nie ma wiadomości. Powód możesz wysłać i tak.',
+    reportPreviewBody: 'Do zespołu LUNKO trafi tylko to. Nic więcej nie wyjdzie z twojego telefonu.',
+    reportPreviewNone: 'Nie zaznaczono wiadomości',
+    reportPreviewReason: 'Powód',
+    reportPreviewTitle: 'Oto co zostanie wysłane',
+    reportReview: 'Przejrzyj zgłoszenie',
+    reportSend: 'Wyślij zgłoszenie',
+    reportSent: 'Zgłoszenie wysłane',
+    reportSentAndBlocked: 'Ta osoba jest zablokowana: nie zobaczysz już jej wiadomości ani nowych próśb.',
+    reportSentBody: 'Dziękujemy. Zespół LUNKO czyta każde zgłoszenie.',
+    reportTitle: (name) => `Zgłoś ${name}`,
+    reportWhich: 'Które wiadomości wysłać',
+    reportWhichHint: 'Dotknij wiadomości, które pokazują problem.',
+    reportWhy: 'Co się stało',
+    unblock: 'Odblokuj',
+  },
   languageNames: {
     ar: 'arabski',
     cs: 'czeski',
@@ -709,7 +831,8 @@ export const pl: Catalog = {
       underHour: 'Mniej niż godzina',
       hours: (n) => `${n}+ ${plural('pl', n, { one: 'godzina', few: 'godziny', many: 'godzin', other: 'godziny' })}`,
       days: (n) => `${n}+ ${plural('pl', n, { one: 'dzień', few: 'dni', many: 'dni', other: 'dnia' })}`,
-      months: (n) => `${n}+ ${plural('pl', n, { one: 'miesiąc', few: 'miesiące', many: 'miesięcy', other: 'miesiąca' })}`,
+      months: (n) =>
+        `${n}+ ${plural('pl', n, { one: 'miesiąc', few: 'miesiące', many: 'miesięcy', other: 'miesiąca' })}`,
       years: (n) => `${n}+ ${plural('pl', n, { one: 'rok', few: 'lata', many: 'lat', other: 'roku' })}`,
     },
   },

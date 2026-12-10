@@ -1,6 +1,7 @@
 import { currencyOfMint } from '@/features/pay/util/pay-assets'
 import type { PayCluster } from '@/features/pay/util/pay-request'
 import type { UiLanguage } from '@/i18n/language'
+import { decimalMark, groupMark } from '@/i18n/format'
 
 // What one operation did to this wallet, read from the balances the network recorded before and
 // after it: sent, received or swapped, and how much. Balances, not instructions, so a swap through
@@ -136,9 +137,9 @@ export function formatAssetAmount(item: AssetChange, lang: UiLanguage): string {
   const scale = 10n ** BigInt(item.decimals)
   const whole = units / scale
   const fraction = (units % scale).toString().padStart(item.decimals, '0').slice(0, SHOWN_DECIMALS).replace(/0+$/, '')
-  const point = lang === 'uk' ? ',' : '.'
+  const point = decimalMark(lang)
   if (whole === 0n && fraction === '') return `< 0${point}${'0'.repeat(SHOWN_DECIMALS - 1)}1`
-  const grouped = whole.toString().replace(/\B(?=(\d{3})+(?!\d))/g, lang === 'uk' ? THIN : ',')
+  const grouped = whole.toString().replace(/\B(?=(\d{3})+(?!\d))/g, groupMark(lang, THIN))
   return `${grouped}${fraction ? `${point}${fraction}` : ''}`
 }
 

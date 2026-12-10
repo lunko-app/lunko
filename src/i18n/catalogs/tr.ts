@@ -8,8 +8,27 @@ import type { Catalog } from '@/i18n/catalog'
 const lower = (text: string) => `${text.charAt(0).toLocaleLowerCase('tr-TR')}${text.slice(1)}`
 const upper = (text: string) => `${text.charAt(0).toLocaleUpperCase('tr-TR')}${text.slice(1)}`
 
+/** «This person» has its own sentences; a handle goes after a colon. */
+const THIS_PERSON = 'bu kişi'
+
 export const tr: Catalog = {
   chats: {
+    previewWallet: 'Cüzdan adresi',
+    previewWalletAsk: 'Cüzdan adresi istiyor',
+    wallet: {
+      address: 'Cüzdan adresi',
+      askBody: (name) =>
+        `Cüzdan adresinizi şu kişiyle paylaşın: ${name}. Bu kişi adresi ve onunla birlikte bu cüzdanın Solana ağındaki bakiyesini ve transferlerini görür.`,
+      askTitle: (name) => `Size para göndermek istiyor: ${name}`,
+      askedByMe: 'Para göndermek için cüzdan adresi istediniz',
+      needsLink: 'Önce Para bölümünde adınıza bir cüzdan bağlayın.',
+      openMoney: 'Para’yı aç',
+      sendMoney: 'Para gönder',
+      share: 'Adresi paylaş',
+      shared: 'Adres paylaşıldı',
+      sharedByMe: (name) => `Cüzdan adresinizi paylaştınız: ${name}`,
+      sharedTitle: (name) => `Cüzdan adresi · ${name}`,
+    },
     back: 'Geri',
     botLabel: 'Demo botu',
     botServerLine: 'Bu, LUNKO sunucusuyla bir sohbettir',
@@ -260,7 +279,11 @@ export const tr: Catalog = {
   risk: {
     age: (age, level) => {
       const seen = `piyasadaki süresi ${lower(age)}`
-      return level === 'danger' ? `Çok yeni bir token: ${seen}` : level === 'caution' ? `Yeni bir token: ${seen}` : upper(seen)
+      return level === 'danger'
+        ? `Çok yeni bir token: ${seen}`
+        : level === 'caution'
+          ? `Yeni bir token: ${seen}`
+          : upper(seen)
     },
     and: 've',
     concentration: (share, level) => {
@@ -275,7 +298,11 @@ export const tr: Catalog = {
     },
     developer: (share, level) => {
       const text = `Geliştiricinin arzdaki payı ${share}`
-      return level === 'danger' ? `${text}: çok büyük bir pay` : level === 'caution' ? `${text}; fiyatı oynatabilir` : text
+      return level === 'danger'
+        ? `${text}: çok büyük bir pay`
+        : level === 'caution'
+          ? `${text}; fiyatı oynatabilir`
+          : text
     },
     developerUnknown: 'Geliştiricinin payına dair veri yok, bu yüzden sayılmıyor',
     facts: {
@@ -289,7 +316,8 @@ export const tr: Catalog = {
       activeValue: 'Mümkün',
       closed: 'Kimse sahiplerin tokenlerini donduramaz',
       closedValue: 'Feragat edildi',
-      regulated: 'İhraççı bu tokeni dondurabilir. Denetim altındaki stablecoinler ve tokenleştirilmiş hisseler böyle çalışır',
+      regulated:
+        'İhraççı bu tokeni dondurabilir. Denetim altındaki stablecoinler ve tokenleştirilmiş hisseler böyle çalışır',
     },
     honeypot: {
       clear: 'Honeypot kontrolü satışın engellendiğine dair bir işaret bulmadı',
@@ -389,6 +417,25 @@ export const tr: Catalog = {
   },
 
   pay: {
+    noUndo: 'Onayladıktan sonra iptal edilemez.',
+    receiptNotFound: 'Ağ bu ödemeyi henüz göstermiyor.',
+    send: {
+      amountHint: 'Tutar',
+      amountInvalid: 'Bir tutar girin, örneğin 5 veya 0,5.',
+      ask: 'Adresi iste',
+      askBody: (name) =>
+        `Para göndermek için şu kişinin cüzdan adresi gerekiyor: ${name}. Adresi bu sohbette isteyeceğiz.`,
+      asked: (name) => `İstendi. Adres paylaşılınca gönderebilirsiniz: ${name}`,
+      body: (name) =>
+        `LUNKO, adresin bu kişiye ait olduğunu kontrol eder: ${name}. Adres bu sohbetten geldi ve bu kişiye bir cüzdan imzasıyla bağlı.`,
+      button: (amount) => `${amount} gönder`,
+      changeAmount: 'Tutarı değiştir',
+      connectToSend: 'Göndermek için bir cüzdan bağlayın. Cüzdanınız ödemeyi onayınız için gösterir.',
+      details: 'Transfer ayrıntıları',
+      knowRecipient: (name) => `Bu kişiyi tanıyorum ve bu parayı göndermek istiyorum: ${name}`,
+      next: 'İleri',
+      title: 'Para gönder',
+    },
     addressOf: (name) => `Adres · ${name}`,
     amount: 'Tutar',
     checkAgain: 'Tekrar kontrol et',
@@ -402,7 +449,8 @@ export const tr: Catalog = {
       skr: (skr) => `Şu adın sahibi değişti: ${skr}.`,
       offline: (name) =>
         `İnternet yok, bu yüzden şu kişinin adresi kontrol edilemedi: ${name}. Bağlantınızı kontrol edip tekrar deneyin.`,
-      unchecked: (name) => `Bu adresin şu kişiye ait olup olmadığı kontrol edilemedi: ${name}. Biraz sonra tekrar deneyin.`,
+      unchecked: (name) =>
+        `Bu adresin şu kişiye ait olup olmadığı kontrol edilemedi: ${name}. Biraz sonra tekrar deneyin.`,
     },
     confirmed: 'Onaylandı',
     confirmedAt: (time) => `Onaylandı · ${time}`,
@@ -441,7 +489,8 @@ export const tr: Catalog = {
       notAllowed: 'Cüzdan bağlantıya izin vermedi. Hiçbir şey gönderilmedi.',
       notSent: (nothingPaid) => `Cüzdan ödemeyi gönderemedi.${nothingPaid}`,
       nothingPaid: ' Hiçbir şey ödenmedi, tekrar deneyebilirsiniz.',
-      shortfall: (currency, has, needs) => `Yeterli ${currency} yok: bakiyeniz ${has}, bu ödeme için ${needs} gerekiyor.`,
+      shortfall: (currency, has, needs) =>
+        `Yeterli ${currency} yok: bakiyeniz ${has}, bu ödeme için ${needs} gerekiyor.`,
       timedOut: (nothingPaid) => `Cüzdan zamanında yanıt vermedi.${nothingPaid}`,
       unchecked:
         'Uygulama ödemenin gerçekleşip gerçekleşmediğini kontrol edemedi. Yeniden ödemeden önce internet bağlantınızı kontrol edin.',
@@ -583,8 +632,7 @@ export const tr: Catalog = {
     stageQuoting: 'Takas hazırlanıyor…',
     stageSigning: 'Takası cüzdanınızda onaylayın…',
     stageSending: 'Ağa gönderiliyor…',
-    stockSteps:
-      'Tokenleştirilmiş hisse alımı iki adımda tamamlanır: önce emir, sonra gerçekleşme. İptal edilemez.',
+    stockSteps: 'Tokenleştirilmiş hisse alımı iki adımda tamamlanır: önce emir, sonra gerçekleşme. İptal edilemez.',
     swap: 'Takas et',
     switchSides: 'Tarafları değiştir',
     termsChanged: 'Koşullar değişti. Yeni rakamları kontrol edip yeniden dokunun.',
@@ -598,6 +646,12 @@ export const tr: Catalog = {
   },
 
   money: {
+    opSent: 'Gönderildi',
+    opReceived: 'Alındı',
+    opSwap: 'Takas',
+    otherToken: 'başka bir token',
+    amount: 'Tutar',
+    receiveQr: 'Adresinizin QR kodu',
     activity: 'Hareketler',
     activityEmpty: 'Henüz işlem yok.',
     activityFailed: 'Hareketler yüklenmedi. İnterneti kontrol edip tekrar deneyin.',
@@ -659,6 +713,76 @@ export const tr: Catalog = {
 
   kit: { close: 'Kapat', hidden: 'Gizli tutar', hide: 'Gizle', ok: 'Tamam', reveal: 'Tutarı göster' },
 
+  safety: {
+    back: 'Geri',
+    block: 'Engelle',
+    blockAndReport: 'Engelle ve şikayet et',
+    blockBody:
+      'Bu kişiden gelen mesajları ve yeni sohbetleri hiçbir telefonunuzda görmezsiniz. Kişiye bildirilmez. Engeli Menü’den kaldırabilirsiniz.',
+    blockFailed: 'Engellenemedi. İnternet bağlantınızı kontrol edip tekrar deneyin.',
+    blockName: (name) => (name === THIS_PERSON ? 'Bu kişiyi engelle' : `Engelle: ${name}`),
+    blockTitle: (name) => `${upper(name)} engellensin mi?`,
+    blocked: 'Engellenenler',
+    blockedEmpty: 'Kimseyi engellemediniz.',
+    blockedFailed: 'Liste yüklenmedi. İnternet bağlantınızı kontrol edip tekrar deneyin.',
+    blockedHint: 'Mesajlarını görmediğiniz kişiler',
+    cancel: 'İptal',
+    checkConnection: 'İnternet bağlantınızı kontrol edip tekrar deneyin.',
+    close: 'Kapat',
+    deleteAccount: 'Hesabı sil',
+    deleteFailed: 'Hesap silinmedi. İnternet bağlantınızı kontrol edip tekrar deneyin.',
+    deleteForever: 'Kalıcı olarak sil',
+    deleteHint: '@adınız, sohbetleriniz ve anahtarlarınız',
+    deleteKept: 'Cüzdanınız ve içindeki para sizin kalır: LUNKO bunları hiçbir zaman tutmaz.',
+    deleteNameInfo:
+      'Silmeden sonra bir süre kimse, siz de dahil, @adınızı alamaz; böylece kimse sizin yerinize geçemez. Sonra ad yeniden boşa çıkar.',
+    deleteNameInfoTitle: 'Silmeden sonra @adınız',
+    deleteNoUndo: 'Bu işlem geri alınamaz.',
+    deleteTitle: 'Ne olur',
+    deleteType: (handle) => `Onaylamak için @${handle} yazın`,
+    deleteTypeLabel: '@adınız',
+    deleteWhat: [
+      '@adınız LUNKO’dan kalkar ve sizi artık bu adla bulamazlar.',
+      'Sohbetleriniz, kişileriniz ve anahtarlarınız bu telefondan silinir.',
+      'Bağlı cüzdanınızın bağlantısı kaldırılır.',
+    ],
+    deleting: 'Siliniyor…',
+    done: 'Tamam',
+    more: 'Daha fazla',
+    thisPerson: THIS_PERSON,
+    reasons: {
+      abuse: 'Hakaret',
+      other: 'Başka bir şey',
+      scam: 'Dolandırıcılık',
+      spam: 'Spam',
+    },
+    report: 'Şikayet et',
+    reportAlready: 'Bu kişiyle ilgili şikayetiniz zaten bize ulaştı. Daha sonra yenisini gönderebilirsiniz.',
+    reportAlsoBlock: (name) => (name === THIS_PERSON ? 'Bu kişiyi de engelle' : `Ayrıca engelle: ${name}`),
+    reportBusy: 'Bugün çok fazla şikayet var. Lütfen yarın tekrar deneyin.',
+    reportFailed: 'Şikayet gönderilmedi. İnternet bağlantınızı kontrol edip tekrar deneyin.',
+    reportFromMe: 'Siz',
+    reportFromThem: 'Karşı taraf',
+    reportInfo:
+      'Sohbetler şifrelidir, bu yüzden LUNKO onları okuyamaz. Şikayet yalnızca nedeni ve işaretlediğiniz mesajları, göndermeden önce gördüğünüz haliyle taşır. LUNKO ekibi okur.',
+    reportInfoTitle: 'Şikayet neleri gönderir',
+    reportLimit: (max) => `En fazla ${max} mesaj`,
+    reportNoMessages: 'Bu telefonda bu sohbette mesaj yok. Nedeni yine de gönderebilirsiniz.',
+    reportPreviewBody: 'LUNKO ekibine yalnızca bu gider. Telefonunuzdan başka hiçbir şey çıkmaz.',
+    reportPreviewNone: 'İşaretli mesaj yok',
+    reportPreviewReason: 'Neden',
+    reportPreviewTitle: 'Gidecek olan bu',
+    reportReview: 'Şikayeti gözden geçir',
+    reportSend: 'Şikayeti gönder',
+    reportSent: 'Şikayet gönderildi',
+    reportSentAndBlocked: 'Bu kişi engellendi: mesajlarını ve yeni isteklerini artık görmezsiniz.',
+    reportSentBody: 'Teşekkürler. LUNKO ekibi her şikayeti okur.',
+    reportTitle: (name) => (name === THIS_PERSON ? 'Bu kişiyi şikayet et' : `Şikayet et: ${name}`),
+    reportWhich: 'Gönderilecek mesajlar',
+    reportWhichHint: 'Sorunu gösteren mesajlara dokunun.',
+    reportWhy: 'Sorun ne',
+    unblock: 'Engeli kaldır',
+  },
   languageNames: {
     ar: 'Arapça',
     cs: 'Çekçe',

@@ -5,7 +5,22 @@
 export type SourceLanguage = 'uk' | 'en'
 
 /** Every interface language, in the order the store and the site list them. */
-export const UI_LANGUAGES = ['en', 'uk', 'ru', 'pl', 'lt', 'lv', 'et', 'de', 'fr', 'es', 'pt', 'tr', 'id', 'vi'] as const
+export const UI_LANGUAGES = [
+  'en',
+  'uk',
+  'ru',
+  'pl',
+  'lt',
+  'lv',
+  'et',
+  'de',
+  'fr',
+  'es',
+  'pt',
+  'tr',
+  'id',
+  'vi',
+] as const
 
 export type UiLanguage = (typeof UI_LANGUAGES)[number]
 

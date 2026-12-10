@@ -104,6 +104,12 @@ describe('formatAssetChange', () => {
     expect(formatAssetChange({ change: 5n, decimals: 9, mint: null }, 'devnet', 'en')).toBe('< 0.000001 SOL')
   })
 
+  it('takes the marks of every other interface language from its catalog', () => {
+    const amount = { change: 1_234_567_891n, decimals: 6, mint: USDC }
+    expect(formatAssetChange(amount, 'mainnet-beta', 'de')).toBe('1.234,567891 USDC')
+    expect(formatAssetAmount({ change: 5n, decimals: 9, mint: null }, 'tr')).toBe('< 0,000001')
+  })
+
   it('never names a token LUNKO does not know by its ticker', () => {
     const unknown = { change: 2_500_000n, decimals: 6, mint: 'Unknown111' }
     expect(formatAssetChange(unknown, 'mainnet-beta', 'uk')).toBeNull()

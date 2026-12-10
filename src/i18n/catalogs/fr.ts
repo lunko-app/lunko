@@ -9,6 +9,22 @@ const upper = (text: string) => `${text.charAt(0).toUpperCase()}${text.slice(1)}
 
 export const fr: Catalog = {
   chats: {
+    previewWallet: 'Adresse de portefeuille',
+    previewWalletAsk: 'Demande une adresse de portefeuille',
+    wallet: {
+      address: 'Adresse de portefeuille',
+      askBody: (name) =>
+        `Partagez l’adresse de votre portefeuille avec ${name}. ${name} la verra, et avec elle le solde et les transferts de ce portefeuille sur le réseau Solana.`,
+      askTitle: (name) => `${name} veut vous envoyer de l’argent`,
+      askedByMe: 'Vous avez demandé une adresse de portefeuille pour envoyer de l’argent',
+      needsLink: 'Associez d’abord un portefeuille à votre nom dans Argent.',
+      openMoney: 'Ouvrir Argent',
+      sendMoney: 'Envoyer de l’argent',
+      share: 'Partager l’adresse',
+      shared: 'Adresse partagée',
+      sharedByMe: (name) => `Vous avez partagé l’adresse de votre portefeuille avec ${name}`,
+      sharedTitle: (name) => `Adresse de portefeuille de ${name}`,
+    },
     back: 'Retour',
     botLabel: 'Bot de démo',
     botServerLine: 'C’est une conversation avec le serveur LUNKO',
@@ -165,7 +181,8 @@ export const fr: Catalog = {
     littleData: 'peu de données',
     loading: 'Chargement…',
     locked: 'bloqué',
-    lockedAll: (pools) => (pools === 1 ? 'Bloquée dans le plus grand pool' : `Bloquée dans les ${pools} plus grands pools`),
+    lockedAll: (pools) =>
+      pools === 1 ? 'Bloquée dans le plus grand pool' : `Bloquée dans les ${pools} plus grands pools`,
     lockedNone: 'Liquidité bloquée',
     lockedSome: (known, total) => `Bloquée dans ${known} des ${total} plus grands pools`,
     marketCap: 'Capitalisation',
@@ -240,7 +257,8 @@ export const fr: Catalog = {
     sell: 'Vendre',
     stale: 'Affichage des dernières données enregistrées.',
     stats: 'Chiffres',
-    stockNote: 'Une action tokenisée n’est pas une action mais une créance sur l’émetteur. Non disponible aux États-Unis.',
+    stockNote:
+      'Une action tokenisée n’est pas une action mais une créance sur l’émetteur. Non disponible aux États-Unis.',
     stockTitle: (ticker) => `Action tokenisée ${ticker}`,
     tryAgain: 'Réessayer',
     typeMore: 'Saisissez au moins deux lettres',
@@ -261,7 +279,11 @@ export const fr: Catalog = {
   risk: {
     age: (age, level) => {
       const seen = `sur le marché depuis ${lower(age)}`
-      return level === 'danger' ? `Un jeton très récent : ${seen}` : level === 'caution' ? `Un jeton récent : ${seen}` : upper(seen)
+      return level === 'danger'
+        ? `Un jeton très récent : ${seen}`
+        : level === 'caution'
+          ? `Un jeton récent : ${seen}`
+          : upper(seen)
     },
     and: 'et',
     concentration: (share, level) => {
@@ -274,7 +296,9 @@ export const fr: Catalog = {
     },
     concentrationAllLabel: 'Top 10, tous détenteurs',
     concentrationOrdinary: (share, level, issuer) => {
-      const others = issuer ? 'les pools, les plateformes d’échange et l’émetteur' : 'les pools et les plateformes d’échange'
+      const others = issuer
+        ? 'les pools, les plateformes d’échange et l’émetteur'
+        : 'les pools et les plateformes d’échange'
       const text = `Les 10 plus gros détenteurs, hors ${others}, ont ${share} de l’offre`
       return level === 'danger'
         ? `${text} : la majeure partie`
@@ -405,6 +429,25 @@ export const fr: Catalog = {
   },
 
   pay: {
+    noUndo: 'Une fois approuvé, impossible d’annuler.',
+    receiptNotFound: 'Le réseau n’affiche pas encore ce paiement.',
+    send: {
+      amountHint: 'Montant',
+      amountInvalid: 'Saisissez un montant, par exemple 5 ou 0,5.',
+      ask: 'Demander l’adresse',
+      askBody: (name) =>
+        `Pour envoyer de l’argent, il vous faut l’adresse de portefeuille de ${name}. Nous la demanderons dans cette discussion.`,
+      asked: (name) => `C’est demandé. Dès que ${name} partage l’adresse, vous pourrez envoyer.`,
+      body: (name) =>
+        `LUNKO vérifie que l’adresse appartient à ${name} : elle vient de cette discussion et elle est liée à ${name} par une signature du portefeuille.`,
+      button: (amount) => `Envoyer ${amount}`,
+      changeAmount: 'Modifier le montant',
+      connectToSend: 'Connectez un portefeuille pour envoyer. Votre portefeuille vous montre le paiement à approuver.',
+      details: 'Détails du transfert',
+      knowRecipient: (name) => `Je connais ${name} et je veux envoyer cet argent`,
+      next: 'Suivant',
+      title: 'Envoyer de l’argent',
+    },
     addressOf: (name) => `Adresse de ${name}`,
     amount: 'Montant',
     checkAgain: 'Vérifier à nouveau',
@@ -459,7 +502,8 @@ export const fr: Catalog = {
       notAllowed: 'Le portefeuille n’a pas autorisé la connexion. Rien n’a été envoyé.',
       notSent: (nothingPaid) => `Le portefeuille n’a pas pu envoyer le paiement.${nothingPaid}`,
       nothingPaid: ' Rien n’a été payé, vous pouvez donc réessayer.',
-      shortfall: (currency, has, needs) => `Pas assez de ${currency} : vous avez ${has}, ce paiement nécessite ${needs}.`,
+      shortfall: (currency, has, needs) =>
+        `Pas assez de ${currency} : vous avez ${has}, ce paiement nécessite ${needs}.`,
       timedOut: (nothingPaid) => `Le portefeuille n’a pas répondu à temps.${nothingPaid}`,
       unchecked:
         'L’app n’a pas pu vérifier si le paiement a abouti. Vérifiez la connexion Internet avant de payer à nouveau.',
@@ -547,7 +591,8 @@ export const fr: Catalog = {
     buy: (symbol) => `Acheter ${symbol}`,
     buyTitle: (symbol) => `Acheter ${symbol}`,
     checkAgain: 'Vérifier à nouveau',
-    checkFailed: 'Impossible de vérifier l’échange, le portefeuille n’a donc pas été ouvert. Réessayez dans un instant.',
+    checkFailed:
+      'Impossible de vérifier l’échange, le portefeuille n’a donc pas été ouvert. Réessayez dans un instant.',
     chooseAsset: 'Choisir un actif',
     clearSearch: 'Effacer la recherche',
     connect: 'Connecter le portefeuille',
@@ -579,12 +624,14 @@ export const fr: Catalog = {
       'Votre premier achat d’un jeton lui ouvre un compte sur le réseau — le réseau prend environ 0,002 SOL pour cela, une seule fois.',
     notEnough: 'Fonds insuffisants pour ce montant.',
     notEnoughFee: 'Fonds insuffisants pour cet échange, frais de réseau compris.',
-    noRoute: 'Il n’y a pas de route d’échange pour cette paire pour le moment. Essayez un autre montant ou un autre actif.',
+    noRoute:
+      'Il n’y a pas de route d’échange pour cette paire pour le moment. Essayez un autre montant ou un autre actif.',
     popular: 'Populaires',
     practice: 'Les échanges fonctionnent uniquement avec de l’argent réel. L’argent d’entraînement est activé.',
     publicInfo: 'Les échanges passent par DFlow comme des transactions Solana publiques ordinaires.',
     publicInfoTitle: 'Échange public',
-    publicLine: 'Les échanges et les achats sont publics : qui a acheté ou échangé quoi est visible sur le réseau Solana',
+    publicLine:
+      'Les échanges et les achats sont publics : qui a acheté ou échangé quoi est visible sur le réseau Solana',
     quoteFailed: 'Impossible d’obtenir un prix pour le moment. Réessayez dans un instant.',
     riskAck: 'Je vois les signaux de risque et je veux quand même acheter',
     riskAckUnknown: 'Les signaux de risque n’ont pas été vérifiés, et je veux quand même acheter',
@@ -616,6 +663,12 @@ export const fr: Catalog = {
   },
 
   money: {
+    opSent: 'Envoyé',
+    opReceived: 'Reçu',
+    opSwap: 'Échange',
+    otherToken: 'autre jeton',
+    amount: 'Montant',
+    receiveQr: 'QR code de votre adresse',
     activity: 'Activité',
     activityEmpty: 'Aucune opération pour l’instant.',
     activityFailed: 'L’activité ne s’est pas chargée. Vérifiez Internet et réessayez.',
@@ -679,6 +732,77 @@ export const fr: Catalog = {
 
   kit: { close: 'Fermer', hidden: 'Montant masqué', hide: 'Masquer', ok: 'OK', reveal: 'Afficher le montant' },
 
+  safety: {
+    back: 'Retour',
+    block: 'Bloquer',
+    blockAndReport: 'Bloquer et signaler',
+    blockBody:
+      'Vous ne verrez plus les messages ni les nouvelles discussions de cette personne, sur aucun de vos téléphones. Elle n’en est pas informée. Vous pouvez la débloquer dans Menu.',
+    blockFailed: 'Le blocage n’a pas abouti. Vérifiez votre connexion Internet et réessayez.',
+    blockName: (name) => `Bloquer ${name}`,
+    blockTitle: (name) => `Bloquer ${name} ?`,
+    blocked: 'Bloqués',
+    blockedEmpty: 'Vous n’avez bloqué personne.',
+    blockedFailed: 'La liste ne s’est pas chargée. Vérifiez votre connexion Internet et réessayez.',
+    blockedHint: 'Les personnes dont vous ne voyez pas les messages',
+    cancel: 'Annuler',
+    checkConnection: 'Vérifiez votre connexion Internet et réessayez.',
+    close: 'Fermer',
+    deleteAccount: 'Supprimer le compte',
+    deleteFailed: 'Le compte n’a pas été supprimé. Vérifiez votre connexion Internet et réessayez.',
+    deleteForever: 'Supprimer définitivement',
+    deleteHint: 'Votre @nom, vos discussions et vos clés',
+    deleteKept: 'Votre portefeuille et l’argent qu’il contient restent à vous : LUNKO ne les détient jamais.',
+    deleteNameInfo:
+      'Pendant un temps après la suppression, personne ne peut prendre votre @nom, pas même vous, pour que personne ne se fasse passer pour vous. Ensuite, il redevient libre.',
+    deleteNameInfoTitle: 'Votre @nom après la suppression',
+    deleteNoUndo: 'Cette action est irréversible.',
+    deleteTitle: 'Ce qui se passe',
+    deleteType: (handle) => `Saisissez @${handle} pour confirmer`,
+    deleteTypeLabel: 'Votre @nom',
+    deleteWhat: [
+      'Votre @nom quitte LUNKO, et on ne peut plus vous trouver avec.',
+      'Vos discussions, contacts et clés sont effacés de ce téléphone.',
+      'Votre portefeuille associé est dissocié.',
+    ],
+    deleting: 'Suppression…',
+    done: 'Terminé',
+    more: 'Plus',
+    thisPerson: 'cette personne',
+    reasons: {
+      abuse: 'Insultes',
+      other: 'Autre chose',
+      scam: 'Arnaque',
+      spam: 'Spam',
+    },
+    report: 'Signaler',
+    reportAlready:
+      'Nous avons déjà votre signalement sur cette personne. Vous pourrez en envoyer un nouveau plus tard.',
+    reportAlsoBlock: (name) => `Bloquer aussi ${name}`,
+    reportBusy: 'Trop de signalements aujourd’hui. Réessayez demain.',
+    reportFailed: 'Le signalement n’a pas été envoyé. Vérifiez votre connexion Internet et réessayez.',
+    reportFromMe: 'Vous',
+    reportFromThem: 'L’autre personne',
+    reportInfo:
+      'Les discussions sont chiffrées : LUNKO ne peut donc pas les lire. Un signalement contient seulement le motif et les messages que vous cochez, tels que vous les voyez avant l’envoi. L’équipe LUNKO le lit.',
+    reportInfoTitle: 'Ce qu’envoie un signalement',
+    reportLimit: (max) => plural('fr', max, { one: `Jusqu’à ${max} message`, other: `Jusqu’à ${max} messages` }),
+    reportNoMessages: 'Cette discussion n’a aucun message sur ce téléphone. Vous pouvez quand même envoyer le motif.',
+    reportPreviewBody: 'Seul ceci part vers l’équipe LUNKO. Rien d’autre ne quitte votre téléphone.',
+    reportPreviewNone: 'Aucun message coché',
+    reportPreviewReason: 'Motif',
+    reportPreviewTitle: 'Voici ce qui part',
+    reportReview: 'Vérifier le signalement',
+    reportSend: 'Envoyer le signalement',
+    reportSent: 'Signalement envoyé',
+    reportSentAndBlocked: 'Cette personne est bloquée : vous ne verrez plus ses messages ni ses nouvelles demandes.',
+    reportSentBody: 'Merci. L’équipe LUNKO lit chaque signalement.',
+    reportTitle: (name) => `Signaler ${name}`,
+    reportWhich: 'Messages à joindre',
+    reportWhichHint: 'Touchez les messages qui montrent le problème.',
+    reportWhy: 'Quel est le problème',
+    unblock: 'Débloquer',
+  },
   languageNames: {
     ar: 'arabe',
     cs: 'tchèque',

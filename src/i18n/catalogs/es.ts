@@ -9,6 +9,22 @@ const upper = (text: string) => `${text.charAt(0).toUpperCase()}${text.slice(1)}
 
 export const es: Catalog = {
   chats: {
+    previewWallet: 'Dirección de billetera',
+    previewWalletAsk: 'Pide una dirección de billetera',
+    wallet: {
+      address: 'Dirección de billetera',
+      askBody: (name) =>
+        `Comparte la dirección de tu billetera con ${name}. ${name} la verá y, con ella, el saldo y las transferencias de esta billetera en la red Solana.`,
+      askTitle: (name) => `${name} quiere enviarte dinero`,
+      askedByMe: 'Pediste una dirección de billetera para enviar dinero',
+      needsLink: 'Primero vincula una billetera a tu nombre en Dinero.',
+      openMoney: 'Abrir Dinero',
+      sendMoney: 'Enviar dinero',
+      share: 'Compartir la dirección',
+      shared: 'Dirección compartida',
+      sharedByMe: (name) => `Compartiste la dirección de tu billetera con ${name}`,
+      sharedTitle: (name) => `Dirección de billetera de ${name}`,
+    },
     back: 'Atrás',
     botLabel: 'Bot demo',
     botServerLine: 'Esta es una conversación con el servidor de LUNKO',
@@ -112,7 +128,8 @@ export const es: Catalog = {
     offlineBody: 'Comprueba tu conexión y vuelve a intentarlo.',
     offlineTitle: 'Sin internet',
     placeholder: 'Pega la dirección de un token o un enlace',
-    poolBody: 'La página de un pool lleva la dirección del pool, no la del token. Pega la dirección del contrato del token.',
+    poolBody:
+      'La página de un pool lleva la dirección del pool, no la del token. Pega la dirección del contrato del token.',
     poolTitle: 'Este enlace lleva a un pool',
     scanQr: 'Escanear un código QR',
     sendToMia: 'Enviar a Mia',
@@ -261,18 +278,30 @@ export const es: Catalog = {
   risk: {
     age: (age, level) => {
       const seen = `en el mercado desde hace ${lower(age)}`
-      return level === 'danger' ? `Un token muy nuevo: ${seen}` : level === 'caution' ? `Un token nuevo: ${seen}` : upper(seen)
+      return level === 'danger'
+        ? `Un token muy nuevo: ${seen}`
+        : level === 'caution'
+          ? `Un token nuevo: ${seen}`
+          : upper(seen)
     },
     and: 'y',
     concentration: (share, level) => {
       const text = `Los 10 mayores titulares tienen el ${share} del suministro`
-      return level === 'danger' ? `${text}: la mayor parte` : level === 'caution' ? `${text} y pueden mover el precio` : text
+      return level === 'danger'
+        ? `${text}: la mayor parte`
+        : level === 'caution'
+          ? `${text} y pueden mover el precio`
+          : text
     },
     concentrationAllLabel: 'Top 10, todos los titulares',
     concentrationOrdinary: (share, level, issuer) => {
       const others = issuer ? 'los pools, los exchanges y el emisor' : 'los pools y los exchanges'
       const text = `Los 10 mayores titulares, sin contar ${others}, tienen el ${share} del suministro`
-      return level === 'danger' ? `${text}: la mayor parte` : level === 'caution' ? `${text} y pueden mover el precio` : text
+      return level === 'danger'
+        ? `${text}: la mayor parte`
+        : level === 'caution'
+          ? `${text} y pueden mover el precio`
+          : text
     },
     developer: (share, level) => {
       const text = `El desarrollador tiene el ${share} del suministro`
@@ -398,6 +427,25 @@ export const es: Catalog = {
   },
 
   pay: {
+    noUndo: 'Una vez que lo apruebes, no se puede cancelar.',
+    receiptNotFound: 'La red todavía no muestra este pago.',
+    send: {
+      amountHint: 'Importe',
+      amountInvalid: 'Escribe un importe, como 5 o 0,5.',
+      ask: 'Pedir la dirección',
+      askBody: (name) =>
+        `Para enviar dinero, necesitas la dirección de billetera de ${name}. La pediremos en este chat.`,
+      asked: (name) => `Listo. Cuando ${name} comparta la dirección, podrás enviar.`,
+      body: (name) =>
+        `LUNKO comprueba que la dirección es de ${name}: llegó por este chat y está vinculada a ${name} con una firma de la billetera.`,
+      button: (amount) => `Enviar ${amount}`,
+      changeAmount: 'Cambiar el importe',
+      connectToSend: 'Conecta una billetera para enviar. Tu billetera te muestra el pago para que lo apruebes.',
+      details: 'Detalles de la transferencia',
+      knowRecipient: (name) => `Conozco a ${name} y quiero enviarle este dinero`,
+      next: 'Siguiente',
+      title: 'Enviar dinero',
+    },
     addressOf: (name) => `Dirección de ${name}`,
     amount: 'Importe',
     checkAgain: 'Comprobar de nuevo',
@@ -451,7 +499,8 @@ export const es: Catalog = {
       notAllowed: 'La billetera no permitió la conexión. No se envió nada.',
       notSent: (nothingPaid) => `La billetera no pudo enviar el pago.${nothingPaid}`,
       nothingPaid: ' No se pagó nada, así que puedes volver a intentarlo.',
-      shortfall: (currency, has, needs) => `No hay suficiente ${currency}: tienes ${has} y este pago necesita ${needs}.`,
+      shortfall: (currency, has, needs) =>
+        `No hay suficiente ${currency}: tienes ${has} y este pago necesita ${needs}.`,
       timedOut: (nothingPaid) => `La billetera no respondió a tiempo.${nothingPaid}`,
       unchecked:
         'La app no pudo comprobar si el pago se completó. Comprueba la conexión a internet antes de volver a pagar.',
@@ -539,7 +588,8 @@ export const es: Catalog = {
     buy: (symbol) => `Comprar ${symbol}`,
     buyTitle: (symbol) => `Comprar ${symbol}`,
     checkAgain: 'Comprobar de nuevo',
-    checkFailed: 'No se pudo comprobar el intercambio, así que no se abrió la billetera. Vuelve a intentarlo en un momento.',
+    checkFailed:
+      'No se pudo comprobar el intercambio, así que no se abrió la billetera. Vuelve a intentarlo en un momento.',
     chooseAsset: 'Elige un activo',
     clearSearch: 'Borrar búsqueda',
     connect: 'Conectar billetera',
@@ -609,6 +659,12 @@ export const es: Catalog = {
   },
 
   money: {
+    opSent: 'Enviado',
+    opReceived: 'Recibido',
+    opSwap: 'Intercambio',
+    otherToken: 'otro token',
+    amount: 'Importe',
+    receiveQr: 'Código QR de tu dirección',
     activity: 'Actividad',
     activityEmpty: 'Aún no hay operaciones.',
     activityFailed: 'La actividad no se cargó. Comprueba internet y vuelve a intentarlo.',
@@ -671,6 +727,76 @@ export const es: Catalog = {
 
   kit: { close: 'Cerrar', hidden: 'Importe oculto', hide: 'Ocultar', ok: 'Entendido', reveal: 'Mostrar importe' },
 
+  safety: {
+    back: 'Atrás',
+    block: 'Bloquear',
+    blockAndReport: 'Bloquear y reportar',
+    blockBody:
+      'No verás mensajes ni chats nuevos de esta persona en ninguno de tus teléfonos. No se le avisa. Puedes desbloquearla en Menú.',
+    blockFailed: 'No se pudo bloquear. Comprueba tu conexión a internet y vuelve a intentarlo.',
+    blockName: (name) => `Bloquear a ${name}`,
+    blockTitle: (name) => `¿Bloquear a ${name}?`,
+    blocked: 'Bloqueados',
+    blockedEmpty: 'No has bloqueado a nadie.',
+    blockedFailed: 'La lista no se cargó. Comprueba tu conexión a internet y vuelve a intentarlo.',
+    blockedHint: 'Personas cuyos mensajes no ves',
+    cancel: 'Cancelar',
+    checkConnection: 'Comprueba tu conexión a internet y vuelve a intentarlo.',
+    close: 'Cerrar',
+    deleteAccount: 'Eliminar cuenta',
+    deleteFailed: 'La cuenta no se eliminó. Comprueba tu conexión a internet y vuelve a intentarlo.',
+    deleteForever: 'Eliminar para siempre',
+    deleteHint: 'Tu @nombre, tus chats y tus claves',
+    deleteKept: 'Tu billetera y el dinero que tiene siguen siendo tuyos: LUNKO nunca los guarda.',
+    deleteNameInfo:
+      'Durante un tiempo después de eliminar la cuenta, nadie puede usar tu @nombre, ni siquiera tú, para que nadie se haga pasar por ti. Después vuelve a quedar libre.',
+    deleteNameInfoTitle: 'Tu @nombre después de eliminar la cuenta',
+    deleteNoUndo: 'Esto no se puede deshacer.',
+    deleteTitle: 'Qué pasa',
+    deleteType: (handle) => `Escribe @${handle} para confirmar`,
+    deleteTypeLabel: 'Tu @nombre',
+    deleteWhat: [
+      'Tu @nombre sale de LUNKO y ya nadie podrá encontrarte por él.',
+      'Tus chats, contactos y claves se borran de este teléfono.',
+      'Tu billetera vinculada se desvincula.',
+    ],
+    deleting: 'Eliminando…',
+    done: 'Listo',
+    more: 'Más',
+    thisPerson: 'esta persona',
+    reasons: {
+      abuse: 'Insultos',
+      other: 'Otra cosa',
+      scam: 'Estafa',
+      spam: 'Spam',
+    },
+    report: 'Reportar',
+    reportAlready: 'Ya tenemos tu reporte sobre esta persona. Puedes enviar otro más adelante.',
+    reportAlsoBlock: (name) => `Bloquear también a ${name}`,
+    reportBusy: 'Demasiados reportes hoy. Vuelve a intentarlo mañana.',
+    reportFailed: 'El reporte no se envió. Comprueba tu conexión a internet y vuelve a intentarlo.',
+    reportFromMe: 'Tú',
+    reportFromThem: 'La otra persona',
+    reportInfo:
+      'Los chats están cifrados, así que LUNKO no puede leerlos. Un reporte lleva solo el motivo y los mensajes que marques, tal como los ves antes de enviarlo. Lo lee el equipo de LUNKO.',
+    reportInfoTitle: 'Qué envía un reporte',
+    reportLimit: (max) => plural('es', max, { one: `Hasta ${max} mensaje`, other: `Hasta ${max} mensajes` }),
+    reportNoMessages: 'En este teléfono no hay mensajes en este chat. Aun así puedes enviar el motivo.',
+    reportPreviewBody: 'Solo esto llega al equipo de LUNKO. Nada más sale de tu teléfono.',
+    reportPreviewNone: 'Ningún mensaje marcado',
+    reportPreviewReason: 'Motivo',
+    reportPreviewTitle: 'Esto es lo que se envía',
+    reportReview: 'Revisar el reporte',
+    reportSend: 'Enviar reporte',
+    reportSent: 'Reporte enviado',
+    reportSentAndBlocked: 'Esta persona está bloqueada: ya no verás sus mensajes ni solicitudes nuevas.',
+    reportSentBody: 'Gracias. El equipo de LUNKO lee cada reporte.',
+    reportTitle: (name) => `Reportar a ${name}`,
+    reportWhich: 'Mensajes que se envían',
+    reportWhichHint: 'Toca los mensajes que muestran el problema.',
+    reportWhy: 'Qué ocurre',
+    unblock: 'Desbloquear',
+  },
   languageNames: {
     ar: 'árabe',
     cs: 'checo',

@@ -112,7 +112,8 @@ export function PayUiCheckbox({
 export function formatUahIn(value: number, lang: UiLanguage): string {
   const digits = value >= 1000 ? 0 : 2
   const [whole = '0', fraction] = value.toFixed(digits).split('.')
-  if (lang !== 'en' && lang !== 'uk') return `≈ ${numberMarks(lang).hryvnia.replace('{n}', localNumber(value.toFixed(digits), lang))}`
+  if (lang !== 'en' && lang !== 'uk')
+    return `≈ ${numberMarks(lang).hryvnia.replace('{n}', localNumber(value.toFixed(digits), lang))}`
   const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, lang === 'uk' ? ' ' : ',')
   if (lang === 'uk') return `≈ ${fraction ? `${grouped},${fraction}` : grouped} ₴`
   return `≈ ₴${fraction ? `${grouped}.${fraction}` : grouped}`

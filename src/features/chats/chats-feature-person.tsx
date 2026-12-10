@@ -148,21 +148,19 @@ function PersonHeader({ handle, inboxId, onClear }: { handle?: string; inboxId: 
       <Sheet onClose={() => setMenu('closed')} open={menu === 'menu'}>
         <View>
           {onClear ? (
-            <Row
-              leading={<MenuIcon name="broom" />}
-              onPress={() => after(onClear)}
-              title={copy.clear}
-            />
+            <Row leading={<MenuIcon name="broom" />} onPress={() => after(onClear)} title={copy.clear} titleLines={2} />
           ) : null}
           <Row
             leading={<MenuIcon name="megaphone" />}
             onPress={() => after(() => router.push({ params: { inbox: inboxId }, pathname: '/chats/report' }))}
             title={safety.report}
+            titleLines={2}
           />
           <Row
             leading={<MenuIcon danger name="eye-slash" />}
             onPress={() => after(() => setMenu('block'))}
             title={safety.blockName(name)}
+            titleLines={2}
           />
         </View>
       </Sheet>

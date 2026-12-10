@@ -1,4 +1,3 @@
-import { useQuery } from '@tanstack/react-query'
 import { useMobileWallet } from '@wallet-ui/react-native-kit'
 import { useEffect } from 'react'
 import { StyleSheet, View } from 'react-native'
@@ -6,6 +5,7 @@ import { StyleSheet, View } from 'react-native'
 import { explorerUrl, lamportsToSol, readPracticeReceipt } from '@/features/chats/util/practice-receipt'
 import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
 import { formatClock } from '@/features/market/util/format'
+import { useReceiptQuery } from '@/features/pay/data-access/use-receipt-query'
 import { formatTokenAmount, PAY_COPY } from '@/features/pay/pay-copy'
 import { PayUiLine } from '@/features/pay/ui/pay-ui-parts'
 import { formatError } from '@/features/wallet/util/format-error'
@@ -40,12 +40,10 @@ export function ChatUiReceipt({
   const lang = useUiLanguage()
   const palette = usePalette()
   const onPracticeNetwork = cluster.id === 'solana:devnet'
-  const query = useQuery({
+  const { checkAgain, notFound, query } = useReceiptQuery({
     enabled: onPracticeNetwork,
-    queryFn: () => readPracticeReceipt(client, signature),
-    queryKey: ['practice-receipt', signature],
-    refetchInterval: (current) => (current.state.data?.status === 'pending' ? 2_000 : false),
-    staleTime: Infinity,
+    key: ['practice-receipt', signature],
+    read: () => readPracticeReceipt(client, signature),
   })
   const receipt = query.data
   const confirmed = receipt?.status === 'confirmed' ? receipt : null
@@ -70,7 +68,7 @@ export function ChatUiReceipt({
     <Card style={[styles.card, fromMe ? styles.mine : styles.theirs]}>
       <View style={styles.header}>
         <Icon color={palette.accentText} name="receipt" size={18} />
-        <Txt numberOfLines={1} style={styles.flex} variant="subhead" weight={700}>
+        <Txt numberOfLines={2} style={styles.flex} variant="subhead" weight={700}>
           {`${copy.receipt} · ${copy.practiceShort}`}
         </Txt>
         <InfoButton
@@ -93,6 +91,14 @@ export function ChatUiReceipt({
           <PayUiLine text={copy.receiptFailed} tone="caution" />
           <Button icon="arrow-clockwise" kind="secondary" onPress={() => void query.refetch()} size="small">
             {copy.tryAgain}
+          </Button>
+        </View>
+      ) : notFound ? (
+        // The network has not shown the payment for the whole limit: it stops asking until the person checks again (T-209).
+        <View style={styles.body}>
+          <PayUiLine text={copy.receiptNotFound} tone="caution" />
+          <Button icon="arrow-clockwise" kind="secondary" onPress={checkAgain} size="small">
+            {copy.checkAgain}
           </Button>
         </View>
       ) : !receipt || receipt.status === 'pending' ? (

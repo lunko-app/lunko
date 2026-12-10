@@ -19,6 +19,7 @@ export function Row({
   subtitleLines,
   title,
   titleAccessory,
+  titleLines = 1,
   trailing,
 }: {
   accessibilityHint?: string
@@ -34,6 +35,8 @@ export function Row({
   title: string
   /** A small mark right after the title, such as the demo-bot pill. */
   titleAccessory?: ReactNode
+  /** An action in a menu sheet may take two lines rather than lose its end in a longer language. */
+  titleLines?: number
   trailing?: ReactNode
 }) {
   const palette = usePalette()
@@ -44,7 +47,7 @@ export function Row({
       {leading}
       <View style={styles.text}>
         <View style={styles.titleLine}>
-          <Txt numberOfLines={1} style={styles.title} variant="bodyStrong">
+          <Txt numberOfLines={titleLines} style={styles.title} variant="bodyStrong">
             {title}
           </Txt>
           {titleAccessory}

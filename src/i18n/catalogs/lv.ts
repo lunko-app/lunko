@@ -9,6 +9,22 @@ const upper = (text: string) => `${text.charAt(0).toUpperCase()}${text.slice(1)}
 
 export const lv: Catalog = {
   chats: {
+    previewWallet: 'Maka adrese',
+    previewWalletAsk: 'Lūdz maka adresi',
+    wallet: {
+      address: 'Maka adrese',
+      askBody: (name) =>
+        `Kopīgo sava maka adresi ar ${name}. ${name} to redzēs, un līdz ar to arī šī maka atlikumu un pārskaitījumus Solana tīklā.`,
+      askTitle: (name) => `${name} grib tev nosūtīt naudu`,
+      askedByMe: 'Tu palūdzi maka adresi, lai sūtītu naudu',
+      needsLink: 'Vispirms sadaļā Nauda piesaisti maku savam vārdam.',
+      openMoney: 'Atvērt Naudu',
+      sendMoney: 'Sūtīt naudu',
+      share: 'Kopīgot adresi',
+      shared: 'Adrese kopīgota',
+      sharedByMe: (name) => `Tu kopīgoji sava maka adresi ar ${name}`,
+      sharedTitle: (name) => `Maka adrese no ${name}`,
+    },
     back: 'Atpakaļ',
     botLabel: 'Demo bots',
     botServerLine: 'Šī ir saruna ar LUNKO serveri',
@@ -51,8 +67,7 @@ export const lv: Catalog = {
     delete: 'Dzēst',
     encrypted: 'Ziņas tiek šifrētas tavā ierīcē, izmantojot atvērto MLS standartu',
     hiddenUntilAccepted: 'Redzams pēc pieņemšanas',
-    inviteRefusedBody:
-      'LUNKO serveris norāda, ka šī tērzēšana pieder kādam citam. Neviena tērzēšana netika atvērta.',
+    inviteRefusedBody: 'LUNKO serveris norāda, ka šī tērzēšana pieder kādam citam. Neviena tērzēšana netika atvērta.',
     inviteRefusedTitle: (handle) => `Šis ielūgums nav no @${handle}`,
     listFailed: 'Tērzēšanas neielādējās',
     myQr: 'Mans QR kods',
@@ -261,7 +276,11 @@ export const lv: Catalog = {
   risk: {
     age: (age, level) => {
       const seen = `tirgū ${lower(age)}`
-      return level === 'danger' ? `Ļoti jauns tokens: ${seen}` : level === 'caution' ? `Jauns tokens: ${seen}` : upper(seen)
+      return level === 'danger'
+        ? `Ļoti jauns tokens: ${seen}`
+        : level === 'caution'
+          ? `Jauns tokens: ${seen}`
+          : upper(seen)
     },
     and: 'un',
     concentration: (share, level) => {
@@ -404,6 +423,24 @@ export const lv: Catalog = {
   },
 
   pay: {
+    noUndo: 'Pēc apstiprināšanas to vairs nevar atcelt.',
+    receiptNotFound: 'Tīkls šo maksājumu vēl nerāda.',
+    send: {
+      amountHint: 'Summa',
+      amountInvalid: 'Ievadi summu, piemēram, 5 vai 0,5.',
+      ask: 'Palūgt adresi',
+      askBody: (name) => `Lai nosūtītu naudu, vajag ${name} maka adresi. Palūgsim to šajā tērzēšanā.`,
+      asked: (name) => `Palūgts. Kad ${name} kopīgos adresi, varēsi sūtīt.`,
+      body: (name) =>
+        `LUNKO pārbauda, ka adrese pieder ${name}: tā atnāca no šīs tērzēšanas un ar maka parakstu ir piesaistīta ${name}.`,
+      button: (amount) => `Sūtīt ${amount}`,
+      changeAmount: 'Mainīt summu',
+      connectToSend: 'Pieslēdz maku, lai sūtītu. Tavs maks parāda pārskaitījumu apstiprināšanai.',
+      details: 'Pārskaitījuma dati',
+      knowRecipient: (name) => `Es pazīstu ${name} un gribu nosūtīt šo naudu`,
+      next: 'Tālāk',
+      title: 'Sūtīt naudu',
+    },
     addressOf: (name) => `${name} adrese`,
     amount: 'Summa',
     checkAgain: 'Pārbaudīt vēlreiz',
@@ -482,8 +519,7 @@ export const lv: Catalog = {
     toName: (name) => `Kam: ${name}`,
     token: 'Tokens',
     tryAgain: 'Mēģināt vēlreiz',
-    verifiedBody: (name) =>
-      `${name} maks parakstīja šo pieprasījumu, un LUNKO pārbauda, vai adrese pieder ${name}.`,
+    verifiedBody: (name) => `${name} maks parakstīja šo pieprasījumu, un LUNKO pārbauda, vai adrese pieder ${name}.`,
     verifiedRequest: 'Pārbaudīts pieprasījums',
     viewInExplorer: 'Skatīt Solana Explorer',
     walletShows: 'Tavs maks parāda maksājumu apstiprināšanai.',
@@ -572,8 +608,7 @@ export const lv: Catalog = {
     mismatch:
       'Darījums neatbilst parādītajiem nosacījumiem, tāpēc maks netika atvērts. Mēģini vēlāk vai izvēlies citu aktīvu.',
     myFunds: 'Mani līdzekļi',
-    newAccountInfo:
-      'Pirmais tokena pirkums atver tam kontu tīklā — tīkls par to vienreiz ņem aptuveni 0,002 SOL.',
+    newAccountInfo: 'Pirmais tokena pirkums atver tam kontu tīklā — tīkls par to vienreiz ņem aptuveni 0,002 SOL.',
     notEnough: 'Šai summai nepietiek līdzekļu.',
     notEnoughFee: 'Šai apmaiņai nepietiek līdzekļu, ieskaitot tīkla maksu.',
     noRoute: 'Šim pārim pašlaik nav apmaiņas maršruta. Izmēģini citu summu vai citu aktīvu.',
@@ -598,8 +633,7 @@ export const lv: Catalog = {
     stageQuoting: 'Sagatavo apmaiņu…',
     stageSigning: 'Apstiprini apmaiņu savā makā…',
     stageSending: 'Sūta uz tīklu…',
-    stockSteps:
-      'Tokenizētas akcijas pirkums notiek divos soļos: vispirms rīkojums, tad tā izpilde. To nevar atcelt.',
+    stockSteps: 'Tokenizētas akcijas pirkums notiek divos soļos: vispirms rīkojums, tad tā izpilde. To nevar atcelt.',
     swap: 'Apmainīt',
     switchSides: 'Samainīt',
     termsChanged: 'Nosacījumi mainījās. Pārbaudi jaunos skaitļus un pieskaries vēlreiz.',
@@ -613,6 +647,12 @@ export const lv: Catalog = {
   },
 
   money: {
+    opSent: 'Nosūtīts',
+    opReceived: 'Saņemts',
+    opSwap: 'Apmaiņa',
+    otherToken: 'cits žetons',
+    amount: 'Summa',
+    receiveQr: 'Tavas adreses QR kods',
     activity: 'Aktivitāte',
     activityEmpty: 'Vēl nav nevienas operācijas.',
     activityFailed: 'Aktivitāte neielādējās. Pārbaudi internetu un mēģini vēlreiz.',
@@ -640,8 +680,7 @@ export const lv: Catalog = {
     fundsInfo: 'Nekustodiāli: atslēgas paliek tavā makā. Mēs nevaram pārskaitīt tavu naudu.',
     linkClosed: 'Maks aizvērās pirms paraksta. Mēģini vēlreiz, kad tev der.',
     linkFailed: 'Neizdevās piesaistīt maku. Mēģini vēlreiz pēc brīža.',
-    linkInfo:
-      'Maks paraksta vienu reizi. Tie, kas apmaksā tavus pieprasījumus, pēc tam redz, ka šī adrese pieder tev.',
+    linkInfo: 'Maks paraksta vienu reizi. Tie, kas apmaksā tavus pieprasījumus, pēc tam redz, ka šī adrese pieder tev.',
     linkTo: (handle) => `Piesaistīt @${handle}`,
     linkUnfinished: 'Maks pieslēgts. Tā piesaiste tavam vārdam neizdevās — mēģini vēlreiz no maka kartītes.',
     linked: (handle) => `Piesaistīts @${handle}`,
@@ -676,6 +715,77 @@ export const lv: Catalog = {
   kit: { close: 'Aizvērt', hidden: 'Slēpta summa', hide: 'Paslēpt', ok: 'OK', reveal: 'Rādīt summu' },
 
   // Genitive forms: chats.translating reads «Tulko <name> valodā».
+  safety: {
+    back: 'Atpakaļ',
+    block: 'Bloķēt',
+    blockAndReport: 'Bloķēt un ziņot',
+    blockBody:
+      'Tu neredzēsi šī cilvēka ziņas un jaunas tērzēšanas nevienā savā tālrunī. Viņam to nepasaka. Atbloķēt var Izvēlnē.',
+    blockFailed: 'Neizdevās bloķēt. Pārbaudi interneta savienojumu un mēģini vēlreiz.',
+    blockName: (name) => `Bloķēt ${name}`,
+    blockTitle: (name) => `Bloķēt ${name}?`,
+    blocked: 'Bloķētie',
+    blockedEmpty: 'Tu neesi nevienu bloķējis.',
+    blockedFailed: 'Saraksts neielādējās. Pārbaudi interneta savienojumu un mēģini vēlreiz.',
+    blockedHint: 'Cilvēki, kuru ziņas tu neredzi',
+    cancel: 'Atcelt',
+    checkConnection: 'Pārbaudi interneta savienojumu un mēģini vēlreiz.',
+    close: 'Aizvērt',
+    deleteAccount: 'Dzēst kontu',
+    deleteFailed: 'Konts netika izdzēsts. Pārbaudi interneta savienojumu un mēģini vēlreiz.',
+    deleteForever: 'Dzēst uz visiem laikiem',
+    deleteHint: 'Tavs @vārds, tērzēšanas un atslēgas',
+    deleteKept: 'Maks un nauda tajā paliek tavi: LUNKO tos nekad neglabā.',
+    deleteNameInfo:
+      'Kādu laiku pēc dzēšanas neviens nevar paņemt tavu @vārdu, arī tu ne, lai neviens neuzdotos par tevi. Pēc tam tas atkal ir brīvs.',
+    deleteNameInfoTitle: 'Tavs @vārds pēc dzēšanas',
+    deleteNoUndo: 'To nevar atsaukt.',
+    deleteTitle: 'Kas notiks',
+    deleteType: (handle) => `Ievadi @${handle}, lai apstiprinātu`,
+    deleteTypeLabel: 'Tavs @vārds',
+    deleteWhat: [
+      'Tavs @vārds pazudīs no LUNKO, un pēc tā tevi vairs neatradīs.',
+      'Tērzēšanas, kontakti un atslēgas tiks izdzēsti no šī tālruņa.',
+      'Piesaistītais maks tiks atsaistīts.',
+    ],
+    deleting: 'Dzēš…',
+    done: 'Gatavs',
+    more: 'Vairāk',
+    thisPerson: 'šo cilvēku',
+    reasons: {
+      abuse: 'Aizvainojumi',
+      other: 'Kas cits',
+      scam: 'Krāpšana',
+      spam: 'Mēstules',
+    },
+    report: 'Ziņot',
+    reportAlready: 'Tavu ziņojumu par šo cilvēku jau saņēmām. Jaunu varēsi nosūtīt vēlāk.',
+    reportAlsoBlock: (name) => `Bloķēt arī ${name}`,
+    reportBusy: 'Šodien par daudz ziņojumu. Mēģini rīt.',
+    reportFailed: 'Ziņojums netika nosūtīts. Pārbaudi interneta savienojumu un mēģini vēlreiz.',
+    reportFromMe: 'Tu',
+    reportFromThem: 'Sarunbiedrs',
+    reportInfo:
+      'Tērzēšanas ir šifrētas, tāpēc LUNKO tās nelasa. Ziņojumā ir tikai iemesls un tevis atzīmētās ziņas – tieši tādas, kādas tu tās redzi pirms nosūtīšanas. To lasa LUNKO komanda.',
+    reportInfoTitle: 'Ko nosūta ziņojums',
+    reportLimit: (max) =>
+      plural('lv', max, { zero: `Līdz ${max} ziņām`, one: `Līdz ${max} ziņai`, other: `Līdz ${max} ziņām` }),
+    reportNoMessages: 'Šajā tālrunī tērzēšanā nav ziņu. Iemeslu tāpat vari nosūtīt.',
+    reportPreviewBody: 'LUNKO komandai aizies tikai tas. Nekas cits no tālruņa neaiziet.',
+    reportPreviewNone: 'Nav atzīmētu ziņu',
+    reportPreviewReason: 'Iemesls',
+    reportPreviewTitle: 'Lūk, kas aizies',
+    reportReview: 'Pārskatīt ziņojumu',
+    reportSend: 'Nosūtīt ziņojumu',
+    reportSent: 'Ziņojums nosūtīts',
+    reportSentAndBlocked: 'Šis cilvēks ir bloķēts: tu vairs neredzēsi viņa ziņas un jaunus pieprasījumus.',
+    reportSentBody: 'Paldies. LUNKO komanda lasa katru ziņojumu.',
+    reportTitle: (name) => `Ziņot par ${name}`,
+    reportWhich: 'Kuras ziņas nosūtīt',
+    reportWhichHint: 'Pieskaries ziņām, kas parāda problēmu.',
+    reportWhy: 'Kas notika',
+    unblock: 'Atbloķēt',
+  },
   languageNames: {
     ar: 'arābu',
     cs: 'čehu',

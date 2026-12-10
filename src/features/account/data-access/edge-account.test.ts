@@ -449,7 +449,10 @@ describe('deleteAccountOnEdge: POST /account/delete', () => {
 
     await deleteAccountOnEdge('anna_k')
 
-    expect(asked.map((call) => call.url)).toEqual(['http://edge.test/auth/challenge', 'http://edge.test/account/delete'])
+    expect(asked.map((call) => call.url)).toEqual([
+      'http://edge.test/auth/challenge',
+      'http://edge.test/account/delete',
+    ])
     expect(asked[1].body).toEqual({
       handle: 'anna_k',
       nonce: '1765000000.challenge',
