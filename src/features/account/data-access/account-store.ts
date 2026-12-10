@@ -3,7 +3,7 @@ import * as SecureStore from 'expo-secure-store'
 import { atom, computed } from 'nanostores'
 
 import { type AccountProfile, cleanDisplayName, parseProfile } from '@/features/account/util/profile'
-import { PHONE_READER_LANGUAGE } from '@/features/chats/util/reader-language'
+import { isReaderLanguage, PHONE_READER_LANGUAGE } from '@/features/chats/util/reader-language'
 
 // The account on this phone: the handle Lunko Edge registered for the device key, the display
 // name (any language; Edge never receives it) and the language the person reads chats in. It sits
@@ -39,6 +39,13 @@ export async function saveAccount(profile: AccountProfile): Promise<void> {
   const clean = { ...profile, displayName: cleanDisplayName(profile.displayName, profile.handle) }
   await SecureStore.setItemAsync(STORE_KEY, JSON.stringify({ v: 1, ...clean }))
   $account.set({ profile: clean, status: 'ready' })
+}
+
+/** Menu's «Language» (G-12): chats are translated into it and the app speaks it, at once and after a restart. */
+export async function chooseLanguage(code: string): Promise<void> {
+  const account = $account.get()
+  if (account.status !== 'ready' || !isReaderLanguage(code) || account.profile.language === code) return
+  await saveAccount({ ...account.profile, language: code })
 }
 
 /** Account deletion: the profile leaves the phone and the app shows sign-in again. */

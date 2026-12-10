@@ -26,6 +26,8 @@ export interface SettingsCopy {
   base: Record<BaseChoice, string>
   theme: string
   themes: Record<ThemeName, string>
+  /** Menu's row and screen for the language the person reads and the app speaks (G-12). */
+  language: string
   about: string
   aboutHint: string
   privacy: string
@@ -50,6 +52,7 @@ const EN: SettingsCopy = {
     save: 'Save',
     title: 'Name for friends',
   },
+  language: 'Language',
   look: 'Look',
   modes: {
     friends: { hint: 'Chats, transfers, translation', title: 'Friends & trips' },
@@ -102,6 +105,7 @@ const UK: SettingsCopy = {
     save: 'Зберегти',
     title: 'Ім’я для друзів',
   },
+  language: 'Мова',
   look: 'Вигляд',
   modes: {
     friends: { hint: 'Чати, перекази, переклад', title: 'Друзі й поїздки' },

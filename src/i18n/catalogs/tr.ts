@@ -585,6 +585,7 @@ export const tr: Catalog = {
       save: 'Kaydet',
       title: 'Arkadaşlar için ad',
     },
+    language: 'Dil',
     look: 'Görünüm',
     modes: {
       friends: { hint: 'Sohbetler, transferler, çeviri', title: 'Arkadaşlar ve geziler' },

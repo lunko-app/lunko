@@ -590,6 +590,7 @@ export const pt: Catalog = {
       save: 'Salvar',
       title: 'Nome para amigos',
     },
+    language: 'Idioma',
     look: 'Aparência',
     modes: {
       friends: { hint: 'Conversas, transferências, tradução', title: 'Amigos e viagens' },

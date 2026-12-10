@@ -599,6 +599,7 @@ export const vi: Catalog = {
       'Tiền của bạn vẫn ở trên mạng Solana và khóa của bạn vẫn nằm trong ví. Bật lại Tiền, mọi thứ sẽ như cũ.',
     moneyOffKeep: 'Giữ Tiền bật',
     moneyOffConfirm: 'Tắt Tiền',
+    language: 'Ngôn ngữ',
     look: 'Giao diện',
     base: { daylight: 'Ban ngày', system: 'Tự động', twilight: 'Chạng vạng' },
     theme: 'Chủ đề',

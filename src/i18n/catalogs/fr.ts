@@ -597,6 +597,7 @@ export const fr: Catalog = {
       save: 'Enregistrer',
       title: 'Nom pour les amis',
     },
+    language: 'Langue',
     look: 'Style',
     modes: {
       friends: { hint: 'Discussions, transferts, traduction', title: 'Amis et voyages' },

@@ -587,6 +587,7 @@ export const pl: Catalog = {
       save: 'Zapisz',
       title: 'Imię dla znajomych',
     },
+    language: 'Język',
     look: 'Wygląd',
     modes: {
       friends: { hint: 'Czaty, przelewy, tłumaczenie', title: 'Znajomi i wyjazdy' },

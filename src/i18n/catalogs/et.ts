@@ -592,6 +592,7 @@ export const et: Catalog = {
       save: 'Salvesta',
       title: 'Nimi sõpradele',
     },
+    language: 'Keel',
     look: 'Välimus',
     modes: {
       friends: { hint: 'Vestlused, rahaülekanded, tõlge', title: 'Sõbrad ja reisid' },

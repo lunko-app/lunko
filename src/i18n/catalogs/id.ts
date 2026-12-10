@@ -602,6 +602,7 @@ export const id: Catalog = {
       'Dana Anda tetap di jaringan Solana dan kunci Anda tetap di dompet Anda. Aktifkan Uang lagi, dan semuanya kembali seperti semula.',
     moneyOffKeep: 'Biarkan Uang aktif',
     moneyOffConfirm: 'Matikan Uang',
+    language: 'Bahasa',
     look: 'Tampilan',
     base: { daylight: 'Siang', system: 'Otomatis', twilight: 'Senja' },
     theme: 'Tema',

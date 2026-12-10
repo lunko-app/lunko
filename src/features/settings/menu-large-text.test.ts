@@ -3,6 +3,7 @@ import { readFileSync } from 'fs'
 import { join } from 'path'
 
 import { INVITE_COPY } from '@/features/chats/invite-copy'
+import { languageOwnName, signInLanguages } from '@/features/chats/util/reader-language'
 import { FEEDBACK_COPY } from '@/features/feedback/feedback-copy'
 import { FEATURE_KEYS } from '@/features/my-lunko/util/features'
 import { SAFETY_COPY } from '@/features/safety/safety-copy'
@@ -198,6 +199,12 @@ function menuLabels(lang: UiLanguage): Label[] {
     title('practice', money.practice, PRACTICE_TITLE),
     hint('practiceHint', money.practiceHint, BESIDE_TOGGLE),
     hint('practiceOnHint', money.practiceOnHint, BESIDE_TOGGLE),
+    title('language', settings.language, BESIDE_CHEVRON),
+    // The line under «Language» is the language's own name; the app's typeface draws the Latin and Cyrillic ones.
+    ...signInLanguages()
+      .map(languageOwnName)
+      .filter((name) => /^[\p{Script=Latin}\p{Script=Cyrillic} ]+$/u.test(name))
+      .map((name) => hint(`language.${name}`, name, BESIDE_CHEVRON)),
     title('about', settings.about, BESIDE_CHEVRON),
     hint('aboutHint', settings.aboutHint, BESIDE_CHEVRON),
     title('feedback', feedback.menu, BESIDE_CHEVRON),
@@ -315,7 +322,7 @@ describe('the Menu rows wrap instead of cutting', () => {
   it.each([
     ['features/my-lunko/ui/my-lunko-card.tsx', 1],
     ['features/cluster/ui/cluster-ui-practice-switch.tsx', 1],
-    ['features/settings/settings-feature-entry.tsx', 5],
+    ['features/settings/settings-feature-entry.tsx', 6],
   ])('%s gives each row title two lines and the line under it whole', (path, rows) => {
     const text = source(path)
     expect(count(text, /<Row\b/g)).toBe(rows)

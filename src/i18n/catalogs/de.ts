@@ -603,6 +603,7 @@ export const de: Catalog = {
       save: 'Speichern',
       title: 'Name für Freunde',
     },
+    language: 'Sprache',
     look: 'Stil',
     modes: {
       friends: { hint: 'Chats, Überweisungen, Übersetzung', title: 'Freunde & Reisen' },

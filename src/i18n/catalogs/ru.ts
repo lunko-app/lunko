@@ -593,6 +593,7 @@ export const ru: Catalog = {
       save: 'Сохранить',
       title: 'Имя для друзей',
     },
+    language: 'Язык',
     look: 'Вид',
     modes: {
       friends: { hint: 'Чаты, переводы денег, перевод текста', title: 'Друзья и поездки' },

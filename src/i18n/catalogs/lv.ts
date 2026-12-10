@@ -587,6 +587,7 @@ export const lv: Catalog = {
       save: 'Saglabāt',
       title: 'Vārds draugiem',
     },
+    language: 'Valoda',
     look: 'Izskats',
     modes: {
       friends: { hint: 'Tērzēšanas, pārskaitījumi, tulkošana', title: 'Draugi & braucieni' },

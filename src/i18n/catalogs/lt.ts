@@ -602,6 +602,7 @@ export const lt: Catalog = {
       save: 'Išsaugoti',
       title: 'Vardas draugams',
     },
+    language: 'Kalba',
     look: 'Išvaizda',
     modes: {
       friends: { hint: 'Pokalbiai, pervedimai, vertimas', title: 'Draugai ir kelionės' },

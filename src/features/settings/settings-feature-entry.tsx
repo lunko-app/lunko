@@ -8,6 +8,7 @@ import { CHATS_COPY } from '@/features/chats/chats-copy'
 import { openInviteSheet } from '@/features/chats/chats-feature-invite-sheet'
 import { INVITE_COPY } from '@/features/chats/invite-copy'
 import { selfView } from '@/features/chats/util/display-name'
+import { languageOwnName } from '@/features/chats/util/reader-language'
 import { ClusterUiPracticeSwitch } from '@/features/cluster/ui/cluster-ui-practice-switch'
 import { DevSecretTaps, DevSettingsLinks } from '@/features/dev/dev-gate'
 import { FEEDBACK_COPY } from '@/features/feedback/feedback-copy'
@@ -28,7 +29,7 @@ import { Card, Screen } from '@/ui/surface'
 import { Txt, useLargeText } from '@/ui/text'
 
 // The Menu tab (P-03, C-97): the person and their QR code, "Invite a friend", "My LUNKO", Practice money while
-// Money is on (S-15), the look and the rest of the settings.
+// Money is on (S-15), the look, the language (G-12) and the rest of the settings.
 
 export function SettingsFeatureEntry() {
   const copy = useCopy(SETTINGS_COPY)
@@ -118,6 +119,24 @@ export function SettingsFeatureEntry() {
       <MyLunkoCard />
       {features.money ? <ClusterUiPracticeSwitch /> : null}
       <SettingsUiLook />
+      {/* The language chats are translated into and the app speaks, in its own name (G-12). */}
+      {profile ? (
+        <Card padded={false} style={styles.links}>
+          <Row
+            chevron
+            leading={
+              <View style={[styles.rowIcon, { backgroundColor: palette.sunken }]}>
+                <Icon color={palette.text2} name="translate" size={20} />
+              </View>
+            }
+            onPress={() => router.push('/settings/language')}
+            subtitle={languageOwnName(profile.language)}
+            subtitleLines={0}
+            title={copy.language}
+            titleLines={2}
+          />
+        </Card>
+      ) : null}
       <Card padded={false} style={styles.links}>
         <Row
           chevron
