@@ -567,6 +567,13 @@ export const tr: Catalog = {
       swap: { hint: 'Takas, alım ve satım', title: 'Takas ve hisseler' },
       translate: { hint: 'Gelen mesajlar, bu telefonda', title: 'Çeviri' },
     },
+    friendsName: {
+      edit: 'Arkadaşlar için adı değiştir',
+      info: 'Adı yalnızca arkadaşlar, sohbetlerde görür. Şifreli gider: LUNKO sunucusu onu göremez.',
+      ours: 'Bu ad LUNKO’ya benziyor. Başka bir ad seçin.',
+      save: 'Kaydet',
+      title: 'Arkadaşlar için ad',
+    },
     look: 'Görünüm',
     modes: {
       friends: { hint: 'Sohbetler, transferler, çeviri', title: 'Arkadaşlar ve geziler' },

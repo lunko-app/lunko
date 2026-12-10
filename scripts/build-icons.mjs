@@ -58,6 +58,7 @@ const ICONS = {
   moon: 'moon',
   palette: 'palette',
   'paper-plane': 'paper-plane-right',
+  'pencil-simple': 'pencil-simple',
   'piggy-bank': 'piggy-bank',
   plus: 'plus',
   'qr-code': 'qr-code',

@@ -574,6 +574,13 @@ export const et: Catalog = {
       swap: { hint: 'Vahetus, ostmine ja müümine', title: 'Vahetus ja aktsiad' },
       translate: { hint: 'Sissetulevad sõnumid, selles telefonis', title: 'Tõlge' },
     },
+    friendsName: {
+      edit: 'Muuda nime sõpradele',
+      info: 'Nime näevad ainult sõbrad, vestlustes. See liigub krüpteeritult: LUNKO server ei näe seda.',
+      ours: 'See nimi sarnaneb LUNKO-ga. Vali teine.',
+      save: 'Salvesta',
+      title: 'Nimi sõpradele',
+    },
     look: 'Välimus',
     modes: {
       friends: { hint: 'Vestlused, rahaülekanded, tõlge', title: 'Sõbrad ja reisid' },

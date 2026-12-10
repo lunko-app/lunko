@@ -3,7 +3,7 @@ import { atom } from 'nanostores'
 
 import type { ChatSummary, MessagingSession } from '@/adapters/messaging/xmtp'
 import { MIA_INBOX, MIA_INBOXES, XMTP_TEST_BOT } from '@/core/config'
-import { $account } from '@/features/account/data-access/account-store'
+import { $account, saveAccount } from '@/features/account/data-access/account-store'
 import { checkInboxOf, EdgeBusyError } from '@/features/account/data-access/edge-account'
 import { forgetSentNames, learnNames, shareMyName } from '@/features/chats/data-access/chat-names'
 import { forgetInvitesOnDevice } from '@/features/chats/data-access/pending-invite'
@@ -111,6 +111,24 @@ export async function noteName(inboxId: string, name: string, at: number): Promi
 
 /** Chats whose newest name message was read in this run: one look at the phone's copy each. */
 const namesRead = new Set<string>()
+
+/**
+ * My new name for friends: kept on this phone, then sent at once to every chat I accepted (T-216).
+ * Saving never waits on the network: a chat the name could not reach now gets it at the next refresh.
+ */
+export async function saveMyName(name: string): Promise<void> {
+  const account = $account.get()
+  if (account.status !== 'ready') return
+  await saveAccount({ ...account.profile, displayName: name })
+  try {
+    const session = await openSharedMessaging()
+    const saved = $account.get()
+    const chats = await session.chats(true)
+    await shareMyName(session, chats, saved.status === 'ready' ? nameToShare(saved.profile) : undefined, isBot)
+  } catch (error) {
+    console.warn('[chats] new name not sent yet:', formatError(error))
+  }
+}
 
 // ---------------------------------------------------------------- my invite codes
 

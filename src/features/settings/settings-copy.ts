@@ -13,6 +13,8 @@ export interface SettingsCopy {
   myLunkoInfo: string
   modes: Record<ModeName, { title: string; hint: string }>
   features: Record<FeatureKey, { title: string; hint: string }>
+  /** The sheet that changes the name friends see (T-216): the Menu card opens it. */
+  friendsName: { edit: string; info: string; ours: string; save: string; title: string }
   needsMoney: string
   startTab: string
   startTabs: Record<StartTab, string>
@@ -40,6 +42,13 @@ const EN: SettingsCopy = {
     money: { hint: 'Balance, transfers and top-ups', title: 'Money' },
     swap: { hint: 'Swap, buy and sell', title: 'Swap & stocks' },
     translate: { hint: 'Incoming messages, on this phone', title: 'Translation' },
+  },
+  friendsName: {
+    edit: 'Change your name for friends',
+    info: 'Only friends see the name, in chats. It travels encrypted: the LUNKO server can’t see it.',
+    ours: 'This name looks like LUNKO. Choose another.',
+    save: 'Save',
+    title: 'Name for friends',
   },
   look: 'Look',
   modes: {
@@ -85,6 +94,13 @@ const UK: SettingsCopy = {
     money: { hint: 'Баланс, перекази й поповнення', title: 'Гроші' },
     swap: { hint: 'Обмін, купівля й продаж', title: 'Обмін і акції' },
     translate: { hint: 'Вхідні повідомлення, на цьому телефоні', title: 'Переклад' },
+  },
+  friendsName: {
+    edit: 'Змінити ім’я для друзів',
+    info: 'Ім’я бачать лише друзі в чатах. Воно йде зашифрованим: сервер LUNKO його не бачить.',
+    ours: 'Це ім’я схоже на LUNKO. Вибери інше.',
+    save: 'Зберегти',
+    title: 'Ім’я для друзів',
   },
   look: 'Вигляд',
   modes: {

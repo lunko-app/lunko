@@ -6,6 +6,7 @@ import {
   MIA_NAME,
   nameLink,
   nameToShare,
+  passesForUs,
   peerView,
   readName,
   selfView,
@@ -73,11 +74,41 @@ describe('a chat shows the name only beside a confirmed @name', () => {
     expect(peerView(INBOX, refused, NEW, BOTS).title).toBe(NEW)
   })
 
-  it('never lets a person wear the demo bot’s or the app’s name', () => {
-    const mia = withName({ handle: 'olena', inboxId: INBOX }, INBOX, 'mia', 1)
-    expect(peerView(INBOX, mia, NEW, BOTS).title).toBe('@olena')
-    const app = withName({ handle: 'olena', inboxId: INBOX }, INBOX, 'LUNKO', 1)
-    expect(peerView(INBOX, app, NEW, BOTS).title).toBe('@olena')
+  it('never lets a person pass for LUNKO or Mia: the @name stands in place', () => {
+    const named = (name: string) => withName({ handle: 'olena', inboxId: INBOX }, INBOX, name, 1)
+    const forUs = [
+      'mia',
+      'LUNKO',
+      'LUNKO Support',
+      'Lunko Team',
+      'LUNK0',
+      'L U N K O',
+      'lunko.app',
+      'Lunkо', // Cyrillic о
+      'ＬＵＮＫＯ',
+      'Lúnko',
+      'Mia 🤖',
+      'Mia.',
+      'Міа', // Cyrillic
+      'Мія',
+      'Лунко',
+      'Лунко Підтримка',
+      'Mia Bot',
+      'Demo bot',
+    ]
+    for (const name of forUs) {
+      expect(passesForUs(name)).toBe(true)
+      expect(peerView(INBOX, named(name), NEW, BOTS).title).toBe('@olena')
+    }
+    for (const name of ['Mila', 'Miami Olena', 'Luna', 'Олена', 'Мілана', 'Юрій', 'Ліна Ко']) {
+      expect(passesForUs(name)).toBe(false)
+      expect(peerView(INBOX, named(name), NEW, BOTS).title).toBe(name)
+    }
+  })
+
+  it('never sends or shows a name that passes for us as my own', () => {
+    expect(nameToShare({ displayName: 'LUNKO Support', handle: 'olena_k' })).toBeUndefined()
+    expect(selfView({ displayName: 'LUNKO Support', handle: 'olena_k' })).toEqual({ title: '@olena_k' })
   })
 
   it('shows only the @name on a request from a stranger', () => {

@@ -572,6 +572,13 @@ export const pt: Catalog = {
       swap: { hint: 'Trocar, comprar e vender', title: 'Troca e ações' },
       translate: { hint: 'Mensagens recebidas, neste celular', title: 'Tradução' },
     },
+    friendsName: {
+      edit: 'Alterar o nome para amigos',
+      info: 'Só os amigos veem o nome, nas conversas. Ele vai criptografado: o servidor do LUNKO não consegue vê-lo.',
+      ours: 'Este nome parece LUNKO. Escolha outro.',
+      save: 'Salvar',
+      title: 'Nome para amigos',
+    },
     look: 'Aparência',
     modes: {
       friends: { hint: 'Conversas, transferências, tradução', title: 'Amigos e viagens' },

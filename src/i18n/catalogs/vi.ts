@@ -573,6 +573,13 @@ export const vi: Catalog = {
       swap: { title: 'Hoán đổi & cổ phiếu', hint: 'Hoán đổi, mua và bán' },
       translate: { title: 'Dịch', hint: 'Tin nhắn đến, trên điện thoại này' },
     },
+    friendsName: {
+      edit: 'Đổi tên cho bạn bè',
+      info: 'Chỉ bạn bè thấy tên này, trong các cuộc trò chuyện. Tên được gửi mã hóa: máy chủ LUNKO không thể thấy.',
+      ours: 'Tên này giống LUNKO. Hãy chọn tên khác.',
+      save: 'Lưu',
+      title: 'Tên cho bạn bè',
+    },
     needsMoney: 'Cần bật Tiền',
     startTab: 'Tab mở đầu',
     startTabs: { chats: 'Trò chuyện', lunko: 'Lunko', money: 'Tiền' },

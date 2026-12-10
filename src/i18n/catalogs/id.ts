@@ -576,6 +576,13 @@ export const id: Catalog = {
       swap: { title: 'Tukar & saham', hint: 'Tukar, beli, dan jual' },
       translate: { title: 'Terjemahan', hint: 'Pesan masuk, di ponsel ini' },
     },
+    friendsName: {
+      edit: 'Ubah nama untuk teman',
+      info: 'Hanya teman yang melihat nama ini, di chat. Nama dikirim terenkripsi: server LUNKO tidak dapat melihatnya.',
+      ours: 'Nama ini mirip LUNKO. Pilih nama lain.',
+      save: 'Simpan',
+      title: 'Nama untuk teman',
+    },
     needsMoney: 'Perlu Uang',
     startTab: 'Tab awal',
     startTabs: { chats: 'Chat', lunko: 'Lunko', money: 'Uang' },

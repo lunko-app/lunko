@@ -10,8 +10,107 @@ import type { Contact } from '@/features/chats/util/contacts'
 
 const NAME_PREFIX = 'lunko://name?'
 const NAME_MAX_LENGTH = 40
-/** Names nobody else may wear in a chat: the demo bot's and the app's own. */
-const RESERVED = new Set(['mia', 'lunko'])
+/**
+ * Signs that look like Latin letters, folded back to them: "LUNK0", "Lunkо" with a Cyrillic о or
+ * "Міа" in Cyrillic still read as LUNKO and Mia.
+ */
+const LOOKALIKES: Record<string, string> = {
+  '!': 'i',
+  '0': 'o',
+  '1': 'l',
+  '|': 'l',
+  а: 'a',
+  е: 'e',
+  и: 'u',
+  і: 'i',
+  ї: 'i',
+  ј: 'j',
+  к: 'k',
+  м: 'm',
+  н: 'h',
+  о: 'o',
+  п: 'n',
+  р: 'p',
+  с: 'c',
+  т: 't',
+  у: 'y',
+  х: 'x',
+  ѕ: 's',
+  ӏ: 'l',
+  α: 'a',
+  ι: 'i',
+  κ: 'k',
+  μ: 'm',
+  ν: 'v',
+  ο: 'o',
+  υ: 'u',
+}
+/** Cyrillic as it sounds, so "Лунко" reads as LUNKO and "Мія" as Mia. */
+const SOUNDS: Record<string, string> = {
+  а: 'a',
+  б: 'b',
+  в: 'v',
+  г: 'g',
+  ґ: 'g',
+  д: 'd',
+  е: 'e',
+  є: 'ie',
+  ж: 'zh',
+  з: 'z',
+  и: 'i',
+  й: 'i',
+  і: 'i',
+  ї: 'i',
+  к: 'k',
+  л: 'l',
+  м: 'm',
+  н: 'n',
+  о: 'o',
+  п: 'p',
+  р: 'r',
+  с: 's',
+  т: 't',
+  у: 'u',
+  ф: 'f',
+  х: 'h',
+  ц: 'c',
+  ч: 'ch',
+  ш: 'sh',
+  щ: 'sh',
+  ы: 'y',
+  э: 'e',
+  ю: 'iu',
+  я: 'ia',
+}
+/** Names of ours, folded: Mia, the demo bot, by herself or with her tag. */
+const OURS = new Set(['mia', 'miia', 'miabot', 'miademo', 'demobot'])
+
+/** A name folded for comparison: lower case, accents and the given signs folded, letters only. */
+function folded(name: string, signs: Record<string, string>): string {
+  return Array.from(name.normalize('NFKD').toLowerCase().replace(/\p{M}/gu, ''))
+    .map((sign) => signs[sign] ?? sign)
+    .filter((sign) => /\p{L}/u.test(sign))
+    .join('')
+}
+
+/**
+ * A name that passes for us: anything with LUNKO in it ("LUNKO Support", "Lunko Team", "LUNK0",
+ * "Лунко") or Mia herself ("Mia 🤖", "Мія"), read both as it looks and as it sounds. In a messenger
+ * with money that is the first trick of a scammer, so such a name is never shown; the @name stands
+ * in its place.
+ */
+export function passesForUs(name: string): boolean {
+  // NFKD splits "й" and "ї"; the sounds are read before that, the looks after.
+  const sounds = folded(
+    name
+      .normalize('NFC')
+      .toLowerCase()
+      .replace(/./gu, (sign) => SOUNDS[sign] ?? sign),
+    LOOKALIKES,
+  )
+  const looks = folded(name, LOOKALIKES)
+  return [sounds, looks].some((letters) => letters.includes('lunko') || OURS.has(letters))
+}
 /** Mia, the demo bot: her chat always says who she is (H-03), whatever her inbox sends. */
 export const MIA_NAME = 'Mia'
 
@@ -64,15 +163,14 @@ export function withName(contact: Contact | undefined, inboxId: string, name: st
 function ownName(name: string | undefined, handle: string): string | undefined {
   const clean = cleanName(name ?? '')
   // Sign-in saves the @name itself when the person left the name empty: that is no name.
-  if (!clean || clean === handle) return undefined
+  if (!clean || clean === handle || passesForUs(clean)) return undefined
   return clean
 }
 
-/** The name a chat may show for a contact: only beside an @name Edge confirmed, never a reserved one. */
+/** The name a chat may show for a contact: only beside an @name Edge confirmed, never one of ours. */
 export function shownName(contact: Contact | undefined): string | undefined {
   if (!contact?.handle) return undefined
-  const name = ownName(contact.name, contact.handle)
-  return name && !RESERVED.has(name.toLowerCase()) ? name : undefined
+  return ownName(contact.name, contact.handle)
 }
 
 export interface PeerView {

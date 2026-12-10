@@ -585,6 +585,13 @@ export const de: Catalog = {
       swap: { hint: 'Tauschen, kaufen und verkaufen', title: 'Tausch & Aktien' },
       translate: { hint: 'Eingehende Nachrichten, auf diesem Handy', title: 'Übersetzung' },
     },
+    friendsName: {
+      edit: 'Namen für Freunde ändern',
+      info: 'Den Namen sehen nur Freunde, in Chats. Er wird verschlüsselt übertragen: Der LUNKO-Server kann ihn nicht sehen.',
+      ours: 'Dieser Name sieht aus wie LUNKO. Wähle einen anderen.',
+      save: 'Speichern',
+      title: 'Name für Freunde',
+    },
     look: 'Stil',
     modes: {
       friends: { hint: 'Chats, Überweisungen, Übersetzung', title: 'Freunde & Reisen' },

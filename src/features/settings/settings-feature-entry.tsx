@@ -1,6 +1,7 @@
 import Constants from 'expo-constants'
 import { useRouter } from 'expo-router'
-import { StyleSheet, View } from 'react-native'
+import { useState } from 'react'
+import { Pressable, StyleSheet, View } from 'react-native'
 
 import { useAccount } from '@/features/account/data-access/account-store'
 import { CHATS_COPY } from '@/features/chats/chats-copy'
@@ -13,6 +14,7 @@ import { useFeatures } from '@/features/my-lunko/data-access/features-store'
 import { MyLunkoCard } from '@/features/my-lunko/ui/my-lunko-card'
 import { SAFETY_COPY } from '@/features/safety/safety-copy'
 import { SETTINGS_COPY } from '@/features/settings/settings-copy'
+import { SettingsUiFriendsName } from '@/features/settings/ui/settings-ui-friends-name'
 import { SettingsUiLook } from '@/features/settings/ui/settings-ui-look'
 import { useCopy } from '@/i18n/language'
 import { Avatar, initials } from '@/ui/avatar'
@@ -37,24 +39,36 @@ export function SettingsFeatureEntry() {
   const features = useFeatures()
   const profile = account.status === 'ready' ? account.profile : null
   const me = profile ? selfView(profile) : null
+  const [naming, setNaming] = useState(false)
   const appVersion = Constants.expoConfig?.version ?? ''
 
   return (
     <Screen title={copy.title}>
       {profile && me ? (
         <Card style={styles.profile}>
-          <Avatar label={initials(me.title)} seed={profile.handle} size={56} />
-          {/* How friends see me: my name with the @name under it, or the @name once (C-135). */}
-          <View style={styles.flex}>
-            <Txt numberOfLines={1} variant="title3">
-              {me.title}
-            </Txt>
-            {me.handleLine ? (
-              <Txt numberOfLines={1} tone="secondary" variant="subhead">
-                {me.handleLine}
-              </Txt>
-            ) : null}
-          </View>
+          {/* How friends see me: my name with the @name under it, or the @name once (C-135). A tap
+              changes the name; the pencil says so without a word (T-216). */}
+          <Pressable
+            accessibilityLabel={copy.friendsName.edit}
+            accessibilityRole="button"
+            onPress={() => setNaming(true)}
+            style={({ pressed }) => [styles.me, pressed ? styles.pressed : null]}
+          >
+            <Avatar label={initials(me.title)} seed={profile.handle} size={56} />
+            <View style={styles.flex}>
+              <View style={styles.nameRow}>
+                <Txt numberOfLines={1} style={styles.shrink} variant="title3">
+                  {me.title}
+                </Txt>
+                <Icon color={palette.text3} name="pencil-simple" size={16} />
+              </View>
+              {me.handleLine ? (
+                <Txt numberOfLines={1} tone="secondary" variant="subhead">
+                  {me.handleLine}
+                </Txt>
+              ) : null}
+            </View>
+          </Pressable>
           {/* My QR code: a friend scans it and a chat opens at once (SOCIAL «QR при зустрічі»). */}
           <IconButton
             accessibilityLabel={chatsCopy.myQr}
@@ -62,6 +76,7 @@ export function SettingsFeatureEntry() {
             onPress={() => router.push('/settings/qr')}
             tinted
           />
+          <SettingsUiFriendsName onClose={() => setNaming(false)} open={naming} profile={profile} />
         </Card>
       ) : null}
       {profile ? (
@@ -137,7 +152,11 @@ export function SettingsFeatureEntry() {
 const styles = StyleSheet.create({
   flex: { flex: 1, gap: 2 },
   links: { paddingHorizontal: space[4] },
+  me: { alignItems: 'center', flex: 1, flexDirection: 'row', gap: space[4] },
+  nameRow: { alignItems: 'center', flexDirection: 'row', gap: space[2] },
+  pressed: { opacity: 0.6 },
   profile: { alignItems: 'center', flexDirection: 'row', gap: space[4] },
   rowIcon: { alignItems: 'center', borderRadius: radius.sm, height: 40, justifyContent: 'center', width: 40 },
+  shrink: { flexShrink: 1 },
   version: { paddingVertical: space[3] },
 })

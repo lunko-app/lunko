@@ -569,6 +569,13 @@ export const pl: Catalog = {
       swap: { hint: 'Wymiana, kupno i sprzedaż', title: 'Wymiana i akcje' },
       translate: { hint: 'Wiadomości przychodzące, na tym telefonie', title: 'Tłumaczenie' },
     },
+    friendsName: {
+      edit: 'Zmień imię dla znajomych',
+      info: 'Imię widzą tylko znajomi, w czatach. Jest przesyłane zaszyfrowane: serwer LUNKO go nie widzi.',
+      ours: 'To imię przypomina LUNKO. Wybierz inne.',
+      save: 'Zapisz',
+      title: 'Imię dla znajomych',
+    },
     look: 'Wygląd',
     modes: {
       friends: { hint: 'Czaty, przelewy, tłumaczenie', title: 'Znajomi i wyjazdy' },

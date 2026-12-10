@@ -584,6 +584,13 @@ export const lt: Catalog = {
       swap: { hint: 'Keisti, pirkti ir parduoti', title: 'Keitimas ir akcijos' },
       translate: { hint: 'Gaunamos žinutės, šiame telefone', title: 'Vertimas' },
     },
+    friendsName: {
+      edit: 'Keisti vardą draugams',
+      info: 'Vardą mato tik draugai, pokalbiuose. Jis keliauja užšifruotas: LUNKO serveris jo nemato.',
+      ours: 'Šis vardas panašus į LUNKO. Pasirink kitą.',
+      save: 'Išsaugoti',
+      title: 'Vardas draugams',
+    },
     look: 'Išvaizda',
     modes: {
       friends: { hint: 'Pokalbiai, pervedimai, vertimas', title: 'Draugai ir kelionės' },
