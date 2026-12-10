@@ -196,7 +196,6 @@ export const de: Catalog = {
     lockedSome: (known, total) => `Gesperrt in ${known} von ${total} größten Pools`,
     marketCap: 'Marktwert',
     network: 'Netzwerk',
-    notVerdict: 'Risikosignale, kein Urteil',
     rangeLabel: (range) => `Inhaber: ${range}`,
     ranges: { '30': '30 Tage', '7': '7 Tage', max: 'Gesamt' },
     sells: 'Verkäufe',

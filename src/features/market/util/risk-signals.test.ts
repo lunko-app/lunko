@@ -330,14 +330,11 @@ describe('risk engine (A-11, thresholds v0.2)', () => {
 })
 
 describe('how the card lists the signals', () => {
-  it('keeps what needs a look open, danger first, then a check without a result; OK folds', () => {
+  it('keeps what needs a look open, danger first; OK folds; a check without a result leaves the face', () => {
     const card = { ...calm, honeypot: null, freezeAuthority: 'active' as const, gtScore: 55 }
     const rows = signalRows(riskSignals(card))
-    expect(rows.open.map((item) => `${item.id}:${item.level}`)).toEqual([
-      'freeze:danger',
-      'score:caution',
-      'honeypot:unknown',
-    ])
+    expect(rows.open.map((item) => `${item.id}:${item.level}`)).toEqual(['freeze:danger', 'score:caution'])
+    expect(rows.unchecked.map((item) => `${item.id}:${item.level}`)).toEqual(['honeypot:unknown'])
     expect(rows.folded.map((item) => item.id)).toEqual(['liquidity', 'mint', 'concentration', 'developer', 'age'])
     expect(rows.allOk).toBe(false)
   })
@@ -346,7 +343,8 @@ describe('how the card lists the signals', () => {
     expect(signalRows(riskSignals(calm))).toMatchObject({ allOk: true, open: [] })
     const unknown = signalRows(riskSignals({ ...calm, honeypot: null }))
     expect(unknown.allOk).toBe(false)
-    expect(unknown.open.map((item) => item.id)).toEqual(['honeypot'])
+    expect(unknown.open).toEqual([])
+    expect(unknown.unchecked.map((item) => item.id)).toEqual(['honeypot'])
     expect(unknown.folded).toHaveLength(7)
   })
 })

@@ -190,7 +190,6 @@ export const pl: Catalog = {
     lockedSome: (known, total) => `Zablokowane w ${known} z ${total} największych pul`,
     marketCap: 'Kapitalizacja',
     network: 'Sieć',
-    notVerdict: 'Sygnały ryzyka, a nie werdykt',
     rangeLabel: (range) => `Posiadacze: ${range}`,
     ranges: { '30': '30 dni', '7': '7 dni', max: 'Cały okres' },
     sells: 'sprzedaż',

@@ -192,7 +192,6 @@ export const et: Catalog = {
     lockedSome: (known, total) => `Lukustatud ${known} poolis ${total} suurimast`,
     marketCap: 'Turuväärtus',
     network: 'Võrk',
-    notVerdict: 'Riskisignaalid, mitte otsus',
     rangeLabel: (range) => `Hoidjad: ${range}`,
     ranges: { '30': '30 päeva', '7': '7 päeva', max: 'Kogu aeg' },
     sells: 'müügid',

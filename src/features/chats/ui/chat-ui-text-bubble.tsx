@@ -17,7 +17,8 @@ import { InfoButton } from '@/ui/sheet'
 import { Txt } from '@/ui/text'
 
 // A text message. Incoming texts are translated on this phone into the reader's language (A-05):
-// the text never leaves the phone, the bubble says so and one tap shows the original.
+// the text never leaves the phone. Under a translation one line: Google's mark, which opens what the
+// translation on this phone is, and "Original", which shows the original (owner, 10.12: less text).
 
 function time(date: Date) {
   return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
@@ -77,31 +78,10 @@ function IncomingBubble({ text }: { text: MessagingText }) {
         </View>
       ) : null}
 
-      {translated ? (
-        <View style={styles.translated}>
-          {/* The label says the phone made the translation; one tap shows the original. */}
-          <View style={styles.line}>
-            <Icon color={translateTone.text} name="translate" size={14} />
-            <Txt color={translateTone.text} variant="footnote">
-              {`${copy.translated} ·`}
-            </Txt>
-            <Pressable
-              accessibilityLabel={showOriginal ? copy.hideOriginalLabel : copy.showOriginalLabel}
-              accessibilityRole="button"
-              hitSlop={10}
-              onPress={() => setShowOriginal((value) => !value)}
-            >
-              <Txt color={translateTone.text} variant="footnote" weight={700}>
-                {showOriginal ? copy.hideOriginal : copy.showOriginal}
-              </Txt>
-            </Pressable>
-          </View>
-          {showOriginal ? (
-            <Txt color={palette.bubbleMeta} variant="subhead">
-              {text.text}
-            </Txt>
-          ) : null}
-        </View>
+      {translated && showOriginal ? (
+        <Txt color={palette.bubbleMeta} style={styles.original} variant="subhead">
+          {text.text}
+        </Txt>
       ) : null}
 
       {features.translate && (translation.status === 'needs-model' || translation.status === 'downloading') ? (
@@ -136,9 +116,32 @@ function IncomingBubble({ text }: { text: MessagingText }) {
         </View>
       ) : null}
 
-      {/* Google's mark sits on the same line as the time, so a translated bubble stays compact. */}
+      {/* Google's mark, "Original" and the time share one line, so a translated bubble stays compact. */}
       <View style={styles.footer}>
-        {translated ? <ChatUiGoogleBadge /> : null}
+        {translated ? (
+          <View style={styles.line}>
+            <InfoButton
+              accessibilityLabel={copy.translated}
+              body={copy.translationInfo}
+              title={copy.translationInfoTitle}
+            >
+              <ChatUiGoogleBadge />
+            </InfoButton>
+            <Txt color={translateTone.text} variant="footnote">
+              ·
+            </Txt>
+            <Pressable
+              accessibilityLabel={showOriginal ? copy.hideOriginalLabel : copy.showOriginalLabel}
+              accessibilityRole="button"
+              hitSlop={10}
+              onPress={() => setShowOriginal((value) => !value)}
+            >
+              <Txt color={translateTone.text} variant="footnote" weight={700}>
+                {showOriginal ? copy.hideOriginal : copy.showOriginal}
+              </Txt>
+            </Pressable>
+          </View>
+        ) : null}
         <Txt color={palette.bubbleMeta} style={styles.time} tabular variant="caption" weight={500}>
           {time(text.sentAt)}
         </Txt>
@@ -158,6 +161,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   line: { alignItems: 'center', flexDirection: 'row', flexWrap: 'wrap', gap: space[1] },
+  original: { paddingTop: 2 },
   out: { alignSelf: 'flex-end', borderBottomRightRadius: 6, borderRadius: radius.bubble },
   route: { alignItems: 'center', flexDirection: 'row', gap: space[1] },
   routeText: { flexShrink: 1 },

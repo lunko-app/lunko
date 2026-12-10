@@ -196,7 +196,6 @@ export const lt: Catalog = {
     lockedSome: (known, total) => `Užrakinta ${known} iš ${total} didžiausių telkinių`,
     marketCap: 'Rinkos vertė',
     network: 'Tinklas',
-    notVerdict: 'Rizikos signalai, o ne nuosprendis',
     rangeLabel: (range) => `Turėtojai: ${range}`,
     ranges: { '30': '30 dienų', '7': '7 dienos', max: 'Visas laikas' },
     sells: 'pardavimai',

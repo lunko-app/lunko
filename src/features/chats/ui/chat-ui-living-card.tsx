@@ -85,7 +85,7 @@ function LoadedCard({
   const [details, setDetails] = useState(false)
   const [showCalm, setShowCalm] = useState(false)
   const signals = riskSignals(card, lang)
-  const { allOk, folded: calm, open: attention } = signalRows(signals)
+  const { allOk, folded: calm, open: attention, unchecked } = signalRows(signals)
   const state = cardState(signals)
   const tone = stateTone(palette, state)
   const [first, second] = explainCard(card, signals, lang)
@@ -180,11 +180,20 @@ function LoadedCard({
       >
         {details ? copy.hideDetails : copy.details}
       </Button>
+      {/* Checks without a result live here, not on the face of the card (owner, 10.12: less text). */}
+      {details && unchecked.length > 0 ? (
+        <View style={styles.signals}>
+          {unchecked.map((signal) => (
+            <SignalRow key={signal.id} signal={signal} />
+          ))}
+        </View>
+      ) : null}
       {details ? <ChatUiLivingCardDetails card={card} marketCap={header} /> : null}
 
       <View style={styles.footer}>
+        {/* "Risk signals, not a verdict" opens the (i) text of the signals; the footer says only "as of". */}
         <Txt tone="tertiary" variant="footnote">
-          {`${copy.asOf(formatClock(card.asOf))} · ${copy.notVerdict}`}
+          {copy.asOf(formatClock(card.asOf))}
         </Txt>
         {card.attribution.map((line) => (
           <Pressable accessibilityRole="link" hitSlop={6} key={line.url} onPress={() => void Linking.openURL(line.url)}>

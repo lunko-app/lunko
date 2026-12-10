@@ -153,7 +153,6 @@ export const vi: Catalog = {
     details: 'Chi tiết',
     hideDetails: 'Ẩn chi tiết',
     asOf: (time) => `Lúc ${time}`,
-    notVerdict: 'Tín hiệu rủi ro, không phải phán quyết',
     aboutToken: 'Về token này',
     tokenAddress: 'Địa chỉ token',
     network: 'Mạng',

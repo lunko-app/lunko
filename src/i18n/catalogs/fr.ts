@@ -187,7 +187,6 @@ export const fr: Catalog = {
     lockedSome: (known, total) => `Bloquée dans ${known} des ${total} plus grands pools`,
     marketCap: 'Capitalisation',
     network: 'Réseau',
-    notVerdict: 'Des signaux de risque, pas un verdict',
     rangeLabel: (range) => `Détenteurs, période : ${range}`,
     ranges: { '30': '30 jours', '7': '7 jours', max: 'Tout' },
     sells: 'ventes',

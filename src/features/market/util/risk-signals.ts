@@ -554,13 +554,23 @@ export function cardState(signals: RiskSignal[]): CardState {
  * How a card lists its signals: the ones that need a look stay open, danger first, then caution; a
  * check without a result stays in view after them, quiet; the OK ones fold into one line.
  */
-export function signalRows(signals: RiskSignal[]): { open: RiskSignal[]; folded: RiskSignal[]; allOk: boolean } {
+/**
+ * The card's face: what needs a look stays open, danger first; what is OK folds into one line. A check without a
+ * result ("No data", not counted) is not on the face: it waits in "Details" and under (i) (owner, 10.12: less text).
+ */
+export function signalRows(signals: RiskSignal[]): {
+  open: RiskSignal[]
+  folded: RiskSignal[]
+  unchecked: RiskSignal[]
+  allOk: boolean
+} {
   const of = (level: SignalLevel) => signals.filter((signal) => signal.level === level)
   const folded = of('ok')
   return {
     allOk: folded.length === signals.length,
     folded,
-    open: [...of('danger'), ...of('caution'), ...of('unknown')],
+    open: [...of('danger'), ...of('caution')],
+    unchecked: of('unknown'),
   }
 }
 

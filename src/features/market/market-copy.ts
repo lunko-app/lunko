@@ -15,7 +15,6 @@ export interface MarketCopy {
   details: string
   hideDetails: string
   asOf: (time: string) => string
-  notVerdict: string
   aboutToken: string
   tokenAddress: string
   network: string
@@ -109,7 +108,6 @@ const EN: MarketCopy = {
   lockedSome: (known, total) => `Locked in ${known} of ${total} largest pools`,
   marketCap: 'Market cap',
   network: 'Network',
-  notVerdict: 'Risk signals, not a verdict',
   rangeLabel: (range) => `Holders over ${range}`,
   ranges: { '30': '30 days', '7': '7 days', max: 'All time' },
   sells: 'sells',
@@ -189,7 +187,6 @@ const UK: MarketCopy = {
   lockedSome: (known, total) => `Заблоковано в ${known} з ${total} найбільших пулів`,
   marketCap: 'Капіталізація',
   network: 'Мережа',
-  notVerdict: 'Сигнали ризику, а не вирок',
   rangeLabel: (range) => `Власники за ${range}`,
   ranges: { '30': '30 днів', '7': '7 днів', max: 'Увесь час' },
   sells: 'продажі',

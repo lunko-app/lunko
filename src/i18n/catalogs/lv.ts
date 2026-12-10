@@ -185,7 +185,6 @@ export const lv: Catalog = {
     lockedSome: (known, total) => `Bloķēta ${known} no ${total} lielākajiem pūliem`,
     marketCap: 'Tirgus kapitalizācija',
     network: 'Tīkls',
-    notVerdict: 'Riska signāli, nevis spriedums',
     rangeLabel: (range) => `Turētāji, periods: ${range}`,
     ranges: { '30': '30 dienas', '7': '7 dienas', max: 'Viss' },
     sells: 'pārdošanas',

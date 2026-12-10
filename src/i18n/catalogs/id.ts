@@ -152,7 +152,6 @@ export const id: Catalog = {
     details: 'Detail',
     hideDetails: 'Sembunyikan detail',
     asOf: (time) => `Per ${time}`,
-    notVerdict: 'Sinyal risiko, bukan vonis',
     aboutToken: 'Tentang token ini',
     tokenAddress: 'Alamat token',
     network: 'Jaringan',

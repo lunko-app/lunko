@@ -189,7 +189,6 @@ export const tr: Catalog = {
     lockedSome: (known, total) => `En büyük ${total} havuzun ${known} tanesinde kilitli`,
     marketCap: 'Piyasa değeri',
     network: 'Ağ',
-    notVerdict: 'Risk sinyalleri, hüküm değil',
     rangeLabel: (range) => `Sahipler · ${range}`,
     ranges: { '30': '30 gün', '7': '7 gün', max: 'Tüm dönem' },
     sells: 'satış',

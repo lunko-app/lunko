@@ -163,6 +163,7 @@ export interface InfoRow {
 export function InfoButton({
   accessibilityLabel,
   body,
+  children,
   closeLabel,
   link,
   rows,
@@ -171,6 +172,8 @@ export function InfoButton({
 }: {
   accessibilityLabel?: string
   body?: string
+  /** What the person taps instead of the (i) icon, such as an attribution mark. */
+  children?: ReactNode
   closeLabel?: string
   link?: { label: string; url: string }
   rows?: InfoRow[]
@@ -185,11 +188,11 @@ export function InfoButton({
       <Pressable
         accessibilityLabel={accessibilityLabel ?? title}
         accessibilityRole="button"
-        hitSlop={14}
+        hitSlop={children ? 6 : 14}
         onPress={() => setOpen(true)}
-        style={styles.info}
+        style={children ? undefined : styles.info}
       >
-        <Icon color={palette.text3} name="info" size={size} />
+        {children ?? <Icon color={palette.text3} name="info" size={size} />}
       </Pressable>
       <Sheet onClose={() => setOpen(false)} open={open} title={title}>
         <InfoBody body={body} link={link} rows={rows} />

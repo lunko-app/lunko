@@ -197,7 +197,6 @@ export const ru: Catalog = {
       `Заблокировано в ${known} из ${total} ${plural('ru', total, { one: 'крупнейшего пула', other: 'крупнейших пулов' })}`,
     marketCap: 'Капитализация',
     network: 'Сеть',
-    notVerdict: 'Сигналы риска, а не приговор',
     rangeLabel: (range) => `Держатели: ${range}`,
     ranges: { '30': '30 дней', '7': '7 дней', max: 'Всё время' },
     sells: 'продажи',
