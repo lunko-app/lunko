@@ -23,3 +23,23 @@ export function savePracticeChoice(on: boolean): void {
 export function chosenClusterId(): SolanaClusterId {
   return readPracticeChoice() ? PRACTICE_CLUSTER_ID : REAL_CLUSTER_ID
 }
+
+/**
+ * At start and on leaving developer mode: the app goes onto the money the person chose, with the
+ * build's addresses, so a network or an address only developer mode can pick never stays behind (B-09).
+ * In developer mode nothing moves.
+ */
+export function settleOnChosenMoney(resetClusters: (clusterId: SolanaClusterId) => void, developerMode: boolean) {
+  if (!developerMode) resetClusters(chosenClusterId())
+}
+
+export type MoneyKind = 'practice' | 'real'
+
+/**
+ * The one switch between the person and a request, receipt or swap in `kind` money: none when the app
+ * already runs on it. Every screen that cannot go on offers this switch in one tap, never a dead end.
+ */
+export function moneySwitchFor(kind: MoneyKind, clusterId: SolanaClusterId): MoneyKind | null {
+  const target = kind === 'practice' ? PRACTICE_CLUSTER_ID : REAL_CLUSTER_ID
+  return clusterId === target ? null : kind
+}

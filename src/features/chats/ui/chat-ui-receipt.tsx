@@ -4,6 +4,7 @@ import { StyleSheet, View } from 'react-native'
 
 import { explorerUrl, lamportsToSol, readPracticeReceipt } from '@/features/chats/util/practice-receipt'
 import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
+import { ClusterUiPracticeFix } from '@/features/cluster/ui/cluster-ui-practice-switch'
 import { formatClock } from '@/features/market/util/format'
 import { useReceiptQuery } from '@/features/pay/data-access/use-receipt-query'
 import { formatTokenAmount, PAY_COPY } from '@/features/pay/pay-copy'
@@ -82,9 +83,12 @@ export function ChatUiReceipt({
       </View>
 
       {!onPracticeNetwork ? (
-        <Txt tone="secondary" variant="subhead">
-          {copy.switchToPractice}
-        </Txt>
+        <View style={styles.body}>
+          <Txt tone="secondary" variant="subhead">
+            {copy.switchToPractice}
+          </Txt>
+          <ClusterUiPracticeFix to="practice" />
+        </View>
       ) : query.isError ? (
         // What happened and what to do (B-07, B-09); the reason stays in the device log.
         <View style={styles.body}>

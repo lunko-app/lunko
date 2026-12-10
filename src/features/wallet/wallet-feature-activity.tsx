@@ -4,6 +4,7 @@ import { useRouter } from 'expo-router'
 import { StyleSheet, View } from 'react-native'
 
 import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
+import { ClusterUiPracticeTag } from '@/features/cluster/ui/cluster-ui-practice-tag'
 import { PayUiLine, useWalletConnect } from '@/features/pay/ui/pay-ui-parts'
 import { useGetTransactionSignatures } from '@/features/wallet/data-access/use-get-transaction-signatures'
 import { useOperationSummary } from '@/features/wallet/data-access/use-operation-summary'
@@ -80,6 +81,7 @@ export function WalletFeatureActivity() {
           <Txt accessibilityRole="header" style={styles.flex} variant="title2">
             {copy.activity}
           </Txt>
+          <ClusterUiPracticeTag />
         </View>
       }
     >

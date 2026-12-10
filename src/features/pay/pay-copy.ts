@@ -157,7 +157,7 @@ const EN: PayCopy = {
   pay: (amount) => `Pay ${amount}`,
   paymentRequest: 'Payment request',
   practice: 'Practice money · no real value',
-  practiceOnly: 'This request is in practice money. Turn on Practice money in the Menu to pay it.',
+  practiceOnly: 'This request is in practice money. Turn on Practice money to pay it.',
   practiceShort: 'Practice money',
   problems: {
     checkInternet: ' Check the internet connection.',
@@ -193,7 +193,7 @@ const EN: PayCopy = {
     sendingReceipt: 'Confirmed. Sending the receipt…',
     signing: 'Approve in your wallet within a minute…',
   },
-  switchToPractice: 'Turn on Practice money in the Menu to read this receipt.',
+  switchToPractice: 'Turn on Practice money to read this receipt.',
   to: 'To',
   toName: (name) => `To ${name}`,
   token: 'Token',
@@ -204,9 +204,9 @@ const EN: PayCopy = {
   walletShows: 'Your wallet shows the payment for you to approve.',
   noUndo: "Once you approve, it can't be canceled.",
   wrongNetworkPractice:
-    'This request is in practice money, and the app is set to real money. Turn on Practice money in the Menu to pay it.',
+    'This request is in practice money, and the app is set to real money. Turn on Practice money to pay it.',
   wrongNetworkReal:
-    'This request is in real money, and the app is set to practice money. Turn off Practice money in the Menu to pay it.',
+    'This request is in real money, and the app is set to practice money. Switch to real money to pay it.',
   you: 'You',
   yourAddress: 'Your address',
   send: {
@@ -265,7 +265,7 @@ const UK: PayCopy = {
   pay: (amount) => `Оплатити ${amount}`,
   paymentRequest: 'Запит на оплату',
   practice: 'Тренувальні гроші · без справжньої вартості',
-  practiceOnly: 'Цей запит у Тренувальних грошах. Щоб оплатити, увімкни Тренувальні гроші в Меню.',
+  practiceOnly: 'Цей запит у Тренувальних грошах. Щоб оплатити, увімкни Тренувальні гроші.',
   practiceShort: 'Тренувальні гроші',
   problems: {
     checkInternet: ' Перевір інтернет.',
@@ -300,7 +300,7 @@ const UK: PayCopy = {
     sendingReceipt: 'Підтверджено. Надсилаю квитанцію…',
     signing: 'Підтверди в гаманці протягом хвилини…',
   },
-  switchToPractice: 'Щоб прочитати квитанцію, увімкни Тренувальні гроші в Меню.',
+  switchToPractice: 'Щоб прочитати квитанцію, увімкни Тренувальні гроші.',
   to: 'Кому',
   toName: (name) => `Кому: ${name}`,
   token: 'Токен',
@@ -311,9 +311,9 @@ const UK: PayCopy = {
   walletShows: 'Гаманець покаже оплату — підтвердиш там.',
   noUndo: 'Скасувати після підпису не можна.',
   wrongNetworkPractice:
-    'Цей запит у Тренувальних грошах, а застосунок — у справжніх. Щоб оплатити, увімкни Тренувальні гроші в Меню.',
+    'Цей запит у Тренувальних грошах, а застосунок — у справжніх. Щоб оплатити, увімкни Тренувальні гроші.',
   wrongNetworkReal:
-    'Цей запит у справжніх грошах, а застосунок — у Тренувальних. Щоб оплатити, вимкни Тренувальні гроші в Меню.',
+    'Цей запит у справжніх грошах, а застосунок — у Тренувальних. Щоб оплатити, перейди на справжні гроші.',
   you: 'Ти',
   yourAddress: 'Твоя адреса',
   send: {

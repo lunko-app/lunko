@@ -1,6 +1,12 @@
 import { describe, expect, it, jest } from '@jest/globals'
 
-import { chosenClusterId, readPracticeChoice, savePracticeChoice } from '@/features/cluster/data-access/practice-choice'
+import {
+  chosenClusterId,
+  moneySwitchFor,
+  readPracticeChoice,
+  savePracticeChoice,
+  settleOnChosenMoney,
+} from '@/features/cluster/data-access/practice-choice'
 
 // babel-jest hoists this mock above the imports: one in-memory store per MMKV id.
 jest.mock('react-native-mmkv', () => {
@@ -32,5 +38,27 @@ describe('practice choice', () => {
     expect(chosenClusterId()).toBe('solana:devnet')
     savePracticeChoice(false)
     expect(chosenClusterId()).toBe('solana:mainnet')
+  })
+
+  it('puts the app on the chosen money outside developer mode, and leaves developer mode alone', () => {
+    const reset = jest.fn<(clusterId: string) => void>()
+    savePracticeChoice(true)
+    settleOnChosenMoney(reset, true)
+    expect(reset).not.toHaveBeenCalled()
+    settleOnChosenMoney(reset, false)
+    expect(reset).toHaveBeenLastCalledWith('solana:devnet')
+    savePracticeChoice(false)
+    settleOnChosenMoney(reset, false)
+    expect(reset).toHaveBeenLastCalledWith('solana:mainnet')
+  })
+
+  it('names the one switch a request, receipt or swap needs, and none when the money already matches', () => {
+    expect(moneySwitchFor('practice', 'solana:mainnet')).toBe('practice')
+    expect(moneySwitchFor('practice', 'solana:devnet')).toBeNull()
+    expect(moneySwitchFor('real', 'solana:devnet')).toBe('real')
+    expect(moneySwitchFor('real', 'solana:mainnet')).toBeNull()
+    // A network only developer mode can pick still gets one tap back to the person's money.
+    expect(moneySwitchFor('practice', 'solana:testnet')).toBe('practice')
+    expect(moneySwitchFor('real', 'solana:testnet')).toBe('real')
   })
 })

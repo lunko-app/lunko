@@ -1,8 +1,9 @@
-import { useState } from 'react'
+import { type ReactElement, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 
 import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
 import {
+  type MoneyKind,
   PRACTICE_CLUSTER_ID,
   REAL_CLUSTER_ID,
   savePracticeChoice,
@@ -18,31 +19,41 @@ import { InfoButton, Sheet, useSheetPalette } from '@/ui/sheet'
 import { Card } from '@/ui/surface'
 import { Txt } from '@/ui/text'
 
-// Practice money in the Menu (S-15, H-04): real money by default, practice money one switch away.
-// The steps for the wallet sit under the (i) (C-132); leaving practice money first says what changes
-// (F-10 (4)), turning it on does not, since practice money risks nothing.
+// Practice money (S-15, F-10; H-04): real money by default, practice money one switch away, in Money
+// and in the Menu. The steps for the wallet sit under the (i) (C-132). Leaving practice money first
+// says what changes (F-10 (4)); turning it on does not, since practice money risks nothing.
 
-export function ClusterUiPracticeSwitch() {
+/** The person's practice-money switch, shared by the row and by every one-tap fix. */
+function usePracticeMoney(): { askReal: () => void; practice: boolean; sheet: ReactElement; turnOn: () => void } {
   const copy = useCopy(MONEY_COPY)
-  const palette = usePalette()
   const { cluster, setCluster } = useAppCluster()
-  const practice = cluster.id === PRACTICE_CLUSTER_ID
-  const [askReal, setAskReal] = useState(false)
+  const [asking, setAsking] = useState(false)
 
-  function choose(on: boolean) {
-    if (!on) {
-      setAskReal(true)
-      return
-    }
+  function turnOn() {
     savePracticeChoice(true)
     setCluster(PRACTICE_CLUSTER_ID)
   }
 
   function goReal() {
-    setAskReal(false)
+    setAsking(false)
     savePracticeChoice(false)
     setCluster(REAL_CLUSTER_ID)
   }
+
+  const sheet = (
+    <Sheet onClose={() => setAsking(false)} open={asking} title={copy.realTitle}>
+      <RealMoneyBody onConfirm={goReal} onKeep={() => setAsking(false)} />
+    </Sheet>
+  )
+  return { askReal: () => setAsking(true), practice: cluster.id === PRACTICE_CLUSTER_ID, sheet, turnOn }
+}
+
+/** The Practice money row with its switch: in Money and in the Menu. */
+export function ClusterUiPracticeSwitch() {
+  const copy = useCopy(MONEY_COPY)
+  const palette = usePalette()
+  const money = usePracticeMoney()
+  const practice = money.practice
 
   return (
     <Card padded={false} style={styles.card}>
@@ -56,12 +67,41 @@ export function ClusterUiPracticeSwitch() {
         subtitleLines={2}
         title={copy.practice}
         titleAccessory={<InfoButton body={copy.practiceSteps} size={16} title={copy.practice} />}
-        trailing={<Toggle accessibilityLabel={copy.practice} onChange={choose} value={practice} />}
+        trailing={
+          <Toggle
+            accessibilityLabel={copy.practice}
+            onChange={(on) => (on ? money.turnOn() : money.askReal())}
+            value={practice}
+          />
+        }
       />
-      <Sheet onClose={() => setAskReal(false)} open={askReal} title={copy.realTitle}>
-        <RealMoneyBody onConfirm={goReal} onKeep={() => setAskReal(false)} />
-      </Sheet>
+      {money.sheet}
     </Card>
+  )
+}
+
+/**
+ * The switch a request, receipt or swap needs, as one tap under its line (S-15): Practice money on at
+ * once, with the wallet's steps under the (i); real money after the same question as the row asks.
+ */
+export function ClusterUiPracticeFix({ to }: { to: MoneyKind }) {
+  const copy = useCopy(MONEY_COPY)
+  const money = usePracticeMoney()
+
+  return (
+    <View style={styles.fix}>
+      <Button
+        icon="coins"
+        kind="secondary"
+        onPress={to === 'practice' ? money.turnOn : money.askReal}
+        size="small"
+        style={styles.flex}
+      >
+        {to === 'practice' ? copy.practiceTurnOn : copy.realConfirm}
+      </Button>
+      {to === 'practice' ? <InfoButton body={copy.practiceSteps} size={18} title={copy.practice} /> : null}
+      {money.sheet}
+    </View>
   )
 }
 
@@ -86,6 +126,7 @@ function RealMoneyBody({ onConfirm, onKeep }: { onConfirm: () => void; onKeep: (
 
 const styles = StyleSheet.create({
   card: { paddingHorizontal: space[4] },
+  fix: { alignItems: 'center', flexDirection: 'row', gap: space[2] },
   flex: { flex: 1 },
   icon: { alignItems: 'center', borderRadius: radius.sm, height: 40, justifyContent: 'center', width: 40 },
   sheetBody: { gap: space[3] },

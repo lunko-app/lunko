@@ -19,6 +19,8 @@ import {
   walletErrorCode,
 } from '@/features/chats/util/execute-practice-payment'
 import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
+import { ClusterUiPracticeFix } from '@/features/cluster/ui/cluster-ui-practice-switch'
+import { ClusterUiPracticeTag } from '@/features/cluster/ui/cluster-ui-practice-tag'
 import { type TokenCardData, useTokenCard } from '@/features/market/data-access/token-card'
 import { MarketUiLogo } from '@/features/market/ui/market-ui-parts'
 import { type CardState, cardState, cardStateText, riskSignals } from '@/features/market/util/risk-signals'
@@ -484,6 +486,7 @@ export function SwapFeatureScreen() {
           <Txt accessibilityRole="header" numberOfLines={1} style={styles.flex} variant="title2">
             {title}
           </Txt>
+          <ClusterUiPracticeTag />
         </View>
       }
     >
@@ -588,7 +591,10 @@ export function SwapFeatureScreen() {
           )}
         </>
       ) : practice ? (
-        <PayUiLine text={copy.practice} tone="caution" />
+        <>
+          <PayUiLine text={copy.practice} tone="caution" />
+          <ClusterUiPracticeFix to="real" />
+        </>
       ) : !account ? (
         <>
           {connection.problem ? <PayUiLine text={connection.problem} tone="caution" /> : null}

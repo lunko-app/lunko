@@ -7,6 +7,7 @@ import { executePracticePayment } from '@/features/chats/util/execute-practice-p
 import { practiceCheckProblem, practicePaymentProblem } from '@/features/chats/util/practice-payment-problem'
 import { waitForConfirmation } from '@/features/chats/util/practice-receipt'
 import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
+import { ClusterUiPracticeFix } from '@/features/cluster/ui/cluster-ui-practice-switch'
 import { formatTokenAmount, PAY_COPY } from '@/features/pay/pay-copy'
 import { PayUiLine, useWalletConnect } from '@/features/pay/ui/pay-ui-parts'
 import { useCopy, useUiLanguage } from '@/i18n/language'
@@ -149,7 +150,10 @@ export function ChatUiPaymentRequest({
       {paidSignature ? (
         <PayUiLine text={copy.paid} tone="calm" />
       ) : !onPracticeNetwork ? (
-        <PayUiLine text={copy.practiceOnly} tone="caution" />
+        <View style={styles.body}>
+          <PayUiLine text={copy.practiceOnly} tone="caution" />
+          <ClusterUiPracticeFix to="practice" />
+        </View>
       ) : (
         <View style={styles.body}>
           {busy ? <PayUiLine text={stageText[stage as Exclude<Stage, 'idle'>]} tone="quiet" /> : null}

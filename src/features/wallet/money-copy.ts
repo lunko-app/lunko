@@ -43,11 +43,13 @@ export interface MoneyCopy {
   practice: string
   practiceInfo: string
   practiceNote: string
-  /** The Menu switch (S-15): its line when off and when on, and the steps under its (i). */
+  /** The Practice money switch in Money and the Menu (S-15): its line when off and when on. */
   practiceHint: string
   practiceOnHint: string
   /** The one place the wallet's network name may stand (C-132): the person picks it in their wallet. */
   practiceSteps: string
+  /** The one-tap switch under a request or receipt in practice money while the app runs on real money. */
+  practiceTurnOn: string
   /** Turning practice money off first says what changes (F-10 (4)). */
   realTitle: string
   realBody: string
@@ -125,6 +127,7 @@ const EN: MoneyCopy = {
   practiceOnHint: 'On. Your wallet must use the same network',
   practiceSteps:
     'Practice money is SOL and USDC with no real value: try sending, requesting and paying without risk. There is no SKR here. Your wallet must use the same network: open your wallet’s settings, find the network and choose Devnet. When you go back to real money, set your wallet back to its main network.',
+  practiceTurnOn: 'Turn on Practice money',
   realBody: 'Transfers cannot be undone. Set your wallet back to its main network too.',
   realConfirm: 'Switch to real money',
   realKeep: 'Keep practice money',
@@ -199,6 +202,7 @@ const UK: MoneyCopy = {
   practiceOnHint: 'Увімкнено. Гаманець має працювати з тією ж мережею',
   practiceSteps:
     'Тренувальні гроші — SOL і USDC без справжньої вартості: спробуй надсилати, просити й платити без ризику. SKR тут немає. Гаманець має працювати з тією ж мережею: відкрий налаштування гаманця, знайди мережу й обери Devnet. Коли повернешся до справжніх грошей, поверни гаманець на його основну мережу.',
+  practiceTurnOn: 'Увімкнути Тренувальні гроші',
   realBody: 'Перекази не скасовуються. Поверни й гаманець на його основну мережу.',
   realConfirm: 'Перейти на справжні гроші',
   realKeep: 'Лишити тренувальні',

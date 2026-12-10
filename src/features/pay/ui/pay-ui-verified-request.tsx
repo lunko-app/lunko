@@ -7,6 +7,7 @@ import { EdgeUnreachableError, fetchSeekerIdentity, isWalletBoundTo } from '@/fe
 import { BotPill } from '@/features/chats/ui/chat-ui-bot-pill'
 import { waitForConfirmation } from '@/features/chats/util/practice-receipt'
 import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
+import { ClusterUiPracticeFix } from '@/features/cluster/ui/cluster-ui-practice-switch'
 import { formatTokenAmount, PAY_COPY } from '@/features/pay/pay-copy'
 import {
   hasPaidBefore,
@@ -330,7 +331,10 @@ export function PayUiVerifiedRequest({
       {paidSignature ? (
         <PayUiLine text={copy.paid} tone="calm" />
       ) : !sameNetwork ? (
-        <PayUiLine text={practice ? copy.wrongNetworkPractice : copy.wrongNetworkReal} tone="quiet" />
+        <View style={styles.body}>
+          <PayUiLine text={practice ? copy.wrongNetworkPractice : copy.wrongNetworkReal} tone="quiet" />
+          <ClusterUiPracticeFix to={practice ? 'practice' : 'real'} />
+        </View>
       ) : (
         <View style={styles.body}>
           {checking ? <PayUiLine text={copy.checking} tone="quiet" /> : null}

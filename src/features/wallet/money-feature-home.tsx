@@ -5,6 +5,8 @@ import { useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 
 import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
+import { ClusterUiPracticeSwitch } from '@/features/cluster/ui/cluster-ui-practice-switch'
+import { ClusterUiPracticeTag } from '@/features/cluster/ui/cluster-ui-practice-tag'
 import type { MarketSection } from '@/features/market/data-access/market-screen'
 import { MarketUiSections } from '@/features/market/ui/market-ui-sections'
 import { MarketUiWeather } from '@/features/market/ui/market-ui-weather'
@@ -22,12 +24,12 @@ import { Button, LinkText } from '@/ui/button'
 import { Icon } from '@/ui/icon'
 import { radius, space, usePalette } from '@/ui/look'
 import { Row } from '@/ui/row'
-import { InfoButton } from '@/ui/sheet'
 import { Card, Screen, SectionTitle } from '@/ui/surface'
 import { Txt } from '@/ui/text'
 
 // The Money tab (P-03): "My money" first, then the market colour and the four doors into the
-// Market, then activity and the wallet. Swap and the Market follow their switches in My LUNKO (P-14).
+// Market, then activity and the wallet, and last the Practice money switch (S-15). Swap and the
+// Market follow their switches in My LUNKO (P-14).
 
 export function MoneyFeatureHome() {
   const copy = useCopy(MONEY_COPY)
@@ -97,7 +99,7 @@ export function MoneyFeatureHome() {
 
   return (
     <Screen
-      accessory={practice ? <PracticeTag /> : null}
+      accessory={practice ? <ClusterUiPracticeTag /> : null}
       onRefresh={() => void refresh()}
       refreshing={refreshing}
       title={copy.title}
@@ -148,23 +150,8 @@ export function MoneyFeatureHome() {
           <MoneyUiWallet account={account} disconnect={disconnect} />
         </>
       ) : null}
+      <ClusterUiPracticeSwitch />
     </Screen>
-  )
-}
-
-/** "Practice money" beside the title, with its one-line answer under (i). */
-function PracticeTag() {
-  const copy = useCopy(MONEY_COPY)
-  const palette = usePalette()
-  return (
-    <View style={styles.tag}>
-      <View style={[styles.pill, { backgroundColor: palette.mood.calm.tint }]}>
-        <Txt color={palette.mood.calm.text} numberOfLines={1} variant="caption">
-          {copy.practice}
-        </Txt>
-      </View>
-      <InfoButton body={copy.practiceInfo} size={18} title={copy.practice} />
-    </View>
   )
 }
 
@@ -181,6 +168,4 @@ const styles = StyleSheet.create({
   badge: { alignItems: 'center', borderRadius: radius.sm, height: 40, justifyContent: 'center', width: 40 },
   connect: { gap: space[4] },
   connectWords: { gap: space[2] },
-  pill: { borderRadius: radius.pill, paddingHorizontal: space[2], paddingVertical: 2 },
-  tag: { alignItems: 'center', flexDirection: 'row', gap: space[1] },
 })

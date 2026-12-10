@@ -5,9 +5,9 @@ import { SETTINGS_COPY } from '@/features/settings/settings-copy'
 import { SWAP_COPY } from '@/features/swap/swap-copy'
 import { MONEY_COPY } from '@/features/wallet/money-copy'
 
-// Every line that sends a person to Practice money names the switch by its title and the tab it is
-// on, so the way there is the way it reads (B-09: an error says what to do). The wallet's network
-// name stands only in the steps under the switch's (i) (C-132).
+// A line that a person cannot get past on this money has the one-tap switch right under it (S-15),
+// so it names the switch and never sends anyone round through the Menu or a setting (B-09: an error
+// says what to do). The wallet's network name stands only in the steps under the (i) (C-132).
 
 const LANGUAGES = Object.keys(MONEY_COPY) as (keyof typeof MONEY_COPY)[]
 
@@ -18,12 +18,14 @@ function strings(copy: object): string[] {
 }
 
 describe('practice money copy', () => {
-  it.each(LANGUAGES)('%s: the lines that need the switch name it and the Menu', (lang) => {
+  it.each(LANGUAGES)('%s: the lines above the one-tap switch name it and send nobody elsewhere', (lang) => {
     const pay = PAY_COPY[lang]
-    const lines = [pay.practiceOnly, pay.switchToPractice, pay.wrongNetworkPractice, pay.wrongNetworkReal]
-    for (const line of [...lines, SWAP_COPY[lang].practice]) {
-      expect(line).toContain(MONEY_COPY[lang].practice)
-      expect(line).toContain(SETTINGS_COPY[lang].title)
+    const money = MONEY_COPY[lang]
+    for (const line of [pay.practiceOnly, pay.switchToPractice, pay.wrongNetworkPractice, money.practiceTurnOn]) {
+      expect(line).toContain(money.practice)
+    }
+    for (const line of [pay.practiceOnly, pay.switchToPractice, pay.wrongNetworkPractice, pay.wrongNetworkReal]) {
+      expect(line).not.toMatch(/settings|menu|налаштуван|меню/i)
     }
   })
 

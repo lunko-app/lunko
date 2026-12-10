@@ -9,7 +9,7 @@ import type { PropsWithChildren, ReactNode } from 'react'
 import { IDENTITY_URI } from '@/core/config'
 import { ClusterProvider, useAppCluster } from '@/features/cluster/data-access/cluster-provider'
 import { createClusterProps } from '@/features/cluster/data-access/create-cluster-props'
-import { chosenClusterId } from '@/features/cluster/data-access/practice-choice'
+import { settleOnChosenMoney } from '@/features/cluster/data-access/practice-choice'
 import { $developerMode } from '@/features/dev/dev-mode'
 import { ShellUiThemeStatusBar } from '@/features/shell/ui/shell-ui-theme-status-bar'
 
@@ -21,7 +21,7 @@ const clusterConfig = createClusterProps()
 // Outside developer mode the app runs on the money the person chose: real money (H-04) unless they
 // turned Practice money on in the Menu (S-15). A network picked in developer mode does not stay
 // behind once it is turned off (B-09).
-if (!$developerMode.get()) clusterConfig.store.resetClusters(chosenClusterId())
+settleOnChosenMoney(clusterConfig.store.resetClusters, $developerMode.get())
 
 export function AppProviders({ children }: { children: ReactNode }) {
   return (
