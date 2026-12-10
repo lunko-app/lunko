@@ -43,6 +43,7 @@ export function PayUiSendSheet({
   open,
   peerHandle,
   peerInboxId,
+  peerName,
   sharedAddress,
 }: {
   /** Sends the ask for a wallet address into the chat. */
@@ -53,6 +54,8 @@ export function PayUiSendSheet({
   open: boolean
   /** The @name Edge confirmed for this chat, without the @. */
   peerHandle: string
+  /** The name the person chose for friends, when they have one besides the @name (T-216). */
+  peerName?: string
   peerInboxId: string
   /** The newest address the other person shared in this chat. */
   sharedAddress: string | null
@@ -137,6 +140,7 @@ export function PayUiSendSheet({
         <View style={styles.body}>
           <PayUiVerifiedRequest
             mode="send"
+            recipientName={peerName}
             onPaid={async (signature, paid) => {
               sendDrafts.markSent(peerInboxId, signature)
               await onSent(signature, paid)
@@ -171,7 +175,8 @@ export function PayUiSendSheet({
       ) : (
         <View style={styles.body}>
           <Txt variant="subhead" weight={600}>
-            {copy.toName(name)}
+            {copy.toName(peerName ?? name)}
+            {peerName ? <Txt color={palette.text3} variant="subhead">{` ${name}`}</Txt> : null}
           </Txt>
           {currencies.length > 1 ? (
             <Segmented

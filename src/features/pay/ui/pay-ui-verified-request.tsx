@@ -54,6 +54,7 @@ export function PayUiVerifiedRequest({
   mode = 'request',
   onPaid,
   paidSignature,
+  recipientName,
   request,
 }: {
   /**
@@ -64,6 +65,11 @@ export function PayUiVerifiedRequest({
   mode?: 'request' | 'send'
   onPaid: (signature: string, request: PayRequest) => Promise<void>
   paidSignature: string | undefined
+  /**
+   * The name the recipient chose for friends, when the chat's confirmed @name is this request's: the
+   * card then says "To <name>" with the @name beside it, quieter (C-135, T-216).
+   */
+  recipientName?: string
   request: PayRequest
 }) {
   const sending = mode === 'send'
@@ -320,8 +326,13 @@ export function PayUiVerifiedRequest({
         ) : (
           <PayUiFiatLine amount={request.amount} currency={request.currency} />
         )}
-        {/* The recipient is a name, never a raw address (B-09); the address waits under (i). */}
-        <Txt variant="subhead" weight={600}>{`${copy.toName(name)}${skrShown}`}</Txt>
+        {/* The recipient is a name, never a raw address (B-09); the address waits under (i). With a
+            name, the @name Edge confirmed stays beside it, quieter: who gets the money matters (C-135). */}
+        <Txt variant="subhead" weight={600}>
+          {copy.toName(recipientName ?? name)}
+          {recipientName ? <Txt color={palette.text3} variant="subhead">{` ${name}`}</Txt> : null}
+          {skrShown}
+        </Txt>
       </View>
 
       {paidSignature ? (

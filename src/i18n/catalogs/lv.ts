@@ -129,7 +129,7 @@ export const lv: Catalog = {
     previewHint: 'Tā to redzēs draugs',
     previewTitle: 'Ielūgums uz LUNKO',
     qr: 'QR kods',
-    seenAs: (me) => `Tevi redzēs kā @${me}`,
+    seenAs: (me) => `Tevi redzēs kā ${me}`,
     sendSms: 'Sūtīt īsziņu',
     sendWhatsApp: 'Sūtīt WhatsApp',
     sms: 'Īsziņa',

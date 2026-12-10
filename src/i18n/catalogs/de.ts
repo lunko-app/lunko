@@ -139,7 +139,7 @@ export const de: Catalog = {
     previewHint: 'So sieht die Einladung aus',
     previewTitle: 'Einladung zu LUNKO',
     qr: 'QR-Code',
-    seenAs: (me) => `Du erscheinst als @${me}`,
+    seenAs: (me) => `Du erscheinst als ${me}`,
     sendSms: 'SMS senden',
     sendWhatsApp: 'Per WhatsApp senden',
     sms: 'SMS',

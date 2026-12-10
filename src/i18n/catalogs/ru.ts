@@ -137,7 +137,7 @@ export const ru: Catalog = {
     previewHint: 'Так её увидит друг',
     previewTitle: 'Приглашение в LUNKO',
     qr: 'QR-код',
-    seenAs: (me) => `Увидит тебя как @${me}`,
+    seenAs: (me) => `Увидит тебя как ${me}`,
     sendSms: 'Отправить SMS',
     sendWhatsApp: 'Отправить в WhatsApp',
     sms: 'SMS',

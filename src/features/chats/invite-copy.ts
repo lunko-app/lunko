@@ -39,7 +39,7 @@ export interface InviteCopy {
   gotIt: string
   /** The question before a chat from a link starts. */
   nameChecked: string
-  /** The one line under the question: the @name the other person will see. */
+  /** The one line under the question: how the other person will see me, my name or my @name (T-216). */
   seenAs: (me: string) => string
 }
 
@@ -67,7 +67,7 @@ const EN: InviteCopy = {
   previewHint: 'How your friend will see it',
   previewTitle: 'Invitation to LUNKO',
   qr: 'QR code',
-  seenAs: (me) => `They will see you as @${me}`,
+  seenAs: (me) => `They will see you as ${me}`,
   sendSms: 'Send SMS',
   sendWhatsApp: 'Send on WhatsApp',
   sms: 'SMS',
@@ -100,7 +100,7 @@ const UK: InviteCopy = {
   previewHint: 'Так його побачить друг',
   previewTitle: 'Запрошення в LUNKO',
   qr: 'QR-код',
-  seenAs: (me) => `Побачить тебе як @${me}`,
+  seenAs: (me) => `Побачить тебе як ${me}`,
   sendSms: 'Надіслати SMS',
   sendWhatsApp: 'Надіслати у WhatsApp',
   sms: 'SMS',

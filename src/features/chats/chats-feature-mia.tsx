@@ -8,6 +8,7 @@ import { useReaderLanguage } from '@/features/account/data-access/account-store'
 import { CHATS_COPY } from '@/features/chats/chats-copy'
 import { $cardForMia } from '@/features/chats/data-access/card-for-mia'
 import { BotPill } from '@/features/chats/ui/chat-ui-bot-pill'
+import { MIA_NAME } from '@/features/chats/util/display-name'
 import { ChatUiConversation } from '@/features/chats/ui/chat-ui-conversation'
 import { botHello } from '@/features/chats/util/bot-hello'
 import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
@@ -53,7 +54,7 @@ export function ChatsFeatureMia() {
       fromBot
       header={(onClear) => <MiaHeader onClear={onClear} />}
       peer={MIA_INBOX}
-      peerName="Mia"
+      peerName={MIA_NAME}
     />
   )
 }
@@ -74,7 +75,8 @@ export function MiaAvatar({ size = 40 }: { size?: number }) {
   return <Avatar accent="iris" label="M" ring seed="mia" size={size} />
 }
 
-function MiaHeader({ onClear }: { onClear?: () => void }) {
+/** Mia's header: her name, the "Demo bot" tag and the server line on every screen of her chat (H-03). */
+export function MiaHeader({ onClear }: { onClear?: () => void }) {
   const copy = useCopy(CHATS_COPY)
   const router = useRouter()
   return (
@@ -84,7 +86,7 @@ function MiaHeader({ onClear }: { onClear?: () => void }) {
       <View style={styles.headerText}>
         <View style={styles.nameRow}>
           <Txt numberOfLines={1} variant="bodyStrong">
-            Mia
+            {MIA_NAME}
           </Txt>
           <BotPill />
         </View>

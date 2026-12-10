@@ -129,7 +129,7 @@ export const id: Catalog = {
     previewHint: 'Begini teman Anda akan melihatnya',
     previewTitle: 'Undangan ke LUNKO',
     qr: 'Kode QR',
-    seenAs: (me) => `Anda akan terlihat sebagai @${me}`,
+    seenAs: (me) => `Anda akan terlihat sebagai ${me}`,
     sendSms: 'Kirim SMS',
     sendWhatsApp: 'Kirim lewat WhatsApp',
     sms: 'SMS',

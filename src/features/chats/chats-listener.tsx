@@ -1,7 +1,8 @@
 import { useEffect } from 'react'
 import { AppState } from 'react-native'
 
-import { refreshChats } from '@/features/chats/data-access/chat-directory'
+import { noteName, refreshChats } from '@/features/chats/data-access/chat-directory'
+import { readName } from '@/features/chats/util/display-name'
 import { subscribeMessaging } from '@/features/messaging/data-access/shared-messaging'
 
 /** After a burst of messages, one refresh of the list. */
@@ -23,7 +24,12 @@ export function ChatsListener() {
     }
     void refreshChats()
     const unsubscribe = subscribeMessaging(
-      () => later(SETTLE_MS),
+      (text) => {
+        // A friend's new name is kept as it comes, also while their chat is closed (T-216).
+        const name = text.fromMe || !text.peerInboxId ? null : readName(text.text)
+        if (name !== null && text.peerInboxId) void noteName(text.peerInboxId, name, text.sentAt.getTime())
+        later(SETTLE_MS)
+      },
       () => later(REOPEN_MS),
     )
     const appState = AppState.addEventListener('change', (state) => {

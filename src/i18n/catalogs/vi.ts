@@ -130,7 +130,7 @@ export const vi: Catalog = {
     previewHint: 'Bạn bè của bạn sẽ thấy như thế này',
     previewTitle: 'Lời mời vào LUNKO',
     qr: 'Mã QR',
-    seenAs: (me) => `Bạn sẽ hiện là @${me}`,
+    seenAs: (me) => `Bạn sẽ hiện là ${me}`,
     sendSms: 'Gửi SMS',
     sendWhatsApp: 'Gửi qua WhatsApp',
     sms: 'SMS',

@@ -2,10 +2,13 @@ import * as SecureStore from 'expo-secure-store'
 import { atom } from 'nanostores'
 
 import type { ChatSummary, MessagingSession } from '@/adapters/messaging/xmtp'
-import { MIA_INBOX, XMTP_TEST_BOT } from '@/core/config'
+import { MIA_INBOX, MIA_INBOXES, XMTP_TEST_BOT } from '@/core/config'
+import { $account } from '@/features/account/data-access/account-store'
 import { checkInboxOf, EdgeBusyError } from '@/features/account/data-access/edge-account'
+import { forgetSentNames, learnNames, shareMyName } from '@/features/chats/data-access/chat-names'
 import { forgetInvitesOnDevice } from '@/features/chats/data-access/pending-invite'
 import { type Contact, nameToCheck, needsCheck, pauseAfter, withCheck, withClaim } from '@/features/chats/util/contacts'
+import { nameToShare, readName, withName } from '@/features/chats/util/display-name'
 import {
   codeToShow,
   type Invite,
@@ -93,6 +96,22 @@ export async function confirmName(inboxId: string, claimed?: string): Promise<Co
   }
 }
 
+/**
+ * Keeps the name a person sent in a chat (T-216). It is shown only beside the @name Edge confirmed;
+ * an older name message than the one kept changes nothing.
+ */
+export async function noteName(inboxId: string, name: string, at: number): Promise<void> {
+  await loadContacts()
+  const contact = $contacts.get()[inboxId]
+  const next = withName(contact, inboxId, name, at)
+  if (next !== contact) await saveContact(next)
+}
+
+// ---------------------------------------------------------------- my name in my chats
+
+/** Chats whose newest name message was read in this run: one look at the phone's copy each. */
+const namesRead = new Set<string>()
+
 // ---------------------------------------------------------------- my invite codes
 
 const CODES_KEY = 'chats.invite-codes'
@@ -152,6 +171,14 @@ export const $chatList = atom<ChatListState>({ status: 'loading' })
 /** Bot chats have their own rows: Mia says she is a demo bot on our server (H-03). */
 const BOTS = new Set([MIA_INBOX, XMTP_TEST_BOT].filter((inbox): inbox is string => Boolean(inbox)))
 
+/** The inboxes a chat names "Mia" with the "Demo bot" tag, whatever a contact says. */
+export const MIA_CHATS: ReadonlySet<string> = MIA_INBOXES
+
+/** A bot is our server: it never gets my name (T-216). */
+function isBot(inboxId: string): boolean {
+  return BOTS.has(inboxId) || MIA_CHATS.has(inboxId)
+}
+
 /** Requests already looked at in this run, so a refresh does not read them again. */
 const looked = new Set<string>()
 
@@ -173,11 +200,26 @@ async function acceptInvited(session: MessagingSession, chat: ChatSummary, local
   return { ...chat, consent: 'allowed' }
 }
 
+/** A chat whose newest text is a name message shows the text before it: a name says nothing in a list. */
+async function withShownLast(session: MessagingSession, chat: ChatSummary): Promise<ChatSummary> {
+  if (!chat.last || readName(chat.last.text) === null) return chat
+  const texts = await session.history(chat.peerInboxId, 10, true).catch(() => [])
+  const shown = texts
+    .filter((text) => readName(text.text) === null)
+    .sort((a, b) => b.sentAt.getTime() - a.sentAt.getTime())[0]
+  return { ...chat, last: shown ?? null }
+}
+
 async function showChats(session: MessagingSession, local: boolean): Promise<ChatSummary[]> {
   const people = (await session.chats(local)).filter((chat) => !BOTS.has(chat.peerInboxId))
   const chats = await Promise.all(
-    people.map((chat) => (chat.consent === 'unknown' ? acceptInvited(session, chat, local) : chat)),
+    people.map(async (chat) =>
+      withShownLast(session, chat.consent === 'unknown' ? await acceptInvited(session, chat, local) : chat),
+    ),
   )
+  // Newest first by what the list shows: a name message never moves a chat up.
+  const newestFirst = (chat: ChatSummary) => (chat.last?.sentAt ?? chat.createdAt).getTime()
+  chats.sort((a, b) => newestFirst(b) - newestFirst(a))
   $chatList.set({
     chats: chats.filter((chat) => chat.consent === 'allowed'),
     requests: chats.filter((chat) => chat.consent === 'unknown'),
@@ -204,10 +246,14 @@ export function refreshChats(): Promise<void> {
       if ($chatList.get().status !== 'ready') await showChats(session, true)
       const chats = await showChats(session, false)
       // Names are checked after the list shows, one after another, so a pause stops the rest; a
-      // confirmed name appears in place.
+      // confirmed name appears in place. Then my name goes to the chats I accepted, and theirs is
+      // read from each chat once (T-216).
       void (async () => {
         for (const chat of chats) await confirmName(chat.peerInboxId)
-      })()
+        const account = $account.get()
+        await shareMyName(session, chats, account.status === 'ready' ? nameToShare(account.profile) : undefined, isBot)
+        await learnNames(session, chats, isBot, namesRead, noteName)
+      })().catch((error: unknown) => console.warn('[chats] names not done:', formatError(error)))
     } catch (error) {
       console.warn('[chats] list not read:', formatError(error))
       if ($chatList.get().status === 'loading') $chatList.set({ status: 'failed' })
@@ -269,9 +315,11 @@ export async function unblockPerson(peerInboxId: string): Promise<void> {
 export async function forgetChatsOnDevice(): Promise<void> {
   await SecureStore.deleteItemAsync(CONTACTS_KEY)
   await SecureStore.deleteItemAsync(CODES_KEY)
+  await forgetSentNames()
   await forgetInvitesOnDevice()
   contactsLoaded = null
   looked.clear()
+  namesRead.clear()
   scanned = null
   $contacts.set({})
   $chatList.set({ status: 'loading' })

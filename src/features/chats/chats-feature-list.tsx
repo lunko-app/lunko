@@ -8,7 +8,7 @@ import type { ChatSummary } from '@/adapters/messaging/xmtp'
 import { type ChatsCopy, CHATS_COPY } from '@/features/chats/chats-copy'
 import { openInviteSheet } from '@/features/chats/chats-feature-invite-sheet'
 import { MiaAvatar } from '@/features/chats/chats-feature-mia'
-import { $chatList, $contacts, refreshChats } from '@/features/chats/data-access/chat-directory'
+import { $chatList, $contacts, MIA_CHATS, refreshChats } from '@/features/chats/data-access/chat-directory'
 import { clipboardMayHoldLink, readClipboardText } from '@/features/chats/data-access/invite-share'
 import {
   $pendingInvite,
@@ -18,6 +18,7 @@ import {
 import { INVITE_COPY } from '@/features/chats/invite-copy'
 import { BotPill } from '@/features/chats/ui/chat-ui-bot-pill'
 import type { Contact } from '@/features/chats/util/contacts'
+import { MIA_NAME, peerView } from '@/features/chats/util/display-name'
 import { findInvite, invitePath, readHello } from '@/features/chats/util/invite'
 import { messageLabel } from '@/features/chats/util/message-label'
 import { useCopy } from '@/i18n/language'
@@ -66,13 +67,13 @@ export function ChatsFeatureList() {
       {fresh ? <InvitedCard onShown={setAsking} /> : null}
       <Card padded={false} style={styles.list}>
         <Row
-          accessibilityLabel={`Mia, ${copy.botLabel}. ${copy.botServerLine}`}
+          accessibilityLabel={`${MIA_NAME}, ${copy.botLabel}. ${copy.botServerLine}`}
           chevron
           leading={<MiaAvatar size={52} />}
           onPress={() => router.push('/chats/mia')}
           subtitle={copy.botServerLine}
           subtitleLines={2}
-          title="Mia"
+          title={MIA_NAME}
           titleAccessory={<BotPill />}
         />
         {chats.map((chat) => (
@@ -131,20 +132,21 @@ function PersonRow({
 }) {
   const copy = useCopy(CHATS_COPY)
   const palette = usePalette()
-  const handle = contact?.handle
-  const title = handle ? `@${handle}` : copy.newContact
+  // The list shows the person's name only: the @name waits for the person card (T-216).
+  const view = peerView(chat.peerInboxId, contact, copy.newContact, MIA_CHATS, request)
   const at = chat.last?.sentAt ?? chat.createdAt
   return (
     <Row
       chevron={request}
       leading={
         <View style={request ? styles.blurred : undefined}>
-          <Avatar label={handle ? initials(handle) : '?'} seed={handle ?? chat.peerInboxId} size={52} />
+          <Avatar label={initials(view.avatar)} seed={view.seed} size={52} />
         </View>
       }
       onPress={onPress}
       subtitle={preview(chat, copy, request)}
-      title={title}
+      title={view.title}
+      titleAccessory={view.bot ? <BotPill /> : undefined}
       trailing={
         <Txt color={palette.text3} tabular variant="footnote">
           {when(at)}

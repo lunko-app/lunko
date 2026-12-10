@@ -6,6 +6,7 @@ import { useAccount } from '@/features/account/data-access/account-store'
 import { CHATS_COPY } from '@/features/chats/chats-copy'
 import { openInviteSheet } from '@/features/chats/chats-feature-invite-sheet'
 import { INVITE_COPY } from '@/features/chats/invite-copy'
+import { selfView } from '@/features/chats/util/display-name'
 import { ClusterUiPracticeSwitch } from '@/features/cluster/ui/cluster-ui-practice-switch'
 import { DevSecretTaps, DevSettingsLinks } from '@/features/dev/dev-gate'
 import { useFeatures } from '@/features/my-lunko/data-access/features-store'
@@ -35,20 +36,24 @@ export function SettingsFeatureEntry() {
   const account = useAccount()
   const features = useFeatures()
   const profile = account.status === 'ready' ? account.profile : null
+  const me = profile ? selfView(profile) : null
   const appVersion = Constants.expoConfig?.version ?? ''
 
   return (
     <Screen title={copy.title}>
-      {profile ? (
+      {profile && me ? (
         <Card style={styles.profile}>
-          <Avatar label={initials(profile.displayName || profile.handle)} seed={profile.handle} size={56} />
+          <Avatar label={initials(me.title)} seed={profile.handle} size={56} />
+          {/* How friends see me: my name with the @name under it, or the @name once (C-135). */}
           <View style={styles.flex}>
             <Txt numberOfLines={1} variant="title3">
-              {profile.displayName || `@${profile.handle}`}
+              {me.title}
             </Txt>
-            <Txt numberOfLines={1} tone="secondary" variant="subhead">
-              @{profile.handle}
-            </Txt>
+            {me.handleLine ? (
+              <Txt numberOfLines={1} tone="secondary" variant="subhead">
+                {me.handleLine}
+              </Txt>
+            ) : null}
           </View>
           {/* My QR code: a friend scans it and a chat opens at once (SOCIAL «QR при зустрічі»). */}
           <IconButton

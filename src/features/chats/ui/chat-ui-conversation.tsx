@@ -14,6 +14,7 @@ import { ChatUiTextBubble } from '@/features/chats/ui/chat-ui-text-bubble'
 import { ChatUiWalletAsk, ChatUiWalletShared } from '@/features/chats/ui/chat-ui-wallet-share'
 import { assetLink, paidLink, parseChatLink, walletAskLink, walletLink } from '@/features/chats/util/chat-links'
 import { isBotHello } from '@/features/chats/util/bot-hello'
+import { readName } from '@/features/chats/util/display-name'
 import { readHello } from '@/features/chats/util/invite'
 import { setFeature, useFeatures } from '@/features/my-lunko/data-access/features-store'
 import { sendDrafts } from '@/features/pay/data-access/pending-payments'
@@ -160,6 +161,8 @@ export function ChatUiConversation({
 
   // Sending money needs a person with a confirmed @name, an accepted chat and Money on (F-08).
   const canSendMoney = features.money && !fromBot && Boolean(peerHandle) && !request && state.status === 'ready'
+  // A person with a name besides the @name: payments say "To <name>" with the @name beside it (C-135).
+  const recipientName = peerHandle && peerName !== `@${peerHandle}` ? { handle: peerHandle, name: peerName } : undefined
   const links = texts.map((text) => ({ link: parseChatLink(text.text), text }))
   /** The newest address the other person shared here. */
   const theirs = links.findLast((item) => !item.text.fromMe && item.link?.kind === 'wallet')?.link
@@ -236,6 +239,7 @@ export function ChatUiConversation({
             }
             peerName={peerName}
             receipts={receipts}
+            recipientName={recipientName}
             request={Boolean(request)}
             text={text}
           />
@@ -340,6 +344,7 @@ export function ChatUiConversation({
           open={sendOpen}
           peerHandle={peerHandle}
           peerInboxId={peer}
+          peerName={recipientName?.name}
           sharedAddress={sharedAddress}
         />
       ) : null}
@@ -394,6 +399,7 @@ function ChatMessage({
   onShare,
   peerName,
   receipts,
+  recipientName,
   request,
   text,
 }: {
@@ -406,10 +412,14 @@ function ChatMessage({
   onPaidRequest: (signature: string, request: PayRequest) => Promise<void>
   peerName: string
   receipts: SentReceipt[]
+  /** The person's own name with the @name it belongs to, for a payment card that names them (T-216). */
+  recipientName: { handle: string; name: string } | undefined
   request: boolean
   text: MessagingText
 }) {
   const features = useFeatures()
+  // A name message says nothing to a person: the chat keeps it as the name (T-216).
+  if (readName(text.text) !== null) return null
   if (readHello(text.text)) return <SystemLine text={text} />
   // "Say hi" to Mia carries the app's network; the person sees the wave they tapped.
   if (fromBot && isBotHello(text.text)) return <ChatUiTextBubble text={{ ...text, text: '👋' }} />
@@ -444,7 +454,16 @@ function ChatMessage({
   }
   if (link?.kind === 'verified-request' && !text.fromMe) {
     const paid = receipts.find((receipt) => receipt.requestId === link.request.requestId)
-    return <PayUiVerifiedRequest onPaid={onPaidRequest} paidSignature={paid?.signature} request={link.request} />
+    // The chat's name goes on the card only when the request is for the @name this chat confirmed.
+    const name = recipientName?.handle === link.request.handle ? recipientName.name : undefined
+    return (
+      <PayUiVerifiedRequest
+        onPaid={onPaidRequest}
+        paidSignature={paid?.signature}
+        recipientName={name}
+        request={link.request}
+      />
+    )
   }
   if (link?.kind === 'request' && !text.fromMe) {
     const paid = receipts.find((receipt) => !receipt.requestId && receipt.at >= text.sentAt.getTime())

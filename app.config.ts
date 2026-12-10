@@ -131,6 +131,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     marketEdgeUrl: readMarketEdgeUrl(),
     identityUri: readIdentityUri(),
     miaInbox: readInboxId('LUNKO_MIA_INBOX') ?? HOSTED_MIA_INBOX,
+    // Mia on our hosted server is Mia in every build, also one that talks to a local Mia (T-216).
+    hostedMiaInbox: HOSTED_MIA_INBOX,
     xmtpTestBot: readInboxId('LUNKO_XMTP_TEST_BOT'),
     xmtpUrl: readXmtpUrl(),
   },

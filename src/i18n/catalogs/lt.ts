@@ -139,7 +139,7 @@ export const lt: Catalog = {
     previewHint: 'Taip ją pamatys draugas',
     previewTitle: 'Kvietimas į LUNKO',
     qr: 'QR kodas',
-    seenAs: (me) => `Tave matys kaip @${me}`,
+    seenAs: (me) => `Tave matys kaip ${me}`,
     sendSms: 'Siųsti SMS',
     sendWhatsApp: 'Siųsti per WhatsApp',
     sms: 'SMS',

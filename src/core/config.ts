@@ -5,6 +5,7 @@ interface LunkoExtra {
   edgeUrl?: string
   marketEdgeUrl?: string
   identityUri?: string
+  hostedMiaInbox?: string
   miaInbox?: string
   xmtpTestBot?: string
   xmtpUrl?: string
@@ -55,6 +56,14 @@ export const XMTP_TEST_BOT: string | undefined = extra.xmtpTestBot
 
 /** Inbox id of Mia, the demo contact: a scripted bot on our server (H-03), when the build names one. */
 export const MIA_INBOX: string | undefined = extra.miaInbox
+
+/**
+ * Every inbox that is Mia: the build's own and the one on our hosted server. A chat with any of them
+ * says "Mia" and "Demo bot", never a contact's name (H-03, T-216).
+ */
+export const MIA_INBOXES: ReadonlySet<string> = new Set(
+  [extra.miaInbox, extra.hostedMiaInbox].filter((inbox): inbox is string => Boolean(inbox)),
+)
 
 /** Device check screens (Tools tab, network settings) behind developer mode. A build for people has none. */
 export const DEVICE_TOOLS: boolean = extra.deviceTools !== false

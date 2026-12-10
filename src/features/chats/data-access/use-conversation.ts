@@ -3,6 +3,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { AppState } from 'react-native'
 
 import type { MessagingSession, MessagingText } from '@/adapters/messaging/xmtp'
+import { noteName } from '@/features/chats/data-access/chat-directory'
+import { readName, visibleTexts } from '@/features/chats/util/display-name'
 import { forgetTranslations } from '@/features/chats/util/translation-cache'
 import { openSharedMessaging, subscribeMessaging } from '@/features/messaging/data-access/shared-messaging'
 import { formatError } from '@/features/wallet/util/format-error'
@@ -59,6 +61,9 @@ export function useConversation(peerInboxId: string) {
     (text: MessagingText) => {
       // The stream carries every conversation; this screen shows the one with the peer.
       if (text.peerInboxId !== peerInboxId) return
+      // A name message is kept as the person's name and never shown (T-216).
+      const name = text.fromMe ? null : readName(text.text)
+      if (name !== null) void noteName(peerInboxId, name, text.sentAt.getTime())
       setTexts((current) =>
         current.some((shown) => shown.id === text.id)
           ? current
@@ -149,7 +154,7 @@ export function useConversation(peerInboxId: string) {
     forgetTranslations()
   }, [peerInboxId, texts])
 
-  const shown = clearedUntil === null ? [] : texts.filter((text) => text.sentAt.getTime() > clearedUntil)
+  const shown = clearedUntil === null ? [] : visibleTexts(texts).filter((text) => text.sentAt.getTime() > clearedUntil)
 
   return { clear, retry, send, state, texts: shown }
 }

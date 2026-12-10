@@ -133,7 +133,7 @@ export const tr: Catalog = {
     previewHint: 'Arkadaşınız böyle görecek',
     previewTitle: 'LUNKO’ya davet',
     qr: 'QR kodu',
-    seenAs: (me) => `Sizi @${me} olarak görecek`,
+    seenAs: (me) => `Sizi ${me} olarak görecek`,
     sendSms: 'SMS gönder',
     sendWhatsApp: 'WhatsApp ile gönder',
     sms: 'SMS',

@@ -133,7 +133,7 @@ export const pl: Catalog = {
     previewHint: 'Tak zobaczy je znajomy',
     previewTitle: 'Zaproszenie do LUNKO',
     qr: 'Kod QR',
-    seenAs: (me) => `Zobaczy cię jako @${me}`,
+    seenAs: (me) => `Zobaczy cię jako ${me}`,
     sendSms: 'Wyślij SMS',
     sendWhatsApp: 'Wyślij przez WhatsApp',
     sms: 'SMS',

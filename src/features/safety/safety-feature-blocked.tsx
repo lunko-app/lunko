@@ -4,7 +4,14 @@ import { useEffect, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 
 import { CHATS_COPY } from '@/features/chats/chats-copy'
-import { $blocked, $contacts, refreshBlocked, unblockPerson } from '@/features/chats/data-access/chat-directory'
+import {
+  $blocked,
+  $contacts,
+  MIA_CHATS,
+  refreshBlocked,
+  unblockPerson,
+} from '@/features/chats/data-access/chat-directory'
+import { peerView } from '@/features/chats/util/display-name'
 import { SAFETY_COPY } from '@/features/safety/safety-copy'
 import { formatError } from '@/features/wallet/util/format-error'
 import { useCopy } from '@/i18n/language'
@@ -70,12 +77,13 @@ export function SafetyFeatureBlocked() {
       ) : blocked.status === 'ready' ? (
         <Card padded={false} style={styles.list}>
           {blocked.people.map((inboxId) => {
-            const handle = contacts[inboxId]?.handle
+            // A blocked person keeps the name their chat showed (T-216).
+            const view = peerView(inboxId, contacts[inboxId], chatsCopy.newContact, MIA_CHATS)
             return (
               <Row
                 key={inboxId}
-                leading={<Avatar label={handle ? initials(handle) : '?'} seed={handle ?? inboxId} size={40} />}
-                title={handle ? `@${handle}` : chatsCopy.newContact}
+                leading={<Avatar label={initials(view.avatar)} seed={view.seed} size={40} />}
+                title={view.title}
                 trailing={
                   <Button
                     kind="secondary"

@@ -136,7 +136,7 @@ export const et: Catalog = {
     previewHint: 'Nii näeb seda sinu sõber',
     previewTitle: 'Kutse LUNKOsse',
     qr: 'QR-kood',
-    seenAs: (me) => `Sind nähakse kui @${me}`,
+    seenAs: (me) => `Sind nähakse kui ${me}`,
     sendSms: 'Saada SMS',
     sendWhatsApp: 'Saada WhatsAppis',
     sms: 'SMS',

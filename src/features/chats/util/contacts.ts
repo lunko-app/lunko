@@ -21,6 +21,13 @@ export interface Contact {
   checkedAt?: number
   /** Edge said the claimed name is not this inbox's: the invite or the hello did not tell the truth. */
   refused?: boolean
+  /**
+   * The name the person chose for friends, from their newest name message in the chat (T-216). Shown
+   * only beside a confirmed `handle`; never sent anywhere.
+   */
+  name?: string
+  /** When that name message was sent, in ms: an older one never replaces it. */
+  nameAt?: number
 }
 
 /**
@@ -34,7 +41,10 @@ export function withClaim(contact: Contact | undefined, inboxId: string, claimed
     return { ...contact, pending: claimed }
   }
   if (contact?.claimed === claimed) return contact
-  return { claimed, inboxId }
+  // A new claim is asked about afresh; the name the person sent in the chat stays theirs.
+  const fresh: Contact = { claimed, inboxId }
+  if (contact?.name !== undefined) Object.assign(fresh, { name: contact.name, nameAt: contact.nameAt })
+  return fresh
 }
 
 /** The name to ask Edge about: a new claim against a confirmed name first. */

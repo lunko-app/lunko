@@ -9,6 +9,7 @@ import { confirmName, refreshChats, wasScanned } from '@/features/chats/data-acc
 import { forgetPendingInvite } from '@/features/chats/data-access/pending-invite'
 import { INVITE_COPY } from '@/features/chats/invite-copy'
 import { claimState } from '@/features/chats/util/contacts'
+import { selfView } from '@/features/chats/util/display-name'
 import { helloLink, type Invite } from '@/features/chats/util/invite'
 import { leaveToChats } from '@/features/chats/util/leave'
 import { openSharedMessaging } from '@/features/messaging/data-access/shared-messaging'
@@ -78,7 +79,7 @@ export function ChatsFeatureInvite({ invite }: { invite: Invite | null }) {
       // Only a hello tells the inviter who opened the invite: a link from another app waits for "Start chat".
       const account = $account.get()
       if (!started && !scanned && !agreed && account.status === 'ready') {
-        setAsk({ me: account.profile.handle, nameChecked: state === 'confirmed' })
+        setAsk({ me: selfView(account.profile).title, nameChecked: state === 'confirmed' })
         return setStep('ask')
       }
       setStep('opening')
