@@ -70,7 +70,6 @@ export function SettingsFeatureEntry() {
               </View>
             }
             onPress={openInviteSheet}
-            subtitle={inviteCopy.inviteFriendHint}
             title={inviteCopy.inviteFriend}
           />
         </Card>

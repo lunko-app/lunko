@@ -44,7 +44,6 @@ export interface ChatsCopy {
   nameInfoTitle: string
   nameInfo: string
   peopleEmptyTitle: string
-  peopleEmptyBody: string
   myQr: string
   scanQr: string
   requests: string
@@ -76,7 +75,6 @@ export interface ChatsCopy {
   }
   listFailed: string
   /** My QR code. */
-  myQrHint: string
   shareLink: string
   shareText: (link: string) => string
   qrInfoTitle: string
@@ -98,8 +96,6 @@ export interface ChatsCopy {
   inviteRefusedTitle: (handle: string) => string
   inviteRefusedBody: string
   /** An invite link from another app asks before it tells the inviter who opened it. */
-  startChatTitle: (handle: string) => string
-  startChatBody: (peer: string, me: string) => string
   startChat: string
   close: string
 }
@@ -151,7 +147,6 @@ const EN: ChatsCopy = {
   inviteRefusedTitle: (handle) => `This invite is not from @${handle}`,
   listFailed: 'Chats did not load',
   myQr: 'My QR code',
-  myQrHint: 'A friend scans it with LUNKO, and a chat with you opens at once.',
   nameInfo:
     'LUNKO shows a name only after the LUNKO server confirms that this chat belongs to it. A name in a QR code or a message is not enough.',
   nameInfoTitle: 'Why there is no name',
@@ -162,7 +157,6 @@ const EN: ChatsCopy = {
   openSettings: 'Open settings',
   ownInviteBody: 'Show it to a friend: their phone opens a chat with you.',
   ownInviteTitle: 'This is your own QR code',
-  peopleEmptyBody: 'Show your QR code to a friend or scan theirs. The chat opens at once.',
   peopleEmptyTitle: 'Chat with a friend',
   previewCard: 'Living Card',
   previewReceipt: 'Receipt',
@@ -184,7 +178,7 @@ const EN: ChatsCopy = {
   },
   previewRequest: 'Payment request',
   qrInfo:
-    'It works for a week and carries only your @name and the address of your chats. Your friend’s phone checks the name with the LUNKO server before it shows it.',
+    'A friend scans it with LUNKO, and a chat with you opens at once. It works for a week and carries only your @name and the address of your chats. Your friend’s phone checks the name with the LUNKO server before it shows it.',
   qrInfoTitle: 'About this QR code',
   qrLabel: (handle) => `QR code of @${handle}`,
   requestBody: 'Accept to reply. Photos, cards and payment requests show after you accept.',
@@ -196,8 +190,6 @@ const EN: ChatsCopy = {
   shareLink: 'Share link',
   shareText: (link) => `Write to me in LUNKO: ${link}`,
   startChat: 'Start chat',
-  startChatBody: (peer, me) => `@${peer} will see your @name, @${me}.`,
-  startChatTitle: (handle) => `Start a chat with @${handle}?`,
   viaInvite: 'Chat with an invite',
 }
 
@@ -248,7 +240,6 @@ const UK: ChatsCopy = {
   inviteRefusedTitle: (handle) => `Це запрошення не від @${handle}`,
   listFailed: 'Чати не завантажились',
   myQr: 'Мій QR',
-  myQrHint: 'Друг сканує його в LUNKO — і чат з тобою відкривається одразу.',
   nameInfo:
     'LUNKO показує ім’я, лише коли сервер LUNKO підтвердив, що цей чат належить цьому імені. Імені з QR-коду чи повідомлення недостатньо.',
   nameInfoTitle: 'Чому немає імені',
@@ -259,7 +250,6 @@ const UK: ChatsCopy = {
   openSettings: 'Відкрити налаштування',
   ownInviteBody: 'Покажи його другові — його телефон відкриє чат з тобою.',
   ownInviteTitle: 'Це твій власний QR',
-  peopleEmptyBody: 'Покажи другові свій QR або відскануй його. Чат відкриється одразу.',
   peopleEmptyTitle: 'Напиши другові',
   previewCard: 'Жива картка',
   previewReceipt: 'Квитанція',
@@ -281,7 +271,7 @@ const UK: ChatsCopy = {
   },
   previewRequest: 'Запит на оплату',
   qrInfo:
-    'Діє тиждень. У ньому лише твоє @ім’я й адреса твоїх чатів. Телефон друга перевіряє ім’я на сервері LUNKO, перш ніж показати його.',
+    'Друг сканує його в LUNKO — і чат з тобою відкривається одразу. Діє тиждень. У ньому лише твоє @ім’я й адреса твоїх чатів. Телефон друга перевіряє ім’я на сервері LUNKO, перш ніж показати його.',
   qrInfoTitle: 'Про цей QR',
   qrLabel: (handle) => `QR-код @${handle}`,
   requestBody: 'Прийми запит, щоб відповісти. Фото, картки й запити на оплату видно після прийняття.',
@@ -293,8 +283,6 @@ const UK: ChatsCopy = {
   shareLink: 'Поділитися посиланням',
   shareText: (link) => `Напиши мені в LUNKO: ${link}`,
   startChat: 'Почати чат',
-  startChatBody: (peer, me) => `@${peer} побачить твоє @ім’я — @${me}.`,
-  startChatTitle: (handle) => `Почати чат із @${handle}?`,
   viaInvite: 'Чат за запрошенням',
 }
 

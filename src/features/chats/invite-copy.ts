@@ -1,4 +1,4 @@
-import type { UiLanguage } from '@/i18n/language'
+import type { SourceLanguage } from '@/i18n/language'
 
 // The words of «Invite to LUNKO»: the button in Chats and Menu, the sheet with its ways to send
 // the link, one person from the contacts, and an invite that waited through install and sign-in.
@@ -8,7 +8,6 @@ export interface InviteCopy {
   invite: string
   /** The main action of an empty Chats and the first row of Menu. */
   inviteFriend: string
-  inviteFriendHint: string
   /** The sheet. */
   title: string
   infoTitle: string
@@ -56,7 +55,6 @@ const EN: InviteCopy = {
   invitedOpen: 'Open invitation',
   invitedTitle: 'Were you invited?',
   inviteFriend: 'Invite a friend',
-  inviteFriendHint: 'A link, a QR code or a contact',
   message: 'Message',
   missingBody: 'Tap the link in your messenger again.',
   missingTitle: 'No invitation found',
@@ -90,7 +88,6 @@ const UK: InviteCopy = {
   invitedOpen: 'Відкрити запрошення',
   invitedTitle: 'Тебе запросили?',
   inviteFriend: 'Запросити друга',
-  inviteFriendHint: 'Посилання, QR або контакт',
   message: 'Повідомлення',
   missingBody: 'Торкнись посилання в месенджері ще раз.',
   missingTitle: 'Запрошення не знайдено',
@@ -112,4 +109,4 @@ const UK: InviteCopy = {
   waiting: 'Запрошення від друга чекає',
 }
 
-export const INVITE_COPY: Record<UiLanguage, InviteCopy> = { en: EN, uk: UK }
+export const INVITE_COPY: Record<SourceLanguage, InviteCopy> = { en: EN, uk: UK }

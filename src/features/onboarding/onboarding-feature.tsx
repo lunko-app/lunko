@@ -25,7 +25,7 @@ import {
 import { useKeyboardOverlap } from '@/features/chats/data-access/use-keyboard-overlap'
 import { onboardingCopy, type OnboardingCopy } from '@/features/onboarding/onboarding-copy'
 import { useTheme } from '@/features/shell/data-access/use-theme'
-import { toUiLanguage } from '@/i18n/language'
+import { copyIn, toUiLanguage } from '@/i18n/language'
 
 // Sign-in in two screens (F-01): the language, then the handle and the display name. No wallet,
 // no e-mail, no phone number. The device key is created when the handle is claimed.
@@ -159,7 +159,7 @@ function InviteWaiting({ language }: { language: string }) {
     >
       <Ionicons color={iconColor.selected} name="mail-open-outline" size={18} />
       <Text className="text-sm font-semibold" style={{ color: iconColor.selected }}>
-        {INVITE_COPY[toUiLanguage(language)].waiting}
+        {copyIn(INVITE_COPY, toUiLanguage(language)).waiting}
       </Text>
     </View>
   )

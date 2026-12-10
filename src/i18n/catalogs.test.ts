@@ -1,6 +1,7 @@
 import { describe, expect, it, jest } from '@jest/globals'
 
 import { CHATS_COPY } from '@/features/chats/chats-copy'
+import { INVITE_COPY } from '@/features/chats/invite-copy'
 import { LENS_COPY } from '@/features/lens/lens-copy'
 import { MARKET_COPY } from '@/features/market/market-copy'
 import { MARKET_SCREEN_COPY } from '@/features/market/market-screen-copy'
@@ -24,6 +25,7 @@ jest.mock('@/features/account/data-access/account-store', () => ({ useReaderLang
 
 const SOURCES: Record<Exclude<keyof Catalog, 'languageNames' | 'format'>, { en: unknown; uk: unknown }> = {
   chats: CHATS_COPY,
+  invite: INVITE_COPY,
   kit: KIT_COPY,
   lens: LENS_COPY,
   market: MARKET_COPY,
@@ -91,6 +93,7 @@ const SAME_AS_ENGLISH: Partial<Record<string, readonly string[]>> = {
     'Danger',
     'Menu',
     'Message',
+    'Mobile',
     'Orange',
     'Original',
     'Pools',
@@ -102,13 +105,13 @@ const SAME_AS_ENGLISH: Partial<Record<string, readonly string[]>> = {
     'Violet',
     'Volume',
   ],
-  id: ['Menu', 'Spam'],
+  id: ['Email', 'Menu', 'Spam'],
   lt: ['Auto'],
   lv: ['Auto', 'Top 10'],
   pl: ['Top', 'Auto', 'Menu', 'Spam', 'Status', 'Token', 'Top 10'],
   pt: ['Top', '1h', '24h', '30d', '7d', 'Menu', 'Spam', 'Volume'],
   tr: ['Spam'],
-  vi: ['Menu'],
+  vi: ['Email', 'Menu'],
 }
 
 describe('interface catalogs', () => {

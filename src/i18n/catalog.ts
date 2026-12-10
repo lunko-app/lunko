@@ -1,4 +1,5 @@
 import type { ChatsCopy } from '@/features/chats/chats-copy'
+import type { InviteCopy } from '@/features/chats/invite-copy'
 import type { LensCopy } from '@/features/lens/lens-copy'
 import type { MarketCopy } from '@/features/market/market-copy'
 import type { MarketScreenCopy } from '@/features/market/market-screen-copy'
@@ -65,6 +66,8 @@ export interface FormatWords {
 
 export interface Catalog {
   chats: ChatsCopy
+  /** Inviting a friend: the sheet, one contact, an invite that waited through install and sign-in. */
+  invite: InviteCopy
   lens: LensCopy
   market: MarketCopy
   marketScreen: MarketScreenCopy

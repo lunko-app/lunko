@@ -1,4 +1,5 @@
 import { CHATS_COPY } from '@/features/chats/chats-copy'
+import { INVITE_COPY } from '@/features/chats/invite-copy'
 import { LENS_COPY } from '@/features/lens/lens-copy'
 import { MARKET_COPY } from '@/features/market/market-copy'
 import { MARKET_SCREEN_COPY } from '@/features/market/market-screen-copy'
@@ -20,6 +21,7 @@ type Part = Exclude<keyof Catalog, 'languageNames' | 'format' | 'risk'>
 
 const PARTS = new Map<object, Part>([
   [CHATS_COPY, 'chats'],
+  [INVITE_COPY, 'invite'],
   [LENS_COPY, 'lens'],
   [MARKET_COPY, 'market'],
   [MARKET_SCREEN_COPY, 'marketScreen'],
