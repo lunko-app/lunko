@@ -1,8 +1,6 @@
-import Ionicons from '@expo/vector-icons/Ionicons'
 import { useStore } from '@nanostores/react'
-import { Button } from 'heroui-native/button'
 import { useEffect, useState } from 'react'
-import { ActivityIndicator, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native'
+import { ActivityIndicator, Platform, ScrollView, StyleSheet, TextInput, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { saveAccount } from '@/features/account/data-access/account-store'
@@ -14,26 +12,36 @@ import {
   type HandleReason,
 } from '@/features/account/data-access/edge-account'
 import { type HandleProblem, handleProblem, handleVariants, normalizeHandle } from '@/features/account/util/handle'
+import { AccountUiLanguageList } from '@/features/account/ui/account-ui-language-list'
 import { $pendingInvite } from '@/features/chats/data-access/pending-invite'
-import { INVITE_COPY } from '@/features/chats/invite-copy'
-import {
-  languageName,
-  languageOwnName,
-  PHONE_READER_LANGUAGE,
-  signInLanguages,
-} from '@/features/chats/util/reader-language'
 import { useKeyboardOverlap } from '@/features/chats/data-access/use-keyboard-overlap'
+import { INVITE_COPY } from '@/features/chats/invite-copy'
+import { PHONE_READER_LANGUAGE } from '@/features/chats/util/reader-language'
 import { onboardingCopy, type OnboardingCopy } from '@/features/onboarding/onboarding-copy'
-import { useTheme } from '@/features/shell/data-access/use-theme'
 import { copyIn, toUiLanguage } from '@/i18n/language'
+import { Button, IconButton } from '@/ui/button'
+import { Chip } from '@/ui/controls'
+import { Icon, type IconName } from '@/ui/icon'
+import { KIT_COPY } from '@/ui/kit-copy'
+import { radius, space, usePalette } from '@/ui/look'
+import { InfoButton } from '@/ui/sheet'
+import { Card, Screen } from '@/ui/surface'
+import { textStyle, Txt } from '@/ui/text'
 
 // Sign-in in two screens (F-01): the language, then the handle and the display name. No wallet,
-// no e-mail, no phone number. The device key is created when the handle is claimed.
+// no e-mail, no phone number. The device key is created when the handle is claimed. Both screens are the Veil's, like
+// every other screen (B-08): the canvas and its light, cards, the theme's accent on the main button and the chosen
+// language. An explanation waits under (i) (B-09 (2)).
 
-/** Status colours that keep 4.5:1 contrast on both themes: caution (amber) and calm (green). */
+/** Status colours with 4.5:1 contrast in Daylight and Twilight: calm (green) and caution (amber). */
 function useStatusColors() {
-  const { isDark } = useTheme()
-  return isDark ? { calm: '#34D399', caution: '#FBBF24' } : { calm: '#047857', caution: '#B45309' }
+  const { semantic } = usePalette()
+  return { calm: semantic.success.fg, caution: semantic.warning.fg }
+}
+
+/** The (i)'s button in the language the person picked here, before the account keeps one. */
+function okIn(language: string): string {
+  return copyIn(KIT_COPY, toUiLanguage(language)).ok
 }
 
 /** Sign-in. `initialLanguage` only for the developer-mode preview (app/tools/welcome.tsx); people start in the phone's. */
@@ -41,25 +49,26 @@ export function OnboardingFeature({ initialLanguage }: { initialLanguage?: strin
   const [step, setStep] = useState<'language' | 'handle'>('language')
   const [language, setLanguage] = useState(initialLanguage ?? PHONE_READER_LANGUAGE)
   const copy = onboardingCopy(language)
-  // Sign-in has no header and no tab bar, so the screen keeps clear of the system bars itself. A plain
-  // View: Uniwind gives `className` to React Native's own components only, not to SafeAreaView.
+  // Sign-in has no header and no tab bar: the screen keeps clear of the status bar (Screen) and of the
+  // navigation bar itself.
   const insets = useSafeAreaInsets()
   // Android 15+ draws edge to edge and no longer resizes for the keyboard: pad by the covered part.
   const { onLayout: onKeyboardLayout, overlap: keyboardOverlap, ref: keyboardRef } = useKeyboardOverlap()
 
   return (
-    <View
-      className="flex-1 bg-white dark:bg-black"
-      onLayout={onKeyboardLayout}
-      ref={keyboardRef}
-      style={{ paddingBottom: Math.max(insets.bottom, keyboardOverlap), paddingTop: insets.top }}
-    >
-      {step === 'language' ? (
-        <LanguageStep copy={copy} language={language} onChange={setLanguage} onNext={() => setStep('handle')} />
-      ) : (
-        <HandleStep copy={copy} language={language} onBack={() => setStep('language')} />
-      )}
-    </View>
+    <Screen contentStyle={styles.screen} scroll={false}>
+      <View
+        onLayout={onKeyboardLayout}
+        ref={keyboardRef}
+        style={[styles.fill, { paddingBottom: Math.max(insets.bottom, keyboardOverlap) }]}
+      >
+        {step === 'language' ? (
+          <LanguageStep copy={copy} language={language} onChange={setLanguage} onNext={() => setStep('handle')} />
+        ) : (
+          <HandleStep copy={copy} language={language} onBack={() => setStep('language')} />
+        )}
+      </View>
+    </Screen>
   )
 }
 
@@ -74,57 +83,29 @@ function LanguageStep({
   onChange(code: string): void
   onNext(): void
 }) {
-  const { tintColor, mutedColor } = useTheme()
-
   return (
-    <View className="flex-1">
-      <ScrollView className="flex-1" contentContainerClassName="gap-6 px-5 pb-6 pt-10">
+    <View style={styles.fill}>
+      <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false} style={styles.fill}>
         {/* Lunko greets here with a canonical still once one is approved; never a drawn stand-in. */}
-        <View className="gap-1">
-          <Text accessibilityRole="header" className="text-3xl font-bold text-neutral-900 dark:text-white">
+        <View style={styles.intro}>
+          <Txt accessibilityRole="header" variant="title1">
             {copy.greeting}
-          </Text>
-          <Text className="text-base text-neutral-600 dark:text-neutral-400">{copy.tagline}</Text>
+          </Txt>
+          <Txt tone="secondary">{copy.tagline}</Txt>
         </View>
 
         <InviteWaiting language={language} />
 
-        <View className="gap-1">
-          <Text className="text-lg font-semibold text-neutral-900 dark:text-white">{copy.languageTitle}</Text>
-          <Text className="text-sm text-neutral-600 dark:text-neutral-400">{copy.languageHint}</Text>
+        <View style={styles.titleRow}>
+          <Txt style={styles.fill} variant="title3">
+            {copy.languageTitle}
+          </Txt>
+          <InfoButton body={copy.languageHint} closeLabel={okIn(language)} title={copy.languageTitle} />
         </View>
 
-        <View accessibilityRole="radiogroup" className="gap-2">
-          {signInLanguages().map((code) => {
-            const selected = code === language
-            const ownName = languageOwnName(code)
-            const englishName = languageName(code)
-            return (
-              <Pressable
-                accessibilityLabel={ownName === englishName ? ownName : `${ownName}, ${englishName}`}
-                accessibilityRole="radio"
-                accessibilityState={{ checked: selected }}
-                className={`flex-row items-center gap-3 rounded-2xl border px-4 py-3 ${
-                  selected ? 'border-sky-500 bg-sky-50 dark:bg-sky-950' : 'border-neutral-200 dark:border-neutral-800'
-                }`}
-                key={code}
-                onPress={() => onChange(code)}
-              >
-                <Ionicons
-                  color={selected ? tintColor : mutedColor}
-                  name={selected ? 'radio-button-on' : 'radio-button-off'}
-                  size={20}
-                />
-                <Text className="flex-1 text-base text-neutral-900 dark:text-white">{ownName}</Text>
-                {ownName === englishName ? null : (
-                  <Text className="text-sm text-neutral-500 dark:text-neutral-400">{englishName}</Text>
-                )}
-              </Pressable>
-            )
-          })}
-        </View>
+        <AccountUiLanguageList onSelect={onChange} selected={language} />
       </ScrollView>
-      <View className="border-t border-neutral-200 px-5 py-3 dark:border-neutral-800">
+      <View style={styles.footer}>
         <Button onPress={onNext}>{copy.next}</Button>
       </View>
     </View>
@@ -149,18 +130,14 @@ export type Submit =
 /** A friend's invite opened LUNKO before sign-in: it waits, and the chat opens after the handle (T-212). */
 function InviteWaiting({ language }: { language: string }) {
   const pending = useStore($pendingInvite)
-  const { iconColor, indicatorColor } = useTheme()
+  const palette = usePalette()
   if (!pending) return null
   return (
-    <View
-      accessibilityRole="text"
-      className="flex-row items-center gap-2 self-start rounded-full px-4 py-2"
-      style={{ backgroundColor: indicatorColor }}
-    >
-      <Ionicons color={iconColor.selected} name="mail-open-outline" size={18} />
-      <Text className="text-sm font-semibold" style={{ color: iconColor.selected }}>
+    <View accessibilityRole="text" style={[styles.invite, { backgroundColor: palette.accentTint }]}>
+      <Icon color={palette.accentText} name="envelope-open" size={18} />
+      <Txt color={palette.accentText} variant="subhead" weight={700}>
         {copyIn(INVITE_COPY, toUiLanguage(language)).waiting}
-      </Text>
+      </Txt>
     </View>
   )
 }
@@ -191,7 +168,8 @@ async function freeVariantsOf(handle: string, signal?: AbortSignal): Promise<str
 }
 
 function HandleStep({ copy, language, onBack }: { copy: OnboardingCopy; language: string; onBack(): void }) {
-  const { foregroundColor, mutedColor } = useTheme()
+  const palette = usePalette()
+  const field = { backgroundColor: palette.sunken, borderColor: palette.border }
   const [input, setInput] = useState('')
   const [displayName, setDisplayName] = useState('')
   // The answer of the live check, kept with the handle it was given for.
@@ -263,33 +241,29 @@ function HandleStep({ copy, language, onBack }: { copy: OnboardingCopy; language
   const canContinue = !problem && check.status !== 'unavailable' && check.status !== 'invalid' && !working
 
   return (
-    <View className="flex-1">
+    <View style={styles.fill}>
       <ScrollView
-        className="flex-1"
-        contentContainerClassName="gap-6 px-5 pb-6 pt-4"
+        contentContainerStyle={[styles.scroll, styles.underBack]}
         keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+        style={styles.fill}
       >
-        <Pressable
-          accessibilityLabel={copy.back}
-          accessibilityRole="button"
-          className="-ml-1 self-start p-1"
-          disabled={working}
-          hitSlop={8}
-          onPress={onBack}
-        >
-          <Ionicons color={foregroundColor} name="chevron-back" size={26} />
-        </Pressable>
-
-        <View className="gap-1">
-          <Text accessibilityRole="header" className="text-3xl font-bold text-neutral-900 dark:text-white">
-            {copy.handleTitle}
-          </Text>
-          <Text className="text-sm text-neutral-600 dark:text-neutral-400">{copy.handleHint}</Text>
+        <View style={styles.back}>
+          <IconButton accessibilityLabel={copy.back} icon="caret-left" onPress={working ? noop : onBack} />
         </View>
 
-        <View className="gap-2">
-          <View className="flex-row items-center rounded-2xl border border-neutral-300 px-4 dark:border-neutral-700">
-            <Text className="text-lg text-neutral-500 dark:text-neutral-400">@</Text>
+        <View style={styles.intro}>
+          <Txt accessibilityRole="header" variant="title1">
+            {copy.handleTitle}
+          </Txt>
+          <Txt tone="secondary" variant="subhead">
+            {copy.handleHint}
+          </Txt>
+        </View>
+
+        <Card style={styles.card}>
+          <View style={[styles.field, styles.handleField, field]}>
+            <Txt tone="tertiary">@</Txt>
             <TextInput
               accessibilityHint={copy.handleHint}
               accessibilityLabel={copy.handleLabel}
@@ -297,7 +271,6 @@ function HandleStep({ copy, language, onBack }: { copy: OnboardingCopy; language
               autoComplete="off"
               autoCorrect={false}
               autoFocus
-              className="flex-1 py-3 pl-1 text-lg text-neutral-900 dark:text-white"
               editable={!working}
               importantForAutofill="no"
               // Android keeps the person's own keyboard: a password type opens a vendor's secure
@@ -306,9 +279,11 @@ function HandleStep({ copy, language, onBack }: { copy: OnboardingCopy; language
               maxLength={32}
               onChangeText={changeHandle}
               placeholder="handle"
-              placeholderTextColor={mutedColor}
+              placeholderTextColor={palette.text3}
               returnKeyType="next"
+              selectionColor={palette.accent}
               spellCheck={false}
+              style={[styles.input, textStyle('body', 500), { color: palette.text }]}
               textContentType="none"
               value={input}
             />
@@ -320,34 +295,41 @@ function HandleStep({ copy, language, onBack }: { copy: OnboardingCopy; language
             problem={input.length === 0 ? null : problem}
             onPick={changeHandle}
           />
-        </View>
+        </Card>
 
-        <View className="gap-2">
-          <Text className="text-base font-semibold text-neutral-900 dark:text-white">{copy.displayNameTitle}</Text>
+        <Card style={styles.card}>
+          <View style={styles.titleRow}>
+            <Txt style={styles.fill} variant="bodyStrong">
+              {copy.displayNameTitle}
+            </Txt>
+            <InfoButton body={copy.displayNameHint} closeLabel={okIn(language)} title={copy.displayNameTitle} />
+          </View>
           <TextInput
             accessibilityHint={copy.displayNameHint}
             accessibilityLabel={copy.displayNameTitle}
-            className="rounded-2xl border border-neutral-300 px-4 py-3 text-lg text-neutral-900 dark:border-neutral-700 dark:text-white"
             editable={!working}
             maxLength={40}
             onChangeText={setDisplayName}
             placeholder={handle || copy.displayNameTitle}
-            placeholderTextColor={mutedColor}
+            placeholderTextColor={palette.text3}
             returnKeyType="done"
+            selectionColor={palette.accent}
+            style={[styles.field, styles.nameField, textStyle('body', 500), field, { color: palette.text }]}
             value={displayName}
           />
-          <Text className="text-sm text-neutral-600 dark:text-neutral-400">{copy.displayNameHint}</Text>
-        </View>
+        </Card>
 
-        <View className="flex-row items-center gap-2">
-          <Ionicons color={mutedColor} name="lock-closed-outline" size={16} />
-          <Text className="flex-1 text-sm text-neutral-600 dark:text-neutral-400">{copy.privacy}</Text>
+        <View style={styles.privacy}>
+          <Icon color={palette.text3} name="lock" size={16} />
+          <Txt style={styles.fill} tone="secondary" variant="subhead">
+            {copy.privacy}
+          </Txt>
         </View>
       </ScrollView>
 
-      <View className="gap-2 border-t border-neutral-200 px-5 py-3 dark:border-neutral-800">
+      <View style={styles.footer}>
         <SubmitStatus copy={copy} submit={submit} />
-        <Button isDisabled={!canContinue} onPress={() => void onContinue()}>
+        <Button disabled={!canContinue} onPress={() => void onContinue()}>
           {working ? copy.creatingKeys : copy.continue}
         </Button>
       </View>
@@ -355,12 +337,14 @@ function HandleStep({ copy, language, onBack }: { copy: OnboardingCopy; language
   )
 }
 
+function noop() {}
+
 /** What the claim's stop tells the person, above the button: no internet, try again later, or something else. */
 export function SubmitStatus({ copy, submit }: { copy: OnboardingCopy; submit: Submit }) {
   const { caution } = useStatusColors()
   if (submit.status !== 'offline' && submit.status !== 'later' && submit.status !== 'failed') return null
   return (
-    <StatusLine color={caution} icon={submit.status === 'later' ? 'time-outline' : 'alert-circle-outline'}>
+    <StatusLine color={caution} icon={submit.status === 'later' ? 'clock' : 'warning-circle'}>
       {copy[submit.status]}
     </StatusLine>
   )
@@ -379,11 +363,11 @@ export function HandleStatus({
   problem: ReturnType<typeof handleProblem>
   onPick(variant: string): void
 }) {
-  const { mutedColor } = useTheme()
+  const palette = usePalette()
   const { calm, caution } = useStatusColors()
   if (problem) {
     return (
-      <StatusLine color={caution} icon="alert-circle-outline">
+      <StatusLine color={caution} icon="warning-circle">
         {copy.problems[problem]}
       </StatusLine>
     )
@@ -391,35 +375,32 @@ export function HandleStatus({
   switch (check.status) {
     case 'checking':
       return (
-        <View className="flex-row items-center gap-2">
-          <ActivityIndicator color={mutedColor} size="small" />
-          <Text className="text-sm text-neutral-600 dark:text-neutral-400">{copy.checking}</Text>
+        <View style={styles.line}>
+          <ActivityIndicator color={palette.text3} size="small" />
+          <Txt tone="secondary" variant="subhead">
+            {copy.checking}
+          </Txt>
         </View>
       )
     case 'free':
       return (
-        <StatusLine color={calm} icon="checkmark-circle-outline">
+        <StatusLine color={calm} icon="check-circle">
           {copy.free(handle)}
         </StatusLine>
       )
     case 'unavailable':
       return (
-        <View className="gap-2">
-          <StatusLine color={caution} icon="alert-circle-outline">
+        <View style={styles.status}>
+          <StatusLine color={caution} icon="warning-circle">
             {copy.unavailable[check.reason]}
           </StatusLine>
           {check.variants.length > 0 ? (
-            <View className="flex-row flex-wrap items-center gap-2">
-              <Text className="text-sm text-neutral-600 dark:text-neutral-400">{copy.freeVariants}</Text>
+            <View style={styles.variants}>
+              <Txt tone="secondary" variant="subhead">
+                {copy.freeVariants}
+              </Txt>
               {check.variants.map((variant) => (
-                <Pressable
-                  accessibilityRole="button"
-                  className="rounded-full border border-neutral-300 px-3 py-1 dark:border-neutral-700"
-                  key={variant}
-                  onPress={() => onPick(variant)}
-                >
-                  <Text className="text-sm text-neutral-900 dark:text-white">@{variant}</Text>
-                </Pressable>
+                <Chip key={variant} label={`@${variant}`} onPress={() => onPick(variant)} />
               ))}
             </View>
           ) : null}
@@ -427,25 +408,25 @@ export function HandleStatus({
       )
     case 'invalid':
       return (
-        <StatusLine color={caution} icon="alert-circle-outline">
+        <StatusLine color={caution} icon="warning-circle">
           {check.rule ? copy.problems[check.rule] : copy.invalid}
         </StatusLine>
       )
     case 'later':
       return (
-        <StatusLine color={caution} icon="time-outline">
+        <StatusLine color={caution} icon="clock">
           {copy.later}
         </StatusLine>
       )
     case 'offline':
       return (
-        <StatusLine color={caution} icon="cloud-offline-outline">
+        <StatusLine color={caution} icon="warning-circle">
           {copy.offline}
         </StatusLine>
       )
     case 'failed':
       return (
-        <StatusLine color={caution} icon="alert-circle-outline">
+        <StatusLine color={caution} icon="warning-circle">
           {copy.failed}
         </StatusLine>
       )
@@ -455,21 +436,43 @@ export function HandleStatus({
 }
 
 /** A status with its meaning in words; the colour and the icon only repeat it. */
-function StatusLine({
-  children,
-  color,
-  icon,
-}: {
-  children: string
-  color: string
-  icon: 'alert-circle-outline' | 'checkmark-circle-outline' | 'cloud-offline-outline' | 'time-outline'
-}) {
+function StatusLine({ children, color, icon }: { children: string; color: string; icon: IconName }) {
   return (
-    <View accessibilityLiveRegion="polite" className="flex-row items-center gap-2">
-      <Ionicons color={color} name={icon} size={18} />
-      <Text className="flex-1 text-sm" style={{ color }}>
+    <View accessibilityLiveRegion="polite" style={styles.line}>
+      <Icon color={color} name={icon} size={18} />
+      <Txt color={color} style={styles.fill} variant="subhead">
         {children}
-      </Text>
+      </Txt>
     </View>
   )
 }
+
+const styles = StyleSheet.create({
+  back: { alignSelf: 'flex-start', marginLeft: -space[2] },
+  card: { gap: space[3] },
+  field: { borderRadius: radius.md, borderWidth: 1 },
+  fill: { flex: 1 },
+  footer: { gap: space[2], paddingTop: space[3] },
+  handleField: { alignItems: 'center', flexDirection: 'row', paddingLeft: space[3] },
+  input: { flex: 1, paddingLeft: space[1], paddingRight: space[3], paddingVertical: space[3] },
+  intro: { gap: space[1] },
+  invite: {
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    borderRadius: radius.pill,
+    flexDirection: 'row',
+    gap: space[2],
+    paddingHorizontal: space[4],
+    paddingVertical: space[2],
+  },
+  line: { alignItems: 'center', flexDirection: 'row', gap: space[2] },
+  nameField: { paddingHorizontal: space[3], paddingVertical: space[3] },
+  privacy: { alignItems: 'center', flexDirection: 'row', gap: space[2] },
+  screen: { paddingBottom: space[3] },
+  scroll: { gap: space[6], paddingBottom: space[4], paddingTop: space[6] },
+  status: { gap: space[2] },
+  titleRow: { alignItems: 'center', flexDirection: 'row', gap: space[2] },
+  /** The back button keeps to the top, where every other screen has it. */
+  underBack: { paddingTop: space[1] },
+  variants: { alignItems: 'center', flexDirection: 'row', flexWrap: 'wrap', gap: space[2] },
+})

@@ -49,15 +49,24 @@ jest.mock('react-native', () => {
   )
   return new Proxy(native, { get: (target, key) => (hosts.has(key) ? hosts.get(key) : Reflect.get(target, key)) })
 })
-jest.mock('@expo/vector-icons/Ionicons', () => ({ __esModule: true, default: mockHost('Icon') }))
-jest.mock('heroui-native/button', () => ({ Button: mockHost('Button') }))
+jest.mock('@/ui/icon', () => ({ Icon: mockHost('Icon') }))
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ bottom: 0, left: 0, right: 0, top: 0 }),
 }))
-// The theme, the saved account, the device key and the keyboard live in stores and native modules
-// jest cannot load; the status lines need only the theme's colours.
-jest.mock('@/features/shell/data-access/use-theme', () => ({
-  useTheme: () => ({ foregroundColor: '#111111', isDark: false, mutedColor: '#666666', tintColor: '#0066ff' }),
+// The look's saved choice, the account, the device key and the keyboard live in stores and native modules jest cannot
+// load; the palette and the tokens stay real.
+jest.mock('nanostores', () => ({ atom: (value: unknown) => ({ get: () => value, set: () => undefined }) }))
+jest.mock('react-native-mmkv', () => ({ createMMKV: () => ({ getString: () => undefined, set: () => undefined }) }))
+jest.mock('uniwind', () => ({ Uniwind: { setTheme: () => undefined } }))
+jest.mock('@/ui/sheet', () => ({ InfoButton: () => null }))
+// The press and the motion as they stand before the first touch; the animation library itself needs a phone.
+jest.mock('react-native-reanimated', () => ({
+  __esModule: true,
+  default: { createAnimatedComponent: (component: unknown) => component, View: mockHost('View') },
+  useAnimatedStyle: (style: () => object) => style(),
+  useSharedValue: (value: number) => ({ set: () => undefined, value }),
+  withSpring: (value: number) => value,
+  withTiming: (value: number) => value,
 }))
 jest.mock('@/features/account/data-access/account-store', () => ({ saveAccount: async () => undefined }))
 jest.mock('@/features/account/data-access/device-key', () => ({ loadDeviceKey: async () => null }))
@@ -159,8 +168,8 @@ describe.each(['en', 'uk'])('the handle status in %s', (language) => {
     const drawing = status(copy, { status: 'later' })
 
     expect(drawing.words).toEqual([copy.later])
-    expect(drawing.markup).toContain('name="time-outline"')
-    expect(drawing.markup).not.toContain('alert-circle')
+    expect(drawing.markup).toContain('name="clock"')
+    expect(drawing.markup).not.toContain('warning-circle')
     expectPlain(drawing)
   })
 
@@ -184,7 +193,7 @@ describe.each(['en', 'uk'])('the claim status above the button in %s', (language
     const drawing = submitted({ status: 'later' })
 
     expect(drawing.words).toEqual([copy.later])
-    expect(drawing.markup).toContain('name="time-outline"')
+    expect(drawing.markup).toContain('name="clock"')
     expectPlain(drawing)
   })
 
