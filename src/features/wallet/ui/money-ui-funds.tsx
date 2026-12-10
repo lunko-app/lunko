@@ -1,11 +1,18 @@
+import { useQuery } from '@tanstack/react-query'
 import type { Account } from '@wallet-ui/react-native-kit'
-import { useState } from 'react'
+import { useFocusEffect } from 'expo-router'
+import { useCallback, useState } from 'react'
 import { Share, StyleSheet, View } from 'react-native'
 
-import { PayUiFiatLine } from '@/features/pay/ui/pay-ui-parts'
+import { fiatEstimateQuery } from '@/features/pay/data-access/use-fiat-estimate'
+import { formatUahIn } from '@/features/pay/ui/pay-ui-parts'
 import { useGetBalance } from '@/features/wallet/data-access/use-get-balance'
+import { useHoldingPrices } from '@/features/wallet/data-access/use-token-estimate'
+import { useWalletTokens } from '@/features/wallet/data-access/use-wallet-tokens'
 import { MONEY_COPY } from '@/features/wallet/money-copy'
+import { MoneyUiHoldings, MoneyUiSources } from '@/features/wallet/ui/money-ui-holdings'
 import { formatSol, solAmount } from '@/features/wallet/util/format-sol'
+import { estimatesOf } from '@/features/wallet/util/holdings'
 import { useCopy, useUiLanguage } from '@/i18n/language'
 import { Button, LinkText } from '@/ui/button'
 import { radius, space, usePalette } from '@/ui/look'
@@ -15,8 +22,11 @@ import { Card } from '@/ui/surface'
 import { Txt } from '@/ui/text'
 import { VeilAmount } from '@/ui/veil-amount'
 
-// "My money" (P-03): the balance under the Veil until a tap (P-11 (12)), its estimate in hryvnias
-// with "as of" and the source, and the two ways to move it — receive and swap.
+// "My money" (P-03): every token the wallet holds — SOL, USDC, SKR, a bought stock (P-15) — under
+// one Veil until a tap (P-11 (12)): the tap shows every amount and its estimate in hryvnias, with
+// "as of" and the sources once; veiled, not even «≈ ₴» gives a sum away. Then the two ways to move
+// money — receive and swap. Practice money shows its SOL only. A token Edge does not price is
+// counted under the list, never named: anyone can send one.
 
 export function MoneyUiFunds({
   account,
@@ -33,7 +43,14 @@ export function MoneyUiFunds({
   const palette = usePalette()
   const balance = useGetBalance(account.address)
   const [receiving, setReceiving] = useState(false)
+  const [shown, setShown] = useState(false)
+  useFocusEffect(useCallback(() => () => setShown(false), []))
   const lamports = balance.data?.value
+  // Practice money has no price: no estimate is asked for it.
+  const sol = useQuery({ ...fiatEstimateQuery('SOL', solAmount(lamports ?? 0n)), enabled: !practice }).data ?? null
+  const tokens = useWalletTokens(account.address, !practice)
+  const holdings = tokens.data ?? []
+  const prices = useHoldingPrices(holdings, !practice)
   // A failed refresh keeps the last value: say so rather than pass it off as current.
   const stale = lamports !== undefined && balance.isError
 
@@ -48,14 +65,16 @@ export function MoneyUiFunds({
 
       {lamports !== undefined ? (
         <View style={styles.amount}>
-          <VeilAmount text={formatSol(lamports, lang)} />
+          <VeilAmount onToggle={() => setShown(!shown)} revealed={shown} text={formatSol(lamports, lang)} />
           {practice ? (
             <Txt tone="tertiary" variant="footnote">
               {copy.practiceNote}
             </Txt>
-          ) : (
-            <PayUiFiatLine amount={solAmount(lamports)} currency="SOL" />
-          )}
+          ) : shown && sol ? (
+            <Txt tabular tone="secondary" variant="subhead">
+              {formatUahIn(sol.uah, lang)}
+            </Txt>
+          ) : null}
           {stale ? (
             <Txt tone="tertiary" variant="footnote">
               {copy.balanceStale}
@@ -72,6 +91,21 @@ export function MoneyUiFunds({
       ) : (
         <View accessibilityElementsHidden style={[styles.placeholder, { backgroundColor: palette.sunken }]} />
       )}
+
+      {shown && !practice ? (
+        <>
+          <MoneyUiHoldings holdings={holdings} prices={prices} />
+          {tokens.isError && !tokens.data ? (
+            <View style={styles.amount}>
+              <Txt tone="secondary" variant="footnote">
+                {copy.balanceFailed}
+              </Txt>
+              <LinkText onPress={() => void tokens.refetch()}>{copy.tryAgain}</LinkText>
+            </View>
+          ) : null}
+          <MoneyUiSources estimates={[sol, ...estimatesOf(prices)]} />
+        </>
+      ) : null}
 
       <View style={styles.actions}>
         <Button

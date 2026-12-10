@@ -749,6 +749,8 @@ export const vi: Catalog = {
     balanceStale: 'Số dư được biết gần nhất.',
     balanceFailed: 'Không tải được số dư. Hãy kiểm tra internet, rồi thử lại.',
     tryAgain: 'Thử lại',
+    unpricedInfo: 'Bất kỳ ai cũng có thể gửi chúng. LUNKO không hiển thị tên của chúng.',
+    unpricedMore: (count) => `Còn ${count} token chưa có giá`,
     receiveTitle: 'Nhận tiền',
     receiveBody: 'Chia sẻ địa chỉ này với bất kỳ ai trả tiền cho bạn. Tiền sẽ vào ví của bạn.',
     solanaOnly: 'Chỉ mạng Solana. Tiền chuyển qua mạng khác sẽ không đến được địa chỉ này.',

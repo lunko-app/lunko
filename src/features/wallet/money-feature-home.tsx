@@ -85,6 +85,9 @@ export function MoneyFeatureHome() {
         queryClient.invalidateQueries({ queryKey: ['get-balance'] }),
         queryClient.invalidateQueries({ queryKey: ['market-weather'] }),
         queryClient.invalidateQueries({ queryKey: ['fiat-estimate'] }),
+        queryClient.invalidateQueries({ queryKey: ['wallet-tokens'] }),
+        queryClient.invalidateQueries({ queryKey: ['token-price'] }),
+        queryClient.invalidateQueries({ queryKey: ['uah-per-usd'] }),
       ])
     } finally {
       setRefreshing(false)

@@ -766,6 +766,8 @@ export const tr: Catalog = {
     swap: 'Takas et',
     title: 'Para',
     tryAgain: 'Tekrar dene',
+    unpricedInfo: 'Bunları herkes gönderebilir. LUNKO adlarını göstermez.',
+    unpricedMore: (count) => `Fiyatı olmayan ${count} token daha`,
     wallet: 'Cüzdan',
     walletInfo: 'Size gönderilen para bu adrese gelir.',
   },

@@ -767,6 +767,9 @@ export const lv: Catalog = {
     swap: 'Apmainīt',
     title: 'Nauda',
     tryAgain: 'Mēģināt vēlreiz',
+    unpricedInfo: 'Tos var atsūtīt jebkurš. LUNKO nerāda to nosaukumus.',
+    unpricedMore: (count) =>
+      `Vēl ${count} ${plural('lv', count, { one: 'žetons', other: 'žetoni', zero: 'žetonu' })} bez cenas`,
     wallet: 'Maks',
     walletInfo: 'Uz šo adresi nonāk nauda, ko tev sūta.',
   },

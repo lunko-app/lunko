@@ -790,6 +790,8 @@ export const de: Catalog = {
     swap: 'Tauschen',
     title: 'Geld',
     tryAgain: 'Erneut versuchen',
+    unpricedInfo: 'Jeder kann sie schicken. LUNKO zeigt ihre Namen nicht.',
+    unpricedMore: (count) => `Noch ${count} Token ohne Preis`,
     wallet: 'Wallet',
     walletInfo: 'Geld, das dir gesendet wird, kommt an dieser Adresse an.',
   },

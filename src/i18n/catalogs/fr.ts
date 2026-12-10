@@ -784,6 +784,8 @@ export const fr: Catalog = {
     swap: 'Échanger',
     title: 'Argent',
     tryAgain: 'Réessayer',
+    unpricedInfo: 'N’importe qui peut les envoyer. LUNKO n’affiche pas leurs noms.',
+    unpricedMore: (count) => `Encore ${count} ${plural('fr', count, { one: 'jeton', other: 'jetons' })} sans prix`,
     wallet: 'Portefeuille',
     walletInfo: 'L’argent qu’on vous envoie arrive à cette adresse.',
   },

@@ -786,6 +786,9 @@ export const lt: Catalog = {
     swap: 'Keisti',
     title: 'Pinigai',
     tryAgain: 'Bandyti dar kartą',
+    unpricedInfo: 'Juos gali atsiųsti bet kas. LUNKO nerodo jų pavadinimų.',
+    unpricedMore: (count) =>
+      `Dar ${count} ${plural('lt', count, { few: 'žetonai', many: 'žetono', one: 'žetonas', other: 'žetonų' })} be kainos`,
     wallet: 'Piniginė',
     walletInfo: 'Tau siunčiami pinigai ateina šiuo adresu.',
   },

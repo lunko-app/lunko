@@ -770,6 +770,9 @@ export const pl: Catalog = {
     swap: 'Wymień',
     title: 'Pieniądze',
     tryAgain: 'Spróbuj ponownie',
+    unpricedInfo: 'Może je przysłać każdy. LUNKO nie pokazuje ich nazw.',
+    unpricedMore: (count) =>
+      `Jeszcze ${count} ${plural('pl', count, { few: 'tokeny', many: 'tokenów', one: 'token', other: 'tokena' })} bez ceny`,
     wallet: 'Portfel',
     walletInfo: 'Pieniądze wysłane do ciebie trafiają na ten adres.',
   },

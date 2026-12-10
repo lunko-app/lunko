@@ -1,4 +1,5 @@
 import type { SourceLanguage } from '@/i18n/language'
+import { plural } from '@/i18n/plural'
 
 // The words of the Money tab (P-03, P-15). Money and network lines come from the claims register:
 // non-custody (CLAIMS §6) and "Solana network only" for an address (CLAIMS §7).
@@ -58,6 +59,9 @@ export interface MoneyCopy {
   balanceStale: string
   balanceFailed: string
   tryAgain: string
+  /** Tokens Edge does not price: counted under the list, never named (anyone can send one). */
+  unpricedMore: (count: number) => string
+  unpricedInfo: string
   receiveQr: string
   receiveTitle: string
   receiveBody: string
@@ -149,6 +153,8 @@ const EN: MoneyCopy = {
   swap: 'Swap',
   title: 'Money',
   tryAgain: 'Try again',
+  unpricedInfo: 'Anyone can send them. LUNKO doesn’t show their names.',
+  unpricedMore: (count) => `${count} more ${plural('en', count, { one: 'token', other: 'tokens' })} without a price`,
   wallet: 'Wallet',
   walletInfo: 'Money sent to you arrives at this address.',
 }
@@ -224,6 +230,9 @@ const UK: MoneyCopy = {
   swap: 'Обміняти',
   title: 'Гроші',
   tryAgain: 'Спробувати ще',
+  unpricedInfo: 'Їх може надіслати будь-хто. LUNKO не показує їхніх назв.',
+  unpricedMore: (count) =>
+    `Ще ${count} ${plural('uk', count, { few: 'токени', many: 'токенів', one: 'токен', other: 'токена' })} без ціни`,
   wallet: 'Гаманець',
   walletInfo: 'Гроші, які тобі надсилають, приходять на цю адресу.',
 }

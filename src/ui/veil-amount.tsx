@@ -38,17 +38,24 @@ const GLIDE = LinearTransition.springify()
 
 export function VeilAmount({
   color,
+  onToggle,
+  revealed: shared,
   text,
   variant = 'amount',
 }: {
   color?: string
+  /** With `revealed`: a card shares one Veil, so one tap shows or veils every amount in it. */
+  onToggle?: () => void
+  /** Set by the card that shares its Veil; the card veils itself again when it loses focus. */
+  revealed?: boolean
   /** The real amount, already formatted ("2,9262 SOL"). */
   text: string
   variant?: TextVariant
 }) {
   const palette = usePalette()
   const copy = useCopy(KIT_COPY)
-  const [revealed, setRevealed] = useState(false)
+  const [own, setOwn] = useState(false)
+  const revealed = shared ?? own
   // Shown, a shorter amount keeps the veil's width until the veil has cleared; then the line closes up.
   const [hold, setHold] = useState(false)
   const [veilWidth, setVeilWidth] = useState(0)
@@ -56,7 +63,7 @@ export function VeilAmount({
 
   useFocusEffect(
     useCallback(() => {
-      return () => setRevealed(false)
+      return () => setOwn(false)
     }, []),
   )
   useEffect(() => {
@@ -83,7 +90,8 @@ export function VeilAmount({
       hitSlop={8}
       onPress={() => {
         setHold(!revealed)
-        setRevealed(!revealed)
+        if (onToggle) onToggle()
+        else setOwn(!revealed)
       }}
       style={styles.wrap}
     >

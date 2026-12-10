@@ -752,6 +752,8 @@ export const id: Catalog = {
     balanceStale: 'Saldo terakhir yang diketahui.',
     balanceFailed: 'Saldo tidak termuat. Periksa internet, lalu coba lagi.',
     tryAgain: 'Coba lagi',
+    unpricedInfo: 'Siapa pun bisa mengirimkannya. LUNKO tidak menampilkan namanya.',
+    unpricedMore: (count) => `${count} token lagi tanpa harga`,
     receiveTitle: 'Terima uang',
     receiveBody: 'Bagikan alamat ini kepada siapa pun yang membayar Anda. Uangnya masuk ke dompet Anda.',
     solanaOnly: 'Hanya jaringan Solana. Dana yang dikirim lewat jaringan lain tidak akan sampai ke alamat ini.',

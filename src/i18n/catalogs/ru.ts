@@ -775,6 +775,9 @@ export const ru: Catalog = {
     swap: 'Обменять',
     title: 'Деньги',
     tryAgain: 'Попробовать ещё',
+    unpricedInfo: 'Их может прислать кто угодно. LUNKO не показывает их названий.',
+    unpricedMore: (count) =>
+      `Ещё ${count} ${plural('ru', count, { few: 'токена', many: 'токенов', one: 'токен', other: 'токена' })} без цены`,
     wallet: 'Кошелёк',
     walletInfo: 'Деньги, которые тебе отправляют, приходят на этот адрес.',
   },

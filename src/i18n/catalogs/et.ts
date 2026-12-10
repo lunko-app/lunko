@@ -772,6 +772,8 @@ export const et: Catalog = {
     swap: 'Vaheta',
     title: 'Raha',
     tryAgain: 'Proovi uuesti',
+    unpricedInfo: 'Neid võib saata igaüks. LUNKO ei näita nende nimesid.',
+    unpricedMore: (count) => `Veel ${count} ${plural('et', count, { one: 'token', other: 'tokenit' })} ilma hinnata`,
     wallet: 'Rahakott',
     walletInfo: 'Raha, mida sulle saadetakse, tuleb sellele aadressile.',
   },

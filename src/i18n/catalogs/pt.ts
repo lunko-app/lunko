@@ -773,6 +773,8 @@ export const pt: Catalog = {
     swap: 'Trocar',
     title: 'Dinheiro',
     tryAgain: 'Tentar de novo',
+    unpricedInfo: 'Qualquer pessoa pode enviá-los. O LUNKO não mostra os nomes deles.',
+    unpricedMore: (count) => `Mais ${count} ${plural('pt', count, { one: 'token', other: 'tokens' })} sem preço`,
     wallet: 'Carteira',
     walletInfo: 'O dinheiro enviado para você chega neste endereço.',
   },
