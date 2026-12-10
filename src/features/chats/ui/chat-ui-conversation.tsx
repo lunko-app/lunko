@@ -14,7 +14,7 @@ import { ChatUiTextBubble } from '@/features/chats/ui/chat-ui-text-bubble'
 import { ChatUiWalletAsk, ChatUiWalletShared } from '@/features/chats/ui/chat-ui-wallet-share'
 import { assetLink, paidLink, parseChatLink, walletAskLink, walletLink } from '@/features/chats/util/chat-links'
 import { isBotHello } from '@/features/chats/util/bot-hello'
-import { readName } from '@/features/chats/util/display-name'
+import { moneyName, readName } from '@/features/chats/util/display-name'
 import { readHello } from '@/features/chats/util/invite'
 import { setFeature, useFeatures } from '@/features/my-lunko/data-access/features-store'
 import { sendDrafts } from '@/features/pay/data-access/pending-payments'
@@ -237,6 +237,7 @@ export function ChatUiConversation({
             onPaidRequest={(signature, payRequest) =>
               send(paidLink(signature, payRequest.cluster, payRequest.requestId))
             }
+            moneyName={moneyName(peerHandle, peerName)}
             peerName={peerName}
             receipts={receipts}
             recipientName={recipientName}
@@ -393,6 +394,7 @@ function RequestNotice() {
 function ChatMessage({
   fromBot,
   lastShareAt,
+  moneyName: sayName,
   onOpenSend,
   onPaid,
   onPaidRequest,
@@ -405,6 +407,8 @@ function ChatMessage({
 }: {
   fromBot: boolean
   lastShareAt: number | undefined
+  /** The @name money cards put inside their sentences (`moneyName`, T-216). */
+  moneyName: string
   /** Unset where this chat cannot send money: the shared address is then only shown. */
   onOpenSend: (() => void) | undefined
   onShare: (address: string) => Promise<void>
@@ -444,13 +448,13 @@ function ChatMessage({
       <ChatUiWalletAsk
         fromMe={text.fromMe}
         onShare={onShare}
-        peerName={peerName}
+        peerName={sayName}
         shared={lastShareAt !== undefined && lastShareAt >= text.sentAt.getTime()}
       />
     )
   }
   if (link?.kind === 'wallet' && !fromBot) {
-    return <ChatUiWalletShared address={link.address} fromMe={text.fromMe} onSend={onOpenSend} peerName={peerName} />
+    return <ChatUiWalletShared address={link.address} fromMe={text.fromMe} onSend={onOpenSend} peerName={sayName} />
   }
   if (link?.kind === 'verified-request' && !text.fromMe) {
     const paid = receipts.find((receipt) => receipt.requestId === link.request.requestId)
@@ -470,7 +474,7 @@ function ChatMessage({
     return (
       <ChatUiPaymentRequest
         amountSol={link.amountSol}
-        fromName={peerName}
+        fromName={sayName}
         lamports={link.lamports}
         onPaid={onPaid}
         paidSignature={paid?.signature}

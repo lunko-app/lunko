@@ -4,6 +4,7 @@ import { withClaim, withCheck } from '@/features/chats/util/contacts'
 import {
   cleanName,
   MIA_NAME,
+  moneyName,
   nameLink,
   nameToShare,
   passesForUs,
@@ -127,6 +128,19 @@ describe('a chat shows the name only beside a confirmed @name', () => {
   it('keeps the name through a new claim for the same chat', () => {
     const named = withName(withClaim(undefined, INBOX, 'olena'), INBOX, 'Olena', 1)
     expect(withClaim(named, INBOX, 'olena_k').name).toBe('Olena')
+  })
+})
+
+describe('money cards in a chat keep the @name inside their sentences', () => {
+  it('uses the confirmed @name, never the name a sentence would have to decline', () => {
+    const contact = withName({ handle: 'olena_k', inboxId: INBOX }, INBOX, 'Олена', 1)
+    const view = peerView(INBOX, contact, NEW, BOTS)
+    expect(view.title).toBe('Олена')
+    expect(moneyName(contact.handle, view.title)).toBe('@olena_k')
+  })
+
+  it('falls back to the chat title while the @name is not confirmed', () => {
+    expect(moneyName(undefined, NEW)).toBe(NEW)
   })
 })
 

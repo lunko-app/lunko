@@ -209,6 +209,16 @@ export function peerView(
     : { avatar: handle, bot: false, checked: true, seed: handle, title: `@${handle}` }
 }
 
+/**
+ * The name a money card in a chat puts inside its sentence ("Wallet address from …", "Share your
+ * address with …"): the confirmed @name, as before names came. A name the person chose would need a
+ * grammatical case in many languages ("від Олени", "z Oleną"); the @name never does, and money is
+ * where the @name matters (C-135). Without a confirmed @name, the chat's own title.
+ */
+export function moneyName(peerHandle: string | undefined, peerName: string): string {
+  return peerHandle ? `@${peerHandle}` : peerName
+}
+
 /** How friends see me: my name, or my @name when I have none (the Menu card, the question before a chat). */
 export function selfView(profile: { displayName: string; handle: string }): { title: string; handleLine?: string } {
   const name = ownName(profile.displayName, profile.handle)
