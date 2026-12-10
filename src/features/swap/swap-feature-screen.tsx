@@ -751,10 +751,12 @@ function Facts({
     { label: copy.factFee, value: fee },
   ]
   if (simulated?.ok && simulated.newAccountFee > 0n) {
+    // The info names the same figure as the row: the network's, never one written into the copy.
+    const newAccount = formatSolExact(simulated.newAccountFee, lang)
     rows.push({
-      info: { body: copy.newAccountInfo, title: copy.factNewAccount },
+      info: { body: copy.newAccountInfo(newAccount), title: copy.factNewAccount },
       label: copy.factNewAccount,
-      value: formatSolExact(simulated.newAccountFee, lang),
+      value: newAccount,
     })
   }
   // The route is shown before signing (CLAIMS section 8) under the network's info, not as a sixth row.

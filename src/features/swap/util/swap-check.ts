@@ -13,14 +13,15 @@ import { SOL_MINT } from '@/features/swap/util/swap-sides'
 export const SOL_SLACK = 1_000n
 
 /**
- * The most one new token account of the wallet may cost. Opening one takes about 0.002 SOL, a little
- * more with token extensions; anything above 0.01 SOL is not that fee.
+ * The most one new token account of the wallet may cost. Opening one takes the network's rent for
+ * its size (165 bytes: 754,475 lamports on mainnet in December 2026, 2,039,280 before the rent cut),
+ * a little more with token extensions; anything above 0.01 SOL is not that fee.
  */
 export const NEW_ACCOUNT_FEE_CAP = 10_000_000n
 
 /**
  * The most all new token accounts of one swap may cost together. A route through a middle token opens
- * two or three at about 0.002 SOL each; many accounts each just under the cap for one would otherwise
+ * two or three at that rent each; many accounts each just under the cap for one would otherwise
  * show SOL parked in them as the fee for opening them.
  */
 export const NEW_ACCOUNTS_FEE_CAP = 20_000_000n

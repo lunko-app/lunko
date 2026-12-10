@@ -129,7 +129,11 @@ function bytesOf(data: readonly [string, string] | null | undefined): ReadonlyUi
   return getBase64Encoder().encode(data ? data[0] : '')
 }
 
+// The network cannot take the fee from the wallet: it holds no SOL (or never held any).
+const NO_FEE_PAYER: ReadonlySet<unknown> = new Set(['InvalidAccountForFee', 'AccountNotFound'])
+
 function shortOfFunds(error: unknown, logs: readonly string[] | null): boolean {
+  if (NO_FEE_PAYER.has(error)) return true
   const text = JSON.stringify(error, (_, part: unknown) => (typeof part === 'bigint' ? part.toString() : part)) ?? ''
   return /InsufficientFunds/.test(text) || (logs ?? []).some((line) => /insufficient (funds|lamports)/i.test(line))
 }

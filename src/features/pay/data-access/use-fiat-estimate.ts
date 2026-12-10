@@ -11,7 +11,7 @@ import type { PayCurrency } from '@/features/pay/util/pay-request'
 
 // «≈ ₴» beside a request or a receipt: computed when the person looks, from Lunko Edge, never
 // stored in a message or a receipt (A-10). Assets are CoinGecko coin ids, never tickers.
-const COIN_IDS: Partial<Record<PayCurrency, string>> = { SOL: 'solana', USDC: 'usd-coin' }
+const COIN_IDS: Partial<Record<PayCurrency, string>> = { SKR: 'seeker', SOL: 'solana', USDC: 'usd-coin' }
 
 export interface FiatEstimate {
   /** The amount in hryvnias, approximate. */
@@ -34,13 +34,18 @@ export function formatUah(value: number): string {
   return `≈ ₴${fraction ? `${grouped}.${fraction}` : grouped}`
 }
 
-export function useFiatEstimate(currency: PayCurrency, amount: string) {
+/** The query behind «≈ ₴»: the asset's price by its CoinGecko id, from Lunko Edge. */
+export function fiatEstimateQuery(currency: PayCurrency, amount: string) {
   const coinId = COIN_IDS[currency]
-  return useQuery({
+  return {
     enabled: coinId !== undefined,
     queryFn: () => getEdge(`/market/price?ids=${coinId}&vs=uah`),
     queryKey: ['fiat-estimate', coinId],
-    select: (answer) => fiatEstimateFrom(answer, coinId as string, Number(amount)),
+    select: (answer: EdgeAnswer) => fiatEstimateFrom(answer, coinId as string, Number(amount)),
     staleTime: 60_000,
-  })
+  }
+}
+
+export function useFiatEstimate(currency: PayCurrency, amount: string) {
+  return useQuery(fiatEstimateQuery(currency, amount))
 }

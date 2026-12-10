@@ -20,7 +20,7 @@ export function DevSecretTaps({ children }: PropsWithChildren) {
     if (!result.done) return
     const on = !$developerMode.get()
     setDeveloperMode(on)
-    // Leaving developer mode puts the app back the way people see it, on practice money.
+    // Leaving developer mode puts the app back the way people see it, on real money.
     if (!on) resetClusters()
     toast.show({ label: on ? 'Developer mode is on' : 'Developer mode is off', placement: 'bottom' })
   }

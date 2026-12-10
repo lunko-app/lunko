@@ -17,8 +17,8 @@ import { ShellUiThemeStatusBar } from '@/features/shell/ui/shell-ui-theme-status
 const identity: AppIdentity = { icon: 'brand/lunko-apple-touch-icon-180.png', name: 'LUNKO', uri: IDENTITY_URI }
 const queryClient = new QueryClient()
 const clusterConfig = createClusterProps()
-// Outside developer mode the app always runs on its default network, practice money: a network chosen
-// in developer mode does not stay behind once it is turned off (B-09).
+// Outside developer mode the app always runs on its default network, real money (H-04): a network
+// chosen in developer mode does not stay behind once it is turned off (B-09).
 if (!$developerMode.get()) clusterConfig.store.resetClusters()
 
 export function AppProviders({ children }: { children: ReactNode }) {

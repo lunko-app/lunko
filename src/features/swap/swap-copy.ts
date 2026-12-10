@@ -27,7 +27,8 @@ export interface SwapCopy {
   feeLater: string
   feeChecking: string
   factNewAccount: string
-  newAccountInfo: string
+  /** The amount is the network's, from the simulation of this swap: the copy never names a figure. */
+  newAccountInfo: (amount: string) => string
   factNetwork: string
   factRoute: string
   publicLine: string
@@ -108,8 +109,8 @@ const EN: SwapCopy = {
   mismatch:
     'The transaction does not match the terms shown, so the wallet was not opened. Try later or choose another asset.',
   myFunds: 'My money',
-  newAccountInfo:
-    'Your first purchase of a token opens an account for it on the network — the network takes about 0.002 SOL for it, once.',
+  newAccountInfo: (amount) =>
+    `Your first purchase of a token opens an account for it on the network — the network takes ${amount} for it, once.`,
   notEnough: 'Not enough funds for this amount.',
   notEnoughFee: 'Not enough funds for this swap together with the network fee.',
   noRoute: 'There is no swap route for this pair right now. Try another amount or asset.',
@@ -182,8 +183,8 @@ const UK: SwapCopy = {
   mismatch:
     'Транзакція не збігається з показаними умовами, тож гаманець не відкрито. Спробуй пізніше або обери інший актив.',
   myFunds: 'Мої кошти',
-  newAccountInfo:
-    'Перша покупка токена відкриває для нього рахунок у мережі — мережа бере за це ≈ 0,002 SOL, один раз.',
+  newAccountInfo: (amount) =>
+    `Перша покупка токена відкриває для нього рахунок у мережі — мережа бере за це ${amount}, один раз.`,
   notEnough: 'Недостатньо коштів для цієї суми.',
   notEnoughFee: 'Не вистачає коштів на цей обмін разом із комісією мережі.',
   noRoute: 'Для цієї пари зараз немає маршруту обміну. Спробуй іншу суму чи актив.',

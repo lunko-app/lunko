@@ -272,6 +272,24 @@ describe('checkSwapOrder', () => {
     })
   })
 
+  it('says the wallet lacks SOL when the network cannot take the fee from it', async () => {
+    // A wallet with no SOL: mainnet answers InvalidAccountForFee (seen live), or AccountNotFound for a
+    // wallet that never held any. "Try another amount" would be the wrong advice for both.
+    for (const err of ['InvalidAccountForFee', 'AccountNotFound']) {
+      const empty = fakeClient({ err })
+      await expect(checkSwapOrder(empty.client, order(), address(WALLET))).resolves.toEqual({
+        ok: false,
+        problem: 'notEnough',
+      })
+    }
+    // A program the route needs is missing: the network refuses, the wallet is not short.
+    const noProgram = fakeClient({ err: 'ProgramAccountNotFound' })
+    await expect(checkSwapOrder(noProgram.client, order(), address(WALLET))).resolves.toEqual({
+      ok: false,
+      problem: 'wouldFail',
+    })
+  })
+
   it('does not pass what it cannot read', async () => {
     const missing = fakeClient({ ...honest(), dropTokenBalances: true })
     await expect(checkSwapOrder(missing.client, order(), address(WALLET))).resolves.toEqual({
