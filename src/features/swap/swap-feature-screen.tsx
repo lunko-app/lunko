@@ -164,11 +164,15 @@ export function SwapFeatureScreen() {
   const to = useSwapToken(toMint).data ?? null
   const balance = useSwapBalance(account?.address, fromMint)
   // The «≈» lines are in the person's currency (C-139). In dollars a stablecoin's line would repeat its
-  // amount, so its price is not asked for; in any other currency it is.
+  // amount, so it has none, not even from a price kept since the person counted in another currency.
   const currency = useCurrency()
   const rate = useUsdRate(currency)
-  const fromUsd = useSwapUsdPrice(fromMint, currency !== 'usd' || !isDollarStable(fromMint)).data ?? null
-  const toUsd = useSwapUsdPrice(toMint, currency !== 'usd' || !isDollarStable(toMint)).data ?? null
+  const fromPriced = currency !== 'usd' || !isDollarStable(fromMint)
+  const toPriced = currency !== 'usd' || !isDollarStable(toMint)
+  const fromPrice = useSwapUsdPrice(fromMint, fromPriced).data ?? null
+  const toPrice = useSwapUsdPrice(toMint, toPriced).data ?? null
+  const fromUsd = fromPriced ? fromPrice : null
+  const toUsd = toPriced ? toPrice : null
   const units = from ? toUnits(amountText, from.decimals) : null
   const settledUnits = useSettled(units, QUOTE_DELAY)
   const busy = stage !== 'idle' && stage !== 'done' && stage !== 'closed'

@@ -197,6 +197,9 @@ describe('every «≈» takes the chosen currency', () => {
     })
     const screen = source('features/swap/swap-feature-screen.tsx')
     expect(screen).toContain('const rate = useUsdRate(currency)')
+    // In dollars a stablecoin's line would repeat its amount: none, even from a price kept from another currency.
+    expect(screen).toContain('const toUsd = toPriced ? toPrice : null')
+    expect(screen).toContain("const toPriced = currency !== 'usd' || !isDollarStable(toMint)")
     expect(screen).toContain('fiat={fiatLine(units, from?.decimals, fromUsd, rate, currency)}')
     expect(screen).toContain('<GetFiat amount={fiatLine(order.outAmount, to.decimals, toUsd, rate, currency)} />')
     expect(source('features/swap/ui/swap-ui-shares.tsx')).toContain('approxFiat(amount.value, amount.currency, lang)')
