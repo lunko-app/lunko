@@ -16,6 +16,7 @@ import {
   type ScanMark,
   scannedJustNow,
 } from '@/features/chats/util/invite'
+import { forgetTranslations } from '@/features/chats/util/translation-cache'
 import { openSharedMessaging } from '@/features/messaging/data-access/shared-messaging'
 import { formatError } from '@/features/wallet/util/format-error'
 
@@ -263,7 +264,7 @@ export async function unblockPerson(peerInboxId: string): Promise<void> {
   await Promise.all([refreshChats(), refreshBlocked()])
 }
 
-/** Account deletion: the contacts and invite codes this phone keeps go, and the lists start empty. */
+/** Account deletion: the contacts, invite codes and translations this phone keeps go, and the lists start empty. */
 export async function forgetChatsOnDevice(): Promise<void> {
   await SecureStore.deleteItemAsync(CONTACTS_KEY)
   await SecureStore.deleteItemAsync(CODES_KEY)
@@ -273,4 +274,5 @@ export async function forgetChatsOnDevice(): Promise<void> {
   $contacts.set({})
   $chatList.set({ status: 'loading' })
   $blocked.set({ status: 'loading' })
+  forgetTranslations()
 }

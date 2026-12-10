@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { AppState } from 'react-native'
 
 import type { MessagingSession, MessagingText } from '@/adapters/messaging/xmtp'
+import { forgetTranslations } from '@/features/chats/util/translation-cache'
 import { openSharedMessaging, subscribeMessaging } from '@/features/messaging/data-access/shared-messaging'
 import { formatError } from '@/features/wallet/util/format-error'
 
@@ -145,6 +146,7 @@ export function useConversation(peerInboxId: string) {
     const until = texts.reduce((latest, text) => Math.max(latest, text.sentAt.getTime()), 0)
     await SecureStore.setItemAsync(clearedKey(peerInboxId), String(until))
     setClearedUntil(until)
+    forgetTranslations()
   }, [peerInboxId, texts])
 
   const shown = clearedUntil === null ? [] : texts.filter((text) => text.sentAt.getTime() > clearedUntil)

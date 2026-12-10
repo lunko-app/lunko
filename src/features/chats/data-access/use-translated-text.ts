@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import { onDeviceTranslation } from '@/adapters/translate/on-device'
 import { EDGE_URL } from '@/core/config'
 import { useReaderLanguage } from '@/features/account/data-access/account-store'
+import { rememberedTranslation, translateOnce } from '@/features/chats/util/translation-cache'
 import { hasWordsToTranslate, translateKeeping } from '@/features/chats/util/translation-pieces'
 import { formatError } from '@/features/wallet/util/format-error'
 
@@ -94,6 +95,9 @@ export function useTranslatedText(text: string, enabled: boolean): { translation
     let cancelled = false
     void (async () => {
       try {
+        // Translated earlier in this run of the app (memory only): shown at once, no translator call.
+        const known = rememberedTranslation(text, readerLanguage)
+        if (known) return setTranslation({ ...known, status: 'translated' })
         if (!onDeviceTranslation.isInBuild() || !onDeviceTranslation.isAvailable()) {
           return setTranslation({
             reason: 'On-device translation is not available on this phone',
@@ -120,9 +124,12 @@ export function useTranslatedText(text: string, enabled: boolean): { translation
         }
         setTranslation({ source, status: 'translating' })
         // Tickers, amounts, names, links and emoji come back exactly as they were («1 SOL», never «1 соль»).
-        const done = await translateKeeping(text, readerLanguage, (words) =>
-          onDeviceTranslation.translate(words, source, readerLanguage),
-        )
+        const done = await translateOnce(text, readerLanguage, async () => ({
+          ...(await translateKeeping(text, readerLanguage, (words) =>
+            onDeviceTranslation.translate(words, source, readerLanguage),
+          )),
+          source,
+        }))
         // Time only: nothing about the message goes to the device log.
         console.info(`[translate] on device in ${done.ms} ms`)
         if (!cancelled) setTranslation({ ms: done.ms, source, status: 'translated', text: done.text })
