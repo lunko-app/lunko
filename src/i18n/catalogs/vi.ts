@@ -466,11 +466,9 @@ export const vi: Catalog = {
       sendingReceipt: 'Đã xác nhận. Đang gửi biên nhận…',
     },
     paid: 'Đã thanh toán · biên nhận nằm trong cuộc trò chuyện',
-    wrongNetworkPractice:
-      'Yêu cầu này dùng tiền luyện tập, còn ứng dụng đang đặt ở tiền thật. Để thanh toán, hãy bật tiền luyện tập.',
-    wrongNetworkReal:
-      'Yêu cầu này dùng tiền thật, còn ứng dụng đang đặt ở tiền luyện tập. Để thanh toán, hãy chuyển sang tiền thật.',
-    practiceOnly: 'Yêu cầu này dùng tiền luyện tập. Để thanh toán, hãy bật tiền luyện tập.',
+    wrongNetworkPractice: 'Yêu cầu này dùng tiền luyện tập.',
+    wrongNetworkReal: 'Yêu cầu này dùng tiền thật.',
+    practiceOnly: 'Yêu cầu này dùng tiền luyện tập.',
     simulationFailed: 'Mạng cho biết khoản thanh toán này hiện sẽ không thành công. Hãy thử lại sau một phút.',
     quoteFailed: 'Ứng dụng không chuẩn bị được khoản thanh toán. Hãy kiểm tra internet, rồi thử lại.',
     notAccepted: 'Mạng không chấp nhận khoản thanh toán này.',
@@ -492,7 +490,7 @@ export const vi: Catalog = {
     readingReceipt: 'Đang đọc khoản thanh toán từ mạng…',
     receiptFailed: 'Không tải được biên nhận. Hãy kiểm tra internet, rồi thử lại.',
     notLunko: 'Đây không phải khoản thanh toán LUNKO, nên không có biên nhận để hiển thị.',
-    switchToPractice: 'Để đọc biên nhận này, hãy bật tiền luyện tập.',
+    switchToPractice: 'Biên nhận này dùng tiền luyện tập.',
     connectClosed: 'Ví đã đóng trước khi kết nối. Hãy thử lại khi bạn sẵn sàng.',
     connectTimedOut: 'Ví không phản hồi kịp. Hãy thử lại.',
     connectFailed: 'Ví chưa kết nối được. Hãy mở ứng dụng ví, rồi thử lại.',
@@ -607,7 +605,7 @@ export const vi: Catalog = {
     buy: (symbol) => `Mua ${symbol}`,
     sell: (symbol) => `Bán ${symbol}`,
     swap: 'Hoán đổi',
-    practice: 'Chỉ có thể hoán đổi bằng tiền thật. Tiền luyện tập đang bật.',
+    practice: 'Chỉ có thể hoán đổi bằng tiền thật.',
     stockSteps:
       'Mua cổ phiếu token hóa gồm hai bước: đặt lệnh trước, rồi thực hiện lệnh. Không thể hủy giao dịch mua này.',
     stageQuoting: 'Đang chuẩn bị hoán đổi…',

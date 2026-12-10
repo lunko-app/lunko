@@ -157,7 +157,7 @@ const EN: PayCopy = {
   pay: (amount) => `Pay ${amount}`,
   paymentRequest: 'Payment request',
   practice: 'Practice money · no real value',
-  practiceOnly: 'This request is in practice money. Turn on Practice money to pay it.',
+  practiceOnly: 'This request is in practice money.',
   practiceShort: 'Practice money',
   problems: {
     checkInternet: ' Check the internet connection.',
@@ -193,7 +193,7 @@ const EN: PayCopy = {
     sendingReceipt: 'Confirmed. Sending the receipt…',
     signing: 'Approve in your wallet within a minute…',
   },
-  switchToPractice: 'Turn on Practice money to read this receipt.',
+  switchToPractice: 'This receipt is in practice money.',
   to: 'To',
   toName: (name) => `To ${name}`,
   token: 'Token',
@@ -203,10 +203,8 @@ const EN: PayCopy = {
   viewInExplorer: 'View in Solana Explorer',
   walletShows: 'Your wallet shows the payment for you to approve.',
   noUndo: "Once you approve, it can't be canceled.",
-  wrongNetworkPractice:
-    'This request is in practice money, and the app is set to real money. Turn on Practice money to pay it.',
-  wrongNetworkReal:
-    'This request is in real money, and the app is set to practice money. Switch to real money to pay it.',
+  wrongNetworkPractice: 'This request is in practice money.',
+  wrongNetworkReal: 'This request is in real money.',
   you: 'You',
   yourAddress: 'Your address',
   send: {
@@ -265,7 +263,7 @@ const UK: PayCopy = {
   pay: (amount) => `Оплатити ${amount}`,
   paymentRequest: 'Запит на оплату',
   practice: 'Тренувальні гроші · без справжньої вартості',
-  practiceOnly: 'Цей запит у Тренувальних грошах. Щоб оплатити, увімкни Тренувальні гроші.',
+  practiceOnly: 'Цей запит — у Тренувальних грошах.',
   practiceShort: 'Тренувальні гроші',
   problems: {
     checkInternet: ' Перевір інтернет.',
@@ -300,7 +298,7 @@ const UK: PayCopy = {
     sendingReceipt: 'Підтверджено. Надсилаю квитанцію…',
     signing: 'Підтверди в гаманці протягом хвилини…',
   },
-  switchToPractice: 'Щоб прочитати квитанцію, увімкни Тренувальні гроші.',
+  switchToPractice: 'Квитанція — у Тренувальних грошах.',
   to: 'Кому',
   toName: (name) => `Кому: ${name}`,
   token: 'Токен',
@@ -310,10 +308,8 @@ const UK: PayCopy = {
   viewInExplorer: 'Відкрити в Solana Explorer',
   walletShows: 'Гаманець покаже оплату — підтвердиш там.',
   noUndo: 'Скасувати після підпису не можна.',
-  wrongNetworkPractice:
-    'Цей запит у Тренувальних грошах, а застосунок — у справжніх. Щоб оплатити, увімкни Тренувальні гроші.',
-  wrongNetworkReal:
-    'Цей запит у справжніх грошах, а застосунок — у Тренувальних. Щоб оплатити, перейди на справжні гроші.',
+  wrongNetworkPractice: 'Цей запит — у Тренувальних грошах.',
+  wrongNetworkReal: 'Цей запит — у справжніх грошах.',
   you: 'Ти',
   yourAddress: 'Твоя адреса',
   send: {

@@ -468,11 +468,9 @@ export const id: Catalog = {
       sendingReceipt: 'Terkonfirmasi. Mengirim tanda terima…',
     },
     paid: 'Dibayar · tanda terima ada di chat',
-    wrongNetworkPractice:
-      'Permintaan ini dalam uang latihan, sedangkan aplikasi diatur ke uang sungguhan. Untuk membayarnya, aktifkan uang latihan.',
-    wrongNetworkReal:
-      'Permintaan ini dalam uang sungguhan, sedangkan aplikasi diatur ke uang latihan. Untuk membayarnya, beralihlah ke uang sungguhan.',
-    practiceOnly: 'Permintaan ini dalam uang latihan. Untuk membayarnya, aktifkan uang latihan.',
+    wrongNetworkPractice: 'Permintaan ini dalam uang latihan.',
+    wrongNetworkReal: 'Permintaan ini dalam uang sungguhan.',
+    practiceOnly: 'Permintaan ini dalam uang latihan.',
     simulationFailed: 'Jaringan menyatakan pembayaran ini tidak akan berhasil saat ini. Coba lagi dalam semenit.',
     quoteFailed: 'Aplikasi tidak dapat menyiapkan pembayaran. Periksa koneksi internet, lalu coba lagi.',
     notAccepted: 'Jaringan tidak menerima pembayaran ini.',
@@ -494,7 +492,7 @@ export const id: Catalog = {
     readingReceipt: 'Membaca pembayaran dari jaringan…',
     receiptFailed: 'Tanda terima tidak termuat. Periksa koneksi internet Anda, lalu coba lagi.',
     notLunko: 'Ini bukan pembayaran LUNKO, jadi tidak ada tanda terima untuk ditampilkan.',
-    switchToPractice: 'Untuk membaca tanda terima ini, aktifkan uang latihan.',
+    switchToPractice: 'Tanda terima ini dalam uang latihan.',
     connectClosed: 'Dompet tertutup sebelum terhubung. Coba lagi saat Anda siap.',
     connectTimedOut: 'Dompet tidak menjawab tepat waktu. Coba lagi.',
     connectFailed: 'Dompet tidak terhubung. Buka aplikasi dompet Anda, lalu coba lagi.',
@@ -610,7 +608,7 @@ export const id: Catalog = {
     buy: (symbol) => `Beli ${symbol}`,
     sell: (symbol) => `Jual ${symbol}`,
     swap: 'Tukar',
-    practice: 'Penukaran hanya bisa dengan uang sungguhan. Uang latihan sedang aktif.',
+    practice: 'Penukaran hanya bisa dengan uang sungguhan.',
     stockSteps:
       'Pembelian saham tokenisasi berlangsung dalam dua langkah: pesanan dulu, lalu eksekusinya. Pembelian ini tidak dapat dibatalkan.',
     stageQuoting: 'Menyiapkan penukaran…',

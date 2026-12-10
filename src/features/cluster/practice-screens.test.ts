@@ -44,6 +44,11 @@ describe('practice money on the screens', () => {
     ['features/chats/ui/chat-ui-receipt.tsx', 'copy.switchToPractice', '<ClusterUiPracticeFix to="practice" />'],
     [
       'features/pay/ui/pay-ui-verified-request.tsx',
+      'copy.wrongNetworkPractice',
+      "<ClusterUiPracticeFix to={practice ? 'practice' : 'real'} />",
+    ],
+    [
+      'features/pay/ui/pay-ui-verified-request.tsx',
       'copy.wrongNetworkReal',
       "<ClusterUiPracticeFix to={practice ? 'practice' : 'real'} />",
     ],

@@ -485,7 +485,7 @@ export const fr: Catalog = {
     pay: (amount) => `Payer ${amount}`,
     paymentRequest: 'Demande de paiement',
     practice: 'Argent d’entraînement · sans valeur réelle',
-    practiceOnly: 'Cette demande est en argent d’entraînement. Pour la payer, activez l’argent d’entraînement.',
+    practiceOnly: 'Cette demande est en argent d’entraînement.',
     practiceShort: 'Argent d’entraînement',
     problems: {
       checkInternet: ' Vérifiez la connexion Internet.',
@@ -522,7 +522,7 @@ export const fr: Catalog = {
       sendingReceipt: 'Confirmé. Envoi du reçu…',
       signing: 'Approuvez dans votre portefeuille d’ici une minute…',
     },
-    switchToPractice: 'Pour lire ce reçu, activez l’argent d’entraînement.',
+    switchToPractice: 'Ce reçu est en argent d’entraînement.',
     to: 'À',
     toName: (name) => `À ${name}`,
     token: 'Jeton',
@@ -532,10 +532,8 @@ export const fr: Catalog = {
     verifiedRequest: 'Demande vérifiée',
     viewInExplorer: 'Voir dans Solana Explorer',
     walletShows: 'Votre portefeuille vous montre le paiement à approuver.',
-    wrongNetworkPractice:
-      'Cette demande est en argent d’entraînement, et l’app est réglée sur l’argent réel. Pour la payer, activez l’argent d’entraînement.',
-    wrongNetworkReal:
-      'Cette demande est en argent réel, et l’app est réglée sur l’argent d’entraînement. Pour la payer, passez à l’argent réel.',
+    wrongNetworkPractice: 'Cette demande est en argent d’entraînement.',
+    wrongNetworkReal: 'Cette demande est en argent réel.',
     you: 'Vous',
     yourAddress: 'Votre adresse',
   },
@@ -627,7 +625,7 @@ export const fr: Catalog = {
     noRoute:
       'Il n’y a pas de route d’échange pour cette paire pour le moment. Essayez un autre montant ou un autre actif.',
     popular: 'Populaires',
-    practice: 'Les échanges fonctionnent uniquement avec de l’argent réel. L’argent d’entraînement est activé.',
+    practice: 'Les échanges fonctionnent uniquement avec de l’argent réel.',
     publicInfo: 'Les échanges passent par DFlow comme des transactions Solana publiques ordinaires.',
     publicInfoTitle: 'Échange public',
     publicLine:

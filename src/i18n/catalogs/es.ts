@@ -484,7 +484,7 @@ export const es: Catalog = {
     pay: (amount) => `Pagar ${amount}`,
     paymentRequest: 'Solicitud de pago',
     practice: 'Dinero de práctica · sin valor real',
-    practiceOnly: 'Esta solicitud es en dinero de práctica. Para pagarla, activa el dinero de práctica.',
+    practiceOnly: 'Esta solicitud es en dinero de práctica.',
     practiceShort: 'Dinero de práctica',
     problems: {
       checkInternet: ' Comprueba la conexión a internet.',
@@ -520,7 +520,7 @@ export const es: Catalog = {
       sendingReceipt: 'Confirmado. Enviando el recibo…',
       signing: 'Aprueba en tu billetera en menos de un minuto…',
     },
-    switchToPractice: 'Para leer este recibo, activa el dinero de práctica.',
+    switchToPractice: 'Este recibo es en dinero de práctica.',
     to: 'Para',
     toName: (name) => `Para ${name}`,
     token: 'Token',
@@ -530,10 +530,8 @@ export const es: Catalog = {
     verifiedRequest: 'Solicitud verificada',
     viewInExplorer: 'Ver en Solana Explorer',
     walletShows: 'Tu billetera te muestra el pago para que lo apruebes.',
-    wrongNetworkPractice:
-      'Esta solicitud es en dinero de práctica y la app está en dinero real. Para pagarla, activa el dinero de práctica.',
-    wrongNetworkReal:
-      'Esta solicitud es en dinero real y la app está en dinero de práctica. Para pagarla, pasa a dinero real.',
+    wrongNetworkPractice: 'Esta solicitud es en dinero de práctica.',
+    wrongNetworkReal: 'Esta solicitud es en dinero real.',
     you: 'Tú',
     yourAddress: 'Tu dirección',
   },
@@ -624,7 +622,7 @@ export const es: Catalog = {
     notEnoughFee: 'No hay fondos suficientes para este intercambio junto con la comisión de red.',
     noRoute: 'Ahora no hay ruta de intercambio para este par. Prueba otro importe u otro activo.',
     popular: 'Populares',
-    practice: 'Los intercambios solo funcionan con dinero real. Ahora está activado el dinero de práctica.',
+    practice: 'Los intercambios solo funcionan con dinero real.',
     publicInfo: 'Los intercambios pasan por DFlow como transacciones públicas normales de Solana.',
     publicInfoTitle: 'Intercambio público',
     publicLine:
