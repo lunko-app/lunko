@@ -10,7 +10,7 @@ export interface ClusterContextValue {
   client: SolanaClient
   cluster: SolanaCluster
   clusters: AppCluster[]
-  resetClusters(): void
+  resetClusters(cluster?: SolanaClusterId): void
   setCluster(cluster: SolanaClusterId): void
   updateClusterUrl(cluster: SolanaClusterId, url: string): void
 }

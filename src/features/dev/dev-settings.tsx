@@ -4,6 +4,7 @@ import { useRef } from 'react'
 import { Pressable } from 'react-native'
 
 import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
+import { chosenClusterId } from '@/features/cluster/data-access/practice-choice'
 import { $developerMode, setDeveloperMode, useDeveloperMode } from '@/features/dev/dev-mode'
 import { countSecretTap, type TapState } from '@/features/dev/dev-secret-taps'
 import { SettingsUiLink } from '@/features/settings/ui/settings-ui-link'
@@ -20,8 +21,8 @@ export function DevSecretTaps({ children }: PropsWithChildren) {
     if (!result.done) return
     const on = !$developerMode.get()
     setDeveloperMode(on)
-    // Leaving developer mode puts the app back the way people see it, on real money.
-    if (!on) resetClusters()
+    // Leaving developer mode puts the app back the way people see it, on the money they chose.
+    if (!on) resetClusters(chosenClusterId())
     toast.show({ label: on ? 'Developer mode is on' : 'Developer mode is off', placement: 'bottom' })
   }
 

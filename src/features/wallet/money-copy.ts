@@ -43,6 +43,16 @@ export interface MoneyCopy {
   practice: string
   practiceInfo: string
   practiceNote: string
+  /** The Menu switch (S-15): its line when off and when on, and the steps under its (i). */
+  practiceHint: string
+  practiceOnHint: string
+  /** The one place the wallet's network name may stand (C-132): the person picks it in their wallet. */
+  practiceSteps: string
+  /** Turning practice money off first says what changes (F-10 (4)). */
+  realTitle: string
+  realBody: string
+  realConfirm: string
+  realKeep: string
   balanceStale: string
   balanceFailed: string
   tryAgain: string
@@ -109,8 +119,16 @@ const EN: MoneyCopy = {
   marketAll: 'All',
   myFunds: 'My money',
   practice: 'Practice money',
+  practiceHint: 'Money with no real value, to try things out',
   practiceInfo: 'Practice money has no real value. Use it to try sending, requesting and paying without any risk.',
   practiceNote: 'Practice money · no real value',
+  practiceOnHint: 'On. Your wallet must use the same network',
+  practiceSteps:
+    'Practice money is SOL and USDC with no real value: try sending, requesting and paying without risk. There is no SKR here. Your wallet must use the same network: open your wallet’s settings, find the network and choose Devnet. When you go back to real money, set your wallet back to its main network.',
+  realBody: 'Transfers cannot be undone. Set your wallet back to its main network too.',
+  realConfirm: 'Switch to real money',
+  realKeep: 'Keep practice money',
+  realTitle: 'Next: real money',
   receive: 'Receive',
   receiveBody: 'Share this address with whoever pays you. The money arrives in your wallet.',
   receiveQr: 'QR code of your address',
@@ -174,9 +192,17 @@ const UK: MoneyCopy = {
   marketAll: 'Усе',
   myFunds: 'Мої кошти',
   practice: 'Тренувальні гроші',
+  practiceHint: 'Гроші без справжньої вартості — щоб спробувати',
   practiceInfo:
     'Тренувальні гроші не мають справжньої вартості. На них можна спробувати надсилати, просити й платити без жодного ризику.',
   practiceNote: 'Тренувальні гроші · без справжньої вартості',
+  practiceOnHint: 'Увімкнено. Гаманець має працювати з тією ж мережею',
+  practiceSteps:
+    'Тренувальні гроші — SOL і USDC без справжньої вартості: спробуй надсилати, просити й платити без ризику. SKR тут немає. Гаманець має працювати з тією ж мережею: відкрий налаштування гаманця, знайди мережу й обери Devnet. Коли повернешся до справжніх грошей, поверни гаманець на його основну мережу.',
+  realBody: 'Перекази не скасовуються. Поверни й гаманець на його основну мережу.',
+  realConfirm: 'Перейти на справжні гроші',
+  realKeep: 'Лишити тренувальні',
+  realTitle: 'Далі — справжні гроші',
   receive: 'Отримати',
   receiveBody: 'Поділися цією адресою з тим, хто платить. Кошти прийдуть у твій гаманець.',
   receiveQr: 'QR-код твоєї адреси',

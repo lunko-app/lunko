@@ -160,8 +160,10 @@ export function createClusterStore(context: ClusterStoreContext) {
     $clusterId.set(state.clusterId)
   }
 
-  function resetClusters() {
-    setState(createDefaultState())
+  /** The build's addresses again, on the network the person chose; real money when it has none. */
+  function resetClusters(clusterId: SolanaClusterId = DEFAULT_CLUSTER_ID) {
+    const state = createDefaultState()
+    setState({ ...state, clusterId: findFallbackCluster(state.clusters, clusterId)?.id ?? DEFAULT_CLUSTER_ID })
   }
 
   function setCluster(clusterId: SolanaClusterId) {

@@ -80,4 +80,16 @@ describe('cluster store', () => {
     const store = createClusterStore({ cache: memoryCache({ clusterId: 'solana:testnet' }) })
     expect(store.$clusterId.get()).toBe('solana:mainnet')
   })
+
+  it('resets onto the network the person chose, with the build’s addresses', () => {
+    const cache = memoryCache()
+    const store = createClusterStore({ cache })
+    store.updateClusterUrl('solana:devnet' as never, 'http://10.0.2.2:8899')
+    store.resetClusters('solana:devnet' as never)
+    expect(store.$cluster.get()).toMatchObject({ id: 'solana:devnet', url: EDGE_RPC_URL.devnet })
+    expect(cache.saved()).toMatchObject({ clusterId: 'solana:devnet' })
+    // A network with no address (testnet without one typed in developer mode) is no choice: real money.
+    store.resetClusters('solana:testnet' as never)
+    expect(store.$clusterId.get()).toBe('solana:mainnet')
+  })
 })

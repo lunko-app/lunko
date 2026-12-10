@@ -9,6 +9,7 @@ import type { PropsWithChildren, ReactNode } from 'react'
 import { IDENTITY_URI } from '@/core/config'
 import { ClusterProvider, useAppCluster } from '@/features/cluster/data-access/cluster-provider'
 import { createClusterProps } from '@/features/cluster/data-access/create-cluster-props'
+import { chosenClusterId } from '@/features/cluster/data-access/practice-choice'
 import { $developerMode } from '@/features/dev/dev-mode'
 import { ShellUiThemeStatusBar } from '@/features/shell/ui/shell-ui-theme-status-bar'
 
@@ -17,9 +18,10 @@ import { ShellUiThemeStatusBar } from '@/features/shell/ui/shell-ui-theme-status
 const identity: AppIdentity = { icon: 'brand/lunko-apple-touch-icon-180.png', name: 'LUNKO', uri: IDENTITY_URI }
 const queryClient = new QueryClient()
 const clusterConfig = createClusterProps()
-// Outside developer mode the app always runs on its default network, real money (H-04): a network
-// chosen in developer mode does not stay behind once it is turned off (B-09).
-if (!$developerMode.get()) clusterConfig.store.resetClusters()
+// Outside developer mode the app runs on the money the person chose: real money (H-04) unless they
+// turned Practice money on in the Menu (S-15). A network picked in developer mode does not stay
+// behind once it is turned off (B-09).
+if (!$developerMode.get()) clusterConfig.store.resetClusters(chosenClusterId())
 
 export function AppProviders({ children }: { children: ReactNode }) {
   return (

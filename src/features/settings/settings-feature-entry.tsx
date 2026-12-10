@@ -4,7 +4,9 @@ import { StyleSheet, View } from 'react-native'
 
 import { useAccount } from '@/features/account/data-access/account-store'
 import { CHATS_COPY } from '@/features/chats/chats-copy'
+import { ClusterUiPracticeSwitch } from '@/features/cluster/ui/cluster-ui-practice-switch'
 import { DevSecretTaps, DevSettingsLinks } from '@/features/dev/dev-gate'
+import { useFeatures } from '@/features/my-lunko/data-access/features-store'
 import { MyLunkoCard } from '@/features/my-lunko/ui/my-lunko-card'
 import { SAFETY_COPY } from '@/features/safety/safety-copy'
 import { SETTINGS_COPY } from '@/features/settings/settings-copy'
@@ -18,7 +20,8 @@ import { Row } from '@/ui/row'
 import { Card, Screen } from '@/ui/surface'
 import { Txt } from '@/ui/text'
 
-// The Menu tab (P-03, C-97): the person and their QR code, "My LUNKO", the look and the rest of the settings.
+// The Menu tab (P-03, C-97): the person and their QR code, "My LUNKO", Practice money while Money is on
+// (S-15), the look and the rest of the settings.
 
 export function SettingsFeatureEntry() {
   const copy = useCopy(SETTINGS_COPY)
@@ -27,6 +30,7 @@ export function SettingsFeatureEntry() {
   const palette = usePalette()
   const router = useRouter()
   const account = useAccount()
+  const features = useFeatures()
   const profile = account.status === 'ready' ? account.profile : null
   const appVersion = Constants.expoConfig?.version ?? ''
 
@@ -53,6 +57,7 @@ export function SettingsFeatureEntry() {
         </Card>
       ) : null}
       <MyLunkoCard />
+      {features.money ? <ClusterUiPracticeSwitch /> : null}
       <SettingsUiLook />
       <Card padded={false} style={styles.links}>
         <Row
