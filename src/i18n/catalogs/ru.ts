@@ -324,6 +324,7 @@ export const ru: Catalog = {
       liquidity: (usd) => `${usd} в SOL, USDC и USDT в пулах`,
       volume: (usd) => `${usd} торгов за сутки`,
     },
+    figures: { holders: 'Держатели', pools: 'В пулах', trading: 'Торги за сутки' },
     first: (name, facts) => `${name}: ${facts}.`,
     freeze: {
       active: 'Эмитент может заморозить токены держателей',

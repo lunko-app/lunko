@@ -326,6 +326,7 @@ export const lt: Catalog = {
       liquidity: (usd) => `${usd} SOL, USDC ir USDT jo telkiniuose`,
       volume: (usd) => `${usd} prekybos per 24 valandas`,
     },
+    figures: { holders: 'Turėtojai', pools: 'Telkiniuose', trading: 'Prekyba 24\u00a0val.' },
     first: (name, facts) => `${name}: ${facts}.`,
     freeze: {
       active: 'Emitentas gali įšaldyti turėtojų žetonus',

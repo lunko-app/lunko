@@ -7,6 +7,7 @@ import { useTokenCard, type TokenCardData } from '@/features/market/data-access/
 import { changeTone, LEVEL_ICON, levelTone, STATE_ICON, stateTone } from '@/features/market/ui/market-ui-tones'
 import { formatChange, formatClock, formatUsd } from '@/features/market/util/format'
 import {
+  cardFigures,
   cardState,
   cardStateText,
   explainCard,
@@ -89,6 +90,7 @@ function LoadedCard({
   const state = cardState(signals)
   const tone = stateTone(palette, state)
   const [first, second] = explainCard(card, signals, lang)
+  const figures = cardFigures(card, lang)
   const change = card.change24hPercent
   const showSymbol = card.symbol && card.symbol.toLowerCase() !== card.name.toLowerCase()
   const letter = Array.from(card.symbol || card.name)[0]?.toUpperCase() ?? '?'
@@ -146,9 +148,25 @@ function LoadedCard({
         />
       </View>
 
-      <Txt tone="secondary" variant="body">
-        {first} {second}
-      </Txt>
+      {/* Three figures, not a sentence (owner, 10.12: less text); a screen reader still reads the two sentences. */}
+      {figures.length > 0 ? (
+        <View accessibilityLabel={`${first} ${second}`} accessible style={styles.figures}>
+          {figures.map((figure) => (
+            <View key={figure.label} style={styles.figure}>
+              <Txt numberOfLines={2} tone="tertiary" variant="caption">
+                {figure.label}
+              </Txt>
+              <Txt adjustsFontSizeToFit minimumFontScale={0.75} numberOfLines={1} tabular variant="title3">
+                {figure.value}
+              </Txt>
+            </View>
+          ))}
+        </View>
+      ) : (
+        <Txt tone="secondary" variant="body">
+          {first} {second}
+        </Txt>
+      )}
 
       {/* Signals that need a look stay open; the ones that are OK fold into one line (P-17). */}
       <View style={styles.signals}>
@@ -242,6 +260,9 @@ function SignalRow({ signal }: { signal: RiskSignal }) {
 }
 
 const styles = StyleSheet.create({
+  // Equal columns, the figure at the foot: a label on two lines never lifts its figure off the line of the others.
+  figure: { flex: 1, gap: 2, justifyContent: 'space-between' },
+  figures: { flexDirection: 'row', gap: space[3] },
   flex: { flex: 1 },
   fold: { minHeight: 36 },
   footer: { gap: space[1], paddingTop: space[1] },

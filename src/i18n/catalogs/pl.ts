@@ -309,6 +309,7 @@ export const pl: Catalog = {
       liquidity: (usd) => `${usd} w SOL, USDC i USDT w pulach`,
       volume: (usd) => `${usd} obrotu w ciągu 24 godzin`,
     },
+    figures: { holders: 'Posiadacze', pools: 'W pulach', trading: 'Obrót w 24\u00a0h' },
     first: (name, facts) => `${name}: ${facts}.`,
     freeze: {
       active: 'Emitent może zamrozić tokeny posiadaczy',

@@ -2,9 +2,12 @@ import { describe, expect, it } from '@jest/globals'
 import type { TokenCardData, TokenPool } from '@/features/market/data-access/token-card'
 import type { HolderRole, TopHolder } from '@/features/market/data-access/token-details'
 
+import { UI_LANGUAGES } from '@/i18n/languages'
+
 import { formatAge, formatPercent, formatScore, formatUsd } from './format'
 import {
   CARD_STATE_TEXT,
+  cardFigures,
   cardState,
   cardStateText,
   explainCard,
@@ -346,6 +349,40 @@ describe('how the card lists the signals', () => {
     expect(unknown.open).toEqual([])
     expect(unknown.unchecked.map((item) => item.id)).toEqual(['honeypot'])
     expect(unknown.folded).toHaveLength(7)
+  })
+})
+
+describe("the figures on the card's face (less text)", () => {
+  it('gives three figures in place of the sentence', () => {
+    expect(cardFigures(calm, 'uk').map((figure) => figure.label)).toEqual(['У пулах', 'Торги за добу', 'Власники'])
+    expect(cardFigures(calm, 'en')).toEqual([
+      { label: 'In pools', value: '$1.28M' },
+      { label: 'Traded in 24h', value: '$645.7K' },
+      { label: 'Holders', value: '1,015,134' },
+    ])
+  })
+
+  it.each(UI_LANGUAGES)('%s: no sentence on the face, the GT Score once, the same figures read aloud', (lang) => {
+    const figures = cardFigures(calm, lang)
+    const signals = riskSignals(calm, lang)
+    const readAloud = explainCard(calm, signals, lang).join(' ')
+    expect(figures).toHaveLength(3)
+    for (const figure of figures) {
+      expect(figure.label.trim()).not.toBe('')
+      // A short label and a figure, never a sentence: no token name, no GT Score.
+      expect(figure.label.length).toBeLessThanOrEqual(24)
+      expect(`${figure.label} ${figure.value}`).not.toMatch(/GT Score|Bonk/u)
+      expect(readAloud).toContain(figure.value)
+    }
+    expect(signals.filter((signal) => signal.id === 'score')).toHaveLength(1)
+    if (lang !== 'en') {
+      expect(figures.map((figure) => figure.label)).not.toEqual(cardFigures(calm, 'en').map((figure) => figure.label))
+    }
+  })
+
+  it('leaves out a figure the provider does not give', () => {
+    const quiet = { ...calm, volume24hUsd: null }
+    expect(cardFigures(quiet).map((figure) => figure.label)).toEqual(['In pools', 'Holders'])
   })
 })
 

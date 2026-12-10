@@ -314,6 +314,7 @@ export const pt: Catalog = {
       liquidity: (usd) => `${usd} em SOL, USDC e USDT nos pools`,
       volume: (usd) => `${usd} negociados em 24 horas`,
     },
+    figures: { holders: 'Detentores', pools: 'Nos pools', trading: 'Volume 24\u00a0h' },
     first: (name, facts) => `${name} tem ${facts}.`,
     freeze: {
       active: 'O emissor pode congelar os tokens dos detentores',

@@ -319,6 +319,7 @@ export const fr: Catalog = {
       liquidity: (usd) => `${usd} de SOL, USDC et USDT dans ses pools`,
       volume: (usd) => `${usd} échangés en 24 h`,
     },
+    figures: { holders: 'Détenteurs', pools: 'Dans les pools', trading: 'Volume 24\u00a0h' },
     first: (name, facts) => `${name} : ${facts}.`,
     freeze: {
       active: 'L’émetteur peut geler les jetons des détenteurs',

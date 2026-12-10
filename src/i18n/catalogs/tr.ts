@@ -309,6 +309,7 @@ export const tr: Catalog = {
       liquidity: (usd) => `havuzlarda SOL, USDC ve USDT olarak ${usd}`,
       volume: (usd) => `24 saatte ${usd} işlem hacmi`,
     },
+    figures: { holders: 'Sahipler', pools: 'Havuzlarda', trading: '24\u00a0saatte işlem' },
     first: (name, facts) => `${name}: ${facts}.`,
     freeze: {
       active: 'İhraççı, sahiplerin tokenlerini dondurabilir',

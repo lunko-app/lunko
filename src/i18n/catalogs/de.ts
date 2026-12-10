@@ -325,6 +325,7 @@ export const de: Catalog = {
       liquidity: (usd) => `${usd} in SOL, USDC und USDT in seinen Pools`,
       volume: (usd) => `${usd} Handelsvolumen in 24 Stunden`,
     },
+    figures: { holders: 'Inhaber', pools: 'In Pools', trading: 'Handel 24\u00a0h' },
     first: (name, facts) => `${name} hat ${facts}.`,
     freeze: {
       active: 'Der Emittent kann die Token von Inhabern einfrieren',

@@ -369,6 +369,7 @@ export const vi: Catalog = {
       volume: (usd) => `${usd} được giao dịch trong 24 giờ`,
       holders: (count) => `${count} người nắm giữ`,
     },
+    figures: { holders: 'Người nắm giữ', pools: 'Trong pool', trading: 'Giao dịch 24\u00a0giờ' },
     first: (name, facts) => `${name}: ${facts}.`,
     littleMarketData: (name) => `Về ${name} hiện còn ít dữ liệu thị trường.`,
     unknown: (labels) => `Về ${labels} hiện còn ít dữ liệu, nên hãy đọc các tín hiệu thật cẩn thận.`,

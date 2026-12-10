@@ -78,6 +78,8 @@ export interface RiskCopy {
     volume: (usd: string) => string
     holders: (count: string, value: number) => string
   }
+  /** The labels of the three figures on the card's face, in place of the first sentence. */
+  figures: { pools: string; trading: string; holders: string }
   first: (name: string, facts: string) => string
   littleMarketData: (name: string) => string
   unknown: (labels: string) => string
@@ -121,6 +123,7 @@ const EN: RiskCopy = {
     liquidity: (usd) => `${usd} of SOL, USDC and USDT in its pools`,
     volume: (usd) => `${usd} traded in 24 hours`,
   },
+  figures: { holders: 'Holders', pools: 'In pools', trading: 'Traded in 24h' },
   first: (name, facts) => `${name} has ${facts}.`,
   freeze: {
     active: "The issuer can freeze holders' tokens",
@@ -229,6 +232,7 @@ const UK: RiskCopy = {
     liquidity: (usd) => `${usd} SOL, USDC і USDT у пулах`,
     volume: (usd) => `${usd} торгів за добу`,
   },
+  figures: { holders: 'Власники', pools: 'У пулах', trading: 'Торги за добу' },
   first: (name, facts) => `${name}: ${facts}.`,
   freeze: {
     active: 'Емітент може заморозити токени власників',
@@ -589,7 +593,24 @@ function listOf(items: string[], and: string): string {
 const sentence = (note: string) => (note.endsWith('.') ? note : `${note}.`)
 
 /**
- * Two sentences for the reader, built from the same facts as the signals (templates, no AI, A-11).
+ * The card's face (owner, 10.12: less text): three figures in place of the first sentence — the money in the pools
+ * (the same measure as the liquidity signal), the trading in 24 hours and the holders. A figure the provider does not
+ * give is left out. The GT Score is not among them: it has its own signal row.
+ */
+export function cardFigures(card: TokenCardData, lang: UiLanguage = 'en'): { label: string; value: string }[] {
+  const copy = riskCopy(lang)
+  const liquidity = liquidityOf(card)
+  const figures = [
+    liquidity.usd === null ? null : { label: copy.figures.pools, value: formatUsd(liquidity.usd, lang) },
+    card.volume24hUsd === null ? null : { label: copy.figures.trading, value: formatUsd(card.volume24hUsd, lang) },
+    card.holders.count === null ? null : { label: copy.figures.holders, value: groupDigits(card.holders.count, lang) },
+  ]
+  return figures.filter((figure): figure is { label: string; value: string } => figure !== null)
+}
+
+/**
+ * Two sentences for the reader, built from the same facts as the signals (templates, no AI, A-11). On the card they
+ * are what a screen reader says for the row of figures; a card without any figure shows them.
  * The first gives the same liquidity as the signal, the token's trading and its holders; the
  * second names the strongest signal, or what has little data, or says no check shows a signal (and
  * names a check that had no result).

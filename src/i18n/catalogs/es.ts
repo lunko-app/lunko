@@ -316,6 +316,7 @@ export const es: Catalog = {
       liquidity: (usd) => `${usd} en SOL, USDC y USDT en sus pools`,
       volume: (usd) => `${usd} negociados en 24 horas`,
     },
+    figures: { holders: 'Titulares', pools: 'En pools', trading: 'Volumen 24\u00a0h' },
     first: (name, facts) => `${name} tiene ${facts}.`,
     freeze: {
       active: 'El emisor puede congelar los tokens de los titulares',

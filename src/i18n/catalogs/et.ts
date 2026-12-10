@@ -318,6 +318,7 @@ export const et: Catalog = {
       liquidity: (usd) => `${usd} SOL-is, USDC-s ja USDT-s poolides`,
       volume: (usd) => `ööpäeva kauplemismaht ${usd}`,
     },
+    figures: { holders: 'Hoidjad', pools: 'Poolides', trading: 'Kauplemine 24\u00a0h' },
     first: (name, facts) => `${name}: ${facts}.`,
     freeze: {
       active: 'Emitent saab hoidjate tokeneid külmutada',

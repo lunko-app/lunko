@@ -371,6 +371,7 @@ export const id: Catalog = {
       volume: (usd) => `${usd} diperdagangkan dalam 24 jam`,
       holders: (count) => `${count} pemegang`,
     },
+    figures: { holders: 'Pemegang', pools: 'Di pool', trading: 'Volume 24\u00a0jam' },
     first: (name, facts) => `${name}: ${facts}.`,
     littleMarketData: (name) => `Data pasar tentang ${name} masih sedikit.`,
     unknown: (labels) => `Data tentang ${labels} masih sedikit, jadi baca sinyalnya dengan cermat.`,

@@ -314,6 +314,7 @@ export const lv: Catalog = {
       liquidity: (usd) => `${usd} SOL, USDC un USDT tā pūlos`,
       volume: (usd) => `${usd} apgrozījums 24 h laikā`,
     },
+    figures: { holders: 'Turētāji', pools: 'Pūlos', trading: 'Apgrozījums 24\u00a0h' },
     first: (name, facts) => `${name}: ${facts}.`,
     freeze: {
       active: 'Emitents var iesaldēt turētāju tokenus',
