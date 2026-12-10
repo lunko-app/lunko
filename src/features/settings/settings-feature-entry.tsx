@@ -17,6 +17,7 @@ import { SAFETY_COPY } from '@/features/safety/safety-copy'
 import { SETTINGS_COPY } from '@/features/settings/settings-copy'
 import { SettingsUiFriendsName } from '@/features/settings/ui/settings-ui-friends-name'
 import { SettingsUiLook } from '@/features/settings/ui/settings-ui-look'
+import { NAME_LEAST_SHRINK, nameUnderPicture } from '@/features/settings/util/profile-card'
 import { useCopy } from '@/i18n/language'
 import { Avatar, initials } from '@/ui/avatar'
 import { IconButton } from '@/ui/button'
@@ -24,7 +25,7 @@ import { Icon } from '@/ui/icon'
 import { radius, space, usePalette } from '@/ui/look'
 import { Row } from '@/ui/row'
 import { Card, Screen } from '@/ui/surface'
-import { Txt } from '@/ui/text'
+import { Txt, useLargeText } from '@/ui/text'
 
 // The Menu tab (P-03, C-97): the person and their QR code, "Invite a friend", "My LUNKO", Practice money while
 // Money is on (S-15), the look and the rest of the settings.
@@ -41,43 +42,60 @@ export function SettingsFeatureEntry() {
   const features = useFeatures()
   const profile = account.status === 'ready' ? account.profile : null
   const me = profile ? selfView(profile) : null
+  const largeText = useLargeText()
+  const under = me ? nameUnderPicture(me, largeText) : false
   const [naming, setNaming] = useState(false)
   const appVersion = Constants.expoConfig?.version ?? ''
 
   return (
     <Screen title={copy.title}>
       {profile && me ? (
-        <Card style={styles.profile}>
+        <Card style={under ? styles.profileUnder : styles.profile}>
           {/* How friends see me: my name with the @name under it, or the @name once (C-135). A tap
-              changes the name; the pencil says so without a word (T-216). */}
+              changes the name; the pencil says so without a word (T-216). A long name or large text
+              goes under the picture, across the card: up to two lines, never "…" (util/profile-card). */}
           <Pressable
             accessibilityLabel={copy.friendsName.edit}
             accessibilityRole="button"
             onPress={() => setNaming(true)}
-            style={({ pressed }) => [styles.me, pressed ? styles.pressed : null]}
+            style={({ pressed }) => [under ? styles.meUnder : styles.me, pressed ? styles.pressed : null]}
           >
             <Avatar label={initials(me.title)} seed={profile.handle} size={56} />
-            <View style={styles.flex}>
+            <View style={under ? styles.names : styles.flex}>
               <View style={styles.nameRow}>
-                <Txt numberOfLines={1} style={styles.shrink} variant="title3">
+                <Txt
+                  adjustsFontSizeToFit
+                  minimumFontScale={NAME_LEAST_SHRINK}
+                  numberOfLines={2}
+                  style={styles.shrink}
+                  variant="title3"
+                >
                   {me.title}
                 </Txt>
                 <Icon color={palette.text3} name="pencil-simple" size={16} />
               </View>
               {me.handleLine ? (
-                <Txt numberOfLines={1} tone="secondary" variant="subhead">
+                <Txt
+                  adjustsFontSizeToFit
+                  minimumFontScale={NAME_LEAST_SHRINK}
+                  numberOfLines={1}
+                  tone="secondary"
+                  variant="subhead"
+                >
                   {me.handleLine}
                 </Txt>
               ) : null}
             </View>
           </Pressable>
           {/* My QR code: a friend scans it and a chat opens at once (SOCIAL «QR при зустрічі»). */}
-          <IconButton
-            accessibilityLabel={chatsCopy.myQr}
-            icon="qr-code"
-            onPress={() => router.push('/settings/qr')}
-            tinted
-          />
+          <View style={under ? styles.qrCorner : null}>
+            <IconButton
+              accessibilityLabel={chatsCopy.myQr}
+              icon="qr-code"
+              onPress={() => router.push('/settings/qr')}
+              tinted
+            />
+          </View>
           <SettingsUiFriendsName onClose={() => setNaming(false)} open={naming} profile={profile} />
         </Card>
       ) : null}
@@ -93,6 +111,7 @@ export function SettingsFeatureEntry() {
             }
             onPress={openInviteSheet}
             title={inviteCopy.inviteFriend}
+            titleLines={2}
           />
         </Card>
       ) : null}
@@ -172,9 +191,14 @@ const styles = StyleSheet.create({
   flex: { flex: 1, gap: 2 },
   links: { paddingHorizontal: space[4] },
   me: { alignItems: 'center', flex: 1, flexDirection: 'row', gap: space[4] },
+  meUnder: { alignItems: 'flex-start', gap: space[3] },
+  names: { alignSelf: 'stretch', gap: 2 },
   nameRow: { alignItems: 'center', flexDirection: 'row', gap: space[2] },
   pressed: { opacity: 0.6 },
   profile: { alignItems: 'center', flexDirection: 'row', gap: space[4] },
+  profileUnder: { gap: space[4] },
+  /** Beside the picture, in the card's top corner, while the name goes under it. */
+  qrCorner: { position: 'absolute', right: space.cardPadding, top: space.cardPadding + 4 },
   rowIcon: { alignItems: 'center', borderRadius: radius.sm, height: 40, justifyContent: 'center', width: 40 },
   shrink: { flexShrink: 1 },
   version: { paddingVertical: space[3] },

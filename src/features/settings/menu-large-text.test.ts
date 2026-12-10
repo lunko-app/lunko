@@ -2,9 +2,16 @@ import { describe, expect, it, jest } from '@jest/globals'
 import { readFileSync } from 'fs'
 import { join } from 'path'
 
+import { INVITE_COPY } from '@/features/chats/invite-copy'
 import { FEATURE_KEYS } from '@/features/my-lunko/util/features'
 import { SAFETY_COPY } from '@/features/safety/safety-copy'
 import { SETTINGS_COPY } from '@/features/settings/settings-copy'
+import {
+  HANDLE_BESIDE_PICTURE,
+  NAME_BESIDE_PICTURE,
+  NAME_LEAST_SHRINK,
+  nameUnderPicture,
+} from '@/features/settings/util/profile-card'
 import { MONEY_COPY } from '@/features/wallet/money-copy'
 import { copyIn, UI_LANGUAGES, type UiLanguage } from '@/i18n/language'
 import { TOKENS } from '@/ui/tokens.generated'
@@ -71,13 +78,17 @@ function advances(file: string): (char: string) => number {
   }
 }
 
-const FONTS = { 600: advances('Onest-SemiBold.ttf'), 700: advances('Onest-Bold.ttf') } as const
+const FONTS = {
+  600: advances('Onest-SemiBold.ttf'),
+  700: advances('Onest-Bold.ttf'),
+  800: advances('Onest-ExtraBold.ttf'),
+} as const
 
 interface Style {
   size: number
   /** Letter spacing in dp, added after every character. */
   tracking?: number
-  weight: 600 | 700
+  weight: 600 | 700 | 800
 }
 
 const TITLE: Style = { size: type.bodyStrong.size, weight: 700 }
@@ -86,22 +97,36 @@ const HINT: Style = { size: type.subhead.size, weight: 600 }
 const SEGMENT: Style = { size: type.callout.size, weight: 600 }
 const TAB: Style = { size: type.caption.size, tracking: type.caption.letterSpacing, weight: 700 }
 
-function width(text: string, style: Style): number {
+function width(text: string, style: Style, scale = FONT_SCALE): number {
   const advance = FONTS[style.weight]
   const chars = [...text]
-  return (
-    chars.reduce((sum, char) => sum + advance(char), 0) * style.size * FONT_SCALE + chars.length * (style.tracking ?? 0)
-  )
+  return chars.reduce((sum, char) => sum + advance(char), 0) * style.size * scale + chars.length * (style.tracking ?? 0)
 }
 
-/** Lines the text takes when it breaks only at spaces; a word wider than the line counts as a failure. */
-function linesOf(text: string, room: number, style: Style): number {
-  const gap = width(' ', style)
+/**
+ * Lines the text takes when it breaks at spaces. A word wider than the line counts as a failure,
+ * unless `between` letters: Android breaks such a word between its letters, as it does an @name.
+ */
+function linesOf(text: string, room: number, style: Style, scale = FONT_SCALE, between = false): number {
+  const gap = width(' ', style, scale)
   let lines = 1
   let line = 0
   for (const word of text.split(' ')) {
-    const wide = width(word, style)
-    if (wide > room) return Number.POSITIVE_INFINITY
+    const wide = width(word, style, scale)
+    if (wide > room && !between) return Number.POSITIVE_INFINITY
+    if (wide > room) {
+      if (line > 0) lines += 1
+      line = 0
+      for (const char of word) {
+        const letter = width(char, style, scale)
+        if (line + letter > room) {
+          lines += 1
+          line = 0
+        }
+        line += letter
+      }
+      continue
+    }
     if (line === 0) line = wide
     else if (line + gap + wide <= room) line += gap + wide
     else {
@@ -142,6 +167,7 @@ interface Label {
 }
 
 function menuLabels(lang: UiLanguage): Label[] {
+  const invite = copyIn(INVITE_COPY, lang)
   const settings = copyIn(SETTINGS_COPY, lang)
   const money = copyIn(MONEY_COPY, lang)
   const safety = copyIn(SAFETY_COPY, lang)
@@ -161,6 +187,7 @@ function menuLabels(lang: UiLanguage): Label[] {
     what,
   })
   return [
+    title('inviteFriend', invite.inviteFriend, BESIDE_CHEVRON),
     ...FEATURE_KEYS.flatMap((key) => [
       title(`features.${key}.title`, settings.features[key].title, BESIDE_TOGGLE),
       hint(`features.${key}.hint`, settings.features[key].hint, BESIDE_TOGGLE),
@@ -203,6 +230,78 @@ describe('the Menu with large text on a narrow phone', () => {
   })
 })
 
+// The card of the person at the top of Menu (T-216). Beside the picture: the 48 dp QR button and the
+// 56 dp picture with 16 dp after each. Under the picture: the card's whole width. The name keeps a
+// 16 dp pencil 8 dp after it; the @name runs alone.
+const QR = 48
+const PICTURE = 56
+const PENCIL = 16
+const BESIDE_PICTURE = CARD - QR - space['4'] - PICTURE - space['4']
+const NAME: Style = { size: type.title3.size, weight: 800 }
+const HANDLE: Style = { size: type.subhead.size, weight: 600 }
+
+/** Names of the longest a person can save (40 characters), as people write them. */
+const LONGEST_NAMES = [
+  'Олександра Вікторівна Шевчук-Мельниченко',
+  'Александра Викторовна Шевчук-Мельниченко',
+  'Maximilian Wolfgang Schwarzenberg-Müller',
+  'Małgorzata Agnieszka Wiśniewska-Szczęsna',
+]
+/** An @name of `letters` after the @, in the widest letters a handle may have. */
+const handleOf = (letters: number) => `@${'mw'.repeat(10).slice(0, letters)}`
+const LONGEST_HANDLE = handleOf(20)
+
+/** The name, or the @name alone, beside its pencil: two lines at most. */
+function nameFits(name: string, room: number, scale: number): boolean {
+  return linesOf(name, room - space['2'] - PENCIL, NAME, scale * NAME_LEAST_SHRINK, name.startsWith('@')) <= 2
+}
+
+/** The @name under the name: one line. */
+function handleFits(handle: string, room: number, scale: number): boolean {
+  return linesOf(handle, room, HANDLE, scale * NAME_LEAST_SHRINK) === 1
+}
+
+describe('the name card with large text on a narrow phone', () => {
+  it('measures the longest names a person can save', () => {
+    for (const name of LONGEST_NAMES) expect([...name]).toHaveLength(40)
+    expect(LONGEST_HANDLE).toHaveLength(21)
+    expect(BESIDE_PICTURE).toBe(160)
+  })
+
+  it('puts a 40-character name under the picture in two lines at most, the pencil beside it', () => {
+    for (const name of LONGEST_NAMES) {
+      expect(nameUnderPicture({ handleLine: '@anna', title: name }, true)).toBe(true)
+      expect(nameFits(name, CARD, FONT_SCALE)).toBe(true)
+    }
+    expect(handleFits(LONGEST_HANDLE, CARD, FONT_SCALE)).toBe(true)
+    // No name yet: the @name alone stands where the name would, beside the pencil.
+    expect(nameFits(LONGEST_HANDLE, CARD, FONT_SCALE)).toBe(true)
+  })
+
+  it('keeps a short name and @name beside the picture at the normal size, never cut', () => {
+    const shortHandle = handleOf(HANDLE_BESIDE_PICTURE)
+    const short = LONGEST_NAMES.map((name) => [...name].slice(0, NAME_BESIDE_PICTURE).join('').trim())
+    for (const name of short) {
+      expect(nameUnderPicture({ handleLine: shortHandle, title: name }, false)).toBe(false)
+      expect(nameFits(name, BESIDE_PICTURE, 1)).toBe(true)
+    }
+    expect(handleFits(shortHandle, BESIDE_PICTURE, 1)).toBe(true)
+    expect(nameUnderPicture({ title: shortHandle }, false)).toBe(false)
+    expect(nameFits(shortHandle, BESIDE_PICTURE, 1)).toBe(true)
+  })
+
+  it('moves a long name or a long @name under the picture at the normal size too', () => {
+    for (const name of LONGEST_NAMES) {
+      expect(nameUnderPicture({ handleLine: '@anna', title: name }, false)).toBe(true)
+      expect(nameFits(name, CARD, 1)).toBe(true)
+    }
+    expect(nameUnderPicture({ handleLine: LONGEST_HANDLE, title: 'Anna' }, false)).toBe(true)
+    expect(handleFits(LONGEST_HANDLE, CARD, 1)).toBe(true)
+    expect(nameUnderPicture({ title: LONGEST_HANDLE }, false)).toBe(true)
+    expect(nameFits(LONGEST_HANDLE, CARD, 1)).toBe(true)
+  })
+})
+
 describe('the Menu rows wrap instead of cutting', () => {
   const SRC = join(__dirname, '..', '..')
   const source = (path: string) => readFileSync(join(SRC, path), 'utf8')
@@ -212,12 +311,20 @@ describe('the Menu rows wrap instead of cutting', () => {
   it.each([
     ['features/my-lunko/ui/my-lunko-card.tsx', 1],
     ['features/cluster/ui/cluster-ui-practice-switch.tsx', 1],
-    ['features/settings/settings-feature-entry.tsx', 3],
+    ['features/settings/settings-feature-entry.tsx', 4],
   ])('%s gives each row title two lines and the line under it whole', (path, rows) => {
     const text = source(path)
     expect(count(text, /<Row\b/g)).toBe(rows)
     expect(count(text, /\btitleLines=\{2\}/g)).toBe(rows)
-    expect(count(text, /\bsubtitleLines=\{0\}/g)).toBe(rows)
+    expect(count(text, /\bsubtitleLines=\{0\}/g)).toBe(count(text, /\bsubtitle=\{/g))
+  })
+
+  it('gives the name two lines, a little shrink and the pencil beside it', () => {
+    const text = source('features/settings/settings-feature-entry.tsx')
+    expect(text).toMatch(
+      /<Txt\s+adjustsFontSizeToFit\s+minimumFontScale=\{NAME_LEAST_SHRINK\}\s+numberOfLines=\{2\}\s+style=\{styles\.shrink\}\s+variant="title3"\s*>\s*\{me\.title\}\s*<\/Txt>\s*<Icon [^>]*name="pencil-simple"/,
+    )
+    expect(text).toContain('nameUnderPicture(me, largeText)')
   })
 
   it('shrinks a segment label to fit rather than cut it', () => {
