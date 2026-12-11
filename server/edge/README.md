@@ -10,6 +10,13 @@ This file is the contract. A route is described here before it is built, and the
 
 One line per change, newest first.
 
+- 2026-12-11 · v0.3.9 · `.skr` claim in the app while site reservations are off: `POST /seeker/challenge`
+  answers for `{ "kind": "device", "publicKey" }` (`400 invalid_for` for any reservation kind while
+  `RESERVATIONS=off`), so a wallet that owns `<name>.skr` on Solana mainnet can sign in and claim `@name`
+  through `POST /names` in onboarding whether reservations are on or off.
+- 2026-12-11 · v0.3.8 · Recent pool trade pressure (`GET /market/pools/solana/:pool/trades`), two-sentence
+  AI Living Card explanation (`POST /ai/explain`, structured card facts only, never chat text or addresses),
+  and xStocks ticker matching (`NVDAx` -> `NVDA`) in `GET /market/search`.
 - 2026-12-10 · v0.3.7 · Charts for the asset page (T-219): `GET /market/coin/:id/ohlc?days=` serves a
   coin's candles (`1`, `7`, `30`, `365`, `max`; the provider has none shorter than 30 minutes, so
   there is no hour); `GET /market/token/solana/:mint/chart` takes `range=1h` (minute candles) and
@@ -382,7 +389,9 @@ did not exist, preflight included, but for what a person may always do with thei
 that keeps the terms: `POST /reservations/delete`, `POST /telegram/unlink`, `POST /telegram/webhook`
 (`/stop` forgets the chat; `/start` connects nothing), `GET /cron/sweep`, and
 `POST /reservations/passkey/challenge` for `delete` and `telegram` only (`400 invalid_action`
-otherwise). `/names` answers either way, the reserve and the `.skr` hold included (see the name
+otherwise), and `POST /seeker/challenge` for `{ "kind": "device", "publicKey" }` only (`400 invalid_for`
+otherwise) so a `.skr` owner can verify ownership and claim their matching `@name` in the app. `/names`
+answers either way, the reserve and the `.skr` hold included (see the name
 rules).
 
 ### Name rules
@@ -411,9 +420,10 @@ rules).
   first wave (wave 1) opens; after that, such a name is reserved like any other. Until the date the
   first wave opens is known, `SKR_HOLD_UNTIL` stays unset and the hold does not end; then it is set
   to that date plus 30 days. The hold does not follow the reservation switch: with reservations
-  off, `POST /names/check` still answers `held_for_skr` and `POST /names` `409 held_for_skr`, and
-  as the owner's sign-in comes from `POST /seeker/challenge`, a reservation route, nobody takes such
-  a name until reservations are on. A name reserved before such a `.skr` existed stays with its
+  off, `POST /names/check` still answers `held_for_skr` and `POST /names` `409 held_for_skr` without a
+  `.skr` proof, while `POST /seeker/challenge` still issues challenges for `{ "kind": "device",
+"publicKey" }` so the `.skr` owner can sign in with their wallet and claim `@name` in the app. A name
+  reserved before such a `.skr` existed stays with its
   owner, and a key claiming again the name it already holds gets `200 already_yours` without the
   `.skr` check.
 - When mainnet cannot be read for the `.skr` check (an error, or no answer within 5 s),

@@ -10,6 +10,7 @@ import {
   EdgeBusyError,
   EdgeUnreachableError,
   type HandleReason,
+  requestSkrChallenge,
 } from '@/features/account/data-access/edge-account'
 import { type HandleProblem, handleProblem, handleVariants, normalizeHandle } from '@/features/account/util/handle'
 import { AccountUiLanguageList } from '@/features/account/ui/account-ui-language-list'
@@ -18,6 +19,8 @@ import { useKeyboardOverlap } from '@/features/chats/data-access/use-keyboard-ov
 import { INVITE_COPY } from '@/features/chats/invite-copy'
 import { PHONE_READER_LANGUAGE } from '@/features/chats/util/reader-language'
 import { onboardingCopy, type OnboardingCopy } from '@/features/onboarding/onboarding-copy'
+import { useWalletChallengeSigner } from '@/features/wallet/data-access/use-wallet-challenge-signer'
+import { isWalletClosedByPerson, isWalletNotFound } from '@/features/wallet/util/wallet-errors'
 import { copyIn, toUiLanguage } from '@/i18n/language'
 import { Button, IconButton } from '@/ui/button'
 import { Chip } from '@/ui/controls'
@@ -125,7 +128,15 @@ export type Check =
   | { status: 'failed' }
 
 export type Submit =
-  { status: 'idle' } | { status: 'working' } | { status: 'offline' } | { status: 'later' } | { status: 'failed' }
+  | { status: 'idle' }
+  | { status: 'working' }
+  | { status: 'claiming_skr' }
+  | { status: 'skr_not_owner'; handle: string }
+  | { status: 'skr_cancelled' }
+  | { status: 'skr_no_wallet' }
+  | { status: 'offline' }
+  | { status: 'later' }
+  | { status: 'failed' }
 
 /** A friend's invite opened LUNKO before sign-in: it waits, and the chat opens after the handle (T-212). */
 function InviteWaiting({ language }: { language: string }) {
@@ -169,6 +180,7 @@ async function freeVariantsOf(handle: string, signal?: AbortSignal): Promise<str
 
 function HandleStep({ copy, language, onBack }: { copy: OnboardingCopy; language: string; onBack(): void }) {
   const palette = usePalette()
+  const signChallenge = useWalletChallengeSigner()
   const field = { backgroundColor: palette.sunken, borderColor: palette.border }
   const [input, setInput] = useState('')
   const [displayName, setDisplayName] = useState('')
@@ -177,7 +189,7 @@ function HandleStep({ copy, language, onBack }: { copy: OnboardingCopy; language
   const [submit, setSubmit] = useState<Submit>({ status: 'idle' })
   const handle = normalizeHandle(input)
   const problem = handleProblem(handle)
-  const working = submit.status === 'working'
+  const working = submit.status === 'working' || submit.status === 'claiming_skr'
   const check: Check = problem
     ? { status: 'idle' }
     : checked?.handle === handle
@@ -225,6 +237,10 @@ function HandleStep({ copy, language, onBack }: { copy: OnboardingCopy; language
         setSubmit({ status: 'idle' })
         return
       }
+      if (result.status === 'skr_not_owner') {
+        setSubmit({ handle, status: 'skr_not_owner' })
+        return
+      }
       if (!('handle' in result)) {
         const variants = await freeVariantsOf(handle)
         setChecked({ check: { reason: result.status, status: 'unavailable', variants }, handle })
@@ -238,7 +254,44 @@ function HandleStep({ copy, language, onBack }: { copy: OnboardingCopy; language
     }
   }
 
-  const canContinue = !problem && check.status !== 'unavailable' && check.status !== 'invalid' && !working
+  async function onClaimSkr() {
+    if (problem || working) return
+    const target = handle
+    setSubmit({ status: 'claiming_skr' })
+    try {
+      const challenge = await requestSkrChallenge(target)
+      const signed = await signChallenge(challenge)
+      const result = await claimHandle(target, signed)
+      if (result.status === 'skr_not_owner') {
+        setSubmit({ handle: target, status: 'skr_not_owner' })
+        return
+      }
+      if (result.status === 'invalid') {
+        setChecked({ check: { rule: result.rule, status: 'invalid' }, handle: target })
+        setSubmit({ status: 'idle' })
+        return
+      }
+      if (!('handle' in result)) {
+        const variants = await freeVariantsOf(target)
+        setChecked({ check: { reason: result.status, status: 'unavailable', variants }, handle: target })
+        setSubmit({ status: 'idle' })
+        return
+      }
+      await saveAccount({ displayName, handle: result.handle, language })
+    } catch (error) {
+      if (isWalletClosedByPerson(error)) {
+        setSubmit({ status: 'skr_cancelled' })
+      } else if (isWalletNotFound(error)) {
+        setSubmit({ status: 'skr_no_wallet' })
+      } else {
+        setSubmit({ status: stopOf(error) })
+      }
+    }
+  }
+
+  const heldForSkr = !problem && check.status === 'unavailable' && check.reason === 'held_for_skr'
+  const canContinue =
+    !problem && (heldForSkr || (check.status !== 'unavailable' && check.status !== 'invalid')) && !working
 
   return (
     <View style={styles.fill}>
@@ -329,8 +382,18 @@ function HandleStep({ copy, language, onBack }: { copy: OnboardingCopy; language
 
       <View style={styles.footer}>
         <SubmitStatus copy={copy} submit={submit} />
-        <Button disabled={!canContinue} onPress={() => void onContinue()}>
-          {working ? copy.creatingKeys : copy.continue}
+        <Button
+          disabled={!canContinue}
+          icon={heldForSkr && !working ? 'wallet' : undefined}
+          onPress={() => void (heldForSkr ? onClaimSkr() : onContinue())}
+        >
+          {submit.status === 'claiming_skr'
+            ? copy.claimingSkr
+            : working
+              ? copy.creatingKeys
+              : heldForSkr
+                ? copy.claimSkr
+                : copy.continue}
         </Button>
       </View>
     </View>
@@ -342,6 +405,27 @@ function noop() {}
 /** What the claim's stop tells the person, above the button: no internet, try again later, or something else. */
 export function SubmitStatus({ copy, submit }: { copy: OnboardingCopy; submit: Submit }) {
   const { caution } = useStatusColors()
+  if (submit.status === 'skr_not_owner') {
+    return (
+      <StatusLine color={caution} icon="warning-circle">
+        {copy.skrNotOwner(submit.handle)}
+      </StatusLine>
+    )
+  }
+  if (submit.status === 'skr_cancelled') {
+    return (
+      <StatusLine color={caution} icon="warning-circle">
+        {copy.skrCancelled}
+      </StatusLine>
+    )
+  }
+  if (submit.status === 'skr_no_wallet') {
+    return (
+      <StatusLine color={caution} icon="warning-circle">
+        {copy.skrNoWallet}
+      </StatusLine>
+    )
+  }
   if (submit.status !== 'offline' && submit.status !== 'later' && submit.status !== 'failed') return null
   return (
     <StatusLine color={caution} icon={submit.status === 'later' ? 'clock' : 'warning-circle'}>

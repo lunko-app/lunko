@@ -483,6 +483,11 @@ export const pt: Catalog = {
       too_short: 'Pelo menos 4 caracteres',
     },
     tagline: 'Chat privado. Ações em um toque.',
+    claimSkr: 'Confirmar .skr na carteira',
+    claimingSkr: 'Verificando na carteira…',
+    skrCancelled: 'A carteira foi fechada antes de confirmar. Tente novamente.',
+    skrNoWallet: 'Nenhuma carteira Solana encontrada neste celular. Instale uma carteira ou escolha um @nome livre.',
+    skrNotOwner: (handle) => `Esta carteira não possui ${handle}.skr. Troque de carteira ou escolha um @nome livre.`,
     unavailable: {
       held_for_skr: 'Guardado para o dono do mesmo nome .skr',
       look_alike: 'Parecido demais com um @nome já usado',

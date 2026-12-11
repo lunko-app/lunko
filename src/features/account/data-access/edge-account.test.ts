@@ -12,6 +12,7 @@ import {
   EdgeUnreachableError,
   fetchSeekerIdentity,
   isWalletBoundTo,
+  requestSkrChallenge,
   sendFeedback,
   sendReport,
 } from './edge-account'
@@ -251,6 +252,61 @@ describe('claimHandle: POST /names', () => {
     }) as typeof fetch
 
     await expect(claimHandle('anna')).rejects.toBeInstanceOf(EdgeUnreachableError)
+  })
+
+  it('requests a device .skr challenge and sends the base64 SIWS proof when claiming a held .skr handle', async () => {
+    const challengeBody = {
+      chainId: 'solana:mainnet',
+      domain: 'lunko.app',
+      expirationTime: '2026-12-11T16:10:00.000Z',
+      issuedAt: '2026-12-11T16:00:00.000Z',
+      nonce: '1797005400' + '11'.repeat(32),
+      statement: 'Verify Seeker for @halyna on LUNKO. This is a signature, not a transfer.',
+      uri: 'https://lunko.app',
+      version: '1',
+    }
+    const askedChallenge = edgeAnswers({ body: challengeBody, status: 200 })
+
+    await expect(requestSkrChallenge('halyna')).resolves.toEqual(challengeBody)
+    expect(askedChallenge).toEqual([
+      {
+        body: { for: { kind: 'device', publicKey: 'ab'.repeat(32) }, handle: 'halyna' },
+        method: 'POST',
+        url: 'http://edge.test/seeker/challenge',
+      },
+    ])
+
+    const askedClaim = edgeAnswers({ body: { handle: 'halyna', status: 'claimed' }, status: 201 })
+    const proof = {
+      address: '11111111111111111111111111111111',
+      signature: new Uint8Array(64).fill(5),
+      signedMessage: new TextEncoder().encode('siws-message'),
+    }
+
+    await expect(claimHandle('halyna', proof)).resolves.toEqual({ handle: 'halyna', status: 'claimed' })
+    expect(askedClaim[1]?.body).toEqual({
+      handle: 'halyna',
+      nonce: '1765000000.challenge',
+      publicKey: 'ab'.repeat(32),
+      signature: 'cd'.repeat(64),
+      skr: {
+        address: '11111111111111111111111111111111',
+        message: Buffer.from('siws-message', 'utf8').toString('base64'),
+        signature: Buffer.alloc(64, 5).toString('base64'),
+      },
+    })
+  })
+
+  it('reads 403 skr_not_owner as a calm status when the wallet does not own the .skr name', async () => {
+    edgeAnswers({ body: { error: 'skr_not_owner', message: 'this wallet does not own the .skr name' }, status: 403 })
+
+    await expect(
+      claimHandle('halyna', {
+        address: '11111111111111111111111111111111',
+        signature: new Uint8Array(64).fill(1),
+        signedMessage: new TextEncoder().encode('siws'),
+      }),
+    ).resolves.toEqual({ status: 'skr_not_owner' })
   })
 })
 

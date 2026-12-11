@@ -489,6 +489,12 @@ export const es: Catalog = {
       too_short: 'Mínimo 4 caracteres',
     },
     tagline: 'Chat privado. Acciones con un toque.',
+    claimSkr: 'Confirmar .skr en la billetera',
+    claimingSkr: 'Comprobando en la billetera…',
+    skrCancelled: 'La billetera se cerró antes de confirmar. Inténtalo de nuevo.',
+    skrNoWallet:
+      'No se encontró una billetera de Solana en este teléfono. Instala una billetera o elige un @nombre libre.',
+    skrNotOwner: (handle) => `Esta billetera no posee ${handle}.skr. Cambia de billetera o elige un @nombre libre.`,
     unavailable: {
       held_for_skr: 'Reservado para el dueño del mismo nombre .skr',
       look_alike: 'Demasiado parecido a un @nombre ocupado',

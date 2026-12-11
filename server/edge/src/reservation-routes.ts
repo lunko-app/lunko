@@ -331,6 +331,9 @@ export function registryRoutes(deps: RegistryDeps): Route[] {
    */
   async function seekerBinding(body: Record<string, unknown>): Promise<SignInBinding> {
     const target = objectOf(body.for)
+    if (!config.reservations.enabled && target.kind !== 'device') {
+      throw new HttpError(400, 'invalid_for', 'for.kind: device')
+    }
     switch (target.kind) {
       case 'device':
         return { handle: parseHandle(body.handle), subject: keySubject(parsePublicKey(target.publicKey)) }

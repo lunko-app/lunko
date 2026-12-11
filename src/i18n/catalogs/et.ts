@@ -486,6 +486,11 @@ export const et: Catalog = {
       too_short: 'Vähemalt 4 märki',
     },
     tagline: 'Privaatne vestlus. Aktsiad ühe puudutusega.',
+    claimSkr: 'Kinnita .skr rahakotis',
+    claimingSkr: 'Kontrollin rahakotis…',
+    skrCancelled: 'Rahakott suleti enne kinnitamist. Proovi uuesti.',
+    skrNoWallet: 'Sellest telefonist ei leitud Solana rahakotti. Paigalda rahakott või vali vaba nimi.',
+    skrNotOwner: (handle) => `Sellel rahakotil pole nime ${handle}.skr. Vaheta rahakotti või vali vaba nimi.`,
     unavailable: {
       held_for_skr: 'Hoiame seda sama .skr nime omanikule',
       look_alike: 'Liiga sarnane võetud nimega',

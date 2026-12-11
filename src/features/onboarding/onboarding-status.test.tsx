@@ -77,6 +77,13 @@ jest.mock('@/core/config', () => ({ EDGE_URL: 'http://edge.test' }))
 // The invite that waits for sign-in (T-212) is not what these tests read: no invite waits.
 jest.mock('@nanostores/react', () => ({ useStore: (store: { get: () => unknown }) => store.get() }))
 jest.mock('@/features/chats/data-access/pending-invite', () => ({ $pendingInvite: { get: () => null } }))
+jest.mock('@/features/wallet/data-access/use-wallet-challenge-signer', () => ({
+  useWalletChallengeSigner: () => async () => ({
+    address: '',
+    signature: new Uint8Array(),
+    signedMessage: new Uint8Array(),
+  }),
+}))
 
 // react-dom ships no types here; only its markup matters.
 const { renderToStaticMarkup } = jest.requireActual<{ renderToStaticMarkup: (element: ReactElement) => string }>(
@@ -101,6 +108,8 @@ const CODES = [
   'invalid_handle',
   'look_alike',
   'held_for_skr',
+  'skr_not_owner',
+  'ERROR_WALLET_NOT_FOUND',
   'name_check',
   'rate_limited',
   'key_has_name',
@@ -110,7 +119,7 @@ const CODES = [
   'retry-after',
 ]
 /** Technical words that must not be in the text either. */
-const TECHNICAL = /\b(400|409|429|503|HTTP|Edge|error|code)\b/i
+const TECHNICAL = /\b(400|403|409|429|503|HTTP|Edge|error|code)\b/i
 
 /** The markup and the words a person sees in it. */
 function drawn(element: ReactElement): { markup: string; words: string[] } {
@@ -205,6 +214,20 @@ describe.each(['en', 'uk'])('the claim status above the button in %s', (language
   it('says nothing before a claim and while it runs', () => {
     expect(submitted({ status: 'idle' }).markup).toBe('')
     expect(submitted({ status: 'working' }).markup).toBe('')
+    expect(submitted({ status: 'claiming_skr' }).markup).toBe('')
+  })
+
+  it('explains .skr wallet mismatches, closed wallets, and missing wallets in plain words', () => {
+    const notOwner = submitted({ handle: 'halyna', status: 'skr_not_owner' })
+    const cancelled = submitted({ status: 'skr_cancelled' })
+    const noWallet = submitted({ status: 'skr_no_wallet' })
+
+    expect(notOwner.words).toEqual([copy.skrNotOwner('halyna')])
+    expect(cancelled.words).toEqual([copy.skrCancelled])
+    expect(noWallet.words).toEqual([copy.skrNoWallet])
+    expectPlain(notOwner)
+    expectPlain(cancelled)
+    expectPlain(noWallet)
   })
 })
 

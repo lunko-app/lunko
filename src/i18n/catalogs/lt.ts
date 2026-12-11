@@ -496,6 +496,11 @@ export const lt: Catalog = {
       too_short: 'Bent 4 simboliai',
     },
     tagline: 'Privatūs pokalbiai. Akcijos vienu paspaudimu.',
+    claimSkr: 'Patvirtinti .skr piniginėje',
+    claimingSkr: 'Tikrinu piniginėje…',
+    skrCancelled: 'Piniginė uždaryta nepatvirtinus. Bandyk dar kartą.',
+    skrNoWallet: 'Šiame telefone nerasta Solana piniginės. Įdiek piniginę arba pasirink laisvą @vardą.',
+    skrNotOwner: (handle) => `Ši piniginė neturi ${handle}.skr. Pakeisk piniginę arba pasirink laisvą @vardą.`,
     unavailable: {
       held_for_skr: 'Laikomas to paties .skr vardo savininkui',
       look_alike: 'Per daug panašus į užimtą @vardą',

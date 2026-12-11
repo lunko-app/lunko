@@ -95,8 +95,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   name: 'LUNKO',
   slug: 'lunko',
   scheme: 'lunko',
-  // Store release 1.0.1 (coordinator, 11.12): versionCode 2. First release was 1.0.0 (versionCode 1); each update raises both.
-  version: '1.0.1',
+  // Store release 1.0.2 (coordinator, 11.12): versionCode 3. First release was 1.0.0 (versionCode 1); each update raises both.
+  version: '1.0.2',
   android: {
     ...config.android,
     // No backups or device transfers of app data: see plugins/with-no-backup.js.
@@ -126,7 +126,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       },
     ],
     package: readAndroidPackage(),
-    versionCode: 2,
+    versionCode: 3,
   },
   extra: {
     ...config.extra,

@@ -63,7 +63,7 @@ import { telegramReady, telegramRoutes } from './telegram.ts'
 import { inboxIdOf, parseInboxId, signerAddress } from './xmtp-identity.ts'
 import { createTokenIssuer } from './xmtp-tokens.ts'
 
-export const VERSION = '0.3.8'
+export const VERSION = '0.3.9'
 
 /**
  * "Is this inbox @handle's?" per account (a device key with a @name, or a service key), on top of the
@@ -103,11 +103,12 @@ const SEEKER_FACTS_TTL_MS = 60_000
 const RESERVATION_ROUTE = /^\/(reservations|seeker|cards|telegram|cron)(\/|$)/
 /**
  * …but for these, which stay while reservations are off: a person can always delete a reservation and
- * turn the Telegram message off (`/stop` in the bot too), and the sweep keeps the retention terms.
+ * turn the Telegram message off (`/stop` in the bot too), the app can ask for a `.skr` challenge to
+ * claim a held name (`for.kind: 'device'`), and the sweep keeps the retention terms.
  * The passkey challenge answers only for deleting and for Telegram then.
  */
 const ALWAYS_ROUTE =
-  /^\/(reservations\/delete|reservations\/passkey\/challenge|telegram\/unlink|telegram\/webhook|cron\/sweep)$/
+  /^\/(reservations\/delete|reservations\/passkey\/challenge|seeker\/challenge|telegram\/unlink|telegram\/webhook|cron\/sweep)$/
 /**
  * Routes called by Telegram and the scheduler: each checks its own shared secret first, and their
  * callers share a few addresses, so the per-address limit would only slow them down.

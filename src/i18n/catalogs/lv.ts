@@ -485,6 +485,11 @@ export const lv: Catalog = {
       too_short: 'Vismaz 4 rakstzīmes',
     },
     tagline: 'Privāta tērzēšana. Akcijas vienā pieskārienā.',
+    claimSkr: 'Apstiprināt .skr makā',
+    claimingSkr: 'Pārbaudu makā…',
+    skrCancelled: 'Maks tika aizvērts pirms apstiprināšanas. Mēģini vēlreiz.',
+    skrNoWallet: 'Šajā tālrunī netika atrasts Solana maks. Instalē maku vai izvēlies brīvu @vārdu.',
+    skrNotOwner: (handle) => `Šim makam nepieder ${handle}.skr. Nomaini maku vai izvēlies brīvu @vārdu.`,
     unavailable: {
       held_for_skr: 'Paturēts tā paša .skr vārda īpašniekam',
       look_alike: 'Pārāk līdzīgs jau aizņemtam @vārdam',

@@ -2037,15 +2037,15 @@ describe('Lunko Edge · the reservation switch', () => {
     ['POST', '/reservations/transfer'],
     ['POST', '/reservations/transfer/confirm'],
     ['GET', '/cards/c4rd'],
-    ['POST', '/seeker/challenge'],
     ['POST', '/seeker/verify'],
     ['POST', '/seeker/code'],
     ['POST', '/telegram/link'],
   ] as const
-  /** What a person may always do with their data, and the sweep that keeps the terms: never switched off. */
+  /** What a person may always do with their data, the app's .skr claim challenge, and the sweep: never switched off. */
   const alwaysRoutes = [
     ['POST', '/reservations/passkey/challenge'],
     ['POST', '/reservations/delete'],
+    ['POST', '/seeker/challenge'],
     ['POST', '/telegram/unlink'],
     ['GET', '/cron/sweep'],
   ] as const
@@ -2068,11 +2068,22 @@ describe('Lunko Edge · the reservation switch', () => {
     assert.throws(() => loadConfig({ OPEN_WAVE: '4' }), /OPEN_WAVE must be an integer 0–3/)
   })
 
-  it('answers 404 on the Seeker challenge when nothing switched it on, and says so on /health', async () => {
+  it('allows only device .skr challenges when nothing switched reservations on, and says off on /health', async () => {
     for (const nodeEnv of ['', 'development']) {
       const edge = await startEdge({ RESERVATIONS: '', OPEN_WAVE: '', NODE_ENV: nodeEnv })
       try {
-        assert.ok(await missing(await post(`${edge.base}/seeker/challenge`, {})), `NODE_ENV=${nodeEnv}`)
+        assert.ok(await missing(await fetch(`${edge.base}/reservations/pow`)), `NODE_ENV=${nodeEnv}`)
+        const refused = await post(`${edge.base}/seeker/challenge`, {
+          handle: 'halyna',
+          for: forKey(newKeys()),
+        })
+        assert.equal(refused.status, 400, `NODE_ENV=${nodeEnv}`)
+        assert.equal((await json(refused)).error, 'invalid_for')
+        const device = await post(`${edge.base}/seeker/challenge`, {
+          handle: 'halyna',
+          for: forDevice(newKeys()),
+        })
+        assert.equal(device.status, 200, `NODE_ENV=${nodeEnv}`)
         const health = await json(await fetch(`${edge.base}/health`))
         assert.deepEqual(
           { switch: health.reservations.switch, openWave: health.reservations.openWave },
@@ -2090,7 +2101,11 @@ describe('Lunko Edge · the reservation switch', () => {
         { switch: health.reservations.switch, openWave: health.reservations.openWave },
         { switch: 'on', openWave: 1 },
       )
-      assert.equal(await missing(await post(`${on.base}/seeker/challenge`, {})), false)
+      const byKey = await post(`${on.base}/seeker/challenge`, {
+        handle: 'halyna',
+        for: forKey(newKeys()),
+      })
+      assert.equal(byKey.status, 200)
     } finally {
       on.close()
     }
@@ -2123,10 +2138,11 @@ describe('Lunko Edge · the reservation switch', () => {
     }
   })
 
-  it('keeps holding a name equal to a .skr name while off: shown as held, refused to a claim', async () => {
+  it('keeps holding a name equal to a .skr name while off, and lets its .skr owner claim it in the app', async () => {
     const edge = await startEdge({ RESERVATIONS: 'off' })
     try {
-      await edge.chain.registerSkr('halyna', newKeys().address)
+      const owner = newKeys()
+      await edge.chain.registerSkr('halyna', owner.address)
       assert.deepEqual(await json(await fetch(`${edge.base}/names/halyna`)), {
         handle: 'halyna',
         available: false,
@@ -2135,8 +2151,35 @@ describe('Lunko Edge · the reservation switch', () => {
       const claim = await claimInApp(edge, newKeys(), 'halyna')
       assert.equal(claim.status, 409)
       assert.equal((await json(claim)).error, 'held_for_skr')
-      // The owner's sign-in comes from a reservation route, so nobody takes the name while off.
-      assert.ok(await missing(await post(`${edge.base}/seeker/challenge`, {})))
+      // Reservation targets stay closed while off; only a device key in the app can ask for a .skr challenge.
+      for (const target of [
+        forKey(newKeys()),
+        { kind: 'passkey', id: 'cred_abcd1234' },
+        { kind: 'session', token: 'tok' },
+        { kind: 'code', code: 'ABCDEFGHJKLMNPQRSTUVWXYZ' },
+      ]) {
+        const refused = await post(`${edge.base}/seeker/challenge`, { handle: 'halyna', for: target })
+        assert.equal(refused.status, 400)
+        assert.equal((await json(refused)).error, 'invalid_for')
+      }
+      const strangerPhone = newKeys()
+      const notOwner = await claimInApp(
+        edge,
+        strangerPhone,
+        'halyna',
+        await seekerSignIn(edge, newKeys(), 'halyna', forDevice(strangerPhone)),
+      )
+      assert.equal(notOwner.status, 403)
+      assert.equal((await json(notOwner)).error, 'skr_not_owner')
+      const ownerPhone = newKeys()
+      const claimed = await claimInApp(
+        edge,
+        ownerPhone,
+        'halyna',
+        await seekerSignIn(edge, owner, 'halyna', forDevice(ownerPhone)),
+      )
+      assert.equal(claimed.status, 201)
+      assert.deepEqual(await json(claimed), { handle: 'halyna', status: 'claimed' })
       assert.equal(
         (await claimInApp(edge, newKeys(), 'halyna_m')).status,
         201,

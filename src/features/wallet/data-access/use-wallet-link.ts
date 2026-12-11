@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { type SignInPayload, useMobileWallet } from '@wallet-ui/react-native-kit'
+import { type SignInPayload } from '@wallet-ui/react-native-kit'
 import { useState } from 'react'
 import { createMMKV } from 'react-native-mmkv'
 
@@ -12,7 +12,7 @@ import {
   unbindWallet,
   type WalletChallenge,
 } from '@/features/account/data-access/edge-account'
-import { signInBytes } from '@/features/wallet/util/sign-in-bytes'
+import { useWalletChallengeSigner } from '@/features/wallet/data-access/use-wallet-challenge-signer'
 
 // Linking a wallet to the account (IDENTITY «Прив'язка гаманця»): the wallet signs a sign-in
 // message that Edge issued (SIWS, always mainnet), the device key agrees, and Edge keeps
@@ -69,7 +69,7 @@ export class WalletLinkUnfinished extends Error {
 }
 
 export function useWalletLink() {
-  const wallet = useMobileWallet()
+  const signWalletChallenge = useWalletChallengeSigner()
   const account = useAccount()
   const handle = account.status === 'ready' ? account.profile.handle : null
   const queryClient = useQueryClient()
@@ -89,12 +89,8 @@ export function useWalletLink() {
       const challenge = await requestWalletChallenge().catch((error: unknown) => {
         throw new WalletLinkUnfinished('challenge', error)
       })
-      const signed = await wallet.signIn(signInPayloadFrom(challenge))
-      const binding = await bindWallet(challenge, {
-        address: signed.account.address,
-        signedMessage: signInBytes(signed.signedMessage),
-        signature: signInBytes(signed.signature),
-      }).catch((error: unknown) => {
+      const signed = await signWalletChallenge(challenge)
+      const binding = await bindWallet(challenge, signed).catch((error: unknown) => {
         throw new WalletLinkUnfinished('bind', error)
       })
       const saved = { address: binding.address, boundAt: binding.boundAt }

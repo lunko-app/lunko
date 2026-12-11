@@ -491,6 +491,13 @@ export const fr: Catalog = {
       too_short: 'Au moins 4 caractères',
     },
     tagline: 'Chat privé. Actions en un clic.',
+    claimSkr: 'Confirmer .skr dans le portefeuille',
+    claimingSkr: 'Vérification dans le portefeuille…',
+    skrCancelled: 'Portefeuille fermé avant confirmation. Réessayez.',
+    skrNoWallet:
+      'Aucun portefeuille Solana trouvé sur ce téléphone. Installez un portefeuille ou choisissez un @nom libre.',
+    skrNotOwner: (handle) =>
+      `Ce portefeuille ne détient pas ${handle}.skr. Changez de portefeuille ou choisissez un @nom libre.`,
     unavailable: {
       held_for_skr: 'Gardé pour le propriétaire du même nom .skr',
       look_alike: 'Trop proche d’un @nom déjà pris',

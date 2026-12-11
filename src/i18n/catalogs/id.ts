@@ -461,6 +461,11 @@ export const id: Catalog = {
     handleHint: 'Huruf Latin a–z, angka, dan _, 4–20 karakter',
     handleLabel: '@nama',
     checking: 'Memeriksa…',
+    claimSkr: 'Konfirmasi .skr di dompet',
+    claimingSkr: 'Memeriksa di dompet…',
+    skrCancelled: 'Dompet ditutup sebelum konfirmasi. Coba lagi.',
+    skrNoWallet: 'Dompet Solana tidak ditemukan di ponsel ini. Pasang dompet atau pilih @nama yang tersedia.',
+    skrNotOwner: (handle) => `Dompet ini tidak memiliki ${handle}.skr. Ganti dompet atau pilih @nama yang tersedia.`,
     free: (handle) => `@${handle} tersedia`,
     unavailable: {
       held_for_skr: 'Disimpan untuk pemilik nama .skr yang sama',

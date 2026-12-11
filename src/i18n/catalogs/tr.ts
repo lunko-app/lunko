@@ -477,6 +477,11 @@ export const tr: Catalog = {
       too_short: 'En az 4 karakter',
     },
     tagline: 'Özel sohbet. Tek dokunuşla hisseler.',
+    claimSkr: 'Cüzdanda .skr doğrula',
+    claimingSkr: 'Cüzdanda kontrol ediliyor…',
+    skrCancelled: 'Onaylamadan önce cüzdan kapatıldı. Tekrar deneyin.',
+    skrNoWallet: 'Bu telefonda Solana cüzdanı bulunamadı. Bir cüzdan yükleyin veya boş bir @ad seçin.',
+    skrNotOwner: (handle) => `Bu cüzdan ${handle}.skr adına sahip değil. Cüzdan değiştirin veya boş bir @ad seçin.`,
     unavailable: {
       held_for_skr: 'Aynı .skr adının sahibi için ayrıldı',
       look_alike: 'Kullanımdaki bir @ada fazla benziyor',

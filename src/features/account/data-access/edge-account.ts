@@ -139,23 +139,47 @@ async function signedProof(message: (nonce: string) => string) {
   return { nonce, publicKey: key.publicKeyHex, signature: await key.sign(message(nonce)) }
 }
 
+export interface SkrOwnershipProof {
+  address: string
+  signedMessage: Uint8Array
+  signature: Uint8Array
+}
+
 export type ClaimResult =
   | { status: 'claimed'; handle: string }
   | { status: 'already_yours'; handle: string }
   /** This device key registered another handle earlier; a key has one handle. */
   | { status: 'key_has_name'; handle: string }
+  /** The wallet that signed does not own `<handle>.skr` on mainnet. */
+  | { status: 'skr_not_owner' }
   | { status: HandleReason }
   | { status: 'invalid'; rule: HandleProblem | null }
 
 /** Registers `handle` for this phone's device key. Two claims of one handle never both succeed. */
-export async function claimHandle(handle: string): Promise<ClaimResult> {
+export async function claimHandle(handle: string, skr?: SkrOwnershipProof): Promise<ClaimResult> {
   const proof = await signedProof((nonce) => SIGNED_MESSAGE.nameClaim(handle, nonce))
-  const answer = await callEdge('/names', { body: { handle, ...proof }, method: 'POST' })
+  const base64 = skr ? getBase64Decoder() : null
+  const body =
+    base64 && skr
+      ? {
+          handle,
+          ...proof,
+          skr: {
+            address: skr.address,
+            message: base64.decode(skr.signedMessage),
+            signature: base64.decode(skr.signature),
+          },
+        }
+      : { handle, ...proof }
+  const answer = await callEdge('/names', { body, method: 'POST' })
   const registered = typeof answer.body.handle === 'string' ? answer.body.handle : null
   if ((answer.status === 201 || answer.status === 200) && registered) {
     return answer.status === 201
       ? { handle: registered, status: 'claimed' }
       : { handle: registered, status: 'already_yours' }
+  }
+  if (answer.status === 403 && answer.body.error === 'skr_not_owner') {
+    return { status: 'skr_not_owner' }
   }
   if (answer.status === 409) {
     const reason = reasonOf(answer.body.error)
@@ -201,6 +225,19 @@ const CHALLENGE_FIELDS = [
 
 export async function requestWalletChallenge(): Promise<WalletChallenge> {
   const answer = await callEdge('/wallet/challenge', { method: 'POST' })
+  if (answer.status !== 200 || !CHALLENGE_FIELDS.every((field) => typeof answer.body[field] === 'string')) {
+    throw refused(answer)
+  }
+  return Object.fromEntries(CHALLENGE_FIELDS.map((field) => [field, answer.body[field]])) as unknown as WalletChallenge
+}
+
+/** Issues a mainnet SIWS challenge bound to `handle` and this phone's device key, to prove `.skr` ownership. */
+export async function requestSkrChallenge(handle: string): Promise<WalletChallenge> {
+  const key = await loadDeviceKey()
+  const answer = await callEdge('/seeker/challenge', {
+    body: { for: { kind: 'device', publicKey: key.publicKeyHex }, handle },
+    method: 'POST',
+  })
   if (answer.status !== 200 || !CHALLENGE_FIELDS.every((field) => typeof answer.body[field] === 'string')) {
     throw refused(answer)
   }

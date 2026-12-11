@@ -484,6 +484,11 @@ export const pl: Catalog = {
       too_short: 'Co najmniej 4 znaki',
     },
     tagline: 'Prywatny czat. Akcje jednym dotknięciem.',
+    claimSkr: 'Potwierdź .skr w portfelu',
+    claimingSkr: 'Sprawdzam w portfelu…',
+    skrCancelled: 'Portfel zamknięto przed potwierdzeniem. Spróbuj ponownie.',
+    skrNoWallet: 'Nie znaleziono portfela Solana na tym telefonie. Zainstaluj portfel albo wybierz wolną @nazwę.',
+    skrNotOwner: (handle) => `Ten portfel nie posiada ${handle}.skr. Zmień portfel albo wybierz wolną @nazwę.`,
     unavailable: {
       held_for_skr: 'Trzymana dla właściciela tej samej nazwy .skr',
       look_alike: 'Zbyt podobna do zajętej @nazwy',

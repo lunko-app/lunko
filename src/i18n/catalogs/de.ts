@@ -494,6 +494,13 @@ export const de: Catalog = {
       too_short: 'Mindestens 4 Zeichen',
     },
     tagline: 'Privater Chat. Aktien per Fingertipp.',
+    claimSkr: '.skr in der Wallet bestätigen',
+    claimingSkr: 'Prüfe in der Wallet…',
+    skrCancelled: 'Wallet vor dem Bestätigen geschlossen. Versuch es noch mal.',
+    skrNoWallet:
+      'Keine Solana-Wallet auf diesem Handy gefunden. Installiere eine Wallet oder wähle einen freien @Namen.',
+    skrNotOwner: (handle) =>
+      `Diese Wallet hält ${handle}.skr nicht. Wechsle die Wallet oder wähle einen freien @Namen.`,
     unavailable: {
       held_for_skr: 'Vorgemerkt für den Inhaber des gleichen .skr-Namens',
       look_alike: 'Zu ähnlich wie ein vergebener @Name',

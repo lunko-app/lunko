@@ -459,6 +459,11 @@ export const vi: Catalog = {
     handleHint: 'Chữ Latinh a–z, số và _, 4–20 ký tự',
     handleLabel: '@tên',
     checking: 'Đang kiểm tra…',
+    claimSkr: 'Xác nhận .skr trong ví',
+    claimingSkr: 'Đang kiểm tra trong ví…',
+    skrCancelled: 'Đã đóng ví trước khi xác nhận. Hãy thử lại.',
+    skrNoWallet: 'Không tìm thấy ví Solana trên điện thoại này. Hãy cài ví hoặc chọn một @tên còn trống.',
+    skrNotOwner: (handle) => `Ví này không sở hữu ${handle}.skr. Hãy đổi ví hoặc chọn một @tên còn trống.`,
     free: (handle) => `@${handle} còn trống`,
     unavailable: {
       held_for_skr: 'Được giữ cho chủ sở hữu tên .skr trùng tên',

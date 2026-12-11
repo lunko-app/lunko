@@ -19,3 +19,11 @@ export function isWalletClosedByPerson(error: unknown): boolean {
     .join(' ')
   return text.includes('CancellationException') || text.includes('Local association cancelled by user')
 }
+
+/** True when no Solana wallet app supporting Mobile Wallet Adapter is installed on this phone. */
+export function isWalletNotFound(error: unknown): boolean {
+  const code = errorField(error, 'code')
+  if (code === 'ERROR_WALLET_NOT_FOUND') return true
+  const message = errorField(error, 'message')
+  return typeof message === 'string' && message.includes('Found no installed wallet')
+}

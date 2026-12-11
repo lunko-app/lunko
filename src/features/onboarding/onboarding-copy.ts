@@ -33,11 +33,18 @@ export interface OnboardingCopy {
   privacy: string
   continue: string
   creatingKeys: string
+  claimSkr: string
+  claimingSkr: string
+  skrNotOwner: (handle: string) => string
+  skrCancelled: string
+  skrNoWallet: string
 }
 
 const EN: OnboardingCopy = {
   back: 'Back',
   checking: 'Checking…',
+  claimSkr: 'Confirm .skr in wallet',
+  claimingSkr: 'Checking wallet…',
   continue: 'Continue',
   creatingKeys: 'Creating keys…',
   displayNameHint: 'Any language: the way friends will see you.',
@@ -65,6 +72,9 @@ const EN: OnboardingCopy = {
     too_long: 'At most 20 characters',
     too_short: 'At least 4 characters',
   },
+  skrCancelled: 'Wallet closed before confirming. Try again when ready.',
+  skrNoWallet: 'No Solana wallet found on this phone. Install a wallet or pick a free handle.',
+  skrNotOwner: (handle) => `This wallet doesn’t own ${handle}.skr. Switch wallets or pick a free handle.`,
   tagline: 'Private chat. One-tap stocks.',
   unavailable: {
     held_for_skr: 'Held for the owner of the same .skr name',
@@ -77,6 +87,8 @@ const EN: OnboardingCopy = {
 const UK: OnboardingCopy = {
   back: 'Назад',
   checking: 'Перевіряю…',
+  claimSkr: 'Підтвердити .skr у гаманці',
+  claimingSkr: 'Перевіряю в гаманці…',
   continue: 'Продовжити',
   creatingKeys: 'Створюю ключі…',
   displayNameHint: 'Будь-якою мовою — так тебе бачитимуть друзі.',
@@ -104,6 +116,9 @@ const UK: OnboardingCopy = {
     too_long: 'Щонайбільше 20 символів',
     too_short: 'Щонайменше 4 символи',
   },
+  skrCancelled: 'Гаманець закрито до підтвердження. Спробуй ще раз.',
+  skrNoWallet: 'На телефоні не знайдено гаманця Solana. Встанови гаманець або обери вільне @ім’я.',
+  skrNotOwner: (handle) => `Цей гаманець не володіє ${handle}.skr. Зміни гаманець або обери вільне @ім’я.`,
   tagline: 'Приватний чат. Акції в один дотик.',
   unavailable: {
     held_for_skr: 'Тримаємо для власника такого ж .skr-імені',
