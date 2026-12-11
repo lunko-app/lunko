@@ -200,6 +200,10 @@ describe('Lunko Edge · Market screen', () => {
     assert.equal(byTicker.body.data.items[0].kind, 'stock')
     assert.deepEqual(attribution(byTicker.body), ONCHAIN)
 
+    const byXStockTicker = await getJson(edge, '/market/search?q=AAPLx')
+    assert.deepEqual(ids(byXStockTicker.body.data.items), [AAPL])
+    assert.equal(byXStockTicker.body.data.items[0].kind, 'stock')
+
     const byMint = await getJson(edge, `/market/search?q=${JUP}`)
     assert.deepEqual(byMint.body.data.items, [
       {

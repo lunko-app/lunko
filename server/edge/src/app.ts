@@ -2,6 +2,7 @@ import { createHash, timingSafeEqual } from 'node:crypto'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 
 import { createAccountStore, type AccountStore } from './accounts.ts'
+import { AiGateway, parseExplainRequest } from './ai.ts'
 import {
   challengeExpiresAt,
   checkChallenge,
@@ -62,7 +63,7 @@ import { telegramReady, telegramRoutes } from './telegram.ts'
 import { inboxIdOf, parseInboxId, signerAddress } from './xmtp-identity.ts'
 import { createTokenIssuer } from './xmtp-tokens.ts'
 
-export const VERSION = '0.3.7'
+export const VERSION = '0.3.8'
 
 /**
  * "Is this inbox @handle's?" per account (a device key with a @name, or a service key), on top of the
@@ -139,6 +140,7 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
   const screen = new MarketScreen(market, dflow)
   const rpc = new RpcProxy(config.rpc, deps.fetchImpl)
   const spr = new SprProxy(config.spr, deps.fetchImpl, log)
+  const ai = new AiGateway(config.ai, deps.fetchImpl, log, now)
   const tokens = createTokenIssuer(config.xmtpTokens, now)
   const limiter = new RateLimiter(config.rateLimitPerMinute, 60_000, now)
   const names =
@@ -280,6 +282,14 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
           },
           // Whether the operator panel's routes exist and can show traffic; never its wallets or token.
           admin: { on: adminOn, traffic: adminOn && traffic.configured },
+          // Whether the AI gateway has a provider key; never the key itself.
+          ai: {
+            configured: ai.configured,
+            tier: 'frontier_cloud',
+            model: config.ai.model,
+            calls: ai.calls,
+            fallbacks: ai.fallbacks,
+          },
         }),
     },
     {
@@ -453,6 +463,29 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
         if (!addresses)
           throw new HttpError(400, 'invalid_query', `addresses: 1–${MAX_POOLS_PER_REQUEST} Solana addresses`)
         sendJson(res, 200, await market.solanaPools(addresses))
+      },
+    },
+    {
+      method: 'GET',
+      name: '/market/pools/solana/:address/trades',
+      pattern: /^\/market\/pools\/solana\/([^/]+)\/trades$/,
+      handler: async ({ res, params, url }) => {
+        const address = params[0] ?? ''
+        if (!isSolanaAddress(address)) throw new HttpError(400, 'invalid_address', 'not a Solana address')
+        const rawToken = url.searchParams.get('token')
+        if (rawToken !== null && !isSolanaAddress(rawToken)) {
+          throw new HttpError(400, 'invalid_query', 'token: a Solana mint address')
+        }
+        sendJson(res, 200, await market.solanaPoolTrades(address, rawToken ?? undefined))
+      },
+    },
+    {
+      method: 'POST',
+      name: '/ai/explain',
+      pattern: /^\/ai\/explain$/,
+      handler: async ({ req, res }) => {
+        const request = parseExplainRequest(await readJsonBody(req, 4096))
+        sendJson(res, 200, await ai.explain(request))
       },
     },
     {

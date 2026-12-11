@@ -513,7 +513,12 @@ export class MarketScreen {
       return row ? [this.coinItem(row, mints.data, stocks)] : []
     })
     const prefix = query.toUpperCase()
-    const tickers = (equities?.list ?? []).filter((equity) => equity.ticker.startsWith(prefix))
+    const basePrefix = prefix.length > 2 && prefix.endsWith('X') ? prefix.slice(0, -1) : null
+    const tickers = (equities?.list ?? []).filter(
+      (equity) =>
+        equity.ticker.startsWith(prefix) ||
+        (basePrefix !== null && equity.ticker === basePrefix && equity.provider === 'xstocks'),
+    )
     let stockMatches: MarketItem[] = []
     if (tickers.length) {
       const all = await this.stockItems()

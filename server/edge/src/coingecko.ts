@@ -30,7 +30,23 @@ export const TTL_MS = {
   holders: 60 * 60_000,
   /** Locked liquidity of pools: the provider updates it once a day. */
   poolLocks: 60 * 60_000,
+  /** Recent trades of a pool: up to 300 trades from the past 24 hours. */
+  poolTrades: 60_000,
 } as const
+
+export interface PoolTradesSummary {
+  pool: string
+  token: string | null
+  tradeCount: number
+  buys: number
+  sells: number
+  buyVolumeUsd: number
+  sellVolumeUsd: number
+  buySharePercent: number | null
+  sellSharePercent: number | null
+  oldestAt: string | null
+  newestAt: string | null
+}
 
 /** Solana gives at most 40 top holders; the Details section shows all of them (P-17). */
 const TOP_HOLDERS_SOLANA = '40'
@@ -166,6 +182,20 @@ export class CoinGeckoClient {
   }
 
   /**
+   * Recent trades of a Solana pool (up to 300 from the past 24 hours), shaped into buy/sell counts
+   * and dollar volume without trader wallet addresses or transaction hashes (B-09, T-223).
+   */
+  solanaPoolTrades(poolAddress: string, tokenMint?: string): Promise<MarketResult<PoolTradesSummary>> {
+    return this.get(
+      `/onchain/networks/solana/pools/${poolAddress}/trades`,
+      tokenMint ? { token: tokenMint } : {},
+      TTL_MS.poolTrades,
+      [ATTRIBUTION.coingecko, ATTRIBUTION.geckoterminal],
+      { name: 'summary', transform: (raw) => summarizePoolTrades(poolAddress, tokenMint ?? null, raw) },
+    )
+  }
+
+  /**
    * A provider answer through the cache. `path` and `query` are the provider's; the answer keeps
    * the time it was fetched. A provider 404 becomes `404 no_data` and is remembered for a while.
    */
@@ -267,3 +297,88 @@ export function parseHoldersChartDays(value: string | null): HoldersChartDays | 
 }
 
 export const PATTERNS = { COIN_ID, VS_CURRENCY } as const
+
+function tradeNumber(value: unknown): number | null {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null
+  if (typeof value === 'string' && value.trim() !== '') {
+    const parsed = Number(value)
+    return Number.isFinite(parsed) ? parsed : null
+  }
+  return null
+}
+
+/**
+ * Summarises a pool's recent trades for `token` (when given) or the pool's base token.
+ * Direction checks `to_token_address === token` (buy) and `from_token_address === token` (sell)
+ * first, so pools where the token is the quote side are never inverted. Anomalous trades are skipped.
+ */
+export function summarizePoolTrades(pool: string, token: string | null, raw: unknown): PoolTradesSummary {
+  const rows = Array.isArray((raw as { data?: unknown })?.data) ? ((raw as { data: unknown[] }).data ?? []) : []
+  let buys = 0
+  let sells = 0
+  let buyVolumeUsd = 0
+  let sellVolumeUsd = 0
+  let oldestMs = Number.POSITIVE_INFINITY
+  let newestMs = Number.NEGATIVE_INFINITY
+  let oldestAt: string | null = null
+  let newestAt: string | null = null
+
+  for (const row of rows) {
+    const attrs =
+      row && typeof row === 'object' && (row as { attributes?: unknown }).attributes &&
+      typeof (row as { attributes?: unknown }).attributes === 'object'
+        ? ((row as { attributes: Record<string, unknown> }).attributes ?? {})
+        : null
+    if (!attrs || attrs.is_anomalous === true) continue
+
+    const from = typeof attrs.from_token_address === 'string' ? attrs.from_token_address : null
+    const to = typeof attrs.to_token_address === 'string' ? attrs.to_token_address : null
+    let side: 'buy' | 'sell' | null = null
+    if (token && (from === token || to === token)) {
+      side = to === token ? 'buy' : 'sell'
+    } else if (attrs.kind === 'buy' || attrs.kind === 'sell') {
+      side = attrs.kind
+    }
+    if (!side) continue
+
+    const volume = Math.max(0, tradeNumber(attrs.volume_in_usd) ?? 0)
+    if (side === 'buy') {
+      buys += 1
+      buyVolumeUsd += volume
+    } else {
+      sells += 1
+      sellVolumeUsd += volume
+    }
+
+    const iso = typeof attrs.block_timestamp === 'string' ? attrs.block_timestamp : null
+    const time = iso ? Date.parse(iso) : Number.NaN
+    if (iso && Number.isFinite(time)) {
+      if (time < oldestMs) {
+        oldestMs = time
+        oldestAt = iso
+      }
+      if (time > newestMs) {
+        newestMs = time
+        newestAt = iso
+      }
+    }
+  }
+
+  const totalVolume = buyVolumeUsd + sellVolumeUsd
+  const buySharePercent = totalVolume > 0 ? Math.round((buyVolumeUsd / totalVolume) * 100) : null
+  const sellSharePercent = buySharePercent === null ? null : 100 - buySharePercent
+
+  return {
+    pool,
+    token,
+    tradeCount: buys + sells,
+    buys,
+    sells,
+    buyVolumeUsd: Math.round(buyVolumeUsd * 100) / 100,
+    sellVolumeUsd: Math.round(sellVolumeUsd * 100) / 100,
+    buySharePercent,
+    sellSharePercent,
+    oldestAt,
+    newestAt,
+  }
+}

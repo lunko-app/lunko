@@ -3,6 +3,7 @@
 
 import { randomBytes } from 'node:crypto'
 
+import { readAiModel, type AiConfig } from './ai.ts'
 import type { FeedbackConfig } from './feedback.ts'
 import { isWalletAddress } from './solana-identity.ts'
 
@@ -112,6 +113,8 @@ export interface EdgeConfig {
     /** Read access to the site's Web Analytics for `/admin/traffic`; null answers 503 there. */
     traffic: AnalyticsAccess | null
   }
+  /** The AI gateway (`POST /ai/explain`, A-12): public market signals only; falls back to templates without a key. */
+  ai: AiConfig
 }
 
 /** The hosting provider's Web Analytics of the site: the token is a secret and never leaves Edge. */
@@ -506,5 +509,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): EdgeConfig {
       secret: readSecret('CRON_SECRET', env.CRON_SECRET, /^[!-~]{16,256}$/, '16–256 printable characters'),
     },
     admin: { wallets: readAdminWallets(env.ADMIN_WALLETS), traffic: readAnalytics(env) },
+    ai: {
+      apiKey: env.ANTHROPIC_API_KEY?.trim() || undefined,
+      model: readAiModel(env.ANTHROPIC_MODEL),
+      apiBase: readUpstream('ANTHROPIC_API_URL', env.ANTHROPIC_API_URL, 'https://api.anthropic.com').replace(/\/+$/, ''),
+    },
   }
 }
