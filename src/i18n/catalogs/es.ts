@@ -642,6 +642,7 @@ export const es: Catalog = {
       friends: { hint: 'Chats, transferencias, traducción', title: 'Amigos y viajes' },
       market: { hint: 'Todo activado, Mercado primero', title: 'Mercado y análisis' },
       messenger: { hint: 'Solo chats y llamadas', title: 'Solo mensajería' },
+      wallet: { hint: 'Dinero y Mercado primero, Chats en Menú', title: 'Solo billetera' },
     },
     moneyOffBody:
       'Tus fondos se quedan en la red Solana y tus claves, en tu billetera. Vuelve a activar Dinero y todo volverá a estar como antes.',

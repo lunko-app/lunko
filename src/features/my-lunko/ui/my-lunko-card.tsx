@@ -36,6 +36,7 @@ const MODE_ICONS: Record<ModeName, IconName> = {
   friends: 'users-three',
   market: 'chart-line-up',
   messenger: 'chats-circle',
+  wallet: 'wallet',
 }
 
 export function MyLunkoCard() {
@@ -231,14 +232,15 @@ const styles = StyleSheet.create({
   mode: {
     borderRadius: radius.card,
     borderWidth: 1,
-    flex: 1,
+    flexBasis: '46%',
+    flexGrow: 1,
     gap: space[1],
     minHeight: 96,
     padding: space[3],
   },
-  modeStacked: { alignItems: 'center', flex: 0, flexDirection: 'row', gap: space[3], minHeight: 56 },
+  modeStacked: { alignItems: 'center', flex: 0, flexBasis: 'auto', flexDirection: 'row', gap: space[3], minHeight: 56 },
   modeTop: { alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', marginBottom: space[1] },
-  modes: { flexDirection: 'row', gap: space[2] },
+  modes: { flexDirection: 'row', flexWrap: 'wrap', gap: space[2] },
   modesStacked: { flexDirection: 'column' },
   sheetBody: { gap: space[3] },
   sheetNote: { borderRadius: radius.sm, flexDirection: 'row', gap: space[3], padding: space[4] },

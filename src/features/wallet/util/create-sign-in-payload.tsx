@@ -1,4 +1,4 @@
-import { Account, type SignInPayload, type SolanaClusterId } from '@wallet-ui/react-native-kit'
+import { Account, type SignInPayload, type SolanaClusterId } from '@/adapters/wallet'
 
 import { IDENTITY_URI, SIGN_IN_DOMAIN } from '@/core/config'
 import { WalletSignInSession } from '@/features/wallet/util/create-sign-in-session'

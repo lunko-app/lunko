@@ -1,4 +1,4 @@
-import { Account } from '@wallet-ui/react-native-kit'
+import { Account } from '@/adapters/wallet'
 import type { SolanaClient } from '@/features/cluster/data-access/create-solana-client'
 import { Address, TransactionSendingSigner } from '@solana/kit'
 import { useMutation } from '@tanstack/react-query'

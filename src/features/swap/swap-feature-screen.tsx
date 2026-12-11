@@ -8,7 +8,7 @@ import {
   type Transaction,
 } from '@solana/kit'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { getExplorerUrl, type SolanaClusterId, useMobileWallet } from '@wallet-ui/react-native-kit'
+import { getExplorerUrl, type SolanaClusterId, useMobileWallet } from '@/adapters/wallet'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { useEffect, useState } from 'react'
 import { Pressable, StyleSheet, TextInput, View } from 'react-native'

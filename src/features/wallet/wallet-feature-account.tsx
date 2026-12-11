@@ -1,5 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons'
-import { Account } from '@wallet-ui/react-native-kit'
+import { Account } from '@/adapters/wallet'
 import { Button } from 'heroui-native/button'
 import { Card } from 'heroui-native/card'
 import { Chip } from 'heroui-native/chip'

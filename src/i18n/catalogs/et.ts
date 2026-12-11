@@ -636,6 +636,7 @@ export const et: Catalog = {
       friends: { hint: 'Vestlused, rahaülekanded, tõlge', title: 'Sõbrad ja reisid' },
       market: { hint: 'Kõik sees, Turg esimesena', title: 'Turg ja analüütika' },
       messenger: { hint: 'Ainult vestlused ja kõned', title: 'Ainult sõnumiäpp' },
+      wallet: { hint: 'Raha ja Turg esimesena, Vestlused Menüüs', title: 'Ainult rahakott' },
     },
     moneyOffBody: 'Raha jääb Solana võrku ja võtmed sinu rahakotti. Lülita Raha uuesti sisse ja kõik on nagu enne.',
     moneyOffConfirm: 'Lülita Raha välja',

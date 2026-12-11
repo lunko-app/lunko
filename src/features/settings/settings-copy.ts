@@ -63,6 +63,7 @@ const EN: SettingsCopy = {
     friends: { hint: 'Chats, transfers, translation', title: 'Friends & trips' },
     market: { hint: 'Everything on, Market first', title: 'Market & analytics' },
     messenger: { hint: 'Only chats and calls', title: 'Messenger only' },
+    wallet: { hint: 'Money and Market first, Chats in Menu', title: 'Wallet only' },
   },
   moneyOffBody:
     'Your funds stay on the Solana network and your keys stay in your wallet. Switch Money back on and everything returns as it was.',
@@ -119,6 +120,7 @@ const UK: SettingsCopy = {
     friends: { hint: 'Чати, перекази, переклад', title: 'Друзі й поїздки' },
     market: { hint: 'Усе ввімкнено, Ринок першим', title: 'Ринок і аналітика' },
     messenger: { hint: 'Лише чати й дзвінки', title: 'Тільки месенджер' },
+    wallet: { hint: 'Гроші й Ринок першими, Чати в Меню', title: 'Тільки гаманець' },
   },
   moneyOffBody:
     'Кошти лишаються в мережі Solana, ключі — у твоєму гаманці. Увімкнеш Гроші знову — усе повернеться, як було.',

@@ -1,4 +1,4 @@
-import { transact, useMobileWallet } from '@wallet-ui/react-native-kit'
+import { transact, useMobileWallet } from '@/adapters/wallet'
 import { useCallback } from 'react'
 
 import type { SkrOwnershipProof, WalletChallenge } from '@/features/account/data-access/edge-account'

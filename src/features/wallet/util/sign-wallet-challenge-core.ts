@@ -1,12 +1,12 @@
+import { type Address, getAddressCodec, getBase64Encoder } from '@solana/kit'
+
 import type {
   AppIdentity,
   Base64EncodedAddress,
-  Chain,
   SignInPayload,
-} from '@solana-mobile/mobile-wallet-adapter-protocol'
-import { type Address, getAddressCodec, getBase64Encoder } from '@solana/kit'
-import type { WalletIcon } from '@wallet-standard/core'
-
+  WalletAccountIcon,
+  WalletChainId,
+} from '@/adapters/wallet'
 import type { SkrOwnershipProof, WalletChallenge } from '@/features/account/data-access/edge-account'
 import { ellipsify } from '@/features/wallet/util/ellipsify'
 import { signInBytes } from '@/features/wallet/util/sign-in-bytes'
@@ -15,7 +15,7 @@ const SIWS_FEATURE = 'solana:signInWithSolana'
 
 export interface ChallengeRawAccount {
   readonly address: Base64EncodedAddress
-  readonly icon?: WalletIcon
+  readonly icon?: WalletAccountIcon
   readonly label?: string
 }
 
@@ -34,7 +34,7 @@ export interface ChallengeAuthorizationResult {
 export interface ChallengeWalletSession {
   getCapabilities(): Promise<{ readonly features?: readonly string[] }>
   authorize(params: {
-    chain?: Chain
+    chain?: WalletChainId
     identity: AppIdentity
     sign_in_payload?: SignInPayload
   }): Promise<ChallengeAuthorizationResult>
@@ -44,7 +44,7 @@ export interface ChallengeWalletSession {
 export interface AuthorizedWalletAccount {
   readonly address: Address
   readonly addressBase64: Base64EncodedAddress
-  readonly icon?: WalletIcon
+  readonly icon?: WalletAccountIcon
   readonly label: string
 }
 
@@ -102,7 +102,7 @@ export async function runSignWalletChallenge(
 ): Promise<SignedWalletChallenge> {
   const capabilities = await session.getCapabilities().catch(() => null)
   const nativeSiws = Boolean(capabilities?.features?.includes(SIWS_FEATURE))
-  const chain = challenge.chainId as Chain
+  const chain = challenge.chainId as WalletChainId
 
   if (nativeSiws) {
     const auth = await session.authorize({

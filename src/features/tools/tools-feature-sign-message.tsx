@@ -1,5 +1,5 @@
 import { useMutation } from '@tanstack/react-query'
-import type { useMobileWallet } from '@wallet-ui/react-native-kit'
+import type { useMobileWallet } from '@/adapters/wallet'
 
 import { ToolsUiActionCard } from '@/features/tools/ui/tools-ui-action-card'
 import { executeWalletSignMessage } from '@/features/wallet/util/execute-wallet-sign-message'

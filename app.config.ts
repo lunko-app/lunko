@@ -27,19 +27,24 @@ import type { ConfigContext, ExpoConfig } from 'expo/config'
 //                       (Tools tab, network settings) and no developer mode (metro.config.js).
 //                       By default a build carries them behind developer mode, off until seven
 //                       quick taps on the version line in Settings.
-// LUNKO_PQ             `1` adds the optional module in modules/practice-vault: its screens, words
+// LUNKO_FLAVOR          target build flavor (A-15, A-20): `seeker` (default), `play`, `ios` or `desktop`.
+// LUNKO_SAFE            `1` enables the Vault ("Safe" / Squads Smart Account) module gate (W-13).
+// LUNKO_PQ              `1` adds the optional module in modules/practice-vault: its screens, words
 //                       and native signer. Off by default: a build without it carries none of them
 //                       (metro.config.js, plugins/with-pq-flag.js). Never in a store build: this
 //                       file refuses it with the store's id, and the native project made for that
 //                       id stops a Gradle run that has it.
+// LUNKO_DESKTOP         `1` builds the desktop / extension companion surface (A-20, C-118, C-127),
+//                       forcing the device role to `companion_no_money_keys`.
 // LUNKO_LOCAL_CLEARTEXT `1` lets a release build reach Edge and the messaging server on a
 //                       computer over `adb reverse` (plain HTTP to localhost only; see
 //                       plugins/with-local-cleartext.js). Never for a build that leaves our hands.
 const DEFAULT_IDENTITY_URI = 'https://lunko.app'
-const DEVICE_TOOLS = process.env.LUNKO_DEVICE_TOOLS?.trim() !== '0'
 const DEVELOPMENT_PACKAGE = 'app.lunko.dev'
 /** The application id of a build for a store (dApp Store, Google Play), the same for good. */
 const STORE_PACKAGE = 'app.lunko'
+const BUILD_FLAVORS = ['seeker', 'play', 'ios', 'desktop'] as const
+type BuildFlavor = (typeof BUILD_FLAVORS)[number]
 
 // Our hosted servers: a build without settings works against them out of the box.
 const HOSTED_EDGE_URL = 'https://lunko-edge.vercel.app'
@@ -90,101 +95,141 @@ function readInboxId(name: 'LUNKO_XMTP_TEST_BOT' | 'LUNKO_MIA_INBOX'): string | 
   return value
 }
 
-export default ({ config }: ConfigContext): ExpoConfig => ({
-  ...config,
-  name: 'LUNKO',
-  slug: 'lunko',
-  scheme: 'lunko',
-  // Store release 1.0.3 (coordinator, 11.12): versionCode 4 — 14-language pre-use Terms of Use & Privacy Policy links.
-  version: '1.0.3',
-  android: {
-    ...config.android,
-    // No backups or device transfers of app data: see plugins/with-no-backup.js.
-    allowBackup: false,
-    // A build for people records no sound (see expo-speech-recognition below): the manifest says so
-    // even when android/ comes from an earlier prebuild that still had the permission.
-    // app.json blocks the overlay permission; this adds to that list, never replaces it.
-    // Screenshots for feedback come from the system photo picker, which needs no permission: the
-    // storage permissions expo-image-picker's manifest declares for old Androids never reach LUNKO's.
-    blockedPermissions: [
-      ...(config.android?.blockedPermissions ?? []),
-      ...(DEVICE_TOOLS ? [] : ['android.permission.RECORD_AUDIO']),
-      'android.permission.READ_EXTERNAL_STORAGE',
-      'android.permission.WRITE_EXTERNAL_STORAGE',
+function readBuildFlags(androidPackage: string) {
+  const deviceTools = process.env.LUNKO_DEVICE_TOOLS?.trim() !== '0'
+  const safe = process.env.LUNKO_SAFE?.trim() === '1'
+  const pq = process.env.LUNKO_PQ?.trim() === '1'
+  const desktopEnv = process.env.LUNKO_DESKTOP?.trim() === '1'
+  const rawFlavor = process.env.LUNKO_FLAVOR?.trim().toLowerCase()
+
+  let flavor: BuildFlavor
+  if (rawFlavor) {
+    if (!(BUILD_FLAVORS as readonly string[]).includes(rawFlavor)) {
+      throw new Error(`LUNKO_FLAVOR must be one of ${BUILD_FLAVORS.join(', ')}, got "${rawFlavor}"`)
+    }
+    flavor = rawFlavor as BuildFlavor
+  } else {
+    flavor = desktopEnv ? 'desktop' : 'seeker'
+  }
+
+  if (androidPackage === STORE_PACKAGE && pq) {
+    throw new Error(
+      `LUNKO_PQ=1 cannot go into a store build: ${STORE_PACKAGE} is the store's application id. ` +
+        `Build the optional module with ${DEVELOPMENT_PACKAGE}.`,
+    )
+  }
+
+  return {
+    desktop: desktopEnv || flavor === 'desktop',
+    deviceTools,
+    flavor,
+    pq,
+    safe,
+  }
+}
+
+export default ({ config }: ConfigContext): ExpoConfig => {
+  const androidPackage = readAndroidPackage()
+  const buildFlags = readBuildFlags(androidPackage)
+  const deviceTools = buildFlags.deviceTools
+
+  return {
+    ...config,
+    name: 'LUNKO',
+    slug: 'lunko',
+    scheme: 'lunko',
+    // Store release 1.0.3 (coordinator, 11.12): versionCode 4 — 14-language pre-use Terms of Use & Privacy Policy links.
+    version: '1.0.3',
+    android: {
+      ...config.android,
+      // No backups or device transfers of app data: see plugins/with-no-backup.js.
+      allowBackup: false,
+      // A build for people records no sound (see expo-speech-recognition below): the manifest says so
+      // even when android/ comes from an earlier prebuild that still had the permission.
+      // app.json blocks the overlay permission; this adds to that list, never replaces it.
+      // Screenshots for feedback come from the system photo picker, which needs no permission: the
+      // storage permissions expo-image-picker's manifest declares for old Androids never reach LUNKO's.
+      blockedPermissions: [
+        ...(config.android?.blockedPermissions ?? []),
+        ...(deviceTools ? [] : ['android.permission.RECORD_AUDIO']),
+        'android.permission.READ_EXTERNAL_STORAGE',
+        'android.permission.WRITE_EXTERNAL_STORAGE',
+      ],
+      // An invite link (https://lunko.app/i/…) opens LUNKO itself where it is installed, from any messenger or
+      // browser. Android checks the site's /.well-known/assetlinks.json for this package and signing key; a
+      // build whose key is not listed there still opens the link through the site's «Open chat» button.
+      // Only the bare domain: www redirects to it, and on Android 11 and older one host that fails the check
+      // fails the whole filter.
+      intentFilters: [
+        {
+          action: 'VIEW',
+          autoVerify: true,
+          category: ['BROWSABLE', 'DEFAULT'],
+          data: [{ host: 'lunko.app', pathPrefix: '/i/', scheme: 'https' }],
+        },
+      ],
+      package: androidPackage,
+      versionCode: 4,
+    },
+    extra: {
+      ...config.extra,
+      buildFlags,
+      deviceTools,
+      edgeUrl: readEdgeUrl(),
+      marketEdgeUrl: readMarketEdgeUrl(),
+      identityUri: readIdentityUri(),
+      miaInbox: readInboxId('LUNKO_MIA_INBOX') ?? HOSTED_MIA_INBOX,
+      // Mia on our hosted server is Mia in every build, also one that talks to a local Mia (T-216).
+      hostedMiaInbox: HOSTED_MIA_INBOX,
+      xmtpTestBot: readInboxId('LUNKO_XMTP_TEST_BOT'),
+      xmtpUrl: readXmtpUrl(),
+    },
+    plugins: [
+      ...(config.plugins ?? []),
+      // The secure store's own backup rules are replaced by plugins/with-no-backup.js.
+      ['expo-secure-store', { configureAndroidBackup: false }],
+      './plugins/with-no-backup.js',
+      // Google ML Kit's usage metrics never leave the phone: see plugins/with-no-telemetry.js.
+      './plugins/with-no-telemetry.js',
+      // "Share" from other apps opens the Lens: texts and links only. Reading a screenshot is P1 (UX_FLOWS
+      // F-04), so LUNKO does not offer itself for pictures yet.
+      ['expo-share-intent', { androidIntentFilters: ['text/*'], disableIOS: true }],
+      // The Lens camera reads QR codes in the app's own window; it never records sound.
+      [
+        'expo-camera',
+        {
+          barcodeScannerEnabled: true,
+          cameraPermission: 'LUNKO uses the camera to scan QR codes.',
+          microphonePermission: false,
+          recordAudioAndroid: false,
+        },
+      ],
+      './plugins/with-camera-qr-only.js',
+      // Speech recognition for the voice check in the device tools; the app asks for on-device
+      // recognition only. A build for people has no such screen, so it asks for no microphone.
+      ...(deviceTools
+        ? [
+            [
+              'expo-speech-recognition',
+              {
+                androidSpeechServicePackages: ['com.google.android.as', 'com.google.android.tts'],
+                microphonePermission: 'LUNKO uses the microphone when you record a voice message.',
+                speechRecognitionPermission: 'LUNKO turns voice messages into text on your phone.',
+              },
+            ] as [string, Record<string, unknown>],
+          ]
+        : []),
+      './plugins/with-cmake-object-path-max.js',
+      // The optional module's native signer is linked only with LUNKO_PQ=1, read when Gradle runs; never
+      // into a native project made for the store's id.
+      ['./plugins/with-pq-flag.js', { storePackage: STORE_PACKAGE }],
+      // A store project builds for arm64 phones only (plugins/with-store-abi.js).
+      ['./plugins/with-store-abi.js', { storePackage: STORE_PACKAGE }],
+      // R8 in release builds, with keep rules for Mobile Wallet Adapter and the messaging bridge.
+      './plugins/with-release-rules.js',
+      // The wallet may take three minutes, not the adapter's 90 seconds (A-06).
+      './plugins/with-wallet-wait.js',
+      ...(process.env.LUNKO_LOCAL_CLEARTEXT?.trim() === '1' ? ['./plugins/with-local-cleartext.js'] : []),
     ],
-    // An invite link (https://lunko.app/i/…) opens LUNKO itself where it is installed, from any messenger or
-    // browser. Android checks the site's /.well-known/assetlinks.json for this package and signing key; a
-    // build whose key is not listed there still opens the link through the site's «Open chat» button.
-    // Only the bare domain: www redirects to it, and on Android 11 and older one host that fails the check
-    // fails the whole filter.
-    intentFilters: [
-      {
-        action: 'VIEW',
-        autoVerify: true,
-        category: ['BROWSABLE', 'DEFAULT'],
-        data: [{ host: 'lunko.app', pathPrefix: '/i/', scheme: 'https' }],
-      },
-    ],
-    package: readAndroidPackage(),
-    versionCode: 4,
-  },
-  extra: {
-    ...config.extra,
-    deviceTools: DEVICE_TOOLS,
-    edgeUrl: readEdgeUrl(),
-    marketEdgeUrl: readMarketEdgeUrl(),
-    identityUri: readIdentityUri(),
-    miaInbox: readInboxId('LUNKO_MIA_INBOX') ?? HOSTED_MIA_INBOX,
-    // Mia on our hosted server is Mia in every build, also one that talks to a local Mia (T-216).
-    hostedMiaInbox: HOSTED_MIA_INBOX,
-    xmtpTestBot: readInboxId('LUNKO_XMTP_TEST_BOT'),
-    xmtpUrl: readXmtpUrl(),
-  },
-  plugins: [
-    ...(config.plugins ?? []),
-    // The secure store's own backup rules are replaced by plugins/with-no-backup.js.
-    ['expo-secure-store', { configureAndroidBackup: false }],
-    './plugins/with-no-backup.js',
-    // Google ML Kit's usage metrics never leave the phone: see plugins/with-no-telemetry.js.
-    './plugins/with-no-telemetry.js',
-    // "Share" from other apps opens the Lens: texts and links only. Reading a screenshot is P1 (UX_FLOWS
-    // F-04), so LUNKO does not offer itself for pictures yet.
-    ['expo-share-intent', { androidIntentFilters: ['text/*'], disableIOS: true }],
-    // The Lens camera reads QR codes in the app's own window; it never records sound.
-    [
-      'expo-camera',
-      {
-        barcodeScannerEnabled: true,
-        cameraPermission: 'LUNKO uses the camera to scan QR codes.',
-        microphonePermission: false,
-        recordAudioAndroid: false,
-      },
-    ],
-    './plugins/with-camera-qr-only.js',
-    // Speech recognition for the voice check in the device tools; the app asks for on-device
-    // recognition only. A build for people has no such screen, so it asks for no microphone.
-    ...(DEVICE_TOOLS
-      ? [
-          [
-            'expo-speech-recognition',
-            {
-              androidSpeechServicePackages: ['com.google.android.as', 'com.google.android.tts'],
-              microphonePermission: 'LUNKO uses the microphone when you record a voice message.',
-              speechRecognitionPermission: 'LUNKO turns voice messages into text on your phone.',
-            },
-          ] as [string, Record<string, unknown>],
-        ]
-      : []),
-    './plugins/with-cmake-object-path-max.js',
-    // The optional module's native signer is linked only with LUNKO_PQ=1, read when Gradle runs; never
-    // into a native project made for the store's id.
-    ['./plugins/with-pq-flag.js', { storePackage: STORE_PACKAGE }],
-    // A store project builds for arm64 phones only (plugins/with-store-abi.js).
-    ['./plugins/with-store-abi.js', { storePackage: STORE_PACKAGE }],
-    // R8 in release builds, with keep rules for Mobile Wallet Adapter and the messaging bridge.
-    './plugins/with-release-rules.js',
-    // The wallet may take three minutes, not the adapter's 90 seconds (A-06).
-    './plugins/with-wallet-wait.js',
-    ...(process.env.LUNKO_LOCAL_CLEARTEXT?.trim() === '1' ? ['./plugins/with-local-cleartext.js'] : []),
-  ],
-})
+  }
+}

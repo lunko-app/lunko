@@ -1,4 +1,4 @@
-import type { Account } from '@wallet-ui/react-native-kit'
+import type { Account } from '@/adapters/wallet'
 import { useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 

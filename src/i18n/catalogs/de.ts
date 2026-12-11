@@ -650,6 +650,7 @@ export const de: Catalog = {
       friends: { hint: 'Chats, Überweisungen, Übersetzung', title: 'Freunde & Reisen' },
       market: { hint: 'Alles an, Markt zuerst', title: 'Markt & Analyse' },
       messenger: { hint: 'Nur Chats und Anrufe', title: 'Nur Messenger' },
+      wallet: { hint: 'Geld und Markt zuerst, Chats im Menü', title: 'Nur Wallet' },
     },
     moneyOffBody:
       'Dein Geld bleibt im Solana-Netzwerk und deine Schlüssel bleiben in deiner Wallet. Schalte Geld wieder ein, und alles ist wie vorher.',

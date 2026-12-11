@@ -613,6 +613,7 @@ export const vi: Catalog = {
       messenger: { title: 'Chỉ nhắn tin', hint: 'Chỉ trò chuyện và cuộc gọi' },
       friends: { title: 'Bạn bè & chuyến đi', hint: 'Trò chuyện, chuyển tiền, dịch' },
       market: { title: 'Thị trường & phân tích', hint: 'Bật tất cả, Thị trường trước tiên' },
+      wallet: { title: 'Chỉ ví', hint: 'Tiền và Thị trường trước tiên, Trò chuyện trong Menu' },
     },
     features: {
       helper: { title: 'Lunko trợ lý', hint: 'Gợi ý và tâm trạng của Lunko' },

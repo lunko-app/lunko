@@ -9,7 +9,7 @@ jest.mock('expo-constants', () => ({
   __esModule: true,
   default: { expoConfig: { extra: { edgeUrl: 'https://edge.test', identityUri: 'https://lunko.app' } } },
 }))
-jest.mock('@wallet-ui/react-native-kit', () => {
+jest.mock('@/adapters/wallet', () => {
   const cluster =
     (id: string) =>
     ({ label, url }: { label: string; url: string }) => ({ id, label, url })

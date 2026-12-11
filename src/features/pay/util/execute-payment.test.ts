@@ -1,6 +1,6 @@
 import { describe, expect, it, jest } from '@jest/globals'
 import { type Address, address, getBase58Decoder, type TransactionSendingSigner } from '@solana/kit'
-import type { Account } from '@wallet-ui/react-native-kit'
+import type { Account } from '@/adapters/wallet'
 
 import type { SolanaClient } from '@/features/cluster/data-access/create-solana-client'
 import { PAY_COPY } from '@/features/pay/pay-copy'

@@ -616,6 +616,7 @@ export const id: Catalog = {
       messenger: { title: 'Hanya messenger', hint: 'Hanya chat dan panggilan' },
       friends: { title: 'Teman & perjalanan', hint: 'Chat, transfer, terjemahan' },
       market: { title: 'Pasar & analitik', hint: 'Semua aktif, Pasar lebih dulu' },
+      wallet: { title: 'Hanya dompet', hint: 'Uang dan Pasar lebih dulu, Chat di Menu' },
     },
     features: {
       helper: { title: 'Lunko si asisten', hint: 'Petunjuk dan suasana hati Lunko' },

@@ -1,4 +1,4 @@
-import { useMobileWallet } from '@wallet-ui/react-native-kit'
+import { useMobileWallet } from '@/adapters/wallet'
 import { useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 

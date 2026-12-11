@@ -20,6 +20,32 @@ import {
 import { Directory } from 'expo-file-system'
 import * as SecureStore from 'expo-secure-store'
 
+import {
+  type ChatConsent,
+  type ChatSummary,
+  type ConversationKind,
+  type GroupSpaceMetadata,
+  type MessagingOptions,
+  type MessagingSession,
+  type MessagingText,
+  type MessagingToken,
+  parseGroupSpaceMetadata,
+  serializeGroupSpaceMetadata,
+  type SpaceSummary,
+} from './port'
+
+export type {
+  ChatConsent,
+  ChatSummary,
+  ConversationKind,
+  GroupSpaceMetadata,
+  MessagingOptions,
+  MessagingSession,
+  MessagingText,
+  MessagingToken,
+  SpaceSummary,
+}
+
 const IDENTITY_KEY = 'messaging.identity-key'
 const DATABASE_KEY = 'messaging.database-key'
 /** The SDK's folder of databases on the phone (`<files>/xmtp_db/<deployment>/<inbox>/xmtp.db3`). */
@@ -36,78 +62,6 @@ function removeDatabaseFolder(databasePath: string | undefined) {
   if (root < 1) return
   const folder = new Directory(`file://${parts.slice(0, root + 1).join('/')}`)
   if (folder.exists) folder.delete()
-}
-
-export interface MessagingText {
-  id: string
-  /** The conversation the text belongs to; a report names it beside the message ids, nothing shows it. */
-  conversationId: string
-  text: string
-  senderInboxId: string
-  /** The other person of the one-to-one chat this text belongs to; null in a group. */
-  peerInboxId: string | null
-  fromMe: boolean
-  sentAt: Date
-}
-
-/** XMTP consent: a chat the person accepted, one nobody decided on yet (a request), or one they hid. */
-export type ChatConsent = 'allowed' | 'unknown' | 'denied'
-
-export interface ChatSummary {
-  peerInboxId: string
-  consent: ChatConsent
-  /** The newest text of the chat, when it has one. */
-  last: MessagingText | null
-  /** When the chat started on this phone. */
-  createdAt: Date
-}
-
-export interface MessagingToken {
-  token: string
-  /** ISO 8601 time at which the token stops working. */
-  expiresAt: string
-}
-
-export interface MessagingOptions {
-  serverUrl: string
-  /** A short-lived access token for the messaging server, issued by Lunko Edge. */
-  getToken(): Promise<MessagingToken>
-  onText(message: MessagingText): void
-  onError(error: unknown): void
-}
-
-export interface MessagingSession {
-  readonly inboxId: string
-  /** Opens (or reuses) the direct conversation with `peerInboxId`, sends `text` and returns its id. */
-  sendText(peerInboxId: string, text: string): Promise<string>
-  /**
-   * The latest texts of the direct conversation with `peerInboxId`, oldest first, after a sync;
-   * with `local`, at once from the phone's copy (without a network a sync waits a long time).
-   */
-  history(peerInboxId: string, limit?: number, local?: boolean): Promise<MessagingText[]>
-  /** One-to-one chats with their newest text, newest first, after a sync; with `local`, from the phone's copy. */
-  chats(local?: boolean): Promise<ChatSummary[]>
-  /** The consent of the chat with `peerInboxId`; `unknown` when there is no chat yet. */
-  consentOf(peerInboxId: string): Promise<ChatConsent>
-  /** Accepts (`allowed`) or hides (`denied`) the chat with `peerInboxId` (SOCIAL «Запити на листування»). */
-  setConsent(peerInboxId: string, consent: Exclude<ChatConsent, 'unknown'>): Promise<void>
-  /** Signs `text` with the messaging identity key (EIP-191), so Lunko Edge can link the @name to this inbox. */
-  signWithIdentity(text: string): Promise<Uint8Array>
-  /** Blocks the person: their chat, their texts and any new chat from them are hidden on this account. */
-  block(peerInboxId: string): Promise<void>
-  /** Lets the blocked person back: the chat returns among the chats. */
-  unblock(peerInboxId: string): Promise<void>
-  isBlocked(peerInboxId: string): Promise<boolean>
-  /** The people blocked on this account, from the chats this phone keeps. */
-  blocked(): Promise<string[]>
-  /** Every person this phone has a chat with, blocked or not; account deletion wipes what it keeps about them. */
-  allPeers(): Promise<string[]>
-  /**
-   * Account deletion: this phone leaves the inbox (when the network allows), its encrypted database is
-   * deleted and the identity and database keys are wiped. The session is closed afterwards.
-   */
-  erase(): Promise<void>
-  disconnect(): Promise<void>
 }
 
 const toHex = (bytes: Uint8Array) => Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
@@ -290,6 +244,60 @@ export async function connectMessaging(options: MessagingOptions): Promise<Messa
       return summaries
         .filter((chat): chat is ChatSummary => chat !== null)
         .sort((a, b) => newestFirst(b) - newestFirst(a))
+    },
+    async spaces(local = false) {
+      if (!local) await quietly(() => client.conversations.syncAll(['allowed', 'unknown']))
+      const groups = await client.conversations.listGroups({ consentStates: ['allowed', 'unknown'] })
+      const summaries = await Promise.all(
+        groups.map(async (group): Promise<SpaceSummary | null> => {
+          const [state, newest] = await Promise.all([
+            group.state(),
+            group.messages({ direction: 'descending', limit: 5 }),
+          ])
+          let metadata: GroupSpaceMetadata
+          try {
+            metadata = state.appData
+              ? parseGroupSpaceMetadata(state.appData)
+              : {
+                  access: 'invite_only',
+                  kind: 'group',
+                  nothingLeaves: false,
+                  title: state.name.trim() || 'Group',
+                  v: 1,
+                }
+          } catch {
+            return null
+          }
+          const last =
+            newest
+              .map((message) => {
+                const converted = toText(message, inboxId, null)
+                return converted ? { ...converted, conversationKind: metadata.kind } : undefined
+              })
+              .find(Boolean) ?? null
+          return {
+            consent: state.common.consentState,
+            conversationId: group.id,
+            createdAt: new Date(Number(group.createdAt.ns / 1_000_000n)),
+            kind: metadata.kind,
+            last,
+            metadata,
+          }
+        }),
+      )
+      const newestFirst = (space: SpaceSummary) => (space.last?.sentAt ?? space.createdAt).getTime()
+      return summaries
+        .filter((space): space is SpaceSummary => space !== null)
+        .sort((a, b) => newestFirst(b) - newestFirst(a))
+    },
+    async createSpace(memberInboxIds, metadata) {
+      const appData = serializeGroupSpaceMetadata(metadata)
+      const group = await client.conversations.createGroup([...memberInboxIds], {
+        appData,
+        description: metadata.description,
+        name: metadata.title,
+      })
+      return group.id
     },
     async consentOf(peerInboxId) {
       const dm = await client.conversations.getDmByInboxId(peerInboxId)

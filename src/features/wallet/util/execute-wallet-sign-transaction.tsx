@@ -1,4 +1,4 @@
-import { Account, useMobileWallet } from '@wallet-ui/react-native-kit'
+import { Account, useMobileWallet } from '@/adapters/wallet'
 import type { SolanaClient } from '@/features/cluster/data-access/create-solana-client'
 import {
   address,

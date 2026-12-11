@@ -1,4 +1,4 @@
-import type { SolanaClusterId } from '@wallet-ui/react-native-kit'
+import type { SolanaClusterId } from '@/adapters/wallet'
 import { useRouter } from 'expo-router'
 import type { Href } from 'expo-router'
 import { Select } from 'heroui-native/select'

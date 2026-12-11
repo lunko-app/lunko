@@ -1,4 +1,4 @@
-import type { SolanaClusterId } from '@wallet-ui/react-native-kit'
+import type { SolanaClusterId } from '@/adapters/wallet'
 import { createMMKV } from 'react-native-mmkv'
 
 // The person's money (H-04, S-15): real money unless they turned Practice money on in the Menu.

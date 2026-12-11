@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useMobileWallet } from '@wallet-ui/react-native-kit'
+import { useMobileWallet } from '@/adapters/wallet'
 import { useRouter } from 'expo-router'
 import { useState } from 'react'
 import { Platform, ScrollView, StyleSheet, TextInput, View } from 'react-native'

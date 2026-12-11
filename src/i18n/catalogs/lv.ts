@@ -633,6 +633,7 @@ export const lv: Catalog = {
       friends: { hint: 'Tērzēšanas, pārskaitījumi, tulkošana', title: 'Draugi & braucieni' },
       market: { hint: 'Viss ieslēgts, Tirgus pirmais', title: 'Tirgus & analītika' },
       messenger: { hint: 'Tikai tērzēšanas un zvani', title: 'Tikai saziņa' },
+      wallet: { hint: 'Nauda un Tirgus pirmie, Tērzēšanas Izvēlnē', title: 'Tikai maks' },
     },
     moneyOffBody:
       'Tavi līdzekļi paliek Solana tīklā, un atslēgas — tavā makā. Ieslēdz Naudu atkal, un viss būs kā iepriekš.',

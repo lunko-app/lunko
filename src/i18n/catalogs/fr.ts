@@ -645,6 +645,7 @@ export const fr: Catalog = {
       friends: { hint: 'Discussions, transferts, traduction', title: 'Amis et voyages' },
       market: { hint: 'Tout activé, Marché en premier', title: 'Marché et analyses' },
       messenger: { hint: 'Discussions et appels uniquement', title: 'Messagerie seule' },
+      wallet: { hint: 'Argent et Marché d’abord, Discussions au Menu', title: 'Portefeuille seul' },
     },
     moneyOffBody:
       'Vos fonds restent sur le réseau Solana et vos clés dans votre portefeuille. Réactivez Argent et tout redevient comme avant.',

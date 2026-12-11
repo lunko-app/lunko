@@ -1,0 +1,419 @@
+// Messaging Port & Group Space Metadata Schema (DECISIONS A-02, A-03, A-08, P-11, P-16, P-22, H-07,
+// C-126, C-141; T-227 Gates 1, 3, 4):
+// Defines conversation kinds (1:1 chat, closed group, channel, voice room), member roles (including
+// the strictly scoped `admission_worker` for 24/7 Solana Pay admission), and versioned space metadata.
+
+export const CONVERSATION_KINDS = ['chat', 'group', 'channel', 'room'] as const
+export type ConversationKind = (typeof CONVERSATION_KINDS)[number]
+export type SpaceConversationKind = Exclude<ConversationKind, 'chat'>
+
+export const GROUP_MEMBER_ROLES = ['member', 'speaker', 'admin', 'superadmin', 'admission_worker'] as const
+export type GroupMemberRole = (typeof GROUP_MEMBER_ROLES)[number]
+
+export interface GroupRolePermissions {
+  readonly scope: 'full_admin' | 'moderate_and_post' | 'speak_and_post' | 'participate' | 'add_remove_only'
+  readonly canAddMembers: boolean
+  readonly canRemoveMembers: boolean
+  readonly canAuthorContent: boolean
+  readonly canSpeakInRoom: boolean
+  readonly canEditMetadata: boolean
+  readonly canManageRoles: boolean
+}
+
+/**
+ * Role capability matrix (`T-227` Gate 3):
+ * `admission_worker` is strictly `add_remove_only` so an attested TEE worker (or creator companion)
+ * can admit paid Solana Pay subscribers and evict expired ones 24/7 while NEVER authoring content or
+ * altering group metadata/roles.
+ */
+export const GROUP_ROLE_PERMISSIONS: Readonly<Record<GroupMemberRole, GroupRolePermissions>> = Object.freeze({
+  admin: Object.freeze({
+    canAddMembers: true,
+    canAuthorContent: true,
+    canEditMetadata: true,
+    canManageRoles: false,
+    canRemoveMembers: true,
+    canSpeakInRoom: true,
+    scope: 'moderate_and_post',
+  }),
+  admission_worker: Object.freeze({
+    canAddMembers: true,
+    canAuthorContent: false,
+    canEditMetadata: false,
+    canManageRoles: false,
+    canRemoveMembers: true,
+    canSpeakInRoom: false,
+    scope: 'add_remove_only',
+  }),
+  member: Object.freeze({
+    canAddMembers: false,
+    canAuthorContent: true,
+    canEditMetadata: false,
+    canManageRoles: false,
+    canRemoveMembers: false,
+    canSpeakInRoom: false,
+    scope: 'participate',
+  }),
+  speaker: Object.freeze({
+    canAddMembers: false,
+    canAuthorContent: true,
+    canEditMetadata: false,
+    canManageRoles: false,
+    canRemoveMembers: false,
+    canSpeakInRoom: true,
+    scope: 'speak_and_post',
+  }),
+  superadmin: Object.freeze({
+    canAddMembers: true,
+    canAuthorContent: true,
+    canEditMetadata: true,
+    canManageRoles: true,
+    canRemoveMembers: true,
+    scope: 'full_admin',
+    canSpeakInRoom: true,
+  }),
+})
+
+export class RoleContentAuthoringForbiddenError extends Error {
+  readonly code = 'ROLE_CONTENT_AUTHORING_FORBIDDEN' as const
+  readonly role: GroupMemberRole
+  readonly conversationKind: ConversationKind
+
+  constructor(role: GroupMemberRole, conversationKind: ConversationKind) {
+    super(`Role "${role}" is forbidden from authoring content in "${conversationKind}".`)
+    this.name = 'RoleContentAuthoringForbiddenError'
+    this.role = role
+    this.conversationKind = conversationKind
+  }
+}
+
+export function canRoleAuthorContent(role: GroupMemberRole, kind: ConversationKind): boolean {
+  const perms = GROUP_ROLE_PERMISSIONS[role]
+  if (!perms.canAuthorContent) return false
+  if (kind === 'channel') {
+    return role === 'admin' || role === 'superadmin' || role === 'speaker'
+  }
+  return true
+}
+
+export function assertRoleCanAuthorContent(role: GroupMemberRole, kind: ConversationKind): void {
+  if (!canRoleAuthorContent(role, kind)) {
+    throw new RoleContentAuthoringForbiddenError(role, kind)
+  }
+}
+
+export const SPACE_ACCESS_POLICIES = [
+  'invite_only',
+  'seeker_sgt',
+  'seeker_sgt_or_skr',
+  'paid_solana_pay',
+  'public',
+] as const
+export type SpaceAccessPolicy = (typeof SPACE_ACCESS_POLICIES)[number]
+
+export type ChannelBroadcastTopology = 'single_mls' | 'sharded_mls_broadcast' | 'public_signed_feed'
+
+export const MLS_GROUP_DEFAULT_MAX_MEMBERS = 250
+export const MLS_GROUP_VERIFIED_SEEKER_MAX_MEMBERS = 500
+export const MLS_SINGLE_CHANNEL_MAX_SUBSCRIBERS = 1000
+export const MLS_BROADCAST_SHARD_SIZE = 250
+
+export interface PaidSolanaPayConfig {
+  /** Token mint base58 address or `'SOL'`. */
+  readonly mint: string
+  /** Positive integer amount in base units (lamports or token minor units). */
+  readonly amount: string
+  /** Billing period in days (e.g. 30), or `null` for one-time entry (`P-16 (7)`). */
+  readonly periodDays: number | null
+  /** Creator's own Solana wallet base58 address — direct non-custodial payout (`W-02`). */
+  readonly creatorWallet: string
+  /** Optional renewal grace window in hours (default 48h, `T-227` Gate 3). */
+  readonly graceHours?: number
+}
+
+export interface SeekerGateConfig {
+  readonly requireUniqueSgtMint: true
+  readonly refreshIntervalHours: number
+}
+
+export interface ChannelBroadcastConfig {
+  readonly topology: ChannelBroadcastTopology
+  readonly shardSize?: number
+  readonly estimatedSubscribers?: number
+}
+
+/** Versioned `appData` metadata stored inside an XMTP MLS group (`v: 1`). */
+export interface GroupSpaceMetadata {
+  readonly v: 1
+  readonly kind: SpaceConversationKind
+  readonly title: string
+  readonly description?: string
+  readonly access: SpaceAccessPolicy
+  /** "Нічого не виходить" (`P-22`): disables export/forwarding and activates OS capture protection. */
+  readonly nothingLeaves: boolean
+  readonly maxMembers?: number
+  readonly paid?: PaidSolanaPayConfig
+  readonly seekerGate?: SeekerGateConfig
+  readonly channelBroadcast?: ChannelBroadcastConfig
+  readonly roles?: Readonly<Record<string, GroupMemberRole>>
+}
+
+const BASE58_SOLANA_ADDRESS = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/
+const POSITIVE_INT_STRING = /^[1-9][0-9]*$/
+const HEX_INBOX_ID = /^[0-9a-f]{64}$/
+
+export function selectChannelTopology(access: SpaceAccessPolicy, subscriberCount: number): ChannelBroadcastTopology {
+  if (access === 'public') return 'public_signed_feed'
+  return subscriberCount > MLS_SINGLE_CHANNEL_MAX_SUBSCRIBERS ? 'sharded_mls_broadcast' : 'single_mls'
+}
+
+export function publicSpaceDisclosureKind(metadata: GroupSpaceMetadata): 'public_channel' | 'open_room' | null {
+  if (metadata.access !== 'public') return null
+  if (metadata.kind === 'channel') return 'public_channel'
+  if (metadata.kind === 'room') return 'open_room'
+  return null
+}
+
+export function validateGroupSpaceMetadata(metadata: GroupSpaceMetadata): void {
+  if (metadata.v !== 1) {
+    throw new Error(`Unsupported GroupSpaceMetadata version: ${String((metadata as { v?: unknown }).v)}.`)
+  }
+  if (metadata.kind !== 'group' && metadata.kind !== 'channel' && metadata.kind !== 'room') {
+    throw new Error(`Invalid space kind: ${String(metadata.kind)}.`)
+  }
+  const title = metadata.title.trim()
+  if (!title || [...title].length > 80) {
+    throw new Error('GroupSpaceMetadata title must be 1–80 characters.')
+  }
+  if (metadata.description !== undefined && [...metadata.description].length > 500) {
+    throw new Error('GroupSpaceMetadata description must be at most 500 characters.')
+  }
+  if (!(SPACE_ACCESS_POLICIES as readonly string[]).includes(metadata.access)) {
+    throw new Error(`Invalid SpaceAccessPolicy: ${String(metadata.access)}.`)
+  }
+  if (metadata.access === 'public') {
+    if (metadata.kind === 'group') {
+      throw new Error('Interactive groups cannot use "public" access; groups are invite/gate protected (P-16 (2)).')
+    }
+    if (metadata.nothingLeaves) {
+      throw new Error('Public channels and open rooms cannot enable nothingLeaves protection (P-16, P-22).')
+    }
+  }
+
+  if (metadata.maxMembers !== undefined) {
+    const ceiling =
+      metadata.kind === 'group'
+        ? metadata.access === 'seeker_sgt' || metadata.access === 'seeker_sgt_or_skr'
+          ? MLS_GROUP_VERIFIED_SEEKER_MAX_MEMBERS
+          : MLS_GROUP_DEFAULT_MAX_MEMBERS
+        : 100_000
+    if (!Number.isInteger(metadata.maxMembers) || metadata.maxMembers < 2 || metadata.maxMembers > ceiling) {
+      throw new Error(`maxMembers for "${metadata.kind}" (${metadata.access}) must be between 2 and ${ceiling}.`)
+    }
+  }
+
+  if (metadata.access === 'paid_solana_pay') {
+    if (!metadata.paid) {
+      throw new Error('paid_solana_pay spaces require a paid pricing configuration.')
+    }
+    const { amount, creatorWallet, graceHours, mint, periodDays } = metadata.paid
+    if (mint !== 'SOL' && !BASE58_SOLANA_ADDRESS.test(mint)) {
+      throw new Error(`Invalid paid mint address "${mint}".`)
+    }
+    if (!BASE58_SOLANA_ADDRESS.test(creatorWallet)) {
+      throw new Error(`Invalid paid creatorWallet address "${creatorWallet}".`)
+    }
+    if (!POSITIVE_INT_STRING.test(amount)) {
+      throw new Error(`Paid amount must be a positive base-unit integer string, got "${amount}".`)
+    }
+    if (periodDays !== null && (!Number.isInteger(periodDays) || periodDays < 1 || periodDays > 365)) {
+      throw new Error('Paid periodDays must be null (one-time) or an integer between 1 and 365.')
+    }
+    if (graceHours !== undefined && (!Number.isInteger(graceHours) || graceHours < 0 || graceHours > 168)) {
+      throw new Error('Paid graceHours must be an integer between 0 and 168.')
+    }
+  } else if (metadata.paid !== undefined) {
+    throw new Error(`paid configuration is only valid when access is "paid_solana_pay" (got "${metadata.access}").`)
+  }
+
+  if (metadata.seekerGate !== undefined) {
+    if (metadata.access !== 'seeker_sgt' && metadata.access !== 'seeker_sgt_or_skr') {
+      throw new Error('seekerGate configuration is only valid for Seeker-gated spaces.')
+    }
+    if (metadata.seekerGate.requireUniqueSgtMint !== true) {
+      throw new Error('Seeker gate requires unique SGT mint anti-Sybil enforcement (H-07, T-227 Gate 4).')
+    }
+    if (
+      !Number.isInteger(metadata.seekerGate.refreshIntervalHours) ||
+      metadata.seekerGate.refreshIntervalHours < 1 ||
+      metadata.seekerGate.refreshIntervalHours > 72
+    ) {
+      throw new Error('Seeker gate refreshIntervalHours must be between 1 and 72.')
+    }
+  }
+
+  if (metadata.channelBroadcast !== undefined) {
+    if (metadata.kind !== 'channel') {
+      throw new Error('channelBroadcast configuration is valid only on "channel" spaces.')
+    }
+    const { estimatedSubscribers, shardSize, topology } = metadata.channelBroadcast
+    if (metadata.access === 'public' && topology !== 'public_signed_feed') {
+      throw new Error('Public channels must use "public_signed_feed" topology.')
+    }
+    if (metadata.access !== 'public' && topology === 'public_signed_feed') {
+      throw new Error('Encrypted closed/paid channels cannot use "public_signed_feed" topology.')
+    }
+    if (
+      topology === 'single_mls' &&
+      estimatedSubscribers !== undefined &&
+      estimatedSubscribers > MLS_SINGLE_CHANNEL_MAX_SUBSCRIBERS
+    ) {
+      throw new Error(
+        `Channels above ${MLS_SINGLE_CHANNEL_MAX_SUBSCRIBERS} subscribers must use "sharded_mls_broadcast".`,
+      )
+    }
+    if (topology === 'sharded_mls_broadcast') {
+      const size = shardSize ?? MLS_BROADCAST_SHARD_SIZE
+      if (!Number.isInteger(size) || size < 10 || size > MLS_GROUP_DEFAULT_MAX_MEMBERS) {
+        throw new Error(`Sharded MLS broadcast shardSize must be between 10 and ${MLS_GROUP_DEFAULT_MAX_MEMBERS}.`)
+      }
+    }
+  }
+
+  if (metadata.roles !== undefined) {
+    for (const [inboxId, role] of Object.entries(metadata.roles)) {
+      if (!HEX_INBOX_ID.test(inboxId)) {
+        throw new Error(`Invalid member inboxId "${inboxId}" in space roles.`)
+      }
+      if (!(GROUP_MEMBER_ROLES as readonly string[]).includes(role)) {
+        throw new Error(`Invalid GroupMemberRole "${String(role)}" for inbox "${inboxId}".`)
+      }
+    }
+  }
+}
+
+export function serializeGroupSpaceMetadata(metadata: GroupSpaceMetadata): string {
+  validateGroupSpaceMetadata(metadata)
+  const normalized: GroupSpaceMetadata = {
+    ...metadata,
+    title: metadata.title.trim(),
+    ...(metadata.description !== undefined ? { description: metadata.description.trim() } : {}),
+  }
+  return JSON.stringify(normalized)
+}
+
+export function parseGroupSpaceMetadata(raw: string): GroupSpaceMetadata {
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(raw)
+  } catch {
+    throw new Error('Invalid GroupSpaceMetadata JSON.')
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error('GroupSpaceMetadata must be a JSON object.')
+  }
+  const obj = parsed as Record<string, unknown>
+  if (obj.v !== 1) {
+    throw new Error(`Unsupported GroupSpaceMetadata version: ${String(obj.v)}.`)
+  }
+  if (typeof obj.title !== 'string' || typeof obj.nothingLeaves !== 'boolean' || typeof obj.access !== 'string') {
+    throw new Error('GroupSpaceMetadata is missing required fields (title, access, nothingLeaves).')
+  }
+  const metadata = obj as unknown as GroupSpaceMetadata
+  validateGroupSpaceMetadata(metadata)
+  return Object.freeze({
+    ...metadata,
+    title: metadata.title.trim(),
+    ...(metadata.paid ? { paid: Object.freeze({ ...metadata.paid }) } : {}),
+    ...(metadata.seekerGate ? { seekerGate: Object.freeze({ ...metadata.seekerGate }) } : {}),
+    ...(metadata.channelBroadcast ? { channelBroadcast: Object.freeze({ ...metadata.channelBroadcast }) } : {}),
+    ...(metadata.roles ? { roles: Object.freeze({ ...metadata.roles }) } : {}),
+  })
+}
+
+export interface MessagingText {
+  id: string
+  /** The conversation the text belongs to; a report names it beside the message ids, nothing shows it. */
+  conversationId: string
+  /** Kind of conversation (`'chat'` for 1:1 DMs, `'group' | 'channel' | 'room'` for spaces). */
+  conversationKind?: ConversationKind
+  text: string
+  senderInboxId: string
+  /** The other person of the one-to-one chat this text belongs to; null in a group/channel/room. */
+  peerInboxId: string | null
+  fromMe: boolean
+  sentAt: Date
+}
+
+/** XMTP consent: a chat the person accepted, one nobody decided on yet (a request), or one they hid. */
+export type ChatConsent = 'allowed' | 'unknown' | 'denied'
+
+export interface ChatSummary {
+  peerInboxId: string
+  consent: ChatConsent
+  /** The newest text of the chat, when it has one. */
+  last: MessagingText | null
+  /** When the chat started on this phone. */
+  createdAt: Date
+}
+
+export interface SpaceSummary {
+  conversationId: string
+  kind: SpaceConversationKind
+  consent: ChatConsent
+  metadata: GroupSpaceMetadata
+  last: MessagingText | null
+  createdAt: Date
+}
+
+export interface MessagingToken {
+  token: string
+  /** ISO 8601 time at which the token stops working. */
+  expiresAt: string
+}
+
+export interface MessagingOptions {
+  serverUrl: string
+  /** A short-lived access token for the messaging server, issued by Lunko Edge. */
+  getToken(): Promise<MessagingToken>
+  onText(message: MessagingText): void
+  onError(error: unknown): void
+}
+
+export interface MessagingSession {
+  readonly inboxId: string
+  /** Opens (or reuses) the direct conversation with `peerInboxId`, sends `text` and returns its id. */
+  sendText(peerInboxId: string, text: string): Promise<string>
+  /**
+   * The latest texts of the direct conversation with `peerInboxId`, oldest first, after a sync;
+   * with `local`, at once from the phone's copy (without a network a sync waits a long time).
+   */
+  history(peerInboxId: string, limit?: number, local?: boolean): Promise<MessagingText[]>
+  /** One-to-one chats with their newest text, newest first, after a sync; with `local`, from the phone's copy. */
+  chats(local?: boolean): Promise<ChatSummary[]>
+  /** Group, channel and room spaces stored on this account (`P-16`, `C-141`). */
+  spaces?(local?: boolean): Promise<SpaceSummary[]>
+  /** Creates a new group, channel or room space with validated `GroupSpaceMetadata` (`P-16`). */
+  createSpace?(memberInboxIds: readonly string[], metadata: GroupSpaceMetadata): Promise<string>
+  /** The consent of the chat with `peerInboxId`; `unknown` when there is no chat yet. */
+  consentOf(peerInboxId: string): Promise<ChatConsent>
+  /** Accepts (`allowed`) or hides (`denied`) the chat with `peerInboxId` (SOCIAL «Запити на листування»). */
+  setConsent(peerInboxId: string, consent: Exclude<ChatConsent, 'unknown'>): Promise<void>
+  /** Signs `text` with the messaging identity key (EIP-191), so Lunko Edge can link the @name to this inbox. */
+  signWithIdentity(text: string): Promise<Uint8Array>
+  /** Blocks the person: their chat, their texts and any new chat from them are hidden on this account. */
+  block(peerInboxId: string): Promise<void>
+  /** Lets the blocked person back: the chat returns among the chats. */
+  unblock(peerInboxId: string): Promise<void>
+  isBlocked(peerInboxId: string): Promise<boolean>
+  /** The people blocked on this account, from the chats this phone keeps. */
+  blocked(): Promise<string[]>
+  /** Every person this phone has a chat with, blocked or not; account deletion wipes what it keeps about them. */
+  allPeers(): Promise<string[]>
+  /**
+   * Account deletion: this phone leaves the inbox (when the network allows), its encrypted database is
+   * deleted and the identity and database keys are wiped. The session is closed afterwards.
+   */
+  erase(): Promise<void>
+  disconnect(): Promise<void>
+}

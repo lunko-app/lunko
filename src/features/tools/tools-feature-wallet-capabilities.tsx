@@ -1,9 +1,9 @@
-import { transact } from '@solana-mobile/mobile-wallet-adapter-protocol'
 import { useMutation } from '@tanstack/react-query'
 import { Button } from 'heroui-native/button'
 import { Card } from 'heroui-native/card'
 import { Text, View } from 'react-native'
 
+import { inspectMobileWalletCapabilities } from '@/adapters/wallet'
 import { ToolsUiStatusAlert } from '@/features/tools/ui/tools-ui-status-alert'
 import { formatError } from '@/features/wallet/util/format-error'
 
@@ -19,38 +19,6 @@ const KEY_FEATURES = [
   { id: 'solana:cloneAuthorization', label: 'Share the authorization' },
 ] as const
 
-type FeatureId = (typeof KEY_FEATURES)[number]['id']
-
-type WalletCapabilities = {
-  declared: Record<FeatureId, boolean>
-  features: string[]
-  maxMessages: number
-  maxTransactions: number
-  transactionVersions: string[]
-}
-
-// Asking for capabilities needs no authorization, so it works before the wallet is connected.
-// The feature list names only optional features. Signing and sending is mandatory in protocol 2.0,
-// so wallets leave it out and the adapter library reports it in supports_sign_and_send_transactions;
-// for wallets on the older protocol the library fills in both from the wallet's own answer.
-async function readWalletCapabilities(): Promise<WalletCapabilities> {
-  const capabilities = await transact((wallet) => wallet.getCapabilities())
-  const features = [...capabilities.features]
-  return {
-    declared: {
-      'solana:cloneAuthorization': features.includes('solana:cloneAuthorization'),
-      'solana:signAndSendTransaction':
-        capabilities.supports_sign_and_send_transactions || features.includes('solana:signAndSendTransaction'),
-      'solana:signInWithSolana': features.includes('solana:signInWithSolana'),
-      'solana:signTransactions': features.includes('solana:signTransactions'),
-    },
-    features,
-    maxMessages: capabilities.max_messages_per_request,
-    maxTransactions: capabilities.max_transactions_per_request,
-    transactionVersions: capabilities.supported_transaction_versions.map(String),
-  }
-}
-
 function yesNo(value: boolean) {
   return value ? 'yes' : 'no'
 }
@@ -58,7 +26,7 @@ function yesNo(value: boolean) {
 /** Device check: which signing features each wallet on the phone declares. */
 export function ToolsFeatureWalletCapabilities() {
   const { data, error, isPending, mutate } = useMutation({
-    mutationFn: readWalletCapabilities,
+    mutationFn: inspectMobileWalletCapabilities,
     onSuccess: (result) => {
       console.log(
         `[S-6] wallet capabilities: ` +

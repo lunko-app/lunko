@@ -633,6 +633,7 @@ export const pl: Catalog = {
       friends: { hint: 'Czaty, przelewy, tłumaczenie', title: 'Znajomi i wyjazdy' },
       market: { hint: 'Wszystko włączone, Rynek na początku', title: 'Rynek i analityka' },
       messenger: { hint: 'Tylko czaty i połączenia', title: 'Tylko komunikator' },
+      wallet: { hint: 'Pieniądze i Rynek na początku, Czaty w Menu', title: 'Tylko portfel' },
     },
     moneyOffBody:
       'Twoje środki zostają w sieci Solana, a klucze w twoim portfelu. Włącz Pieniądze z powrotem, a wszystko wróci tak, jak było.',

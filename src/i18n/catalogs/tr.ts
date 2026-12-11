@@ -629,6 +629,7 @@ export const tr: Catalog = {
       friends: { hint: 'Sohbetler, transferler, çeviri', title: 'Arkadaşlar ve geziler' },
       market: { hint: 'Her şey açık, önce Piyasa', title: 'Piyasa ve analiz' },
       messenger: { hint: 'Yalnızca sohbetler ve aramalar', title: 'Yalnızca mesajlaşma' },
+      wallet: { hint: 'Önce Para ve Piyasa, Sohbetler Menüde', title: 'Yalnızca cüzdan' },
     },
     moneyOffBody:
       'Paranız Solana ağında, anahtarlarınız cüzdanınızda kalır. Parayı yeniden açtığınızda her şey eskisi gibi geri gelir.',

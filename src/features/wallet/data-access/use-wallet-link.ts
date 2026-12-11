@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { type SignInPayload } from '@wallet-ui/react-native-kit'
+import { type SignInPayload } from '@/adapters/wallet'
 import { useState } from 'react'
 import { createMMKV } from 'react-native-mmkv'
 

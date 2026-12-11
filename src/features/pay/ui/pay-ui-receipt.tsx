@@ -1,5 +1,5 @@
 import { createSolanaRpc } from '@solana/kit'
-import { useMobileWallet } from '@wallet-ui/react-native-kit'
+import { useMobileWallet } from '@/adapters/wallet'
 import { useEffect } from 'react'
 import { StyleSheet, View } from 'react-native'
 

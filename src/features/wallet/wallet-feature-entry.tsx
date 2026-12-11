@@ -1,4 +1,4 @@
-import { useMobileWallet } from '@wallet-ui/react-native-kit'
+import { useMobileWallet } from '@/adapters/wallet'
 import { useToast } from 'heroui-native/toast'
 
 import { ShellUiPage } from '@/features/shell/ui/shell-ui-page'

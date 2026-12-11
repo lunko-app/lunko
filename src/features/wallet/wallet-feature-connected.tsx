@@ -1,5 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons'
-import type { Account, useMobileWallet } from '@wallet-ui/react-native-kit'
+import type { Account, useMobileWallet } from '@/adapters/wallet'
 import { Link } from 'expo-router'
 import { Button } from 'heroui-native/button'
 import { View } from 'react-native'

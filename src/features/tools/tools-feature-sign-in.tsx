@@ -1,5 +1,5 @@
 import { getBase64Decoder } from '@solana/kit'
-import type { Account, SignInOutput, SignInPayload, SolanaClusterId } from '@wallet-ui/react-native-kit'
+import type { Account, SignInOutput, SignInPayload, SolanaClusterId } from '@/adapters/wallet'
 
 import { ToolsUiActionCard } from '@/features/tools/ui/tools-ui-action-card'
 import { useWalletSignIn } from '@/features/wallet/data-access/use-wallet-sign-in'

@@ -648,6 +648,7 @@ export const lt: Catalog = {
       friends: { hint: 'Pokalbiai, pervedimai, vertimas', title: 'Draugai ir kelionės' },
       market: { hint: 'Viskas įjungta, pirmiausia Rinka', title: 'Rinka ir analitika' },
       messenger: { hint: 'Tik pokalbiai ir skambučiai', title: 'Tik pokalbiai' },
+      wallet: { hint: 'Pinigai ir Rinka pirmiausia, Pokalbiai Meniu', title: 'Tik piniginė' },
     },
     moneyOffBody:
       'Tavo lėšos lieka Solana tinkle, o raktai – tavo piniginėje. Vėl įjunk Pinigus, ir viskas bus kaip buvo.',

@@ -1,4 +1,4 @@
-import { Account, SignInOutput, type SignInPayload, type SolanaClusterId } from '@wallet-ui/react-native-kit'
+import { Account, SignInOutput, type SignInPayload, type SolanaClusterId } from '@/adapters/wallet'
 import { useMutation } from '@tanstack/react-query'
 import { createSignInSession } from '@/features/wallet/util/create-sign-in-session'
 import { executeWalletSignIn } from '@/features/wallet/util/execute-wallet-sign-in'
