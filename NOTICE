@@ -1,20 +1,35 @@
 LUNKO
 Copyright 2026 The LUNKO Authors
 
-This product is based on the expo-kit-wallet template from Solana Mobile
-(https://github.com/solana-mobile/templates), which is licensed under the
-Apache License, Version 2.0. The LUNKO source code is distributed under the
-same licence; see the LICENSE file.
+This product started from the expo-kit-wallet template by Solana Mobile
+(https://github.com/solana-mobile/templates), licensed under the Apache License,
+Version 2.0. The LUNKO source code is distributed under the Apache License,
+Version 2.0; see the LICENSE file.
 
-The on-device translation module in modules/translate-native is a reworked fork of
-the npm package @bsky.app/expo-translate-text 0.2.9 by Tom Atterton, licensed under
-the MIT License; its licence text is in modules/translate-native/LICENSE.
+The on-device translation module in modules/translate-native is a reworked fork
+of @bsky.app/expo-translate-text 0.2.9 by Tom Atterton, licensed under the MIT
+License; its licence text is in modules/translate-native/LICENSE. On-device
+language identification and translation run on Google ML Kit, and translated
+messages display the official Google attribution badge in
+assets/images/google-translate.
 
-The interface icons in src/ui/icons.generated.ts are path data from Phosphor Icons 2.1
-(https://phosphoricons.com), copyright 2023 Phosphor Icons, licensed under the MIT License;
-its licence text is in src/ui/PHOSPHOR-LICENSE.txt.
+End-to-end encrypted messaging uses the XMTP React Native SDK and XMTP node
+software (https://github.com/xmtp), copyright Ephemera Inc., implementing the
+IETF Messaging Layer Security (MLS, RFC 9420) standard under the MIT and Apache
+2.0 licences.
+
+The interface icons in src/ui/icons.generated.ts are vector path data from
+Phosphor Icons 2.1 (https://phosphoricons.com), copyright 2023 Phosphor Icons,
+licensed under the MIT License; its licence text is in
+src/ui/PHOSPHOR-LICENSE.txt.
 
 The Onest typeface in assets/fonts, copyright 2021 The Onest Project Authors
-(https://github.com/simpals/onest), is licensed under the SIL Open Font License 1.1; its
-licence text is in assets/fonts/OFL.txt. The four static weights are instances of the variable
-Onest 2.001 (https://github.com/google/fonts, ofl/onest), which also carries Vietnamese.
+(https://github.com/simpals/onest), is licensed under the SIL Open Font License
+1.1; its licence text is in assets/fonts/OFL.txt. The four static weights are
+instances of variable Onest 2.001 (https://github.com/google/fonts, ofl/onest)
+with extended Latin, Cyrillic, and Vietnamese coverage.
+
+Market prices, coin metadata, and charts served through Lunko Edge are provided
+by CoinGecko (https://www.coingecko.com/en/api). Solana on-chain pool, holder,
+score, and trade data are provided by GeckoTerminal
+(https://www.geckoterminal.com).

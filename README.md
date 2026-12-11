@@ -2,99 +2,230 @@
 
 **Private chat. One-tap stocks.**
 
-LUNKO is a social app for Android, built on Solana. This repository holds the app, its server Lunko Edge and the
-configuration of its messaging server.
+LUNKO is the private messenger with money on Solana. Messages are encrypted on your device using the open MLS standard: our server can't see the text of messages between people. Money is non-custodial: keys stay in your wallet, and we can't move your money. One private app. You decide what it becomes.
 
-> **Status: early development.** Today the app connects a mobile wallet, signs in with Solana and signs messages and
-> transactions; Lunko Edge serves market data, a Solana RPC proxy and access tokens for the messaging server, which runs
-> locally from `server/xmtp/`. Most of the product is not built yet.
+Built natively for **Solana Seeker** and Android (`1.0.1`), this repository contains the React Native + Expo mobile app (`src/`), its zero-key proxy and identity server **Lunko Edge** (`server/edge/`), and the self-hosted XMTP 8.0.0 messaging configuration with **Mia**, our scripted demo contact (`server/xmtp/`).
+
+### Key capabilities in `1.0.1`
+
+- **Private conversations with no language barrier:** End-to-end encrypted 1:1 chats over IETF MLS (`@xmtp/react-native-sdk` 8.0.0), `@name` onboarding with no phone number, no ads, and no data selling, plus per-reader on-device translation across **14 interface languages** (`de`, `en`, `es`, `et`, `fr`, `id`, `lt`, `lv`, `pl`, `pt`, `ru`, `tr`, `uk`, `vi`) after decryption — everyone reads in their own language, and the original is always one tap away.
+- **`Lunko, check …` in chat & Lens:** Type `Lunko, check SKR` or `Lunko, check NVDAx` right inside any chat composer (or share a link from another app, paste a Solana mint, or scan a QR code on the **Lunko** tab's **Lens**) to share a **Living Card** with live CoinGecko & GeckoTerminal metrics, an OHLCV mini-chart, 8 deterministic on-device risk signals (`Risk signals, not a verdict`), recent pool buy/sell pressure from up to 300 trades, top-40 holder breakdown, and a plain two-sentence summary.
+- **Non-custodial Solana money & one-tap tokenized stocks:** Person-to-person `SOL`, `USDC`, and `SKR` transfers with **Verified Requests** and confirmed on-chain **Receipts** (`Lunko charges nothing for person-to-person transfers. The Solana network fee is shown before you sign.`), plus public Solana swaps and data cards for tokenized stocks via DFlow (`Swaps run through DFlow as ordinary public Solana transactions.`).
+- **Native Solana Seeker experience:** Mobile Wallet Adapter + **Seed Vault** biometric signing, mainnet Sign-In With Solana (SIWS) bound to `https://lunko.app`, server-verified Seeker Genesis Token badge and primary `.skr` name, and transactions clean for hardware wallets (`TransferChecked`, no lookup tables, no on-chain `Memo`).
+
+|                                        Chat, Living Card & Verified Request                                         |                                          Money & Market Colour                                           |                           Tokenized Stock (`NVDAx`)                           |                                      Public Solana Swap                                      |
+| :-----------------------------------------------------------------------------------------------------------------: | :------------------------------------------------------------------------------------------------------: | :---------------------------------------------------------------------------: | :------------------------------------------------------------------------------------------: |
+| ![Chat with Mia, on-device translation, Living Card and Verified Request](docs/screenshots/01-chat-living-card.png) | ![Money screen with veiled balance and Lunko Market colour](docs/screenshots/02-money-market-colour.png) | ![NVIDIA xStock data card and chart](docs/screenshots/03-tokenized-stock.png) | ![Swap screen showing minimum received and Solana network fee](docs/screenshots/04-swap.png) |
+
+---
+
+## Try it in 3 minutes
+
+You need an Android phone with a Solana wallet that speaks Mobile Wallet Adapter — **Seed Vault Wallet** on Solana Seeker, **Phantom**, or **Solflare** — or an Android emulator with **Fake Wallet** (`npx solana-mobile@latest device install fakewallet`).
+
+1. **Install & start in 30 seconds (no phone number, no wallet required upfront):** Install the signed release APK from [Releases](https://github.com/lunko-app/lunko/releases/latest), pick your language, and claim a free `@name`.
+2. **Open Mia & see on-device translation:** In **Chats**, open **Mia**. She is a scripted demo bot with no AI — the header states `Demo bot. This is a conversation with the LUNKO server.` Tap **Say hi**. Mia replies in another language so your phone translates her messages locally on device after decryption; tap **Original** on any bubble to view her exact words.
+3. **Type `Lunko, check SKR` or `Lunko, check NVDAx` right in chat:** The composer recognises the check command locally on your phone and offers matching Solana tokens and tokenized stocks with official CoinGecko logos. Tap **Check** to drop a **Living Card** into the chat:
+   - Inspect the `1h · 1d · 7d` OHLCV price mini-chart, paired liquidity in `SOL` / `USDC` / `USDT` pools, 24-hour volume, holder count, and recent buy/sell trade balance across up to 300 pool trades.
+   - Review the deterministic risk signals (issuer mint & freeze rights, honeypot check, GT Score, ordinary top-10 holder concentration, developer share, and token age) and Lunko's two-sentence explanation.
+   - Tap **Details** to inspect up to 40 largest holders (with pool, exchange, and regulated-issuer labels), the holder-count history chart (`7d · 30d · max`), and locked liquidity per pool.
+   - You can also open the **Lunko** tab (**Lens**) to paste any Solana mint address, scan a token QR code, or share a token link straight from Telegram or X into LUNKO.
+4. **One-tap Swap or Verified Request signed in Seed Vault / MWA:**
+   - Tap **+ Buy** on any Living Card (or open **Money → Swap** / **Stocks**) to review the swap route, minimum received after slippage, one-time token account rent when applicable, and the Solana network fee before signing in your wallet.
+   - In Mia's chat, review her **Verified Request** (`Mia's wallet signed this request, and LUNKO checks that the address belongs to Mia`) showing who is asking, the exact token amount, the `≈` fiat estimate in your chosen currency from **Menu**, and the network fee. Tap **Pay** and confirm in **Seed Vault** (double-tap + fingerprint on Seeker) or your MWA wallet. Once confirmed on Solana, an on-chain **Receipt** appears in chat. _(Practice money on devnet has no real value; when real-money demo mode is active on mainnet, Mia asks for `0.1 USDC` and sends it back to your wallet.)_
+5. **Optional Seeker badge & `.skr` name:** Connect your wallet in **Money** via Sign-In With Solana, then tap **Show Seeker badge** — Lunko Edge verifies your Seeker Genesis Token and primary `.skr` domain on Solana mainnet before displaying them on your profile and payment receipts.
+
+---
+
+## How CoinGecko API is used
+
+Every market data request flows through **Lunko Edge** ([server/edge/src/coingecko.ts](server/edge/src/coingecko.ts) and [server/edge/src/market.ts](server/edge/src/market.ts)):
+
+- **Zero API keys in the APK:** Lunko Edge holds `COINGECKO_API_KEY` in server memory and attaches `x-cg-pro-api-key` on outbound requests to `https://pro-api.coingecko.com/api/v3`. The mobile app calls only Lunko Edge `/market/*` routes ([src/features/market/data-access/market-edge.ts](src/features/market/data-access/market-edge.ts)).
+- **Bounded TTL caching & resilient fallback:** Responses are cached per normalized query in [server/edge/src/cache.ts](server/edge/src/cache.ts) (60 s to 12 h, strictly capped under 24 hours at 23 h `MAX_AGE_MS`). Upstream `404` responses are negative-cached for 5 minutes as `404 no_data` so screens render `"No data"` (never `0`) without hammering upstream; transient upstream errors serve the last cached payload marked `stale: true` with its original `asOf` timestamp.
+- **Required on-screen attribution & timestamps:** Every Edge market envelope returns `{ data, asOf, cache, attribution }`. Every screen with CoinGecko market data displays `"As of HH:MM"` and links **`Data provided by CoinGecko`** (`https://www.coingecko.com/en/api`); every screen with on-chain pool, holder, score, or trade data also links **`On-chain data provided by GeckoTerminal`** (`https://www.geckoterminal.com`).
+
+### Complete CoinGecko Pro / Analyst & Onchain (GeckoTerminal) endpoint map
+
+All **20 upstream CoinGecko REST & Onchain endpoints** wired across [server/edge/src/coingecko.ts](server/edge/src/coingecko.ts) and [server/edge/src/market.ts](server/edge/src/market.ts) (exposed via 16 Edge `/market/*` routes in [server/edge/src/app.ts](server/edge/src/app.ts)):
+
+| #   | CoinGecko / Onchain Endpoint                                   | Edge Route & Cache TTL                                             | Product Feature                                                                                                                                                                                      | Edge & App Implementation                                                                                                                                                                                                                                                              |
+| --- | -------------------------------------------------------------- | ------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | `GET /global`                                                  | `GET /market/global` (5 min)                                       | **Market colour** ("Market Weather") on the Money tab: sunny, calm, cloudy, or rainy with Lunko still and 24h market-cap change                                                                      | [server/edge/src/coingecko.ts](server/edge/src/coingecko.ts), [src/features/market/ui/market-ui-weather.tsx](src/features/market/ui/market-ui-weather.tsx), [src/features/market/util/market-weather.ts](src/features/market/util/market-weather.ts)                                   |
+| 2   | `GET /simple/price`                                            | `GET /market/price` (60 s)                                         | Display-time `≈` fiat estimates (`USD`, `EUR`, `UAH`, etc. chosen in Menu) on payment requests, receipts, holdings, and Living Cards                                                                 | [server/edge/src/coingecko.ts](server/edge/src/coingecko.ts), [src/features/pay/data-access/use-fiat-estimate.ts](src/features/pay/data-access/use-fiat-estimate.ts), [src/features/market/data-access/use-usd-rate.ts](src/features/market/data-access/use-usd-rate.ts)               |
+| 3   | `GET /onchain/networks/solana/tokens/{address}`                | `GET /market/token/solana/:address` (10 min)                       | Living Card core metrics by contract mint (`include=top_pools&include_composition=true`): USD price, supply, 24h volume, and paired `SOL`/`USDC`/`USDT` reserve liquidity                            | [server/edge/src/coingecko.ts](server/edge/src/coingecko.ts), [src/features/market/data-access/token-card.ts](src/features/market/data-access/token-card.ts)                                                                                                                           |
+| 4   | `GET /onchain/networks/solana/tokens/{address}/info`           | `GET /market/token/solana/:address/info` (10 min)                  | Token security & metadata: GT Score and sub-scores, `mint` authority, `freeze` authority, honeypot flag, holder count, and developer share                                                           | [server/edge/src/coingecko.ts](server/edge/src/coingecko.ts), [src/features/market/data-access/token-card.ts](src/features/market/data-access/token-card.ts), [src/features/market/util/risk-signals.ts](src/features/market/util/risk-signals.ts)                                     |
+| 5   | `GET /onchain/networks/solana/tokens/{address}/pools`          | `GET /market/token/solana/:address/pools` (10 min)                 | Top 20 DEX pools sorted by `h24_volume_usd_desc` (filtering out zero-volume fake-liquidity pools), DEX names, pool creation dates, and 24h tx counts                                                 | [server/edge/src/coingecko.ts](server/edge/src/coingecko.ts), [src/features/market/data-access/token-details.ts](src/features/market/data-access/token-details.ts)                                                                                                                     |
+| 6   | `GET /onchain/networks/solana/pools/multi/{addresses}`         | `GET /market/pools/solana/multi` (1 h)                             | Batch inspection of up to 30 pools: locked liquidity percentage, exchange name, and two-sided token reserve composition                                                                              | [server/edge/src/coingecko.ts](server/edge/src/coingecko.ts), [src/features/market/data-access/token-details.ts](src/features/market/data-access/token-details.ts)                                                                                                                     |
+| 7   | `GET /onchain/networks/solana/tokens/{address}/top_holders`    | `GET /market/token/solana/:address/holders` (1 h, Analyst)         | Up to 40 largest holders with exchange, pool, burn, and issuer labels; computes ordinary-holder top-10 concentration (no trader PnL rankings)                                                        | [server/edge/src/coingecko.ts](server/edge/src/coingecko.ts), [src/features/market/data-access/token-details.ts](src/features/market/data-access/token-details.ts), [src/features/chats/ui/chat-ui-living-card-details.tsx](src/features/chats/ui/chat-ui-living-card-details.tsx)     |
+| 8   | `GET /onchain/networks/solana/tokens/{address}/holders_chart`  | `GET /market/token/solana/:address/holders-chart` (1 h, Analyst)   | Historical holder-count growth chart across `7` days, `30` days, and `max` inside Living Card **Details**                                                                                            | [server/edge/src/coingecko.ts](server/edge/src/coingecko.ts), [src/features/market/ui/market-ui-holders-chart.tsx](src/features/market/ui/market-ui-holders-chart.tsx), [src/features/chats/ui/chat-ui-living-card-details.tsx](src/features/chats/ui/chat-ui-living-card-details.tsx) |
+| 9   | `GET /onchain/networks/solana/pools/{pool}/trades`             | `GET /market/pools/solana/:address/trades` (60 s, Analyst)         | Last 300 trades of the primary pool (24h), filtered for anomalies and matched by exact token side into buy/sell counts and USD volume pressure without exposing trader wallet addresses or tx hashes | [server/edge/src/coingecko.ts](server/edge/src/coingecko.ts), [src/features/market/data-access/pool-trades.ts](src/features/market/data-access/pool-trades.ts), [src/features/chats/ui/chat-ui-living-card.tsx](src/features/chats/ui/chat-ui-living-card.tsx)                         |
+| 10  | `GET /onchain/networks/solana/tokens/{mint}/ohlcv/{timeframe}` | `GET /market/token/solana/:address/chart` (2 min – 6 h, Analyst)   | On-chain OHLCV candle charts (`1h`, `1d`, `7d`, `30d`, `90d`, `1y`, `max` with multi-page history & flat empty-interval handling) for Living Card mini-charts and tokenized stock pages              | [server/edge/src/market.ts](server/edge/src/market.ts), [src/features/chats/ui/chat-ui-mini-chart.tsx](src/features/chats/ui/chat-ui-mini-chart.tsx), [src/features/market/ui/market-ui-price-chart.tsx](src/features/market/ui/market-ui-price-chart.tsx)                             |
+| 11  | `GET /coins/list`                                              | Internal map (`include_platform=true`, 12 h)                       | Bidirectional CoinGecko `coin_id ↔ Solana mint` index across all listed assets so Market lists and search resolve exact Solana mints                                                                 | [server/edge/src/market.ts](server/edge/src/market.ts)                                                                                                                                                                                                                                 |
+| 12  | `GET /coins/markets`                                           | `GET /market/list` & `/market/search` (5 min; stablecoin set 12 h) | Market tab sections (`solana-ecosystem`, `solana-meme-coins`, `real-world-assets-rwa`), stablecoin filtering, and top gainers/losers (`≥ $100K` 24h volume floor)                                    | [server/edge/src/market.ts](server/edge/src/market.ts), [src/features/market/market-feature-screen.tsx](src/features/market/market-feature-screen.tsx)                                                                                                                                 |
+| 13  | `GET /onchain/simple/networks/solana/token_price/{addresses}`  | `GET /market/list?section=stocks` (5 min, batches of 100)          | Live on-chain USD price, 24h change, 24h volume, and market cap for tokenized stocks and long-tail Solana tokens                                                                                     | [server/edge/src/market.ts](server/edge/src/market.ts), [src/features/market/data-access/market-screen.ts](src/features/market/data-access/market-screen.ts)                                                                                                                           |
+| 14  | `GET /onchain/networks/solana/tokens/multi/{addresses}`        | `GET /market/list?section=stocks` (12 h, batches of 50)            | Batch on-chain names and token logos for tokenized stocks not yet listed as CoinGecko coins                                                                                                          | [server/edge/src/market.ts](server/edge/src/market.ts), [src/features/market/data-access/market-screen.ts](src/features/market/data-access/market-screen.ts)                                                                                                                           |
+| 15  | `GET /search/trending`                                         | `GET /market/trending` (10 min)                                    | Trending CoinGecko coins enriched with their Solana mint addresses                                                                                                                                   | [server/edge/src/market.ts](server/edge/src/market.ts), [src/features/market/ui/market-ui-sections.tsx](src/features/market/ui/market-ui-sections.tsx)                                                                                                                                 |
+| 16  | `GET /onchain/networks/solana/trending_pools`                  | `GET /market/trending` (5 min)                                     | 24-hour trending Solana DEX pools (`duration=24h&include=base_token`)                                                                                                                                | [server/edge/src/market.ts](server/edge/src/market.ts), [src/features/market/ui/market-ui-sections.tsx](src/features/market/ui/market-ui-sections.tsx)                                                                                                                                 |
+| 17  | `GET /search`                                                  | `GET /market/search?q=` (10 min)                                   | Unified query across CoinGecko coins, exact Solana mints, and tokenized stock tickers (`NVDA`, `NVDAx`, `SKR`) for `Lunko, check …`, Market search, and Swap picker                                  | [server/edge/src/market.ts](server/edge/src/market.ts), [src/features/chats/ui/chat-ui-check-bar.tsx](src/features/chats/ui/chat-ui-check-bar.tsx), [src/features/swap/ui/swap-ui-picker.tsx](src/features/swap/ui/swap-ui-picker.tsx)                                                 |
+| 18  | `GET /coins/{id}`                                              | `GET /market/coin/:id` (2 min)                                     | Full asset page: multi-currency prices (`USD`/`EUR`/`UAH`), market cap, FDV, 24h range, `1h`/`24h`/`7d`/`30d`/`1y` changes, supply, ATH/ATL, and plain-text description                              | [server/edge/src/market.ts](server/edge/src/market.ts), [src/features/market/market-feature-asset.tsx](src/features/market/market-feature-asset.tsx)                                                                                                                                   |
+| 19  | `GET /coins/{id}/market_chart`                                 | `GET /market/coin/:id/chart` (5 min – 6 h)                         | Coin price, volume, and market-cap line series across `1`, `7`, `30`, `90`, `365`, and `max` days                                                                                                    | [server/edge/src/market.ts](server/edge/src/market.ts), [src/features/market/ui/market-ui-price-chart.tsx](src/features/market/ui/market-ui-price-chart.tsx)                                                                                                                           |
+| 20  | `GET /coins/{id}/ohlc`                                         | `GET /market/coin/:id/ohlc` (5 min – 6 h)                          | Coin candlestick OHLC charts across `1`, `7`, `30`, `365`, and `max` days                                                                                                                            | [server/edge/src/market.ts](server/edge/src/market.ts), [src/features/market/ui/market-ui-price-chart.tsx](src/features/market/ui/market-ui-price-chart.tsx)                                                                                                                           |
+
+### Deterministic on-device risk engine
+
+Risk signals on every Living Card come from a deterministic rule engine running on the reader's phone ([src/features/market/util/risk-signals.ts](src/features/market/util/risk-signals.ts)):
+
+- Evaluates **8 transparent signals**: GT Score, real paired pool liquidity against `SOL`/`USDC`/`USDT` (ignoring single-sided token value that an active minter could inflate), honeypot flag, mint authority, freeze authority (distinguishing regulated stablecoins and tokenized stocks in [src/features/market/util/regulated-issuers.ts](src/features/market/util/regulated-issuers.ts) as `caution` with an explanation rather than unregulated freeze `danger`), ordinary top-10 holder concentration (excluding pools, exchanges, burn addresses, and regulated-issuer treasury accounts), developer share, and token age.
+- Outputs `calm`, `caution`, or `danger` — always accompanied by plain text (`Risk signals, not a verdict`), and never labels any token `"safe"`.
+
+---
+
+## How Solana Mobile is used
+
+| Capability                                                        | How LUNKO implements it                                                                                                                                                                                                                                                                                                                                                                                               | Code paths                                                                                                                                                                                                                                           |
+| ----------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Official `expo-kit-wallet` foundation**                         | Built directly from Solana Mobile's `expo-kit-wallet` template with `@wallet-ui/react-native-kit` 4, `@solana-mobile/mobile-wallet-adapter-protocol` 3.0.2, and `@solana/kit` 8.                                                                                                                                                                                                                                      | [package.json](package.json), [src/features/core/data-access/app-providers.tsx](src/features/core/data-access/app-providers.tsx)                                                                                                                     |
+| **Mobile Wallet Adapter & Seed Vault**                            | Connects to Solana Seeker's **Seed Vault Wallet** (biometric fingerprint + double-tap confirmation; keys stay in hardware Seed Vault), Phantom, Solflare, and Fake Wallet. Uses `signAndSendTransactionMessageWithSigners` with pre-flight simulation, persisted pending-payment reconciliation across app restarts, and concurrent on-chain `reference` polling — never auto-retrying after a closed wallet session. | [src/features/wallet/](src/features/wallet/), [src/features/pay/util/execute-payment.ts](src/features/pay/util/execute-payment.ts)                                                                                                                   |
+| **Mainnet Sign-In With Solana (SIWS) & Digital Asset Links**      | App identity is `https://lunko.app` (enforced `https://` origin in [src/core/config.ts](src/core/config.ts), verified by wallets against `https://lunko.app/.well-known/assetlinks.json`). Lunko Edge issues single-use HMAC nonces and verifies Ed25519 signatures on `solana:mainnet` — including message-signing fallback for wallets without native `signIn`.                                                     | [src/features/wallet/util/create-sign-in-payload.tsx](src/features/wallet/util/create-sign-in-payload.tsx), [server/edge/src/siws.ts](server/edge/src/siws.ts), [server/edge/src/wallets.ts](server/edge/src/wallets.ts)                             |
+| **Verified Seeker Genesis Token (SGT) & `.skr` primary domain**   | Never self-reported by the client and never shown on bots. Only after the user taps **Show Seeker badge** does Lunko Edge query Solana mainnet to verify Token-2022 group membership (`GT22s89nU4iWFkNXj1Bw6uYhJJWDRPpShHt4Bk8f99Te`), enforce one-mint-per-account uniqueness, re-check token ownership on display, and forward-resolve the wallet's primary `.skr` domain via ANS & TLD House.                      | [server/edge/src/solana-identity.ts](server/edge/src/solana-identity.ts), [server/edge/src/wallets.ts](server/edge/src/wallets.ts)                                                                                                                   |
+| **Native `SKR`, `USDC`, and `SOL` transfers & Verified Requests** | Assets are matched strictly by mint contract address (`SKRbvo6Gf7GondiT3BbTfuRDPqLWei4j2Qy2NPGZhW3` for `SKR` on mainnet) with decimals and token program (`Token` vs `Token-2022`) read from the mint account at runtime. Payment requests are cryptographically signed and bound to the sender's verified wallet.                                                                                                   | [src/features/pay/util/pay-assets.ts](src/features/pay/util/pay-assets.ts), [src/features/pay/util/pay-request.ts](src/features/pay/util/pay-request.ts), [src/features/pay/util/verify-pay-request.ts](src/features/pay/util/verify-pay-request.ts) |
+| **Transactions clean for hardware wallets**                       | Payment transactions contain only explicit `ComputeBudget`, idempotent ATA creation (`CreateIdempotent`), and `TransferChecked` (or `SystemProgram.transfer` for `SOL`) with a read-only Solana Pay `reference` account — zero address lookup tables and zero on-chain `Memo` text. Confirmed receipts are read directly from on-chain transaction balances.                                                          | [src/features/pay/util/payment-instructions.ts](src/features/pay/util/payment-instructions.ts), [src/features/pay/util/chain-transfer.ts](src/features/pay/util/chain-transfer.ts)                                                                   |
+| **Extended wallet wait & R8 store release hardening**             | Raises the MWA client timeout from 90 s to 180 s so users can inspect details in Seed Vault without premature timeouts, builds `arm64-v8a` store releases (`app.lunko`), and enables R8 minification/resource shrinking with `-keep` rules for MWA, XMTP JNI, and Google ML Kit.                                                                                                                                      | [plugins/with-wallet-wait.js](plugins/with-wallet-wait.js), [plugins/with-release-rules.js](plugins/with-release-rules.js), [plugins/with-store-abi.js](plugins/with-store-abi.js)                                                                   |
+
+---
+
+## How Lunko AI works (Privacy by Design)
+
+Lunko is an AI helper. He only sees what you show him. Lunko explains. He doesn't tell you what to buy.
+
+1. **Local on-device command parsing ([src/features/chats/util/check-command.ts](src/features/chats/util/check-command.ts), [src/features/chats/ui/chat-ui-check-bar.tsx](src/features/chats/ui/chat-ui-check-bar.tsx)):** Typing `Lunko, check SKR`, `Lunko, check NVDAx`, `@lunko SOL`, or localized check verbs across all 14 UI languages (`Lunko, перевір …`, `Lunko, prüfe …`, `Lunko, revisa …`, etc.) is matched strictly on the phone inside the composer. Normal private chat messages never match and never trigger any network request. Choosing an asset sends only `lunko://asset/solana/<mint>` over the encrypted XMTP chat — never surrounding conversation text.
+2. **Public-data-only zero-data-retention AI gateway (`POST /ai/explain` in [server/edge/src/ai.ts](server/edge/src/ai.ts), client in [src/features/market/data-access/ai-explain.ts](src/features/market/data-access/ai-explain.ts)):** Accepts exclusively `dataClass: "public"` — structured public CoinGecko numbers, pool trade shares, and deterministic risk signal levels. Requests carrying unexpected fields or free-form chat text are rejected with `400`. Lunko Edge calls Anthropic's Messages API (`claude-haiku-4-5` by default; startup refuses any non-zero-data-retention model) with `cache_control: { type: "ephemeral" }` on the fixed system prompt and caches validated summaries for 5 minutes per `(mint, lang, metrics)` key.
+3. **Deterministic safety guard & 14-language template fallback:** Every model output must pass `validateAiExplanation` in [server/edge/src/ai.ts](server/edge/src/ai.ts) (rejecting buy/sell recommendations, forbidden safety verdicts, raw addresses, or markup) and is badged **`Written by AI`** (`ai: { role: "wrote", by: "lunko" }`) with an `ⓘ` transparency and report sheet. Whenever `ANTHROPIC_API_KEY` is unset, offline, rate-limited, or rejected by the guard, Edge seamlessly returns deterministic two-sentence templates across all 14 languages (`source: "template"`, `ai: null`). Server logs record only `class`, `tier`, `model`, `outcome`, and token counts — never prompts, responses, or token names.
+4. **Non-custodial boundary:** Lunko AI never reads private chats on its own, never holds keys, and never signs or moves money (`Lunko prepares a payment. You always confirm it.`).
+
+---
+
+## Messaging & on-device translation
+
+- **MLS end-to-end encryption (`@xmtp/react-native-sdk` 8.0.0):** People-to-people chats run over our self-hosted XMTP 8.0.0 node ([server/xmtp/compose.yaml](server/xmtp/compose.yaml)), gated by short-lived EdDSA access tokens signed by Lunko Edge (`GET /.well-known/jwks.json`, [server/edge/src/xmtp-tokens.ts](server/edge/src/xmtp-tokens.ts)). Our server sees minimal metadata (who talks to whom, and when) and never sees message text between people. Local SQLCipher databases and identity keys live in Android hardware-backed secure storage with backups disabled ([plugins/with-no-backup.js](plugins/with-no-backup.js)).
+- **On-device per-reader translation ([modules/translate-native/](modules/translate-native/), [src/features/chats/data-access/use-translated-text.ts](src/features/chats/data-access/use-translated-text.ts)):** Translation happens on your device, after decryption, via Google ML Kit across 14 UI languages. Token tickers, amounts, `@handles`, URLs, and emoji are preserved intact ([src/features/chats/util/translation-pieces.ts](src/features/chats/util/translation-pieces.ts)), ML Kit usage telemetry is disabled ([plugins/with-no-telemetry.js](plugins/with-no-telemetry.js)), and a native C filter ([modules/translate-native/android/src/main/cpp/log_filter.c](modules/translate-native/android/src/main/cpp/log_filter.c)) drops ML Kit's `native`-tagged lines before logcat on Android 11+.
+- **Honest demo contact (`Mia`, [server/xmtp/mia.ts](server/xmtp/mia.ts)):** Mia is a deterministic scripted bot (`server/xmtp/script.ts`, no AI) labelled `Demo bot. This is a conversation with the LUNKO server.` She automatically purges messages older than 22 hours from her encrypted local store every 30 minutes ([server/xmtp/retention.ts](server/xmtp/retention.ts)) and never displays a Seeker badge or `.skr` domain.
+
+---
 
 ## Repository layout
 
-| Path           | What it is                                                                                                                                                          |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/`         | The Android app: Expo SDK 58, React Native 0.88, Expo Router. Wallets connect through Mobile Wallet Adapter with `@wallet-ui/react-native-kit` and `@solana/kit` 8. |
-| `server/edge/` | Lunko Edge, the app's server, on Node 24. Third-party keys live here and never in the app.                                                                          |
-| `server/xmtp/` | The messaging server for local development: the XMTP backend and PostgreSQL in Docker, and an end-to-end check.                                                     |
-| `plugins/`     | Expo config plugins.                                                                                                                                                |
-| `scripts/`     | CI helpers: `ci-local.mjs` runs the CI checks on a workstation, `osv-gate.mjs` decides which dependency findings fail the build.                                    |
+| Path                         | Description                                                                                                                                                                                                                                                                                                                                                                  |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [src/](src/)                 | Android app source: Expo SDK 58, React Native 0.88, Expo Router, 14-language i18n catalogs (`src/i18n/`), chats, Lens, Living Cards, non-custodial payments, DFlow swaps, and Mobile Wallet Adapter integration.                                                                                                                                                             |
+| [modules/](modules/)         | First-party native Expo modules, including `modules/translate-native` (on-device Google ML Kit translation + logcat filter) and `modules/invite-native`.                                                                                                                                                                                                                     |
+| [plugins/](plugins/)         | Expo config plugins: R8 release keep rules, 3-minute MWA wallet wait, `arm64-v8a` store ABI, QR-only camera permissions, backup blocking, and ML Kit telemetry opt-out.                                                                                                                                                                                                      |
+| [server/edge/](server/edge/) | **Lunko Edge** (`v0.3.8`, Node 24, TypeScript): CoinGecko & GeckoTerminal caching proxy, allowlisted Solana JSON-RPC proxy, DFlow swap & tokenized-stock proxy, zero-data-retention AI explanation gateway, SIWS & Seeker Genesis Token / `.skr` mainnet verifier, `@name` registry, and XMTP JWT issuer. Full API contract: [server/edge/README.md](server/edge/README.md). |
+| [server/xmtp/](server/xmtp/) | Self-hosted XMTP 8.0.0 + PostgreSQL 17 Docker setup, end-to-end messaging smoke check, and **Mia** (`mia.ts`). Details: [server/xmtp/README.md](server/xmtp/README.md).                                                                                                                                                                                                      |
+| [scripts/](scripts/)         | Local CI runner ([scripts/ci-local.mjs](scripts/ci-local.mjs)) and OSV dependency vulnerability gate ([scripts/osv-gate.mjs](scripts/osv-gate.mjs)).                                                                                                                                                                                                                         |
 
-## Run the app
+---
 
-The app uses native modules, so it runs as a development build (`expo-dev-client`), not in Expo Go.
+## Local setup and development
+
+### Prerequisites
+
+- **Node.js 24+** (`>= 24.3.0` for native TypeScript execution in `server/edge` and `server/xmtp`)
+- **Android SDK & JDK 17** (verify with `npx solana-mobile@latest doctor`)
+- **Docker** (optional — needed only when running a local XMTP 8.0.0 node instead of the hosted servers)
+
+### 1. Run the Android app
+
+Because LUNKO uses custom native modules (Mobile Wallet Adapter, XMTP MLS, on-device ML Kit translation), it runs as an Expo development build (`expo-dev-client`), not in Expo Go. Without a local `.env`, the app connects to the hosted Lunko Edge, XMTP server, and Mia out of the box.
 
 ```bash
-npx solana-mobile@latest doctor   # check the Android toolchain
+npx solana-mobile@latest doctor                 # verify Android SDK, Java, and emulator setup
 npm ci
-npm run android                   # build the development client and start Metro
+cp .env.example .env                            # optional: inspect build-time settings (zero secrets)
+npm run android                                 # build the native Android client and start Metro
 ```
 
-For a test wallet on an emulator, `npx solana-mobile@latest device install fakewallet` installs Fake Wallet.
+On an Android emulator without a hardware wallet, install Solana Mobile's Fake Wallet:
 
-### Configuration
+```bash
+npx solana-mobile@latest device install fakewallet
+```
 
-Build-time values, read from the environment or a local `.env` file (see `.env.example`). None of them is a secret.
+#### App build-time variables (`.env.example`)
 
-| Variable                | Default                 | Meaning                                                                                                                                                                                     |
-| ----------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `LUNKO_IDENTITY_URI`    | `https://lunko.app`     | The app identity wallets show. It must be an https origin: wallets end the session when it is a custom scheme. Wallets check the app against `/.well-known/assetlinks.json` on this origin. |
-| `LUNKO_EDGE_URL`        | `http://localhost:8787` | Lunko Edge base URL. From an emulator or a phone on USB, forward the port with `adb reverse tcp:8787 tcp:8787`.                                                                             |
-| `LUNKO_ANDROID_PACKAGE` | `app.lunko.dev`         | Android application id of the development build.                                                                                                                                            |
-| `LUNKO_XMTP_URL`        | `http://127.0.0.1:5050` | Messaging server URL. From an emulator or a phone on USB, forward the port with `adb reverse tcp:5050 tcp:5050`.                                                                            |
-| `LUNKO_XMTP_TEST_BOT`   | none                    | Inbox id of the development test bot (`npm run bot` in `server/xmtp`). The messaging screen offers it as the default peer.                                                                  |
+None of these values is a secret — third-party keys never enter the mobile app.
 
-Sign In With Solana always names `solana:mainnet` as the chain and uses the host of `LUNKO_IDENTITY_URI` as the domain,
-whichever cluster the app is set to.
+| Variable                | Default                         | Purpose                                                                                                                               |
+| ----------------------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `LUNKO_IDENTITY_URI`    | `https://lunko.app`             | HTTPS app origin shown by MWA wallets; its host is the SIWS domain, and wallets verify `/.well-known/assetlinks.json` on this origin. |
+| `LUNKO_ANDROID_PACKAGE` | `app.lunko.dev`                 | Android application ID (`app.lunko.dev` for side-by-side dev builds; `app.lunko` for production store releases).                      |
+| `LUNKO_DEVICE_TOOLS`    | unset (`1`)                     | Set to `0` for a production build for people (strips internal diagnostic screens and developer mode from the JS bundle and manifest). |
+| `LUNKO_EDGE_URL`        | `https://lunko-edge.vercel.app` | Base URL of Lunko Edge (`http://localhost:8787` when running Edge locally with `adb reverse`).                                        |
+| `LUNKO_MARKET_EDGE_URL` | `LUNKO_EDGE_URL`                | Optional dev override pointing `/market/*` and `/swap/*` at a local Edge while keeping auth on `LUNKO_EDGE_URL`.                      |
+| `LUNKO_XMTP_URL`        | `https://lunko-xmtp.fly.dev`    | XMTP 8.0.0 gRPC/HTTP2 server URL (`http://127.0.0.1:5050` locally).                                                                   |
+| `LUNKO_MIA_INBOX`       | hosted Mia inbox                | 64-char hex XMTP inbox ID of Mia (`npm run mia` in `server/xmtp` prints the local inbox ID).                                          |
+| `LUNKO_XMTP_TEST_BOT`   | empty                           | Optional 64-char hex inbox ID of the local echo bot (`npm run bot` in `server/xmtp`).                                                 |
 
-## Run Lunko Edge
+### 2. Run Lunko Edge locally (`server/edge/`)
+
+All third-party provider keys (`COINGECKO_API_KEY`, `RPC_MAINNET_URL`, `DFLOW_API_KEY`, `ANTHROPIC_API_KEY`) live only in `server/edge/.env` (ignored by git) or your hosting secret store — see [server/edge/.env.example](server/edge/.env.example). When keys are omitted locally, Edge falls back to CoinGecko's public tier, public Solana RPCs, DFlow's developer endpoints, and deterministic 14-language AI explanation templates.
 
 ```bash
 cd server/edge
 npm ci
-npm start   # http://127.0.0.1:8787
-npm test
+cp .env.example .env                            # add optional provider keys locally; never commit .env
+npm start                                       # http://127.0.0.1:8787
+npm test                                        # run all 247 Edge unit & integration tests
 ```
 
-| Route                                   | What it does                                                                         |
-| --------------------------------------- | ------------------------------------------------------------------------------------ |
-| `GET /health`                           | Version, uptime, cache and proxy counters.                                           |
-| `GET /market/global`, `/market/price`   | CoinGecko data through a cache; every answer carries its as-of time and attribution. |
-| `GET /market/token/solana/:address`     | Token data by mint address.                                                          |
-| `POST /rpc/devnet`, `POST /rpc/mainnet` | Solana JSON-RPC behind a method allowlist.                                           |
-| `GET /.well-known/jwks.json`            | Public key for the messaging server's access tokens.                                 |
-| `POST /dev/xmtp-token`                  | Development only: a messaging token without a device signature. Off in production.   |
+Key routes served by Lunko Edge (complete specification in [server/edge/README.md](server/edge/README.md)):
 
-Provider keys belong in Lunko Edge's environment only: a local `server/edge/.env` (never committed) or the host's secret
-store. `server/edge/.env.example` lists the variables.
+| Route                                                                      | Purpose                                                                                                                                                                                                             |
+| -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /health`                                                              | Server version (`0.3.8`), uptime, cache hit counters, and subsystem readiness (never echoes secrets).                                                                                                               |
+| `GET /market/*`                                                            | Cached CoinGecko & GeckoTerminal routes (`global`, `price`, `list`, `trending`, `search`, `coin/:id`, `token/solana/:address`, `pools`, `holders`, `holders-chart`, `chart`, `trades`) with `asOf` and attribution. |
+| `POST /ai/explain`                                                         | Zero-data-retention 2-sentence explanation of `public` token metrics & risk signals (`claude-haiku-4-5`), with deterministic 14-language template fallback.                                                         |
+| `GET /swap/equities`, `POST /swap/*`                                       | Tokenized stock directory, swap order building, signed transaction forwarding, and fill verification via DFlow (POST bodies keep wallet addresses and signatures out of URL logs).                                  |
+| `POST /rpc/devnet`, `POST /rpc/mainnet`                                    | Allowlisted Solana JSON-RPC proxy hiding upstream API keys and shielding client IP addresses from RPC providers.                                                                                                    |
+| `POST /wallet/challenge`, `POST /wallet/bind`, `POST /wallet/seeker-badge` | Mainnet SIWS verification, wallet binding, and on-chain Seeker Genesis Token + `.skr` verification.                                                                                                                 |
+| `POST /names/*`, `POST /inbox/bind`, `GET /.well-known/jwks.json`          | `@name` registration, cryptographic `@name ↔ XMTP inbox` binding, and EdDSA public keys for XMTP node authentication.                                                                                               |
 
-## Run the messaging server
-
-The app's messages travel through our own XMTP backend (8.0.0, pinned by digest) with PostgreSQL 17. The server stores
-and delivers end-to-end encrypted envelopes; it never sees message text. Every request needs a short-lived token that
-Lunko Edge signs, except the health check and the server's published configuration.
+### 3. Run the local messaging server & Mia (`server/xmtp/`)
 
 ```bash
-cd server/edge && npm ci && cd ../xmtp && npm ci
-npm run setup                    # writes .local/ (never committed): server config, database password, dev token key
-docker compose up -d --wait      # http://127.0.0.1:5050
-cd ../edge && npm run dev:messaging   # Lunko Edge with the dev token key and the dev token route
-cd ../xmtp && npm run smoke      # token checks, then a DM both ways between two new clients
-npm run bot                      # test bot: answers every text with an echo, prints its inbox id
+cd server/edge && npm ci
+cd ../xmtp && npm ci
+npm run setup                                   # generates .local/ config, DB password, and dev JWT key (gitignored)
+docker compose up -d --wait                     # starts XMTP 8.0.0 and PostgreSQL 17 on http://127.0.0.1:5050
 ```
 
-The app's Tools tab has a Messaging screen: it connects to this server, writes to the test bot and asks the wallet to
-sign the latest reply. Its identity key and database key stay in the phone's secure store, and the SDK keeps its
-database encrypted.
+In a second terminal, start Lunko Edge wired to the local messaging key, verify end-to-end encrypted delivery, and launch Mia:
 
-From an emulator or a phone on USB, forward both ports: `adb reverse tcp:5050 tcp:5050` and `adb reverse tcp:8787 tcp:8787`.
-The server identifier `app.lunko.xmtp.local` binds every client database; a hosted server gets its own identifier and
-reads Lunko Edge's public keys from `/.well-known/jwks.json` over https.
+```bash
+cd server/edge && npm run dev:messaging         # starts Edge on :8787 with the local XMTP JWT key
+cd server/xmtp && npm run smoke                 # verifies JWT auth enforcement + bidirectional E2EE DM
+cd server/xmtp && npm run mia                   # starts Mia locally and prints her LUNKO_MIA_INBOX id
+```
 
-## Checks
+When testing against local servers from a USB-connected phone or Android emulator, forward both ports:
 
-`npm run ci:local` runs what CI runs: TypeScript, ESLint, Prettier, the unit tests of the app and of Lunko Edge, the
-types of the messaging check, gitleaks over the whole history and osv-scanner over all three lockfiles. To scan staged changes for secrets before every
-commit:
+```bash
+adb reverse tcp:8787 tcp:8787
+adb reverse tcp:5050 tcp:5050
+```
+
+---
+
+## Quality & security checks
+
+Run the full CI pipeline locally ([scripts/ci-local.mjs](scripts/ci-local.mjs) mirrors [.github/workflows/ci.yml](.github/workflows/ci.yml)): TypeScript across all three packages, ESLint, Prettier, app unit tests (Jest), Lunko Edge tests, `gitleaks` across full git history, and `osv-scanner` across all three lockfiles:
+
+```bash
+npm run ci:local
+```
+
+To enable the pre-commit secret-scanning hook locally:
 
 ```bash
 git config core.hooksPath .githooks
@@ -102,11 +233,10 @@ git config core.hooksPath .githooks
 
 ## Security
 
-Please report vulnerabilities privately, as described in [SECURITY.md](SECURITY.md).
+Please report vulnerabilities privately as described in [SECURITY.md](SECURITY.md).
 
 ## Licence and trademarks
 
-The code is licensed under the [Apache License 2.0](LICENSE); see also [NOTICE](NOTICE). The LUNKO name, the `lunko.`
-wordmark and the Lunko character are not covered by the licence: see [TRADEMARKS.md](TRADEMARKS.md).
+The source code in this repository is licensed under the [Apache License 2.0](LICENSE); see [NOTICE](NOTICE) for third-party attributions. The LUNKO name, the `lunko.` wordmark, the «Chat-Coil» mark, and the Lunko character are not covered by the source licence: see [TRADEMARKS.md](TRADEMARKS.md).
 
 LUNKO started from the [expo-kit-wallet](https://github.com/solana-mobile/templates) template by Solana Mobile.
