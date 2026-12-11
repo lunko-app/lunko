@@ -462,6 +462,10 @@ export const ru: Catalog = {
   },
 
   onboarding: {
+    legalAnd: 'и',
+    legalLead: 'Продолжая, ты принимаешь наши',
+    privacyLink: 'Политику приватности',
+    termsLink: 'Условия использования',
     back: 'Назад',
     checking: 'Проверяю…',
     continue: 'Продолжить',
@@ -608,6 +612,8 @@ export const ru: Catalog = {
   },
 
   settings: {
+    privacyPolicy: 'Политика приватности',
+    terms: 'Условия использования',
     about: 'О LUNKO',
     aboutHint: 'Перевод, рыночные данные и демо-бот',
     base: { daylight: 'Светлая', system: 'Авто', twilight: 'Тёмная' },

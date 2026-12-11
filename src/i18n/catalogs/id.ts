@@ -451,6 +451,10 @@ export const id: Catalog = {
   },
 
   onboarding: {
+    legalAnd: 'dan',
+    legalLead: 'Dengan melanjutkan, kamu menyetujui',
+    privacyLink: 'Kebijakan Privasi',
+    termsLink: 'Ketentuan Penggunaan',
     greeting: 'Hai! Saya Lunko.',
     tagline: 'Chat privat. Saham sekali ketuk.',
     languageTitle: 'Bahasa Anda',
@@ -601,6 +605,8 @@ export const id: Catalog = {
   },
 
   settings: {
+    privacyPolicy: 'Kebijakan Privasi',
+    terms: 'Ketentuan Penggunaan',
     title: 'Menu',
     tabs: { chats: 'Chat', money: 'Uang', lunko: 'Lunko', menu: 'Menu' },
     myLunko: 'LUNKO Saya',

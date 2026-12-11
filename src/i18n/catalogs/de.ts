@@ -464,6 +464,10 @@ export const de: Catalog = {
   },
 
   onboarding: {
+    legalAnd: 'und der',
+    legalLead: 'Mit dem Fortfahren stimmst du unseren',
+    privacyLink: 'Datenschutzerklärung zu',
+    termsLink: 'Bedingungen',
     back: 'Zurück',
     checking: 'Wird geprüft…',
     continue: 'Weiter',
@@ -620,6 +624,8 @@ export const de: Catalog = {
   },
 
   settings: {
+    privacyPolicy: 'Datenschutz',
+    terms: 'Bedingungen',
     about: 'Über LUNKO',
     aboutHint: 'Übersetzung, Marktdaten und der Demo-Bot',
     base: { daylight: 'Hell', system: 'Auto', twilight: 'Dunkel' },

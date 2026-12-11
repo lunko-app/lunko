@@ -38,6 +38,10 @@ export interface OnboardingCopy {
   skrNotOwner: (handle: string) => string
   skrCancelled: string
   skrNoWallet: string
+  legalLead: string
+  termsLink: string
+  legalAnd: string
+  privacyLink: string
 }
 
 const EN: OnboardingCopy = {
@@ -60,9 +64,12 @@ const EN: OnboardingCopy = {
   languageHint: 'Messages in other languages are translated into it.',
   languageTitle: 'Your language',
   later: 'Can’t check handles right now. Try again in a minute.',
+  legalAnd: 'and',
+  legalLead: 'By continuing, you agree to our',
   next: 'Next',
   offline: 'You need the internet to reserve a handle.',
   privacy: 'Private: no phone number, under a pseudonym',
+  privacyLink: 'Privacy Policy',
   problems: {
     characters: 'Only a–z, digits and _, 4–20',
     double_underscore: 'Only one _ in a row',
@@ -76,6 +83,7 @@ const EN: OnboardingCopy = {
   skrNoWallet: 'No Solana wallet found on this phone. Install a wallet or pick a free handle.',
   skrNotOwner: (handle) => `This wallet doesn’t own ${handle}.skr. Switch wallets or pick a free handle.`,
   tagline: 'Private chat. One-tap stocks.',
+  termsLink: 'Terms of Use',
   unavailable: {
     held_for_skr: 'Held for the owner of the same .skr name',
     look_alike: 'Too close to a taken handle',
@@ -104,9 +112,12 @@ const UK: OnboardingCopy = {
   languageHint: 'Повідомлення іншими мовами перекладаємо цією мовою.',
   languageTitle: 'Твоя мова',
   later: 'Зараз не можу перевірити ім’я. Спробуй за хвилину.',
+  legalAnd: 'та',
+  legalLead: 'Продовжуючи, ти приймаєш',
   next: 'Далі',
   offline: 'Потрібен інтернет, щоб зарезервувати ім’я.',
   privacy: 'Приватно: без номера телефону, під псевдонімом',
+  privacyLink: 'Політику приватності',
   problems: {
     characters: 'Лише a–z, цифри, _, 4–20',
     double_underscore: 'Не більше одного _ поспіль',
@@ -120,6 +131,7 @@ const UK: OnboardingCopy = {
   skrNoWallet: 'На телефоні не знайдено гаманця Solana. Встанови гаманець або обери вільне @ім’я.',
   skrNotOwner: (handle) => `Цей гаманець не володіє ${handle}.skr. Зміни гаманець або обери вільне @ім’я.`,
   tagline: 'Приватний чат. Акції в один дотик.',
+  termsLink: 'Умови користування',
   unavailable: {
     held_for_skr: 'Тримаємо для власника такого ж .skr-імені',
     look_alike: 'Надто схоже на зайняте ім’я',

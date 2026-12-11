@@ -466,6 +466,10 @@ export const lt: Catalog = {
   },
 
   onboarding: {
+    legalAnd: 'ir',
+    legalLead: 'Tęsdamas sutinki su mūsų',
+    privacyLink: 'Privatumo politika',
+    termsLink: 'Naudojimo sąlygomis',
     back: 'Atgal',
     checking: 'Tikrinama…',
     continue: 'Tęsti',
@@ -618,6 +622,8 @@ export const lt: Catalog = {
   },
 
   settings: {
+    privacyPolicy: 'Privatumo politika',
+    terms: 'Naudojimo sąlygos',
     about: 'Apie LUNKO',
     aboutHint: 'Vertimas, rinkos duomenys ir demo botas',
     base: { daylight: 'Diena', system: 'Auto', twilight: 'Prieblanda' },

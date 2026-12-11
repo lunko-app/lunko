@@ -456,6 +456,10 @@ export const et: Catalog = {
   },
 
   onboarding: {
+    legalAnd: 'ja',
+    legalLead: 'Jätkates nõustud meie',
+    privacyLink: 'Privaatsuspoliitikaga',
+    termsLink: 'Tingimuste',
     back: 'Tagasi',
     checking: 'Kontrollin…',
     continue: 'Jätka',
@@ -606,6 +610,8 @@ export const et: Catalog = {
   },
 
   settings: {
+    privacyPolicy: 'Privaatsuspoliitika',
+    terms: 'Tingimused',
     about: 'LUNKO kohta',
     aboutHint: 'Tõlge, turuandmed ja demobot',
     base: { daylight: 'Hele', system: 'Automaatne', twilight: 'Tume' },

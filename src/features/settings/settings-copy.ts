@@ -32,6 +32,8 @@ export interface SettingsCopy {
   currency: string
   about: string
   aboutHint: string
+  terms: string
+  privacyPolicy: string
   privacy: string
   privacyHint: string
 }
@@ -73,9 +75,11 @@ const EN: SettingsCopy = {
   needsMoney: 'Needs Money',
   privacy: 'Privacy',
   privacyHint: 'No phone number, under a pseudonym',
+  privacyPolicy: 'Privacy Policy',
   startTab: 'Start tab',
   startTabs: { chats: 'Chats', lunko: 'Lunko', money: 'Money' },
   tabs: { chats: 'Chats', lunko: 'Lunko', menu: 'Menu', money: 'Money' },
+  terms: 'Terms of Use',
   theme: 'Theme',
   themes: {
     blue: 'Blue',
@@ -127,9 +131,11 @@ const UK: SettingsCopy = {
   needsMoney: 'Потрібні Гроші',
   privacy: 'Приватність',
   privacyHint: 'Без номера телефону, під псевдонімом',
+  privacyPolicy: 'Політика приватності',
   startTab: 'Стартова вкладка',
   startTabs: { chats: 'Чати', lunko: 'Lunko', money: 'Гроші' },
   tabs: { chats: 'Чати', lunko: 'Lunko', menu: 'Меню', money: 'Гроші' },
+  terms: 'Умови користування',
   theme: 'Тема',
   themes: {
     blue: 'Синя',

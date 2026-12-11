@@ -208,6 +208,8 @@ function menuLabels(lang: UiLanguage): Label[] {
     title('currency', settings.currency, BESIDE_CHEVRON),
     title('about', settings.about, BESIDE_CHEVRON),
     hint('aboutHint', settings.aboutHint, BESIDE_CHEVRON),
+    title('terms', settings.terms, BESIDE_CHEVRON),
+    title('privacyPolicy', settings.privacyPolicy, BESIDE_CHEVRON),
     title('feedback', feedback.menu, BESIDE_CHEVRON),
     hint('feedbackHint', feedback.menuHint, BESIDE_CHEVRON),
     title('blocked', safety.blocked, BESIDE_CHEVRON),
@@ -323,7 +325,7 @@ describe('the Menu rows wrap instead of cutting', () => {
   it.each([
     ['features/my-lunko/ui/my-lunko-card.tsx', 1],
     ['features/cluster/ui/cluster-ui-practice-switch.tsx', 1],
-    ['features/settings/settings-feature-entry.tsx', 7],
+    ['features/settings/settings-feature-entry.tsx', 9],
   ])('%s gives each row title two lines and the line under it whole', (path, rows) => {
     const text = source(path)
     expect(count(text, /<Row\b/g)).toBe(rows)

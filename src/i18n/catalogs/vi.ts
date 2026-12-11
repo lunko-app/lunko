@@ -449,6 +449,10 @@ export const vi: Catalog = {
   },
 
   onboarding: {
+    legalAnd: 'và',
+    legalLead: 'Bằng việc tiếp tục, bạn đồng ý với',
+    privacyLink: 'Chính sách quyền riêng tư',
+    termsLink: 'Điều khoản sử dụng',
     greeting: 'Xin chào! Mình là Lunko.',
     tagline: 'Trò chuyện riêng tư. Cổ phiếu chỉ một chạm.',
     languageTitle: 'Ngôn ngữ của bạn',
@@ -598,6 +602,8 @@ export const vi: Catalog = {
   },
 
   settings: {
+    privacyPolicy: 'Chính sách quyền riêng tư',
+    terms: 'Điều khoản sử dụng',
     title: 'Menu',
     tabs: { chats: 'Trò chuyện', money: 'Tiền', lunko: 'Lunko', menu: 'Menu' },
     myLunko: 'LUNKO của tôi',

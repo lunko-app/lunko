@@ -1,6 +1,6 @@
 import { useStore } from '@nanostores/react'
 import { useEffect, useState } from 'react'
-import { ActivityIndicator, Platform, ScrollView, StyleSheet, TextInput, View } from 'react-native'
+import { ActivityIndicator, Linking, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { saveAccount } from '@/features/account/data-access/account-store'
@@ -22,6 +22,7 @@ import { onboardingCopy, type OnboardingCopy } from '@/features/onboarding/onboa
 import { useWalletChallengeSigner } from '@/features/wallet/data-access/use-wallet-challenge-signer'
 import { isWalletClosedByPerson, isWalletNotFound } from '@/features/wallet/util/wallet-errors'
 import { copyIn, toUiLanguage } from '@/i18n/language'
+import { legalUrl } from '@/i18n/legal-urls'
 import { Button, IconButton } from '@/ui/button'
 import { Chip } from '@/ui/controls'
 import { Icon, type IconName } from '@/ui/icon'
@@ -109,6 +110,7 @@ function LanguageStep({
         <AccountUiLanguageList onSelect={onChange} selected={language} />
       </ScrollView>
       <View style={styles.footer}>
+        <OnboardingLegalLinks copy={copy} language={language} />
         <Button onPress={onNext}>{copy.next}</Button>
       </View>
     </View>
@@ -382,6 +384,7 @@ function HandleStep({ copy, language, onBack }: { copy: OnboardingCopy; language
 
       <View style={styles.footer}>
         <SubmitStatus copy={copy} submit={submit} />
+        <OnboardingLegalLinks copy={copy} language={language} />
         <Button
           disabled={!canContinue}
           icon={heldForSkr && !working ? 'wallet' : undefined}
@@ -396,6 +399,35 @@ function HandleStep({ copy, language, onBack }: { copy: OnboardingCopy; language
                 : copy.continue}
         </Button>
       </View>
+    </View>
+  )
+}
+
+/** Pre-use end-user Terms of Use and Privacy Policy links in the chosen language before account creation. */
+export function OnboardingLegalLinks({ copy, language }: { copy: OnboardingCopy; language: string }) {
+  const palette = usePalette()
+  return (
+    <View style={styles.legalRow}>
+      <Txt align="center" tone="secondary" variant="footnote">
+        {`${copy.legalLead} `}
+      </Txt>
+      <Pressable accessibilityRole="link" hitSlop={8} onPress={() => void Linking.openURL(legalUrl('terms', language))}>
+        <Txt color={palette.accentText} style={styles.legalLink} variant="footnote" weight={600}>
+          {copy.termsLink}
+        </Txt>
+      </Pressable>
+      <Txt align="center" tone="secondary" variant="footnote">
+        {` ${copy.legalAnd} `}
+      </Txt>
+      <Pressable
+        accessibilityRole="link"
+        hitSlop={8}
+        onPress={() => void Linking.openURL(legalUrl('privacy', language))}
+      >
+        <Txt color={palette.accentText} style={styles.legalLink} variant="footnote" weight={600}>
+          {copy.privacyLink}
+        </Txt>
+      </Pressable>
     </View>
   )
 }
@@ -548,6 +580,14 @@ const styles = StyleSheet.create({
     gap: space[2],
     paddingHorizontal: space[4],
     paddingVertical: space[2],
+  },
+  legalLink: { textDecorationLine: 'underline' },
+  legalRow: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    paddingHorizontal: space[2],
   },
   line: { alignItems: 'center', flexDirection: 'row', gap: space[2] },
   nameField: { paddingHorizontal: space[3], paddingVertical: space[3] },

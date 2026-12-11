@@ -4,8 +4,11 @@ import { Linking, Pressable, Text, View } from 'react-native'
 
 import { CLOUD_TRANSLATION_URL, GOOGLE_TRANSLATE_DISCLAIMER } from '@/adapters/translate/google-attribution'
 import { BOT_LABEL, BOT_SERVER_LINE } from '@/features/chats/util/bot-lines'
+import { SETTINGS_COPY } from '@/features/settings/settings-copy'
 import { ShellUiInfo } from '@/features/shell/ui/shell-ui-info'
 import { ShellUiPage } from '@/features/shell/ui/shell-ui-page'
+import { useCopy, useUiLanguage } from '@/i18n/language'
+import { legalUrl } from '@/i18n/legal-urls'
 
 // The attribution lines and Google's disclaimer are copied word for word from their sources. The
 // disclaimer stays one tap away under (i), as B-09 asks for long text.
@@ -16,9 +19,16 @@ const MARKET_LINKS = [
 
 export function SettingsFeatureAbout() {
   const appName = Constants.expoConfig?.name ?? 'LUNKO'
+  const copy = useCopy(SETTINGS_COPY)
+  const uiLanguage = useUiLanguage()
 
   return (
     <ShellUiPage>
+      <Card className="gap-3 p-5">
+        <ExternalLink text={copy.terms} url={legalUrl('terms', uiLanguage)} />
+        <ExternalLink text={copy.privacyPolicy} url={legalUrl('privacy', uiLanguage)} />
+      </Card>
+
       <Card className="gap-3 p-5">
         <View className="flex-row items-center justify-between">
           <Card.Title className="text-lg font-bold">Translation</Card.Title>

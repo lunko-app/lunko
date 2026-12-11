@@ -461,6 +461,10 @@ export const fr: Catalog = {
   },
 
   onboarding: {
+    legalAnd: 'et notre',
+    legalLead: 'En continuant, tu acceptes nos',
+    privacyLink: 'Politique de confidentialité',
+    termsLink: 'Conditions d’utilisation',
     back: 'Retour',
     checking: 'Vérification…',
     continue: 'Continuer',
@@ -615,6 +619,8 @@ export const fr: Catalog = {
   },
 
   settings: {
+    privacyPolicy: 'Politique de confidentialité',
+    terms: 'Conditions d’utilisation',
     about: 'À propos de LUNKO',
     aboutHint: 'Traduction, données de marché et bot de démo',
     base: { daylight: 'Jour', system: 'Auto', twilight: 'Crépuscule' },

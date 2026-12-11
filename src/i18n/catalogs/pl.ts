@@ -454,6 +454,10 @@ export const pl: Catalog = {
   },
 
   onboarding: {
+    legalAnd: 'oraz',
+    legalLead: 'Kontynuując, akceptujesz nasze',
+    privacyLink: 'Politykę prywatności',
+    termsLink: 'Warunki korzystania',
     back: 'Wstecz',
     checking: 'Sprawdzam…',
     continue: 'Kontynuuj',
@@ -603,6 +607,8 @@ export const pl: Catalog = {
   },
 
   settings: {
+    privacyPolicy: 'Polityka prywatności',
+    terms: 'Warunki korzystania',
     about: 'O LUNKO',
     aboutHint: 'Tłumaczenie, dane rynkowe i bot demo',
     base: { daylight: 'Jasny', system: 'Auto', twilight: 'Ciemny' },

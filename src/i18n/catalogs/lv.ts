@@ -455,6 +455,10 @@ export const lv: Catalog = {
   },
 
   onboarding: {
+    legalAnd: 'un',
+    legalLead: 'Turpinot tu piekrīti mūsu',
+    privacyLink: 'Privātuma politikai',
+    termsLink: 'Lietošanas noteikumiem',
     back: 'Atpakaļ',
     checking: 'Pārbauda…',
     continue: 'Turpināt',
@@ -603,6 +607,8 @@ export const lv: Catalog = {
   },
 
   settings: {
+    privacyPolicy: 'Privātuma politika',
+    terms: 'Lietošanas noteikumi',
     about: 'Par LUNKO',
     aboutHint: 'Tulkošana, tirgus dati un demo bots',
     base: { daylight: 'Diena', system: 'Auto', twilight: 'Krēsla' },

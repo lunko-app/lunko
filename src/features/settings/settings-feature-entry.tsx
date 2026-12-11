@@ -1,7 +1,7 @@
 import Constants from 'expo-constants'
 import { useRouter } from 'expo-router'
 import { useState } from 'react'
-import { Pressable, StyleSheet, View } from 'react-native'
+import { Linking, Pressable, StyleSheet, View } from 'react-native'
 
 import { useAccount } from '@/features/account/data-access/account-store'
 import { CHATS_COPY } from '@/features/chats/chats-copy'
@@ -21,7 +21,8 @@ import { SettingsUiLook } from '@/features/settings/ui/settings-ui-look'
 import { NAME_LEAST_SHRINK, nameUnderPicture } from '@/features/settings/util/profile-card'
 import { fiatLabel } from '@/i18n/currency'
 import { useCurrency } from '@/i18n/currency-store'
-import { useCopy } from '@/i18n/language'
+import { useCopy, useUiLanguage } from '@/i18n/language'
+import { legalUrl } from '@/i18n/legal-urls'
 import { Avatar, initials } from '@/ui/avatar'
 import { IconButton } from '@/ui/button'
 import { Icon } from '@/ui/icon'
@@ -35,6 +36,7 @@ import { Txt, useLargeText } from '@/ui/text'
 
 export function SettingsFeatureEntry() {
   const copy = useCopy(SETTINGS_COPY)
+  const uiLanguage = useUiLanguage()
   const chatsCopy = useCopy(CHATS_COPY)
   const inviteCopy = useCopy(INVITE_COPY)
   const safetyCopy = useCopy(SAFETY_COPY)
@@ -166,6 +168,28 @@ export function SettingsFeatureEntry() {
           subtitle={copy.aboutHint}
           subtitleLines={0}
           title={copy.about}
+          titleLines={2}
+        />
+        <Row
+          chevron
+          leading={
+            <View style={[styles.rowIcon, { backgroundColor: palette.sunken }]}>
+              <Icon color={palette.text2} name="list-checks" size={20} />
+            </View>
+          }
+          onPress={() => void Linking.openURL(legalUrl('terms', uiLanguage))}
+          title={copy.terms}
+          titleLines={2}
+        />
+        <Row
+          chevron
+          leading={
+            <View style={[styles.rowIcon, { backgroundColor: palette.sunken }]}>
+              <Icon color={palette.text2} name="shield-check" size={20} />
+            </View>
+          }
+          onPress={() => void Linking.openURL(legalUrl('privacy', uiLanguage))}
+          title={copy.privacyPolicy}
           titleLines={2}
         />
         {/* Feedback goes signed by the device key of an account, so it needs a @name (P-24). */}

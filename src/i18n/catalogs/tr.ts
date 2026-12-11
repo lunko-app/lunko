@@ -447,6 +447,10 @@ export const tr: Catalog = {
   },
 
   onboarding: {
+    legalAnd: 've',
+    legalLead: 'Devam ederek',
+    privacyLink: 'Gizlilik Politikası’nı kabul edersin',
+    termsLink: 'Kullanım Koşulları’nı',
     back: 'Geri',
     checking: 'Kontrol ediliyor…',
     continue: 'Devam',
@@ -599,6 +603,8 @@ export const tr: Catalog = {
   },
 
   settings: {
+    privacyPolicy: 'Gizlilik Politikası',
+    terms: 'Kullanım Koşulları',
     about: 'LUNKO hakkında',
     aboutHint: 'Çeviri, piyasa verileri ve demo botu',
     base: { daylight: 'Açık', system: 'Otomatik', twilight: 'Koyu' },
