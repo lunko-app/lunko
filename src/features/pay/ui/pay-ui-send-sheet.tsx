@@ -17,7 +17,7 @@ import {
   type PayRequest,
 } from '@/features/pay/util/pay-request'
 import { cleanAmountInput, toUnits } from '@/features/swap/util/swap-amount'
-import { useCopy } from '@/i18n/language'
+import { useCopy, useUiLanguage } from '@/i18n/language'
 import { Button } from '@/ui/button'
 import { Segmented } from '@/ui/controls'
 import { radius, space, usePalette } from '@/ui/look'
@@ -61,6 +61,7 @@ export function PayUiSendSheet({
   sharedAddress: string | null
 }) {
   const copy = useCopy(PAY_COPY)
+  const lang = useUiLanguage()
   const palette = usePalette()
   const { cluster } = useAppCluster()
   const payCluster: PayCluster = cluster.id === 'solana:mainnet' ? 'mainnet-beta' : 'devnet'
@@ -75,7 +76,7 @@ export function PayUiSendSheet({
   // A transfer that went to the wallet before a restart comes back as it was (A-06 rule 5).
   const [request, setRequest] = useState<PayRequest | null>(() => sendDrafts.waiting(peerInboxId) ?? null)
 
-  const units = toUnits(amountText.replace(',', '.'), DECIMALS[currency])
+  const units = toUnits(amountText, DECIMALS[currency])
   const amount = units !== null && units > 0n ? fromBaseUnits(units, DECIMALS[currency]) : null
   // A shared address replaced in the chat since the draft was made is not this person's anymore.
   const draftStale = request !== null && sharedAddress !== null && request.recipient !== sharedAddress
@@ -183,7 +184,7 @@ export function PayUiSendSheet({
               items={currencies.map((id) => ({ id, label: id }))}
               onSelect={(id) => {
                 setCurrency(id)
-                setAmountText((text) => cleanAmountInput(text, DECIMALS[id]))
+                setAmountText((text) => cleanAmountInput(text, DECIMALS[id], lang))
               }}
               selected={currency}
             />
@@ -194,7 +195,7 @@ export function PayUiSendSheet({
               autoFocus
               inputMode="decimal"
               keyboardType="decimal-pad"
-              onChangeText={(text) => setAmountText(cleanAmountInput(text, DECIMALS[currency]))}
+              onChangeText={(text) => setAmountText(cleanAmountInput(text, DECIMALS[currency], lang))}
               placeholder="0"
               placeholderTextColor={palette.text3}
               selectionColor={palette.accent}

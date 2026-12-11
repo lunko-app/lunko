@@ -34,7 +34,8 @@ function readerFor(cluster: PayCluster): SolanaClient {
 
 /**
  * A Receipt in a chat (GLOSSARY «Квитанція»): only facts from the chain, read by every reader, never
- * from the message. The hryvnia estimate is computed when it is looked at, never stored (A-10).
+ * from the message. The estimate in the reader's currency is computed when it is looked at, never
+ * stored (A-10).
  */
 export function PayUiReceipt({
   cluster,

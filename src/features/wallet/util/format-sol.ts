@@ -28,7 +28,7 @@ export function formatSolExact(lamports: bigint, lang: UiLanguage = 'en'): strin
   return `${grouped}${fraction ? `${point}${fraction}` : ''} SOL`
 }
 
-/** The balance in SOL as a decimal string, for an estimate in hryvnias. */
+/** The balance in SOL as a decimal string, for an estimate in the person's currency. */
 export function solAmount(lamports: bigint): string {
   const whole = lamports / LAMPORTS_PER_SOL
   const fraction = (lamports % LAMPORTS_PER_SOL).toString().padStart(9, '0').replace(/0+$/, '')

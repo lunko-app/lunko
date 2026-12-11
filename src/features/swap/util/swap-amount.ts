@@ -1,8 +1,9 @@
 import { decimalMark, groupMark } from '@/i18n/format'
 import type { UiLanguage } from '@/i18n/language'
 
-// Amounts on the swap screen: what the person types becomes the token's smallest units exactly, with
-// no floating point; units become words again for the review. A comma and a point both mean decimals.
+// Amounts on the swap and send screens: what the person types becomes the token's smallest units
+// exactly, with no floating point; units become words again for the review. A comma and a point both
+// mean decimals, whichever the keyboard gives, and the field shows the mark of the person's language.
 
 /** The typed amount in the token's smallest units; null when it is not a positive amount. */
 export function toUnits(text: string, decimals: number): bigint | null {
@@ -17,12 +18,16 @@ export function toUnits(text: string, decimals: number): bigint | null {
   return units > 0n ? units : null
 }
 
-/** Keeps only what can be an amount while typing: digits and one decimal mark, at most `decimals` places. */
-export function cleanAmountInput(text: string, decimals: number): string {
+/**
+ * Keeps only what can be an amount while typing: digits and one decimal mark, at most `decimals`
+ * places. The mark is written as the language writes it, "0.1" in English and "0,1" in Ukrainian.
+ */
+export function cleanAmountInput(text: string, decimals: number, lang: UiLanguage): string {
+  const point = decimalMark(lang)
   let seen = false
   let places = 0
   let out = ''
-  for (const char of text.replace('.', ',')) {
+  for (const char of text) {
     if (char >= '0' && char <= '9') {
       if (seen) {
         if (places >= decimals) continue
@@ -31,7 +36,7 @@ export function cleanAmountInput(text: string, decimals: number): string {
       out += char
     } else if ((char === ',' || char === '.') && !seen && decimals > 0) {
       seen = true
-      out += out === '' ? '0,' : ','
+      out += out === '' ? `0${point}` : point
     }
   }
   return out

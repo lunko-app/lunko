@@ -522,6 +522,7 @@ export function SwapFeatureScreen() {
               decimals={from?.decimals ?? 9}
               editable={!busy}
               label={copy.youPay}
+              lang={lang}
               onChange={typeAmount}
               value={amountText}
             />
@@ -739,12 +740,14 @@ function AmountField({
   decimals,
   editable,
   label,
+  lang,
   onChange,
   value,
 }: {
   decimals: number
   editable: boolean
   label: string
+  lang: UiLanguage
   onChange: (value: string) => void
   value: string
 }) {
@@ -755,7 +758,7 @@ function AmountField({
       editable={editable}
       inputMode="decimal"
       keyboardType="decimal-pad"
-      onChangeText={(text) => onChange(cleanAmountInput(text, decimals))}
+      onChangeText={(text) => onChange(cleanAmountInput(text, decimals, lang))}
       placeholder="0"
       placeholderTextColor={palette.text3}
       selectionColor={palette.accent}
