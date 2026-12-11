@@ -99,6 +99,15 @@ export const id: Catalog = {
     inviteRefusedBody: 'Server LUNKO menyatakan bahwa chat ini milik orang lain. Tidak ada chat yang dibuka.',
     startChat: 'Mulai chat',
     close: 'Tutup',
+    check: {
+      asText: 'Kirim sebagai teks',
+      hint: 'Coba SKR, NVDAx, SOL atau tempel alamat…',
+      noMatch: 'Token Solana tidak ditemukan',
+      searching: 'Mencari…',
+      sendCard: 'Cek',
+      title: 'Cek token di chat',
+      tokenizedStock: 'Saham tertokenisasi',
+    },
   },
 
   invite: {
@@ -240,6 +249,23 @@ export const id: Catalog = {
       tokenInfo: 'Info token',
     },
     unnamedToken: 'Token tanpa nama',
+    check: {
+      aiInfoBody:
+        'Lunko adalah asisten AI. Ia hanya melihat apa yang Anda tunjukkan: data pasar publik dan sinyal pemeriksaan token ini, tidak pernah pesan chat Anda. Lunko menjelaskan, bukan menyarankan apa yang harus dibeli.',
+      aiInfoTitle: 'Cara Lunko menjelaskan token',
+      buyShare: (percent) => `Beli ${percent}%`,
+      heavySelling: 'Tekanan jual tinggi',
+      openChats: 'Buka Chat',
+      recentTrades: 'Transaksi pool terbaru',
+      reportAi: 'Laporkan',
+      sellShare: (percent) => `Jual ${percent}%`,
+      sendToFriendBody:
+        'Buka chat dengan teman untuk mengirim uang. Dompet Anda menandatangani setiap transfer — Lunko tidak pernah memegang kunci Anda.',
+      sendToFriendTitle: 'Kirim ke teman',
+      tradesCountInfo: (count, buys, sells) => `Transaksi pool 24 jam (${count}): ${buys} beli vs ${sells} jual.`,
+      tradesVolumeInfo: (count, buys, sells) => `${count} transaksi pool terakhir: ${buys} dibeli vs ${sells} dijual.`,
+      writtenByAi: 'Ditulis oleh AI',
+    },
   },
 
   marketScreen: {

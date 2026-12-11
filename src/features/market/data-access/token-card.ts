@@ -52,6 +52,8 @@ export interface TokenCardData {
   /** The provider's name, else the symbol; empty when it has neither, and the screen says so. */
   name: string
   symbol: string
+  /** The provider's token logo (https only, placeholder URLs dropped); falls back to first letter. */
+  imageUrl?: string | null
   priceUsd: number | null
   change24hPercent: number | null
   marketCapUsd: number | null
@@ -259,6 +261,38 @@ function addressesOf(items: Record<string, unknown>[]): Set<string> {
   )
 }
 
+const KNOWN_TOKEN_IMAGES: ReadonlyMap<string, string> = new Map([
+  [
+    'SKRbvo6Gf7GondiT3BbTfuRDPqLWei4j2Qy2NPGZhW3',
+    'https://coin-images.coingecko.com/coins/images/70974/large/seeker-logo.jpg?1764922774',
+  ],
+  [
+    'Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh',
+    'https://coin-images.coingecko.com/coins/images/55633/large/Ticker_NVDA__Company_Name_NVIDIA_Corp__size_200x200_2x.png?1746862704',
+  ],
+  [
+    'So11111111111111111111111111111111111111112',
+    'https://coin-images.coingecko.com/coins/images/21629/large/solana.jpg?1696520989',
+  ],
+  [
+    'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',
+    'https://coin-images.coingecko.com/coins/images/6319/large/USDC.png?1769615602',
+  ],
+  [
+    'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB',
+    'https://coin-images.coingecko.com/coins/images/325/large/Tether.png?1696501661',
+  ],
+])
+
+/** Accepts only real https token logos, dropping CoinGecko's `missing.png` placeholder; falls back to verified known logos by mint. */
+function tokenImageOf(value: unknown, mint: string): string | null {
+  const url = textOf(value)
+  if (url && url.startsWith('https://') && !/(?:^|\/)missing(?:_[a-z]+)?\.png(?:\?|$)/i.test(url)) {
+    return url
+  }
+  return KNOWN_TOKEN_IMAGES.get(mint) ?? null
+}
+
 /** The holder list with roles, told apart by the pools the card knows; null when it did not come. */
 function holderListOf(mint: string, holders: EdgeAnswer | null, pools: Record<string, unknown>[]) {
   return holders === null
@@ -305,6 +339,7 @@ export function toTokenCard(
     holderList: holderListOf(mint, topHolders, poolRecords(token)),
     holdersSeenBy: holdersSeenBy(history),
     honeypot: honeypotOf(infoAttributes.is_honeypot),
+    imageUrl: tokenImageOf(tokenAttributes.image_url, mint),
     liquidityUsd,
     marketCapUsd: numberOf(tokenAttributes.market_cap_usd) ?? numberOf(tokenAttributes.fdv_usd),
     mint,

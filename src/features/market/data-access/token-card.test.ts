@@ -678,5 +678,36 @@ describe('money against the token', () => {
       const liquidity = riskSignals(card).find((signal) => signal.id === 'liquidity')
       expect(liquidity).toMatchObject({ level: 'caution', missing: true })
     })
+
+    it('keeps https token image URLs and drops missing.png placeholders', () => {
+      const withLogo = {
+        ...token,
+        data: {
+          ...token.data,
+          data: {
+            attributes: {
+              ...token.data.data.attributes,
+              image_url: 'https://assets.coingecko.com/coins/images/1/large/skr.png',
+            },
+          },
+        },
+      }
+      const withPlaceholder = {
+        ...token,
+        data: {
+          ...token.data,
+          data: {
+            attributes: {
+              ...token.data.data.attributes,
+              image_url: 'https://assets.coingecko.com/coins/images/missing_large.png',
+            },
+          },
+        },
+      }
+      expect(toTokenCard(MINT, withLogo, info).imageUrl).toBe(
+        'https://assets.coingecko.com/coins/images/1/large/skr.png',
+      )
+      expect(toTokenCard(MINT, withPlaceholder, info).imageUrl).toBeNull()
+    })
   })
 })

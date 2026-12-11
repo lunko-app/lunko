@@ -109,6 +109,15 @@ export const lt: Catalog = {
     shareText: (link) => `Parašyk man LUNKO programėlėje: ${link}`,
     startChat: 'Pradėti pokalbį',
     viaInvite: 'Pokalbis per kvietimą',
+    check: {
+      asText: 'Siųsti kaip tekstą',
+      hint: 'Išbandyk SKR, NVDAx, SOL arba įklijuok adresą…',
+      noMatch: 'Solana žetonas nerastas',
+      searching: 'Ieškoma…',
+      sendCard: 'Tikrinti',
+      title: 'Patikrinti žetoną pokalbyje',
+      tokenizedStock: 'Tokenizuota akcija',
+    },
   },
 
   invite: {
@@ -251,6 +260,23 @@ export const lt: Catalog = {
     unnamedToken: 'Žetonas be pavadinimo',
     volume24h: 'Apyvarta per 24 val.',
     holderKinds: { burn: 'Sudeginta', issuer: 'Emitentas', pool: 'Likvidumo telkinys', wallet: 'Piniginė' },
+    check: {
+      aiInfoBody:
+        'Lunko yra DI pagalbininkas. Jis mato tik tai, ką jam parodai: viešus rinkos duomenis ir šio žetono patikros signalus, niekada tavo pokalbio žinučių. Lunko paaiškina, o ne pataria, ką pirkti.',
+      aiInfoTitle: 'Kaip Lunko paaiškina žetoną',
+      buyShare: (percent) => `Pirkimai ${percent} %`,
+      heavySelling: 'Stiprus pardavimas',
+      openChats: 'Atidaryti pokalbius',
+      recentTrades: 'Naujausi telkinio sandoriai',
+      reportAi: 'Pranešti',
+      sellShare: (percent) => `Pardavimai ${percent} %`,
+      sendToFriendBody:
+        'Atidaryk pokalbį su draugu, kad išsiųstum pinigų. Kiekvieną pervedimą pasirašo tavo piniginė — Lunko niekada nesaugo tavo raktų.',
+      sendToFriendTitle: 'Siųsti draugui',
+      tradesCountInfo: (count, buys, sells) => `Telkinio sandoriai per 24 val. (${count}): ${buys} pirkimų ir ${sells} pardavimų.`,
+      tradesVolumeInfo: (count, buys, sells) => `Paskutiniai ${count} telkinio sandoriai: nupirkta už ${buys}, parduota už ${sells}.`,
+      writtenByAi: 'Parašė DI',
+    },
   },
 
   marketScreen: {

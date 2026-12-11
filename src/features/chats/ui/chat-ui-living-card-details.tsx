@@ -3,7 +3,10 @@ import { StyleSheet, View } from 'react-native'
 
 import { MARKET_COPY, type MarketCopy } from '@/features/market/market-copy'
 import { olderAsOf } from '@/features/market/data-access/market-edge'
+import type { PoolTradesData } from '@/features/market/data-access/pool-trades'
 import type { TokenCardData, TokenPool } from '@/features/market/data-access/token-card'
+import { type UsdRate, useUsdRate } from '@/features/market/data-access/use-usd-rate'
+import { formatCardCompact } from '@/features/market/util/card-currency'
 import {
   lockedShare,
   useHoldersChart,
@@ -23,11 +26,12 @@ import {
   formatPercent,
   formatScore,
   formatSignedCount,
-  formatUsd,
   noData,
 } from '@/features/market/util/format'
 import { holderConcentration, liquidityOf } from '@/features/market/util/risk-signals'
 import { holdersChange } from '@/features/market/util/holders-chart'
+import type { FiatCurrency } from '@/i18n/currency'
+import { useCurrency } from '@/i18n/currency-store'
 import { type UiLanguage, useCopy, useUiLanguage } from '@/i18n/language'
 import { Button } from '@/ui/button'
 import { Segmented } from '@/ui/controls'
@@ -46,9 +50,19 @@ const FIRST_HOLDERS = 10
  * \`marketCap\` is off where the page around the card already shows it (an asset page): the market cap
  * is shown once, from one source.
  */
-export function ChatUiLivingCardDetails({ card, marketCap = true }: { card: TokenCardData; marketCap?: boolean }) {
+export function ChatUiLivingCardDetails({
+  card,
+  marketCap = true,
+  trades = null,
+}: {
+  card: TokenCardData
+  marketCap?: boolean
+  trades?: PoolTradesData | null
+}) {
   const copy = useCopy(MARKET_COPY)
   const lang = useUiLanguage()
+  const currency = useCurrency()
+  const rate = useUsdRate(currency)
   const [range, setRange] = useState<HoldersRange>('7')
   // The card brings the holder list its top-10 signal read; only a card without it asks again.
   const fetched = useTopHolders(card.mint, card.pools, card.holderList === null)
@@ -95,11 +109,20 @@ export function ChatUiLivingCardDetails({ card, marketCap = true }: { card: Toke
       ) : null}
 
       <Well style={styles.section}>
-        <LiquiditySection card={card} copy={copy} lang={lang} locks={locks.data?.pools} pending={locks.isLoading} />
+        <LiquiditySection
+          card={card}
+          copy={copy}
+          currency={currency}
+          lang={lang}
+          locks={locks.data?.pools}
+          pending={locks.isLoading}
+          rate={rate}
+          trades={trades}
+        />
       </Well>
 
       <View style={styles.facts}>
-        {marketCap ? <Fact label={copy.marketCap} value={formatUsd(card.marketCapUsd, lang)} /> : null}
+        {marketCap ? <Fact label={copy.marketCap} value={formatCardCompact(card.marketCapUsd, currency, rate, lang)} /> : null}
         <Fact label={copy.gtScore} value={formatScore(card.gtScore, lang)} />
       </View>
       {card.gtScoreParts !== null ? <MarketUiGtScore parts={card.gtScoreParts} /> : null}
@@ -306,12 +329,19 @@ function lockedLabel(share: LockedShare, copy: MarketCopy): string {
   return copy.lockedAll(share.total)
 }
 
-function poolFigures(pool: TokenPool, lock: PoolLock | undefined, copy: MarketCopy, lang: UiLanguage): string {
+function poolFigures(
+  pool: TokenPool,
+  lock: PoolLock | undefined,
+  copy: MarketCopy,
+  currency: FiatCurrency,
+  rate: UsdRate | null,
+  lang: UiLanguage,
+): string {
   // A pool's figure is its SOL, USDC or USDT, the same measure as the total above it. A figure the
   // answer does not have is left out, never shown as "No data" in the middle of a line (Seeker, 08.12).
   const figures = [
-    pool.money === null ? null : `${pool.money.symbol} ${formatUsd(pool.money.usd, lang)}`,
-    pool.volume24hUsd === null ? null : `${copy.volume24h} ${formatUsd(pool.volume24hUsd, lang)}`,
+    pool.money === null ? null : `${pool.money.symbol} ${formatCardCompact(pool.money.usd, currency, rate, lang)}`,
+    pool.volume24hUsd === null ? null : `${copy.volume24h} ${formatCardCompact(pool.volume24hUsd, currency, rate, lang)}`,
     pool.buys24h === null ? null : `${copy.buys} ${formatCount(pool.buys24h, lang)}`,
     pool.sells24h === null ? null : `${copy.sells} ${formatCount(pool.sells24h, lang)}`,
     lock === undefined || lock.lockedPercent === null
@@ -324,22 +354,28 @@ function poolFigures(pool: TokenPool, lock: PoolLock | undefined, copy: MarketCo
 function LiquiditySection({
   card,
   copy,
+  currency,
   lang,
   locks,
   pending,
+  rate,
+  trades,
 }: {
   card: TokenCardData
   copy: MarketCopy
+  currency: FiatCurrency
   lang: UiLanguage
   locks: Record<string, PoolLock> | undefined
   pending: boolean
+  rate: UsdRate | null
+  trades: PoolTradesData | null
 }) {
   const palette = usePalette()
   const share = lockedShare(card.pools, locks)
   // One measure for the total and for each pool, the same as the risk signal's: SOL, USDC and USDT
   // against the token, from the pools' composition; without it, no data.
   const money = liquidityOf(card).usd
-  const total = money === null ? noData(lang) : copy.liquidityMoney(formatUsd(money, lang))
+  const total = money === null ? noData(lang) : copy.liquidityMoney(formatCardCompact(money, currency, rate, lang))
 
   return (
     <>
@@ -353,8 +389,17 @@ function LiquiditySection({
         {total}
       </Txt>
       <Txt tabular tone="secondary" variant="footnote">
-        {`${copy.volume24h} ${formatUsd(card.volume24hUsd, lang)}`}
+        {`${copy.volume24h} ${formatCardCompact(card.volume24hUsd, currency, rate, lang)}`}
       </Txt>
+      {trades && trades.volumeBased && trades.buyVolumeUsd !== null && trades.sellVolumeUsd !== null ? (
+        <Txt tabular tone="secondary" variant="footnote">
+          {copy.check.tradesVolumeInfo(
+            trades.tradeCount,
+            formatCardCompact(trades.buyVolumeUsd, currency, rate, lang),
+            formatCardCompact(trades.sellVolumeUsd, currency, rate, lang),
+          )}
+        </Txt>
+      ) : null}
       {pending || share.percent !== null ? (
         <View style={styles.bar}>
           <View style={styles.barHead}>
@@ -382,7 +427,7 @@ function LiquiditySection({
       ) : (
         card.pools.map((pool, index) => {
           const lock = pool.address === null ? undefined : locks?.[pool.address]
-          const figures = poolFigures(pool, lock, copy, lang)
+          const figures = poolFigures(pool, lock, copy, currency, rate, lang)
           return (
             <View key={pool.address ?? `${pool.name}:${index}`} style={styles.pool}>
               {/* The exchange's name comes from the provider; its raw id never reaches the screen (B-09). */}

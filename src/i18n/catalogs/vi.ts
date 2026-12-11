@@ -100,6 +100,15 @@ export const vi: Catalog = {
       'Máy chủ LUNKO cho biết cuộc trò chuyện này thuộc về người khác. Không có cuộc trò chuyện nào được mở.',
     startChat: 'Bắt đầu trò chuyện',
     close: 'Đóng',
+    check: {
+      asText: 'Gửi dạng văn bản',
+      hint: 'Thử SKR, NVDAx, SOL hoặc dán địa chỉ…',
+      noMatch: 'Không tìm thấy token Solana',
+      searching: 'Đang tìm…',
+      sendCard: 'Kiểm tra',
+      title: 'Kiểm tra token trong trò chuyện',
+      tokenizedStock: 'Cổ phiếu mã hóa',
+    },
   },
 
   invite: {
@@ -241,6 +250,23 @@ export const vi: Catalog = {
       tokenInfo: 'Thông tin token',
     },
     unnamedToken: 'Token không tên',
+    check: {
+      aiInfoBody:
+        'Lunko là trợ lý AI. Lunko chỉ thấy những gì bạn cho xem: dữ liệu thị trường công khai và tín hiệu kiểm tra của token này, không bao giờ thấy tin nhắn trò chuyện. Lunko giải thích chứ không khuyên nên mua gì.',
+      aiInfoTitle: 'Cách Lunko giải thích về token',
+      buyShare: (percent) => `Mua ${percent}%`,
+      heavySelling: 'Bán mạnh',
+      openChats: 'Mở trò chuyện',
+      recentTrades: 'Giao dịch bể gần đây',
+      reportAi: 'Báo cáo',
+      sellShare: (percent) => `Bán ${percent}%`,
+      sendToFriendBody:
+        'Mở cuộc trò chuyện với bạn bè để gửi tiền. Ví của bạn ký mọi giao dịch — Lunko không bao giờ giữ khóa của bạn.',
+      sendToFriendTitle: 'Gửi cho bạn bè',
+      tradesCountInfo: (count, buys, sells) => `Giao dịch bể trong 24 giờ (${count}): ${buys} mua so với ${sells} bán.`,
+      tradesVolumeInfo: (count, buys, sells) => `${count} giao dịch bể gần nhất: mua ${buys} so với bán ${sells}.`,
+      writtenByAi: 'Do AI viết',
+    },
   },
 
   marketScreen: {

@@ -59,6 +59,22 @@ export interface MarketCopy {
   gtScoreParts: { title: string; info: string; pool: string; transaction: string; holders: string; tokenInfo: string }
   /** A token the provider gives neither a name nor a symbol. */
   unnamedToken: string
+  /** "Lunko, check …" AI summary, recent pool trades pressure & actions (T-223, C-143, CLAIMS §5). */
+  check: {
+    writtenByAi: string
+    aiInfoTitle: string
+    aiInfoBody: string
+    reportAi: string
+    recentTrades: string
+    heavySelling: string
+    buyShare: (percent: number) => string
+    sellShare: (percent: number) => string
+    tradesVolumeInfo: (count: number, buys: string, sells: string) => string
+    tradesCountInfo: (count: number, buys: number, sells: number) => string
+    sendToFriendTitle: string
+    sendToFriendBody: string
+    openChats: string
+  }
 }
 
 const MONTH = { en: 'en-US', uk: 'uk-UA' } as const
@@ -131,6 +147,23 @@ const EN: MarketCopy = {
   unnamedToken: 'Unnamed token',
   volume24h: '24h volume',
   holderKinds: { burn: 'Burned', issuer: 'Issuer', pool: 'Liquidity pool', wallet: 'Wallet' },
+  check: {
+    aiInfoBody:
+      'Lunko is an AI assistant. It sees only what you show it: public market data and check signals for this token, never your chat messages. Lunko explains; it does not advise what to buy.',
+    aiInfoTitle: 'How Lunko explains a token',
+    buyShare: (percent) => `Buys ${percent}%`,
+    heavySelling: 'Heavy selling',
+    openChats: 'Open Chats',
+    recentTrades: 'Recent pool trades',
+    reportAi: 'Report',
+    sellShare: (percent) => `Sells ${percent}%`,
+    sendToFriendBody:
+      'Open a chat with a friend to send money. Your wallet signs every transfer — Lunko never holds your keys.',
+    sendToFriendTitle: 'Send to a friend',
+    tradesCountInfo: (count, buys, sells) => `24h pool transactions (${count}): ${buys} buys vs ${sells} sells.`,
+    tradesVolumeInfo: (count, buys, sells) => `Last ${count} pool trades: ${buys} bought vs ${sells} sold.`,
+    writtenByAi: 'Written by AI',
+  },
 }
 
 /** "сигнал у нормі", "сигнали в нормі" or "сигналів у нормі" after a number (plural, then у/в). */
@@ -210,6 +243,23 @@ const UK: MarketCopy = {
   unnamedToken: 'Токен без назви',
   volume24h: 'Обсяг за добу',
   holderKinds: { burn: 'Спалено', issuer: 'Емітент', pool: 'Пул ліквідності', wallet: 'Гаманець' },
+  check: {
+    aiInfoBody:
+      'Lunko — AI-помічник. Він бачить лише те, що ти йому покажеш: відкриті дані ринку та сигнали перевірок для цього токена, ніколи не повідомлення чату. Lunko пояснює, а не радить, що купувати.',
+    aiInfoTitle: 'Як Lunko пояснює токен',
+    buyShare: (percent) => `Купівлі ${percent} %`,
+    heavySelling: 'Переважають продажі',
+    openChats: 'Відкрити чати',
+    recentTrades: 'Останні угоди пулу',
+    reportAi: 'Поскаржитися',
+    sellShare: (percent) => `Продажі ${percent} %`,
+    sendToFriendBody:
+      'Відкрий чат із другом, щоб надіслати гроші. Кожен переказ підписує твій гаманець — Lunko ніколи не тримає твоїх ключів.',
+    sendToFriendTitle: 'Надіслати другові',
+    tradesCountInfo: (count, buys, sells) => `Угоди пулу за добу (${count}): ${buys} купівель, ${sells} продажів.`,
+    tradesVolumeInfo: (count, buys, sells) => `Останні ${count} угод пулу: купівель на ${buys}, продажів на ${sells}.`,
+    writtenByAi: 'Написано AI',
+  },
 }
 
 export const MARKET_COPY: Record<SourceLanguage, MarketCopy> = { en: EN, uk: UK }

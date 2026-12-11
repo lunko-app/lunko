@@ -98,6 +98,16 @@ export interface ChatsCopy {
   /** An invite link from another app asks before it tells the inviter who opened it. */
   startChat: string
   close: string
+  /** Local on-device "Lunko, check …" composer bar (T-223, C-143). */
+  check: {
+    title: string
+    hint: string
+    asText: string
+    sendCard: string
+    searching: string
+    noMatch: string
+    tokenizedStock: string
+  }
 }
 
 const EN: ChatsCopy = {
@@ -191,6 +201,15 @@ const EN: ChatsCopy = {
   shareText: (link) => `Write to me in LUNKO: ${link}`,
   startChat: 'Start chat',
   viaInvite: 'Chat with an invite',
+  check: {
+    asText: 'Send as text',
+    hint: 'Try SKR, NVDAx, SOL or paste an address…',
+    noMatch: 'No Solana token found',
+    searching: 'Searching…',
+    sendCard: 'Check',
+    title: 'Check token in chat',
+    tokenizedStock: 'Tokenized stock',
+  },
 }
 
 const UK: ChatsCopy = {
@@ -284,6 +303,15 @@ const UK: ChatsCopy = {
   shareText: (link) => `Напиши мені в LUNKO: ${link}`,
   startChat: 'Почати чат',
   viaInvite: 'Чат за запрошенням',
+  check: {
+    asText: 'Як текст',
+    hint: 'Спробуй SKR, NVDAx, SOL або встав адресу…',
+    noMatch: 'Токен у Solana не знайдено',
+    searching: 'Пошук…',
+    sendCard: 'Картка',
+    title: 'Перевірити токен у чаті',
+    tokenizedStock: 'Токенізована акція',
+  },
 }
 
 export const CHATS_COPY: Record<SourceLanguage, ChatsCopy> = { en: EN, uk: UK }

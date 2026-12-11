@@ -100,6 +100,15 @@ export const fr: Catalog = {
     shareText: (link) => `Écrivez-moi sur LUNKO : ${link}`,
     startChat: 'Lancer la discussion',
     viaInvite: 'Discussion sur invitation',
+    check: {
+      asText: 'Envoyer en texte',
+      hint: 'Essayez SKR, NVDAx, SOL ou collez une adresse…',
+      noMatch: 'Aucun jeton Solana trouvé',
+      searching: 'Recherche…',
+      sendCard: 'Vérifier',
+      title: 'Vérifier un jeton dans la discussion',
+      tokenizedStock: 'Action tokénisée',
+    },
   },
 
   invite: {
@@ -243,6 +252,23 @@ export const fr: Catalog = {
     unnamedToken: 'Jeton sans nom',
     volume24h: 'Volume 24 h',
     holderKinds: { burn: 'Brûlés', issuer: 'Émetteur', pool: 'Pool de liquidité', wallet: 'Portefeuille' },
+    check: {
+      aiInfoBody:
+        'Lunko est un assistant IA. Il ne voit que ce que vous lui montrez : les données publiques de marché et les signaux de vérification de ce jeton, jamais vos messages. Lunko explique ; il ne conseille pas quoi acheter.',
+      aiInfoTitle: 'Comment Lunko explique un jeton',
+      buyShare: (percent) => `Achats ${percent} %`,
+      heavySelling: 'Fortes ventes',
+      openChats: 'Ouvrir les discussions',
+      recentTrades: 'Échanges récents du pool',
+      reportAi: 'Signaler',
+      sellShare: (percent) => `Ventes ${percent} %`,
+      sendToFriendBody:
+        'Ouvrez une discussion avec un ami pour envoyer de l’argent. Votre portefeuille signe chaque transfert — Lunko ne détient jamais vos clés.',
+      sendToFriendTitle: 'Envoyer à un ami',
+      tradesCountInfo: (count, buys, sells) => `Transactions du pool sur 24 h (${count}) : ${buys} achats contre ${sells} ventes.`,
+      tradesVolumeInfo: (count, buys, sells) => `${count} derniers échanges du pool : ${buys} achetés contre ${sells} vendus.`,
+      writtenByAi: 'Rédigé par IA',
+    },
   },
 
   marketScreen: {

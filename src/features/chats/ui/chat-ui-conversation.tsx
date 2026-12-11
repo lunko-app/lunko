@@ -7,12 +7,14 @@ import type { MessagingText } from '@/adapters/messaging/xmtp'
 import { CHATS_COPY } from '@/features/chats/chats-copy'
 import { useConversation } from '@/features/chats/data-access/use-conversation'
 import { useKeyboardOverlap } from '@/features/chats/data-access/use-keyboard-overlap'
+import { ChatUiCheckBar } from '@/features/chats/ui/chat-ui-check-bar'
 import { ChatUiLivingCard } from '@/features/chats/ui/chat-ui-living-card'
 import { ChatUiPaymentRequest } from '@/features/chats/ui/chat-ui-payment-request'
 import { ChatUiReceipt } from '@/features/chats/ui/chat-ui-receipt'
 import { ChatUiTextBubble } from '@/features/chats/ui/chat-ui-text-bubble'
 import { ChatUiWalletAsk, ChatUiWalletShared } from '@/features/chats/ui/chat-ui-wallet-share'
 import { assetLink, paidLink, parseChatLink, walletAskLink, walletLink } from '@/features/chats/util/chat-links'
+import { parseCheckCommand, presetMatches } from '@/features/chats/util/check-command'
 import { isBotHello } from '@/features/chats/util/bot-hello'
 import { moneyName, readName } from '@/features/chats/util/display-name'
 import { readHello } from '@/features/chats/util/invite'
@@ -23,7 +25,7 @@ import { PayUiSendSheet } from '@/features/pay/ui/pay-ui-send-sheet'
 import { PayUiVerifiedRequest } from '@/features/pay/ui/pay-ui-verified-request'
 import type { PayRequest } from '@/features/pay/util/pay-request'
 import { formatError } from '@/features/wallet/util/format-error'
-import { useCopy } from '@/i18n/language'
+import { useCopy, useUiLanguage } from '@/i18n/language'
 import { Button, LinkText } from '@/ui/button'
 import { Icon } from '@/ui/icon'
 import { alpha, radius, space, usePalette } from '@/ui/look'
@@ -81,15 +83,18 @@ export function ChatUiConversation({
   request?: ChatRequest
 }) {
   const copy = useCopy(CHATS_COPY)
+  const lang = useUiLanguage()
   const palette = usePalette()
   const insets = useSafeAreaInsets()
   const { clear, retry, send, state, texts } = useConversation(peer)
   const [draft, setDraft] = useState('')
+  const [dismissedDraft, setDismissedDraft] = useState<string | null>(null)
   const [sending, setSending] = useState(false)
   const [sendError, setSendError] = useState<string | null>(null)
   const [askClear, setAskClear] = useState(false)
   // A transfer that was in the wallet when the app closed comes back first (A-06 rule 5).
   const [sendOpen, setSendOpen] = useState(() => sendDrafts.waiting(peer) !== undefined)
+  const [preferredSendMint, setPreferredSendMint] = useState<string | null>(null)
   const features = useFeatures()
   /** A card that did not go out; "Try again" sends it again. */
   const [unsentCard, setUnsentCard] = useState<string | null>(null)
@@ -170,14 +175,48 @@ export function ChatUiConversation({
   /** When this person last shared an address here: an ask before it counts as answered. */
   const lastShareAt = links.findLast((item) => item.text.fromMe && item.link?.kind === 'wallet')?.text.sentAt.getTime()
 
+  const checkCommand = !request && features.lens ? parseCheckCommand(draft) : null
+  const showCheckBar = checkCommand !== null && dismissedDraft !== draft
+
+  async function sendAssetCard(mint: string) {
+    if (sending) return
+    setSending(true)
+    setSendError(null)
+    try {
+      await send(assetLink(mint))
+      setDraft('')
+      setDismissedDraft(null)
+    } catch (error) {
+      setSendError(formatError(error))
+    } finally {
+      setSending(false)
+    }
+  }
+
   async function submit(value: string) {
     const text = value.trim()
     if (!text || sending) return
+    if (showCheckBar && checkCommand) {
+      if (checkCommand.mint) {
+        await sendAssetCard(checkCommand.mint)
+        return
+      }
+      const exactPreset = presetMatches(checkCommand.query).find(
+        (preset) =>
+          preset.symbol.toLowerCase() === checkCommand.query.toLowerCase() ||
+          preset.aliases.includes(checkCommand.query.toLowerCase()),
+      )
+      if (exactPreset) {
+        await sendAssetCard(exactPreset.mint)
+        return
+      }
+    }
     setSending(true)
     setSendError(null)
     try {
       await send(text)
       setDraft('')
+      setDismissedDraft(null)
     } catch (error) {
       setSendError(formatError(error))
     } finally {
@@ -229,7 +268,14 @@ export function ChatUiConversation({
             fromBot={fromBot}
             key={text.id}
             lastShareAt={lastShareAt}
-            onOpenSend={canSendMoney ? () => setSendOpen(true) : undefined}
+            onOpenSend={
+              canSendMoney
+                ? (mint?: string) => {
+                    setPreferredSendMint(mint ?? null)
+                    setSendOpen(true)
+                  }
+                : undefined
+            }
             onShare={async (address) => {
               await send(walletLink(address))
             }}
@@ -278,65 +324,91 @@ export function ChatUiConversation({
         </View>
       ) : (
         <View
-          style={[
-            styles.composer,
-            { paddingBottom: keyboardOverlap > 0 ? keyboardOverlap + space[2] : Math.max(insets.bottom, space[2]) },
-          ]}
+          style={{
+            paddingBottom: keyboardOverlap > 0 ? keyboardOverlap + space[2] : Math.max(insets.bottom, space[2]),
+          }}
         >
-          {canSendMoney ? (
-            <Pressable
-              accessibilityLabel={copy.wallet.sendMoney}
-              accessibilityRole="button"
-              hitSlop={4}
-              onPress={() => setSendOpen(true)}
-              style={({ pressed }) => [
-                styles.send,
-                { backgroundColor: palette.sunken, transform: [{ scale: pressed ? 0.94 : 1 }] },
+          {showCheckBar && checkCommand ? (
+            <ChatUiCheckBar
+              command={checkCommand}
+              onDismiss={() => setDismissedDraft(draft)}
+              onPickExample={(symbol) => {
+                const verb = lang === 'uk' ? 'перевір' : 'check'
+                setDismissedDraft(null)
+                setDraft(`Lunko, ${verb} ${symbol}`)
+              }}
+              onSelectMint={(mint) => void sendAssetCard(mint)}
+            />
+          ) : null}
+          <View style={styles.composer}>
+            {canSendMoney ? (
+              <Pressable
+                accessibilityLabel={copy.wallet.sendMoney}
+                accessibilityRole="button"
+                hitSlop={4}
+                onPress={() => {
+                  setPreferredSendMint(null)
+                  setSendOpen(true)
+                }}
+                style={({ pressed }) => [
+                  styles.send,
+                  { backgroundColor: palette.sunken, transform: [{ scale: pressed ? 0.94 : 1 }] },
+                ]}
+              >
+                <Icon color={palette.text} name="currency-dollar" size={22} />
+              </Pressable>
+            ) : null}
+            <View
+              style={[
+                styles.field,
+                {
+                  backgroundColor: palette.surface,
+                  borderColor: showCheckBar ? palette.accent : palette.border,
+                },
               ]}
             >
-              <Icon color={palette.text} name="currency-dollar" size={22} />
+              <TextInput
+                accessibilityLabel={copy.message}
+                editable={state.status === 'ready' && !sending}
+                multiline
+                onChangeText={setDraft}
+                placeholder={copy.message}
+                placeholderTextColor={palette.text3}
+                selectionColor={palette.accent}
+                style={[styles.input, { color: palette.text }]}
+                value={draft}
+              />
+            </View>
+            <Pressable
+              accessibilityLabel={copy.send}
+              accessibilityRole="button"
+              accessibilityState={{ disabled: !canSend }}
+              disabled={!canSend}
+              onPress={() => void submit(draft)}
+              style={({ pressed }) => [
+                styles.send,
+                {
+                  backgroundColor: canSend ? palette.send : palette.sunken,
+                  boxShadow: canSend ? `0px 6px 16px -6px ${alpha(palette.send, 0.7)}` : undefined,
+                  transform: [{ scale: pressed ? 0.94 : 1 }],
+                },
+              ]}
+            >
+              <Icon color={canSend ? palette.onSend : palette.text3} filled name="paper-plane-tilt" size={22} />
             </Pressable>
-          ) : null}
-          <View style={[styles.field, { backgroundColor: palette.surface, borderColor: palette.border }]}>
-            <TextInput
-              accessibilityLabel={copy.message}
-              editable={state.status === 'ready' && !sending}
-              multiline
-              onChangeText={setDraft}
-              placeholder={copy.message}
-              placeholderTextColor={palette.text3}
-              selectionColor={palette.accent}
-              style={[styles.input, { color: palette.text }]}
-              value={draft}
-            />
           </View>
-          <Pressable
-            accessibilityLabel={copy.send}
-            accessibilityRole="button"
-            accessibilityState={{ disabled: !canSend }}
-            disabled={!canSend}
-            onPress={() => void submit(draft)}
-            style={({ pressed }) => [
-              styles.send,
-              {
-                backgroundColor: canSend ? palette.send : palette.sunken,
-                boxShadow: canSend ? `0px 6px 16px -6px ${alpha(palette.send, 0.7)}` : undefined,
-                transform: [{ scale: pressed ? 0.94 : 1 }],
-              },
-            ]}
-          >
-            <Icon color={canSend ? palette.onSend : palette.text3} filled name="paper-plane-tilt" size={22} />
-          </Pressable>
         </View>
       )}
 
       {canSendMoney && peerHandle ? (
         <PayUiSendSheet
+          key={preferredSendMint ?? 'default'}
           onAsk={async () => {
             await send(walletAskLink())
           }}
           onClose={() => {
             setSendOpen(false)
+            setPreferredSendMint(null)
             void sendLateReceipt()
           }}
           onSent={async (signature, paid) => {
@@ -346,6 +418,7 @@ export function ChatUiConversation({
           peerHandle={peerHandle}
           peerInboxId={peer}
           peerName={recipientName?.name}
+          preferredMint={preferredSendMint}
           sharedAddress={sharedAddress}
         />
       ) : null}
@@ -410,7 +483,7 @@ function ChatMessage({
   /** The @name money cards put inside their sentences (`moneyName`, T-216). */
   moneyName: string
   /** Unset where this chat cannot send money: the shared address is then only shown. */
-  onOpenSend: (() => void) | undefined
+  onOpenSend: ((mint?: string) => void) | undefined
   onShare: (address: string) => Promise<void>
   onPaid: (signature: string) => Promise<void>
   onPaidRequest: (signature: string, request: PayRequest) => Promise<void>
@@ -433,7 +506,7 @@ function ChatMessage({
   // A card or a transfer of a feature switched off in My LUNKO is not lost: one line says how to
   // see it (P-14 (5)).
   if (link?.kind === 'asset') {
-    return features.lens ? <ChatUiLivingCard mint={link.mint} /> : <TurnOnLine feature="lens" />
+    return features.lens ? <ChatUiLivingCard mint={link.mint} onSend={onOpenSend} /> : <TurnOnLine feature="lens" />
   }
   const money =
     link?.kind === 'verified-request' ||
@@ -454,7 +527,14 @@ function ChatMessage({
     )
   }
   if (link?.kind === 'wallet' && !fromBot) {
-    return <ChatUiWalletShared address={link.address} fromMe={text.fromMe} onSend={onOpenSend} peerName={sayName} />
+    return (
+      <ChatUiWalletShared
+        address={link.address}
+        fromMe={text.fromMe}
+        onSend={onOpenSend ? () => onOpenSend() : undefined}
+        peerName={sayName}
+      />
+    )
   }
   if (link?.kind === 'verified-request' && !text.fromMe) {
     const paid = receipts.find((receipt) => receipt.requestId === link.request.requestId)

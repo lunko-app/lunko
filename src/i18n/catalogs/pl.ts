@@ -103,6 +103,15 @@ export const pl: Catalog = {
     shareText: (link) => `Napisz do mnie w LUNKO: ${link}`,
     startChat: 'Zacznij czat',
     viaInvite: 'Czat z zaproszenia',
+    check: {
+      asText: 'Wyślij jako tekst',
+      hint: 'Wpisz SKR, NVDAx, SOL lub wklej adres…',
+      noMatch: 'Nie znaleziono tokena na Solanie',
+      searching: 'Szukam…',
+      sendCard: 'Sprawdź',
+      title: 'Sprawdź token na czacie',
+      tokenizedStock: 'Ztokenizowana akcja',
+    },
   },
 
   invite: {
@@ -245,6 +254,23 @@ export const pl: Catalog = {
     unnamedToken: 'Token bez nazwy',
     volume24h: 'Wolumen 24 h',
     holderKinds: { burn: 'Spalone', issuer: 'Emitent', pool: 'Pula płynności', wallet: 'Portfel' },
+    check: {
+      aiInfoBody:
+        'Lunko to asystent AI. Widzi tylko to, co mu pokażesz: publiczne dane rynkowe i sygnały sprawdzenia tego tokena, nigdy Twoje wiadomości z czatu. Lunko wyjaśnia — nie doradza, co kupić.',
+      aiInfoTitle: 'Jak Lunko wyjaśnia token',
+      buyShare: (percent) => `Kupno ${percent}%`,
+      heavySelling: 'Przewaga sprzedaży',
+      openChats: 'Otwórz czaty',
+      recentTrades: 'Ostatnie transakcje w puli',
+      reportAi: 'Zgłoś',
+      sellShare: (percent) => `Sprzedaż ${percent}%`,
+      sendToFriendBody:
+        'Otwórz czat ze znajomym, aby wysłać pieniądze. Każdy przelew podpisuje Twój portfel — Lunko nigdy nie trzyma Twoich kluczy.',
+      sendToFriendTitle: 'Wyślij znajomemu',
+      tradesCountInfo: (count, buys, sells) => `Transakcje w puli z 24 h (${count}): ${buys} kupna i ${sells} sprzedaży.`,
+      tradesVolumeInfo: (count, buys, sells) => `Ostatnie ${count} transakcji w puli: kupno ${buys}, sprzedaż ${sells}.`,
+      writtenByAi: 'Napisane przez AI',
+    },
   },
 
   marketScreen: {

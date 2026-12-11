@@ -99,6 +99,15 @@ export const lv: Catalog = {
     shareText: (link) => `Raksti man LUNKO: ${link}`,
     startChat: 'Sākt tērzēšanu',
     viaInvite: 'Tērzēšana pēc ielūguma',
+    check: {
+      asText: 'Sūtīt kā tekstu',
+      hint: 'Izmēģini SKR, NVDAx, SOL vai ielīmē adresi…',
+      noMatch: 'Solana tokens nav atrasts',
+      searching: 'Meklē…',
+      sendCard: 'Pārbaudīt',
+      title: 'Pārbaudīt tokenu tērzēšanā',
+      tokenizedStock: 'Tokenizēta akcija',
+    },
   },
 
   invite: {
@@ -241,6 +250,23 @@ export const lv: Catalog = {
     unnamedToken: 'Tokens bez nosaukuma',
     volume24h: 'Apjoms 24 h',
     holderKinds: { burn: 'Sadedzināti', issuer: 'Emitents', pool: 'Likviditātes pūls', wallet: 'Maks' },
+    check: {
+      aiInfoBody:
+        'Lunko ir MI palīgs. Tas redz tikai to, ko tu tam parādi: publiskos tirgus datus un šī tokena pārbaudes signālus, nekad tavas tērzēšanas ziņas. Lunko paskaidro, nevis iesaka, ko pirkt.',
+      aiInfoTitle: 'Kā Lunko paskaidro tokenu',
+      buyShare: (percent) => `Pirkumi ${percent} %`,
+      heavySelling: 'Spēcīga pārdošana',
+      openChats: 'Atvērt tērzēšanas',
+      recentTrades: 'Jaunākie pūla darījumi',
+      reportAi: 'Ziņot',
+      sellShare: (percent) => `Pārdošanas ${percent} %`,
+      sendToFriendBody:
+        'Atver tērzēšanu ar draugu, lai nosūtītu naudu. Katru pārskaitījumu paraksta tavs maks — Lunko nekad neglabā tavas atslēgas.',
+      sendToFriendTitle: 'Sūtīt draugam',
+      tradesCountInfo: (count, buys, sells) => `Pūla darījumi 24 h (${count}): ${buys} pirkumi pret ${sells} pārdošanām.`,
+      tradesVolumeInfo: (count, buys, sells) => `Pēdējie ${count} pūla darījumi: nopirkts par ${buys}, pārdots par ${sells}.`,
+      writtenByAi: 'Rakstīja MI',
+    },
   },
 
   marketScreen: {

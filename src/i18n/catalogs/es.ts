@@ -99,6 +99,15 @@ export const es: Catalog = {
     shareText: (link) => `Escríbeme en LUNKO: ${link}`,
     startChat: 'Iniciar chat',
     viaInvite: 'Chat por invitación',
+    check: {
+      asText: 'Enviar como texto',
+      hint: 'Prueba SKR, NVDAx, SOL o pega una dirección…',
+      noMatch: 'No se encontró ningún token de Solana',
+      searching: 'Buscando…',
+      sendCard: 'Revisar',
+      title: 'Revisar token en el chat',
+      tokenizedStock: 'Acción tokenizada',
+    },
   },
 
   invite: {
@@ -243,6 +252,23 @@ export const es: Catalog = {
     unnamedToken: 'Token sin nombre',
     volume24h: 'Volumen 24 h',
     holderKinds: { burn: 'Quemado', issuer: 'Emisor', pool: 'Pool de liquidez', wallet: 'Billetera' },
+    check: {
+      aiInfoBody:
+        'Lunko es un asistente de IA. Solo ve lo que le muestras: datos públicos del mercado y señales de revisión de este token, nunca tus mensajes del chat. Lunko explica; no aconseja qué comprar.',
+      aiInfoTitle: 'Cómo explica Lunko un token',
+      buyShare: (percent) => `Compras ${percent} %`,
+      heavySelling: 'Ventas fuertes',
+      openChats: 'Abrir Chats',
+      recentTrades: 'Operaciones recientes del pool',
+      reportAi: 'Reportar',
+      sellShare: (percent) => `Ventas ${percent} %`,
+      sendToFriendBody:
+        'Abre un chat con un amigo para enviar dinero. Tu billetera firma cada transferencia; Lunko nunca guarda tus claves.',
+      sendToFriendTitle: 'Enviar a un amigo',
+      tradesCountInfo: (count, buys, sells) => `Transacciones del pool en 24 h (${count}): ${buys} compras frente a ${sells} ventas.`,
+      tradesVolumeInfo: (count, buys, sells) => `Últimas ${count} operaciones del pool: ${buys} comprados frente a ${sells} vendidos.`,
+      writtenByAi: 'Escrito por IA',
+    },
   },
 
   marketScreen: {

@@ -106,6 +106,15 @@ export const et: Catalog = {
     shareText: (link) => `Kirjuta mulle LUNKO-s: ${link}`,
     startChat: 'Alusta vestlust',
     viaInvite: 'Vestlus kutse kaudu',
+    check: {
+      asText: 'Saada tekstina',
+      hint: 'Proovi SKR, NVDAx, SOL või kleebi aadress…',
+      noMatch: 'Solana tokenit ei leitud',
+      searching: 'Otsin…',
+      sendCard: 'Kontrolli',
+      title: 'Kontrolli tokenit vestluses',
+      tokenizedStock: 'Tokeniseeritud aktsia',
+    },
   },
 
   invite: {
@@ -247,6 +256,23 @@ export const et: Catalog = {
     unnamedToken: 'Nimeta token',
     volume24h: 'Ööpäeva maht',
     holderKinds: { burn: 'Põletatud', issuer: 'Emitent', pool: 'Likviidsuspool', wallet: 'Rahakott' },
+    check: {
+      aiInfoBody:
+        'Lunko on AI-abiline. Ta näeb ainult seda, mida talle näitad: selle tokeni avalikke turuandmeid ja kontrollisignaale, mitte kunagi sinu vestlussõnumeid. Lunko selgitab ega anna ostunõu.',
+      aiInfoTitle: 'Kuidas Lunko tokenit selgitab',
+      buyShare: (percent) => `Ostud ${percent}%`,
+      heavySelling: 'Tugev müügisurve',
+      openChats: 'Ava vestlused',
+      recentTrades: 'Viimased pooli tehingud',
+      reportAi: 'Teata',
+      sellShare: (percent) => `Müügid ${percent}%`,
+      sendToFriendBody:
+        'Raha saatmiseks ava vestlus sõbraga. Iga ülekande allkirjastab sinu rahakott — Lunko ei hoia kunagi sinu võtmeid.',
+      sendToFriendTitle: 'Saada sõbrale',
+      tradesCountInfo: (count, buys, sells) => `Ööpäeva tehingud poolis (${count}): ${buys} ostu ja ${sells} müüki.`,
+      tradesVolumeInfo: (count, buys, sells) => `Viimased ${count} pooli tehingut: ostetud ${buys}, müüdud ${sells}.`,
+      writtenByAi: 'Kirjutas AI',
+    },
   },
 
   marketScreen: {

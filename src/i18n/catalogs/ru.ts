@@ -107,6 +107,15 @@ export const ru: Catalog = {
     shareText: (link) => `Напиши мне в LUNKO: ${link}`,
     startChat: 'Начать чат',
     viaInvite: 'Чат по приглашению',
+    check: {
+      asText: 'Как текст',
+      hint: 'Попробуй SKR, NVDAx, SOL или вставь адрес…',
+      noMatch: 'Токен в Solana не найден',
+      searching: 'Поиск…',
+      sendCard: 'Карточка',
+      title: 'Проверить токен в чате',
+      tokenizedStock: 'Токенизированная акция',
+    },
   },
 
   invite: {
@@ -252,6 +261,23 @@ export const ru: Catalog = {
     unnamedToken: 'Токен без названия',
     volume24h: 'Объём за сутки',
     holderKinds: { burn: 'Сожжено', issuer: 'Эмитент', pool: 'Пул ликвидности', wallet: 'Кошелёк' },
+    check: {
+      aiInfoBody:
+        'Lunko — AI-помощник. Он видит только то, что ты ему покажешь: открытые рыночные данные и сигналы проверок для этого токена, никогда не сообщения чата. Lunko объясняет, а не советует, что покупать.',
+      aiInfoTitle: 'Как Lunko объясняет токен',
+      buyShare: (percent) => `Покупки ${percent} %`,
+      heavySelling: 'Преобладают продажи',
+      openChats: 'Открыть чаты',
+      recentTrades: 'Последние сделки пула',
+      reportAi: 'Пожаловаться',
+      sellShare: (percent) => `Продажи ${percent} %`,
+      sendToFriendBody:
+        'Открой чат с другом, чтобы отправить деньги. Каждый перевод подписывает твой кошелёк — Lunko никогда не хранит твои ключи.',
+      sendToFriendTitle: 'Отправить другу',
+      tradesCountInfo: (count, buys, sells) => `Сделки пула за сутки (${count}): ${buys} покупок, ${sells} продаж.`,
+      tradesVolumeInfo: (count, buys, sells) => `Последние ${count} сделок пула: покупок на ${buys}, продаж на ${sells}.`,
+      writtenByAi: 'Написано AI',
+    },
   },
 
   marketScreen: {

@@ -103,6 +103,15 @@ export const tr: Catalog = {
     shareText: (link) => `LUNKO’da bana yaz: ${link}`,
     startChat: 'Sohbet başlat',
     viaInvite: 'Davetle gelen sohbet',
+    check: {
+      asText: 'Metin olarak gönder',
+      hint: 'SKR, NVDAx, SOL dene veya bir adres yapıştır…',
+      noMatch: 'Solana tokeni bulunamadı',
+      searching: 'Aranıyor…',
+      sendCard: 'İncele',
+      title: 'Sohbette token incele',
+      tokenizedStock: 'Tokenize hisse',
+    },
   },
 
   invite: {
@@ -244,6 +253,23 @@ export const tr: Catalog = {
     unnamedToken: 'Adsız token',
     volume24h: '24 saatlik hacim',
     holderKinds: { burn: 'Yakılan', issuer: 'İhraççı', pool: 'Likidite havuzu', wallet: 'Cüzdan' },
+    check: {
+      aiInfoBody:
+        'Lunko bir yapay zeka yardımcısıdır. Yalnızca ona gösterdiğini görür: bu tokenin açık piyasa verileri ve kontrol sinyalleri; sohbet mesajlarını asla görmez. Lunko açıklar, ne alacağını tavsiye etmez.',
+      aiInfoTitle: 'Lunko bir tokeni nasıl açıklar',
+      buyShare: (percent) => `Alış %${percent}`,
+      heavySelling: 'Yoğun satış',
+      openChats: 'Sohbetleri aç',
+      recentTrades: 'Son havuz işlemleri',
+      reportAi: 'Bildir',
+      sellShare: (percent) => `Satış %${percent}`,
+      sendToFriendBody:
+        'Para göndermek için bir arkadaşınla sohbet aç. Her transferi kendi cüzdanın imzalar — Lunko anahtarlarını asla tutmaz.',
+      sendToFriendTitle: 'Arkadaşına gönder',
+      tradesCountInfo: (count, buys, sells) => `24 saatlik havuz işlemleri (${count}): ${buys} alış, ${sells} satış.`,
+      tradesVolumeInfo: (count, buys, sells) => `Son ${count} havuz işlemi: ${buys} alış, ${sells} satış.`,
+      writtenByAi: 'YZ tarafından yazıldı',
+    },
   },
 
   marketScreen: {

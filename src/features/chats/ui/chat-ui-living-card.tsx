@@ -1,44 +1,64 @@
+import { useRouter } from 'expo-router'
 import { useState } from 'react'
 import { Linking, Pressable, StyleSheet, View } from 'react-native'
 
+import { CHATS_COPY } from '@/features/chats/chats-copy'
 import { ChatUiLivingCardDetails } from '@/features/chats/ui/chat-ui-living-card-details'
-import { MARKET_COPY } from '@/features/market/market-copy'
-import { useTokenCard, type TokenCardData } from '@/features/market/data-access/token-card'
+import { ChatUiMiniChart } from '@/features/chats/ui/chat-ui-mini-chart'
+import { useCardExplanation } from '@/features/market/data-access/ai-explain'
+import { isHeavySellPressure, type PoolTradesData, usePoolTrades } from '@/features/market/data-access/pool-trades'
+import { type TokenCardData, useTokenCard } from '@/features/market/data-access/token-card'
+import { useUsdRate } from '@/features/market/data-access/use-usd-rate'
+import { MARKET_COPY, type MarketCopy } from '@/features/market/market-copy'
+import { MARKET_SCREEN_COPY } from '@/features/market/market-screen-copy'
+import { MarketUiLogo } from '@/features/market/ui/market-ui-parts'
 import { changeTone, LEVEL_ICON, levelTone, STATE_ICON, stateTone } from '@/features/market/ui/market-ui-tones'
-import { formatChange, formatClock, formatUsd } from '@/features/market/util/format'
+import { cardMoneyMeta, formatCardCompact, formatCardPrice } from '@/features/market/util/card-currency'
+import { formatChange, formatClock } from '@/features/market/util/format'
+import { TOKENIZED_STOCKS } from '@/features/market/util/regulated-issuers'
 import {
   cardFigures,
   cardState,
   cardStateText,
-  explainCard,
+  liquidityOf,
+  type RiskSignal,
   riskSignals,
   signalRows,
-  type RiskSignal,
 } from '@/features/market/util/risk-signals'
+import { useFeatures } from '@/features/my-lunko/data-access/features-store'
+import { swapVisible } from '@/features/my-lunko/util/features'
+import { useCurrency } from '@/i18n/currency-store'
 import { useCopy, useUiLanguage } from '@/i18n/language'
-import { Avatar } from '@/ui/avatar'
 import { Button } from '@/ui/button'
 import { Icon } from '@/ui/icon'
+import { KIT_COPY } from '@/ui/kit-copy'
 import { radius, space, usePalette } from '@/ui/look'
-import { InfoButton } from '@/ui/sheet'
-import { Card } from '@/ui/surface'
+import { LunkoMark } from '@/ui/mark'
+import { InfoButton, Sheet } from '@/ui/sheet'
+import { Card, Well } from '@/ui/surface'
 import { Txt } from '@/ui/text'
 
-// The Living Card (A-10, A-11): the asset's price and its risk signals, with the source and "as
-// of". The message carries only the asset id; every reader fetches fresh data through Lunko Edge.
-// Living Colors tell the state, always with an icon and words.
+// The Living Card (A-10, A-11, T-223, C-143): the asset's price in the person's currency (C-139),
+// compact OHLCV mini-chart, Lunko's 2-sentence explanation (via Edge AI gateway with deterministic
+// template fallback), recent pool buy/sell pressure, risk signals, and one-tap Buy / Send actions.
+// The XMTP message carries only the asset id; every reader fetches fresh data through Lunko Edge.
 
-/**
- * In a chat the card sits on one side like a message; on a screen it takes the full width. On an
- * asset page the page itself shows the name and the price, so the card starts with the signals.
- */
 const WIDTH = {
   asset: { width: '100%' },
   chat: { alignSelf: 'flex-start', width: '92%' },
   screen: { width: '100%' },
 } as const
 
-export function ChatUiLivingCard({ layout = 'chat', mint }: { layout?: keyof typeof WIDTH; mint: string }) {
+export function ChatUiLivingCard({
+  layout = 'chat',
+  mint,
+  onSend,
+}: {
+  layout?: keyof typeof WIDTH
+  mint: string
+  /** Opens the chat's Send sheet when inside an accepted 1:1 conversation with a person. */
+  onSend?: (mint: string) => void
+}) {
   const query = useTokenCard(mint)
   const copy = useCopy(MARKET_COPY)
   const palette = usePalette()
@@ -68,38 +88,95 @@ export function ChatUiLivingCard({ layout = 'chat', mint }: { layout?: keyof typ
       </Card>
     )
   }
-  return <LoadedCard card={query.data} header={layout !== 'asset'} width={width} />
+  return <LoadedCard card={query.data} header={layout !== 'asset'} onSend={onSend} width={width} />
 }
 
 function LoadedCard({
   card,
   header,
+  onSend,
   width,
 }: {
   card: TokenCardData
   header: boolean
+  onSend?: (mint: string) => void
   width: (typeof WIDTH)[keyof typeof WIDTH]
 }) {
+  const router = useRouter()
   const copy = useCopy(MARKET_COPY)
+  const screenCopy = useCopy(MARKET_SCREEN_COPY)
+  const chatsCopy = useCopy(CHATS_COPY)
+  const kitCopy = useCopy(KIT_COPY)
   const lang = useUiLanguage()
   const palette = usePalette()
+  const currency = useCurrency()
+  const rate = useUsdRate(currency)
+  const features = useFeatures()
+
   const [details, setDetails] = useState(false)
   const [showCalm, setShowCalm] = useState(false)
+  const [aiInfoOpen, setAiInfoOpen] = useState(false)
+  const [sendHintOpen, setSendHintOpen] = useState(false)
+
   const signals = riskSignals(card, lang)
   const { allOk, folded: calm, open: attention, unchecked } = signalRows(signals)
   const state = cardState(signals)
   const tone = stateTone(palette, state)
-  const [first, second] = explainCard(card, signals, lang)
-  const figures = cardFigures(card, lang)
+
+  const tradesQuery = usePoolTrades(card)
+  const trades = tradesQuery.data ?? null
+  const explanation = useCardExplanation(card, signals, trades, lang)
+
+  // Currency-converted face figures (C-139): labels come from `cardFigures`, USD amounts format in `currency`.
+  const baseFigures = cardFigures(card, lang)
+  const liquidityUsd = liquidityOf(card).usd
+  const figures: { label: string; value: string }[] = []
+  let figIdx = 0
+  if (liquidityUsd !== null && baseFigures[figIdx]) {
+    figures.push({
+      label: baseFigures[figIdx].label,
+      value: formatCardCompact(liquidityUsd, currency, rate, lang),
+    })
+    figIdx += 1
+  }
+  if (card.volume24hUsd !== null && baseFigures[figIdx]) {
+    figures.push({
+      label: baseFigures[figIdx].label,
+      value: formatCardCompact(card.volume24hUsd, currency, rate, lang),
+    })
+    figIdx += 1
+  }
+  if (card.holders.count !== null && baseFigures[figIdx]) {
+    figures.push(baseFigures[figIdx])
+  }
+
   const change = card.change24hPercent
   const showSymbol = card.symbol && card.symbol.toLowerCase() !== card.name.toLowerCase()
-  const letter = Array.from(card.symbol || card.name)[0]?.toUpperCase() ?? '?'
+  const meta = cardMoneyMeta(card, currency, rate)
+  const canBuy = header && swapVisible(features)
+  const canTapSend = header && features.money
+
+  function handleBuy() {
+    const kind = TOKENIZED_STOCKS.has(card.mint) ? 'stock' : 'token'
+    router.push({
+      params: { kind, mint: card.mint, side: 'buy', symbol: card.symbol || card.name },
+      pathname: '/swap',
+    })
+  }
+
+  function handleSend() {
+    if (onSend) {
+      onSend(card.mint)
+      return
+    }
+    setSendHintOpen(true)
+  }
 
   return (
     <Card style={[width, styles.gap]}>
       {header ? (
         <View style={styles.header}>
-          <Avatar label={letter} seed={card.mint} size={44} />
+          <MarketUiLogo image={card.imageUrl ?? null} seed={card.mint} size={44} symbol={card.symbol || card.name} />
           <View style={styles.title}>
             <View style={styles.row}>
               <Txt numberOfLines={1} style={styles.shrink} variant="title3">
@@ -121,7 +198,7 @@ function LoadedCard({
           </View>
           <View style={styles.price}>
             <Txt tabular variant="title3">
-              {formatUsd(card.priceUsd, lang)}
+              {formatCardPrice(card.priceUsd, currency, rate, lang)}
             </Txt>
             {change !== null ? (
               <View style={styles.row}>
@@ -134,6 +211,8 @@ function LoadedCard({
           </View>
         </View>
       ) : null}
+
+      {header ? <ChatUiMiniChart currency={currency} mint={card.mint} rate={rate} /> : null}
 
       <View style={[styles.state, { backgroundColor: tone.tint }]}>
         <Icon color={tone.text} filled name={STATE_ICON[state]} size={20} />
@@ -148,9 +227,37 @@ function LoadedCard({
         />
       </View>
 
-      {/* Three figures, not a sentence (owner, 10.12: less text); a screen reader still reads the two sentences. */}
+      {/* Lunko 2-sentence plain-language explanation (C-143, CLAIMS §5, B-01 mark). */}
+      <Well style={styles.summaryWell}>
+        <View style={styles.summaryHead}>
+          <LunkoMark size={16} />
+          <Txt style={styles.flex} variant="caption" weight={700}>
+            Lunko
+          </Txt>
+          {explanation.source === 'ai' ? (
+            <View style={[styles.aiPill, { backgroundColor: palette.accentTint }]}>
+              <Txt color={palette.accentText} numberOfLines={1} variant="caption" weight={700}>
+                {copy.check.writtenByAi}
+              </Txt>
+            </View>
+          ) : null}
+          <Pressable
+            accessibilityLabel={copy.check.aiInfoTitle}
+            accessibilityRole="button"
+            hitSlop={10}
+            onPress={() => setAiInfoOpen(true)}
+            style={styles.infoTap}
+          >
+            <Icon color={palette.text3} name="info" size={16} />
+          </Pressable>
+        </View>
+        <Txt tone="secondary" variant="footnote">
+          {explanation.text}
+        </Txt>
+      </Well>
+
       {figures.length > 0 ? (
-        <View accessibilityLabel={`${first} ${second}`} accessible style={styles.figures}>
+        <View accessibilityLabel={explanation.text} accessible style={styles.figures}>
           {figures.map((figure) => (
             <View key={figure.label} style={styles.figure}>
               <Txt numberOfLines={2} tone="tertiary" variant="caption">
@@ -162,11 +269,9 @@ function LoadedCard({
             </View>
           ))}
         </View>
-      ) : (
-        <Txt tone="secondary" variant="body">
-          {first} {second}
-        </Txt>
-      )}
+      ) : null}
+
+      {trades ? <TradesPressureBar copy={copy} currency={currency} lang={lang} rate={rate} trades={trades} /> : null}
 
       {/* Signals that need a look stay open; the ones that are OK fold into one line (P-17). */}
       <View style={styles.signals}>
@@ -190,14 +295,38 @@ function LoadedCard({
         {showCalm ? calm.map((signal) => <SignalRow key={signal.id} signal={signal} />) : null}
       </View>
 
-      <Button
-        icon={details ? 'caret-up' : 'list-checks'}
-        kind="secondary"
-        onPress={() => setDetails((value) => !value)}
-        size="small"
-      >
-        {details ? copy.hideDetails : copy.details}
-      </Button>
+      {canBuy || canTapSend ? (
+        <View style={styles.actions}>
+          {canBuy ? (
+            <Button icon="plus" kind="money" onPress={handleBuy} size="small" style={styles.flex}>
+              {screenCopy.buy}
+            </Button>
+          ) : null}
+          {canTapSend ? (
+            <Button kind="secondary" onPress={handleSend} size="small" style={styles.flex}>
+              {chatsCopy.send}
+            </Button>
+          ) : null}
+          <Button
+            icon={details ? 'caret-up' : undefined}
+            kind="secondary"
+            onPress={() => setDetails((value) => !value)}
+            size="small"
+          >
+            {details ? copy.hideDetails : copy.details}
+          </Button>
+        </View>
+      ) : (
+        <Button
+          icon={details ? 'caret-up' : 'list-checks'}
+          kind="secondary"
+          onPress={() => setDetails((value) => !value)}
+          size="small"
+        >
+          {details ? copy.hideDetails : copy.details}
+        </Button>
+      )}
+
       {/* Checks without a result live here, not on the face of the card (owner, 10.12: less text). */}
       {details && unchecked.length > 0 ? (
         <View style={styles.signals}>
@@ -206,14 +335,14 @@ function LoadedCard({
           ))}
         </View>
       ) : null}
-      {details ? <ChatUiLivingCardDetails card={card} marketCap={header} /> : null}
+      {details ? <ChatUiLivingCardDetails card={card} marketCap={header} trades={trades} /> : null}
 
       <View style={styles.footer}>
         {/* "Risk signals, not a verdict" opens the (i) text of the signals; the footer says only "as of". */}
         <Txt tone="tertiary" variant="footnote">
-          {copy.asOf(formatClock(card.asOf))}
+          {copy.asOf(formatClock(meta.asOf))}
         </Txt>
-        {card.attribution.map((line) => (
+        {meta.attribution.map((line) => (
           <Pressable accessibilityRole="link" hitSlop={6} key={line.url} onPress={() => void Linking.openURL(line.url)}>
             <Txt style={styles.link} tone="tertiary" variant="footnote">
               {line.text}
@@ -221,7 +350,130 @@ function LoadedCard({
           </Pressable>
         ))}
       </View>
+
+      {/* AI disclosure & 1-tap Report sheet (CLAIMS §5, lunko-ai rule 4). */}
+      <Sheet onClose={() => setAiInfoOpen(false)} open={aiInfoOpen}>
+        <View style={styles.sheetTitleRow}>
+          <LunkoMark size={20} />
+          <Txt accessibilityRole="header" style={styles.flex} variant="title3">
+            {copy.check.aiInfoTitle}
+          </Txt>
+        </View>
+        <Txt tone="secondary" variant="body">
+          {copy.check.aiInfoBody}
+        </Txt>
+        <View style={styles.sheetButtons}>
+          {explanation.source === 'ai' ? (
+            <Button
+              kind="secondary"
+              onPress={() => {
+                setAiInfoOpen(false)
+                router.push('/settings/feedback')
+              }}
+              style={styles.flex}
+            >
+              {copy.check.reportAi}
+            </Button>
+          ) : null}
+          <Button onPress={() => setAiInfoOpen(false)} style={styles.flex}>
+            {kitCopy.ok}
+          </Button>
+        </View>
+      </Sheet>
+
+      {/* Guided handoff when tapping Send outside a 1:1 friend chat (e.g. in Mia's chat). */}
+      <Sheet onClose={() => setSendHintOpen(false)} open={sendHintOpen} title={copy.check.sendToFriendTitle}>
+        <Txt tone="secondary" variant="body">
+          {copy.check.sendToFriendBody}
+        </Txt>
+        <Button
+          onPress={() => {
+            setSendHintOpen(false)
+            router.push('/chats')
+          }}
+        >
+          {copy.check.openChats}
+        </Button>
+        <Button kind="ghost" onPress={() => setSendHintOpen(false)}>
+          {kitCopy.close}
+        </Button>
+      </Sheet>
     </Card>
+  )
+}
+
+function TradesPressureBar({
+  copy,
+  currency,
+  lang,
+  rate,
+  trades,
+}: {
+  copy: MarketCopy
+  currency: ReturnType<typeof useCurrency>
+  lang: ReturnType<typeof useUiLanguage>
+  rate: ReturnType<typeof useUsdRate>
+  trades: PoolTradesData
+}) {
+  const palette = usePalette()
+  const heavy = isHeavySellPressure(trades)
+  const infoText =
+    trades.volumeBased && trades.buyVolumeUsd !== null && trades.sellVolumeUsd !== null
+      ? copy.check.tradesVolumeInfo(
+          trades.tradeCount,
+          formatCardCompact(trades.buyVolumeUsd, currency, rate, lang),
+          formatCardCompact(trades.sellVolumeUsd, currency, rate, lang),
+        )
+      : copy.check.tradesCountInfo(trades.tradeCount, trades.buys, trades.sells)
+
+  return (
+    <Well style={styles.tradesWell}>
+      <View style={styles.summaryHead}>
+        <Txt numberOfLines={1} style={styles.flex} tone="secondary" variant="caption" weight={700}>
+          {copy.check.recentTrades}
+        </Txt>
+        {heavy ? (
+          <View style={[styles.aiPill, { backgroundColor: palette.mood.caution.tint }]}>
+            <Txt color={palette.mood.caution.text} numberOfLines={1} variant="caption" weight={700}>
+              {copy.check.heavySelling}
+            </Txt>
+          </View>
+        ) : null}
+        <InfoButton body={infoText} size={16} title={copy.check.recentTrades} />
+      </View>
+      <View style={[styles.tradesTrack, { backgroundColor: palette.surface }]}>
+        {trades.buySharePercent > 0 ? (
+          <View
+            style={[
+              styles.tradesFill,
+              { backgroundColor: palette.market.calm.fill, flex: trades.buySharePercent },
+            ]}
+          />
+        ) : null}
+        {trades.sellSharePercent > 0 ? (
+          <View
+            style={[
+              styles.tradesFill,
+              { backgroundColor: palette.market.rainy.fill, flex: trades.sellSharePercent },
+            ]}
+          />
+        ) : null}
+      </View>
+      <View style={styles.tradesLabels}>
+        <View style={styles.row}>
+          <Icon color={palette.market.calm.text} name="trend-up" size={13} />
+          <Txt color={palette.market.calm.text} tabular variant="caption" weight={600}>
+            {copy.check.buyShare(trades.buySharePercent)}
+          </Txt>
+        </View>
+        <View style={styles.row}>
+          <Icon color={palette.market.rainy.text} name="trend-down" size={13} />
+          <Txt color={palette.market.rainy.text} tabular variant="caption" weight={600}>
+            {copy.check.sellShare(trades.sellSharePercent)}
+          </Txt>
+        </View>
+      </View>
+    </Well>
   )
 }
 
@@ -240,8 +492,6 @@ function SignalRow({ signal }: { signal: RiskSignal }) {
         name={signal.missing ? 'question' : LEVEL_ICON[signal.level]}
         size={18}
       />
-      {/* The label keeps the row's width: the value and the level stack on the right, so a word never
-          breaks in the middle on a narrow card; a label too long for two lines ends with "…". */}
       <Txt ellipsizeMode="tail" numberOfLines={2} style={styles.flex} tone="secondary" variant="subhead">
         {signal.label}
       </Txt>
@@ -260,7 +510,12 @@ function SignalRow({ signal }: { signal: RiskSignal }) {
 }
 
 const styles = StyleSheet.create({
-  // Equal columns, the figure at the foot: a label on two lines never lifts its figure off the line of the others.
+  actions: { flexDirection: 'row', gap: space[2] },
+  aiPill: {
+    borderRadius: radius.pill,
+    paddingHorizontal: space[2],
+    paddingVertical: 2,
+  },
   figure: { flex: 1, gap: 2, justifyContent: 'space-between' },
   figures: { flexDirection: 'row', gap: space[3] },
   flex: { flex: 1 },
@@ -268,7 +523,7 @@ const styles = StyleSheet.create({
   footer: { gap: space[1], paddingTop: space[1] },
   gap: { gap: space[3] },
   header: { alignItems: 'center', flexDirection: 'row', gap: space[3] },
-  link: { textDecorationLine: 'underline' },
+  infoTap: { alignItems: 'center', height: 22, justifyContent: 'center', width: 22 },
   level: {
     alignItems: 'center',
     borderRadius: radius.pill,
@@ -276,9 +531,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: space[2],
     paddingVertical: 2,
   },
+  link: { textDecorationLine: 'underline' },
   price: { alignItems: 'flex-end', gap: 2 },
   reading: { alignItems: 'flex-end', gap: 2, maxWidth: '45%' },
   row: { alignItems: 'center', flexDirection: 'row', gap: space[1] },
+  sheetButtons: { flexDirection: 'row', gap: space[2] },
+  sheetTitleRow: { alignItems: 'center', flexDirection: 'row', gap: space[2] },
   shrink: { flexShrink: 1 },
   signal: { alignItems: 'center', flexDirection: 'row', gap: space[2], minHeight: 36 },
   signals: { gap: space[1] },
@@ -290,5 +548,17 @@ const styles = StyleSheet.create({
     paddingHorizontal: space[3],
     paddingVertical: space[2] + 2,
   },
+  summaryHead: { alignItems: 'center', flexDirection: 'row', gap: space[1] + 2 },
+  summaryWell: { gap: space[1] + 2, paddingHorizontal: space[3], paddingVertical: space[2] + 2 },
   title: { flex: 1, gap: 2 },
+  tradesFill: { borderRadius: radius.pill, height: 7 },
+  tradesLabels: { alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' },
+  tradesTrack: {
+    borderRadius: radius.pill,
+    flexDirection: 'row',
+    gap: 2,
+    height: 7,
+    overflow: 'hidden',
+  },
+  tradesWell: { gap: space[1] + 2, paddingHorizontal: space[3], paddingVertical: space[2] },
 })

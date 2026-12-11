@@ -7,7 +7,7 @@ import { pendingPayments, sendDrafts } from '@/features/pay/data-access/pending-
 import { PAY_COPY } from '@/features/pay/pay-copy'
 import { PayUiFiatLine, PayUiLine } from '@/features/pay/ui/pay-ui-parts'
 import { PayUiVerifiedRequest } from '@/features/pay/ui/pay-ui-verified-request'
-import { mintOf } from '@/features/pay/util/pay-assets'
+import { currencyOfMint, mintOf } from '@/features/pay/util/pay-assets'
 import {
   fromBaseUnits,
   newReference,
@@ -31,6 +31,18 @@ import { textStyle, Txt } from '@/ui/text'
 
 const DECIMALS: Record<PayCurrency, number> = { SKR: 6, SOL: 9, USDC: 6 }
 
+function startingCurrency(
+  payCluster: PayCluster,
+  currencies: readonly PayCurrency[],
+  preferredMint?: string | null,
+): PayCurrency {
+  if (!preferredMint) return 'USDC'
+  const matched =
+    preferredMint === 'So11111111111111111111111111111111111111112'
+      ? 'SOL'
+      : currencyOfMint(payCluster, preferredMint)
+  return matched && currencies.includes(matched) ? matched : 'USDC'
+}
 /** USDC first (UX_FLOWS F-08 step 2); SKR only with real money (H-07). */
 function currenciesOn(cluster: PayCluster): PayCurrency[] {
   return (['USDC', 'SOL', 'SKR'] as const).filter((currency) => mintOf(cluster, currency) !== undefined)
@@ -44,6 +56,7 @@ export function PayUiSendSheet({
   peerHandle,
   peerInboxId,
   peerName,
+  preferredMint,
   sharedAddress,
 }: {
   /** Sends the ask for a wallet address into the chat. */
@@ -57,6 +70,8 @@ export function PayUiSendSheet({
   /** The name the person chose for friends, when they have one besides the @name (T-216). */
   peerName?: string
   peerInboxId: string
+  /** Optional mint from a Living Card's "Send" action to preselect SOL, USDC or SKR. */
+  preferredMint?: string | null
   /** The newest address the other person shared in this chat. */
   sharedAddress: string | null
 }) {
@@ -67,7 +82,9 @@ export function PayUiSendSheet({
   const payCluster: PayCluster = cluster.id === 'solana:mainnet' ? 'mainnet-beta' : 'devnet'
   const currencies = currenciesOn(payCluster)
   const name = `@${peerHandle}`
-  const [currency, setCurrency] = useState<PayCurrency>('USDC')
+  const [currency, setCurrency] = useState<PayCurrency>(() =>
+    startingCurrency(payCluster, currencies, preferredMint),
+  )
   const [amountText, setAmountText] = useState('')
   const [tried, setTried] = useState(false)
   const [asking, setAsking] = useState(false)

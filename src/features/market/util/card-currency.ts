@@ -1,0 +1,75 @@
+import type { Attribution } from '@/features/market/data-access/market-edge'
+import type { UsdRate } from '@/features/market/data-access/use-usd-rate'
+import { noData } from '@/features/market/util/format'
+import { formatCompact, formatPrice } from '@/features/market/util/format-price'
+import { approxFiat, FIAT_SYMBOL, type FiatCurrency } from '@/i18n/currency'
+import { numberMarks } from '@/i18n/format'
+import type { UiLanguage } from '@/i18n/languages'
+
+// Currency-aware price and compact pool/volume formatting for Living Cards and composer hints
+// (DECISIONS G-12, C-139, T-221; CLAIMS §6). In USD, exact provider dollar figures are shown
+// without `≈`. In any other currency picked in Menu, estimates carry `≈`, merge CoinGecko's
+// rate attribution, and use the older `asOf` timestamp.
+
+const NBSP = '\u00A0'
+
+function olderTime(a: string, b: string): string {
+  return Date.parse(a) <= Date.parse(b) ? a : b
+}
+
+function compactMoneyPattern(language: UiLanguage): string {
+  if (language === 'en') return '{s}{n}'
+  if (language === 'uk') return `{n}${NBSP}{s}`
+  return numberMarks(language).money
+}
+
+function placeCurrencySymbol(compactNumber: string, currency: FiatCurrency, language: UiLanguage): string {
+  const symbol = FIAT_SYMBOL[currency]
+  let pattern = compactMoneyPattern(language)
+  if (/\p{L}$/u.test(symbol)) pattern = pattern.replace('{s}{n}', `{s}${NBSP}{n}`)
+  if (/^\p{L}/u.test(symbol)) pattern = pattern.replace('{n}{s}', `{n}${NBSP}{s}`)
+  return pattern.replace('{s}', () => symbol).replace('{n}', () => compactNumber)
+}
+
+/** Formats a token's unit price in the person's chosen currency (`FIAT_SYMBOL[currency]`). */
+export function formatCardPrice(
+  priceUsd: number | null,
+  currency: FiatCurrency,
+  rate: UsdRate | null,
+  language: UiLanguage,
+): string {
+  if (priceUsd === null || !Number.isFinite(priceUsd) || priceUsd < 0) return noData(language)
+  if (currency === 'usd' || !rate) return formatPrice(priceUsd, language)
+  return approxFiat(priceUsd * rate.perUsd, currency, language)
+}
+
+/** Formats a large USD figure (pool liquidity, 24h volume, market cap) in the person's currency. */
+export function formatCardCompact(
+  usd: number | null,
+  currency: FiatCurrency,
+  rate: UsdRate | null,
+  language: UiLanguage,
+): string {
+  if (usd === null || !Number.isFinite(usd) || usd < 0) return noData(language)
+  if (currency === 'usd' || !rate) return formatCompact(usd, language, true)
+  const local = usd * rate.perUsd
+  if (Math.abs(local) < 1_000) return approxFiat(local, currency, language)
+  const compactNumber = formatCompact(local, language, false)
+  return `≈ ${placeCurrencySymbol(compactNumber, currency, language)}`
+}
+
+/** Merges the card's and the exchange rate's attributions and takes the older `asOf` timestamp. */
+export function cardMoneyMeta(
+  source: { asOf: string; attribution: Attribution[] },
+  currency: FiatCurrency,
+  rate: UsdRate | null,
+): { asOf: string; attribution: Attribution[] } {
+  if (currency === 'usd' || !rate) {
+    return { asOf: source.asOf, attribution: source.attribution }
+  }
+  const attribution = [...source.attribution, ...rate.attribution].filter(
+    (line, index, all) => all.findIndex((other) => other.url === line.url) === index,
+  )
+  const asOf = rate.asOf ? olderTime(source.asOf, rate.asOf) : source.asOf
+  return { asOf, attribution }
+}
