@@ -2,11 +2,7 @@ import { useEffect, useState } from 'react'
 import { Pressable, StyleSheet, View } from 'react-native'
 
 import { CHATS_COPY } from '@/features/chats/chats-copy'
-import {
-  CHECK_EXAMPLES,
-  type ParsedCheckCommand,
-  presetMatches,
-} from '@/features/chats/util/check-command'
+import { CHECK_EXAMPLES, type ParsedCheckCommand, presetMatches } from '@/features/chats/util/check-command'
 import { type MarketKind, useMarketSearch } from '@/features/market/data-access/market-screen'
 import { useUsdRate } from '@/features/market/data-access/use-usd-rate'
 import { MarketUiLogo } from '@/features/market/ui/market-ui-parts'
@@ -95,9 +91,10 @@ export function ChatUiCheckBar({
         mint: item.mint,
         name: item.name,
         priceUsd: item.price,
-        symbol: item.stock?.provider === 'xstocks' && !item.symbol.toLowerCase().endsWith('x')
-          ? `${item.stock.ticker}x`
-          : item.stock?.ticker ?? item.symbol,
+        symbol:
+          item.stock?.provider === 'xstocks' && !item.symbol.toLowerCase().endsWith('x')
+            ? `${item.stock.ticker}x`
+            : (item.stock?.ticker ?? item.symbol),
       })
       if (candidates.length >= 3) break
     }
@@ -118,7 +115,13 @@ export function ChatUiCheckBar({
   const shown = candidates.slice(0, 3)
 
   return (
-    <View style={[styles.wrap, panelStyle(palette, 2), { backgroundColor: palette.raised, borderColor: palette.borderStrong }]}>
+    <View
+      style={[
+        styles.wrap,
+        panelStyle(palette, 2),
+        { backgroundColor: palette.raised, borderColor: palette.borderStrong },
+      ]}
+    >
       <View style={styles.header}>
         <LunkoMark size={16} />
         <Txt numberOfLines={1} style={styles.flex} variant="caption" weight={700}>
@@ -163,8 +166,7 @@ export function ChatUiCheckBar({
         <View style={styles.list}>
           {shown.map((item, index) => {
             const primary = index === 0
-            const priceLine =
-              item.priceUsd !== null ? `${formatCardPrice(item.priceUsd, currency, rate, lang)} · ` : ''
+            const priceLine = item.priceUsd !== null ? `${formatCardPrice(item.priceUsd, currency, rate, lang)} · ` : ''
             const kindLabel = item.kind === 'stock' ? copy.check.tokenizedStock : 'Solana'
             return (
               <Pressable
@@ -196,16 +198,10 @@ export function ChatUiCheckBar({
                 <View
                   style={[
                     styles.actionPill,
-                    primary
-                      ? { backgroundColor: palette.send }
-                      : { backgroundColor: palette.sunken },
+                    primary ? { backgroundColor: palette.send } : { backgroundColor: palette.sunken },
                   ]}
                 >
-                  <Txt
-                    color={primary ? palette.onSend : palette.text2}
-                    variant="caption"
-                    weight={700}
-                  >
+                  <Txt color={primary ? palette.onSend : palette.text2} variant="caption" weight={700}>
                     {copy.check.sendCard}
                   </Txt>
                   {primary ? <Icon color={palette.onSend} name="arrow-up-right" size={12} /> : null}

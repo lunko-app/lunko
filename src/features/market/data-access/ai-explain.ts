@@ -102,7 +102,7 @@ export async function resolveCardExplanation(
   const valid = validateClientExplanation(answered.explanation)
   if (!valid) return fallback()
   return {
-    ai: answered.source === 'ai' ? answered.ai ?? { by: 'lunko', role: 'wrote' } : null,
+    ai: answered.source === 'ai' ? (answered.ai ?? { by: 'lunko', role: 'wrote' }) : null,
     source: answered.source,
     text: valid,
   }

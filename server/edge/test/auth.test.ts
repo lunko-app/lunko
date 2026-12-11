@@ -280,13 +280,23 @@ describe('Lunko Edge · production configuration', () => {
   })
 
   it('requires a mainnet RPC of its own, and keeps the public one for development', () => {
-    const ready = { ...base, AUTH_CHALLENGE_SECRET: Buffer.alloc(32).toString('base64url'), NAMES_DATABASE_URL: 'postgres://h/db' }
+    const ready = {
+      ...base,
+      AUTH_CHALLENGE_SECRET: Buffer.alloc(32).toString('base64url'),
+      NAMES_DATABASE_URL: 'postgres://h/db',
+    }
     assert.equal(loadConfig(ready).rpc.mainnet, 'https://rpc.example/')
     for (const missing of [undefined, '', '  ']) {
-      assert.throws(() => loadConfig({ ...ready, RPC_MAINNET_URL: missing }), /RPC_MAINNET_URL is required in production/)
+      assert.throws(
+        () => loadConfig({ ...ready, RPC_MAINNET_URL: missing }),
+        /RPC_MAINNET_URL is required in production/,
+      )
     }
     assert.throws(() => loadConfig({ ...ready, RPC_MAINNET_URL: 'not a url' }), /RPC_MAINNET_URL must be a URL/)
-    assert.throws(() => loadConfig({ ...ready, RPC_MAINNET_URL: 'http://rpc.example/' }), /RPC_MAINNET_URL must use https/)
+    assert.throws(
+      () => loadConfig({ ...ready, RPC_MAINNET_URL: 'http://rpc.example/' }),
+      /RPC_MAINNET_URL must use https/,
+    )
     assert.equal(loadConfig({}).rpc.mainnet, 'https://api.mainnet-beta.solana.com')
   })
 
@@ -311,7 +321,12 @@ describe('Lunko Edge · production configuration', () => {
     assert.equal(loadConfig({}).reservations.skrHoldUntil, null)
     assert.equal(loadConfig({ SKR_HOLD_UNTIL: ' ' }).reservations.skrHoldUntil, null)
     const end = Date.parse('2027-01-31T00:00:00Z')
-    for (const value of ['2027-01-31T00:00:00Z', '2027-01-31T00:00Z', '2027-01-31T02:00:00+02:00', '2027-01-30T19:00:00.000-05:00']) {
+    for (const value of [
+      '2027-01-31T00:00:00Z',
+      '2027-01-31T00:00Z',
+      '2027-01-31T02:00:00+02:00',
+      '2027-01-30T19:00:00.000-05:00',
+    ]) {
       assert.equal(loadConfig({ SKR_HOLD_UNTIL: value }).reservations.skrHoldUntil, end, value)
     }
     const refusal = 'SKR_HOLD_UNTIL must be an ISO time with its zone, such as 2027-01-31T00:00:00Z'
@@ -329,7 +344,11 @@ describe('Lunko Edge · production configuration', () => {
       '31.01.2027',
       'tomorrow',
     ]) {
-      assert.throws(() => loadConfig({ SKR_HOLD_UNTIL: value }), (error: Error) => error.message === refusal, value)
+      assert.throws(
+        () => loadConfig({ SKR_HOLD_UNTIL: value }),
+        (error: Error) => error.message === refusal,
+        value,
+      )
     }
   })
 })

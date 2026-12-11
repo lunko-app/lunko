@@ -265,8 +265,10 @@ export const es: Catalog = {
       sendToFriendBody:
         'Abre un chat con un amigo para enviar dinero. Tu billetera firma cada transferencia; Lunko nunca guarda tus claves.',
       sendToFriendTitle: 'Enviar a un amigo',
-      tradesCountInfo: (count, buys, sells) => `Transacciones del pool en 24 h (${count}): ${buys} compras frente a ${sells} ventas.`,
-      tradesVolumeInfo: (count, buys, sells) => `Últimas ${count} operaciones del pool: ${buys} comprados frente a ${sells} vendidos.`,
+      tradesCountInfo: (count, buys, sells) =>
+        `Transacciones del pool en 24 h (${count}): ${buys} compras frente a ${sells} ventas.`,
+      tradesVolumeInfo: (count, buys, sells) =>
+        `Últimas ${count} operaciones del pool: ${buys} comprados frente a ${sells} vendidos.`,
       writtenByAi: 'Escrito por IA',
     },
   },

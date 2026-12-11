@@ -86,17 +86,19 @@ describe('Lunko Edge · AI gateway (POST /ai/explain)', () => {
   it('calls Anthropic with ephemeral prompt caching, returns ai mark metadata, caches, and logs zero text', async () => {
     const modelSentence =
       'Minting and freezing are renounced, pools hold $1.28M against SOL, USDC and USDT, and the top 10 ordinary holders hold 18.4%. Recent trades lean 58% toward buys — risk signals, not a verdict.'
-    const edge = await withEdge({ ANTHROPIC_API_KEY: FAKE_ANTHROPIC_KEY }, () =>
-      new Response(
-        JSON.stringify({
-          id: 'msg_01',
-          type: 'message',
-          model: 'claude-haiku-4-5',
-          content: [{ type: 'text', text: modelSentence }],
-          usage: { input_tokens: 280, cache_read_input_tokens: 210, output_tokens: 46 },
-        }),
-        { status: 200, headers: { 'content-type': 'application/json' } },
-      ),
+    const edge = await withEdge(
+      { ANTHROPIC_API_KEY: FAKE_ANTHROPIC_KEY },
+      () =>
+        new Response(
+          JSON.stringify({
+            id: 'msg_01',
+            type: 'message',
+            model: 'claude-haiku-4-5',
+            content: [{ type: 'text', text: modelSentence }],
+            usage: { input_tokens: 280, cache_read_input_tokens: 210, output_tokens: 46 },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        ),
     )
 
     try {
@@ -135,7 +137,10 @@ describe('Lunko Edge · AI gateway (POST /ai/explain)', () => {
       assert.ok(aiLog.includes('in=280'))
       assert.ok(aiLog.includes('out=46'))
       for (const forbiddenInLogs of [FAKE_ANTHROPIC_KEY, SKR, 'Seeker', 'renounced', modelSentence.slice(0, 20)]) {
-        assert.ok(edge.logs.every((line) => !line.includes(forbiddenInLogs)), `log leaked: ${forbiddenInLogs}`)
+        assert.ok(
+          edge.logs.every((line) => !line.includes(forbiddenInLogs)),
+          `log leaked: ${forbiddenInLogs}`,
+        )
       }
     } finally {
       edge.close()
@@ -148,9 +153,7 @@ describe('Lunko Edge · AI gateway (POST /ai/explain)', () => {
       /zero data retention|ZDR|ANTHROPIC_MODEL/i,
     )
 
-    const edge = await withEdge({ ANTHROPIC_API_KEY: FAKE_ANTHROPIC_KEY }, () =>
-      new Response('{}', { status: 500 }),
-    )
+    const edge = await withEdge({ ANTHROPIC_API_KEY: FAKE_ANTHROPIC_KEY }, () => new Response('{}', { status: 500 }))
     try {
       const privateClass = await postExplain(edge.base, {
         ...PUBLIC_CARD_PAYLOAD,
@@ -203,8 +206,9 @@ describe('Lunko Edge · AI gateway (POST /ai/explain)', () => {
     }
 
     // 2. Rate-limited (429) or network error
-    const limited = await withEdge({ ANTHROPIC_API_KEY: FAKE_ANTHROPIC_KEY }, () =>
-      new Response(JSON.stringify({ error: { type: 'rate_limit_error' } }), { status: 429 }),
+    const limited = await withEdge(
+      { ANTHROPIC_API_KEY: FAKE_ANTHROPIC_KEY },
+      () => new Response(JSON.stringify({ error: { type: 'rate_limit_error' } }), { status: 429 }),
     )
     try {
       const res = await postExplain(limited.base, PUBLIC_CARD_PAYLOAD)
@@ -225,14 +229,16 @@ describe('Lunko Edge · AI gateway (POST /ai/explain)', () => {
       'Strong sell signal — sell your tokens immediately!',
     ]
     for (const bad of badOutputs) {
-      const edge = await withEdge({ ANTHROPIC_API_KEY: FAKE_ANTHROPIC_KEY }, () =>
-        new Response(
-          JSON.stringify({
-            content: [{ type: 'text', text: bad }],
-            usage: { input_tokens: 100, output_tokens: 30 },
-          }),
-          { status: 200, headers: { 'content-type': 'application/json' } },
-        ),
+      const edge = await withEdge(
+        { ANTHROPIC_API_KEY: FAKE_ANTHROPIC_KEY },
+        () =>
+          new Response(
+            JSON.stringify({
+              content: [{ type: 'text', text: bad }],
+              usage: { input_tokens: 100, output_tokens: 30 },
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } },
+          ),
       )
       try {
         const answer = await json(

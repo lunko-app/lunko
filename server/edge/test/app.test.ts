@@ -146,19 +146,25 @@ describe('Lunko Edge', () => {
   it('answers 400 to a path no URL parser can read, and keeps serving', async () => {
     for (const path of ['//', '//:', '//[']) {
       const answer = await new Promise<{ status: number; body: string }>((resolve, reject) => {
-        const request = httpRequest({ host: '127.0.0.1', port: new URL(edge.base).port, path, method: 'GET' }, (response) => {
-          let body = ''
-          response.setEncoding('utf8')
-          response.on('data', (chunk: string) => (body += chunk))
-          response.on('end', () => resolve({ status: response.statusCode ?? 0, body }))
-        })
+        const request = httpRequest(
+          { host: '127.0.0.1', port: new URL(edge.base).port, path, method: 'GET' },
+          (response) => {
+            let body = ''
+            response.setEncoding('utf8')
+            response.on('data', (chunk: string) => (body += chunk))
+            response.on('end', () => resolve({ status: response.statusCode ?? 0, body }))
+          },
+        )
         request.on('error', reject)
         request.end()
       })
       assert.equal(answer.status, 400, path)
       assert.equal(JSON.parse(answer.body).error, 'invalid_path', path)
     }
-    assert.ok(edge.logs.some((line) => /^GET unmatched 400 \d+ms$/.test(line)), 'logged without the path')
+    assert.ok(
+      edge.logs.some((line) => /^GET unmatched 400 \d+ms$/.test(line)),
+      'logged without the path',
+    )
     assert.equal((await fetch(`${edge.base}/health`)).status, 200, 'Edge is still up')
   })
 })

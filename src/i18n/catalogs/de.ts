@@ -273,7 +273,8 @@ export const de: Catalog = {
       sendToFriendBody:
         'Öffne einen Chat mit einem Freund, um Geld zu senden. Deine Wallet signiert jede Überweisung — Lunko hält niemals deine Schlüssel.',
       sendToFriendTitle: 'An einen Freund senden',
-      tradesCountInfo: (count, buys, sells) => `Pool-Transaktionen in 24 Std. (${count}): ${buys} Käufe vs. ${sells} Verkäufe.`,
+      tradesCountInfo: (count, buys, sells) =>
+        `Pool-Transaktionen in 24 Std. (${count}): ${buys} Käufe vs. ${sells} Verkäufe.`,
       tradesVolumeInfo: (count, buys, sells) => `Letzte ${count} Pool-Trades: ${buys} gekauft vs. ${sells} verkauft.`,
       writtenByAi: 'Von KI verfasst',
     },

@@ -444,18 +444,12 @@ function TradesPressureBar({
       <View style={[styles.tradesTrack, { backgroundColor: palette.surface }]}>
         {trades.buySharePercent > 0 ? (
           <View
-            style={[
-              styles.tradesFill,
-              { backgroundColor: palette.market.calm.fill, flex: trades.buySharePercent },
-            ]}
+            style={[styles.tradesFill, { backgroundColor: palette.market.calm.fill, flex: trades.buySharePercent }]}
           />
         ) : null}
         {trades.sellSharePercent > 0 ? (
           <View
-            style={[
-              styles.tradesFill,
-              { backgroundColor: palette.market.rainy.fill, flex: trades.sellSharePercent },
-            ]}
+            style={[styles.tradesFill, { backgroundColor: palette.market.rainy.fill, flex: trades.sellSharePercent }]}
           />
         ) : null}
       </View>

@@ -27,7 +27,10 @@ function reason(error) {
 }
 
 async function getJson(url) {
-  const response = await fetch(url, { headers: { 'cache-control': 'no-cache' }, signal: AbortSignal.timeout(TIMEOUT_MS) })
+  const response = await fetch(url, {
+    headers: { 'cache-control': 'no-cache' },
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+  })
   const body = await response.json().catch(() => null)
   return { body, status: response.status }
 }
@@ -74,7 +77,8 @@ function messaging(base) {
       if (status !== 200) return reject(new Error(`HTTP ${status}`))
       if (String(grpcStatus) !== '0') return reject(new Error(`gRPC status ${grpcStatus ?? 'missing'}`))
       // Flag 0, a 4-byte length, then HealthCheckResponse { status: SERVING } = field 1, value 1.
-      const serving = body.length === 7 && body[0] === 0 && body.readUInt32BE(1) === 2 && body[5] === 0x08 && body[6] === 0x01
+      const serving =
+        body.length === 7 && body[0] === 0 && body.readUInt32BE(1) === 2 && body[5] === 0x08 && body[6] === 0x01
       return serving ? resolve('serving') : reject(new Error('not serving'))
     })
     stream.end(Buffer.alloc(5))
@@ -85,7 +89,8 @@ async function mia(url) {
   const { body, status } = await getJson(url)
   if (status === 503) throw new Error('her message stream is closed')
   if (status !== 200 || body?.status !== 'ok') throw new Error(`HTTP ${status}`)
-  if (body.funds === 'low') throw new Error('her wallet needs a top-up: SOL for refund fees, and a little USDC to open her account')
+  if (body.funds === 'low')
+    throw new Error('her wallet needs a top-up: SOL for refund fees, and a little USDC to open her account')
   return `real money ${body.realMoney}${body.funds ? `, funds ${body.funds}` : ''}`
 }
 
@@ -114,6 +119,9 @@ const lines = results.map((result) => `${result.ok ? '✓' : '✗'} ${result.nam
 console.log(lines.join('\n'))
 if (process.env.GITHUB_STEP_SUMMARY) {
   const at = new Date().toISOString().slice(0, 16).replace('T', ' ')
-  appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### Uptime, ${at} UTC\n\n${lines.map((line) => `- ${line}`).join('\n')}\n`)
+  appendFileSync(
+    process.env.GITHUB_STEP_SUMMARY,
+    `### Uptime, ${at} UTC\n\n${lines.map((line) => `- ${line}`).join('\n')}\n`,
+  )
 }
 process.exitCode = results.every((result) => result.ok) ? 0 : 1

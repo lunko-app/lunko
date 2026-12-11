@@ -97,8 +97,13 @@ describe('Postgres stores', { skip }, () => {
   }
 
   /** A phone scans the transfer code of `mine`. */
-  const scan = (mine: Pick<Reservation, 'handle' | 'subject'>, codeHash: string, device: string, deviceTag = 'a1b2c3d4', on = store) =>
-    on.scan({ codeHash, subject: mine.subject, handle: mine.handle, device, deviceTag })
+  const scan = (
+    mine: Pick<Reservation, 'handle' | 'subject'>,
+    codeHash: string,
+    device: string,
+    deviceTag = 'a1b2c3d4',
+    on = store,
+  ) => on.scan({ codeHash, subject: mine.subject, handle: mine.handle, device, deviceTag })
 
   /** Chats the bot holds, straight from the table. */
   const chats = async (chatId: number) =>
@@ -106,7 +111,12 @@ describe('Postgres stores', { skip }, () => {
   const chatId = () => 100_000 + Math.floor(Math.random() * 1e12)
 
   /** A reservation row written straight to the table as Edge's role, past the store's own checks. */
-  async function rawReservation(row: { color?: string; keyKind?: string; passkeyId?: string | null; passkeyKey?: Buffer | null }) {
+  async function rawReservation(row: {
+    color?: string
+    keyKind?: string
+    passkeyId?: string | null
+    passkeyKey?: Buffer | null
+  }) {
     const name = handle()
     const owner = subject(row.keyKind === 'passkey' ? 'p1' : 'n1')
     await raw.begin(async (tx) => {
@@ -186,7 +196,11 @@ describe('Postgres stores', { skip }, () => {
     const id = randomBytes(16).toString('base64url')
     const publicKey = new Uint8Array(randomBytes(77))
     const mine = await created(
-      reservation(handle(), { subject: passkeySubject(id), keyKind: 'passkey', passkey: { id, publicKey, counter: 0 } }),
+      reservation(handle(), {
+        subject: passkeySubject(id),
+        keyKind: 'passkey',
+        passkey: { id, publicKey, counter: 0 },
+      }),
     )
     assert.equal(mine.keyKind, 'passkey')
     const stored = await store.passkey(id)
@@ -251,7 +265,9 @@ describe('Postgres stores', { skip }, () => {
         { hash: hash(), limit: max },
       ]
       const results = await Promise.all(
-        Array.from({ length: 16 }, (_, index) => (stores[index % 4] as ReservationStore).admit([{ hash: hash(), limit: 1 }, ...shared], day)),
+        Array.from({ length: 16 }, (_, index) =>
+          (stores[index % 4] as ReservationStore).admit([{ hash: hash(), limit: 1 }, ...shared], day),
+        ),
       )
       assert.equal(results.filter((result) => result === null).length, 5)
       assert.equal(results.filter((result) => result === 1).length, 11)
@@ -315,7 +331,9 @@ describe('Postgres stores', { skip }, () => {
     assert.equal(watched?.handle, null)
     assert.equal(await store.code(spare.codeHash), null, 'the other codes of the name are gone')
     // The name is in the app now: the old Name Key can neither move nor free it.
-    assert.deepEqual(await store.transfer({ subject: mine.subject, device: subject('k1') }), { status: 'no_reservation' })
+    assert.deepEqual(await store.transfer({ subject: mine.subject, device: subject('k1') }), {
+      status: 'no_reservation',
+    })
     assert.equal(await store.delete(mine.subject), false)
     assert.equal(await names.ownerOf(name), device)
   })
@@ -335,15 +353,21 @@ describe('Postgres stores', { skip }, () => {
     const qr = await code('transfer', mine)
     const device = subject('k1')
     assert.equal((await scan(mine, qr.codeHash, device)).status, 'waiting')
-    assert.deepEqual(await store.confirm({ subject: mine.subject, handle: mine.handle, watch: qr.watch, accept: false }), {
-      status: 'declined',
-      deviceTag: 'a1b2c3d4',
-    })
+    assert.deepEqual(
+      await store.confirm({ subject: mine.subject, handle: mine.handle, watch: qr.watch, accept: false }),
+      {
+        status: 'declined',
+        deviceTag: 'a1b2c3d4',
+      },
+    )
     assert.ok((await store.watch(qr.watch))?.declinedAt)
     assert.equal(await names.ownerOf(mine.handle), mine.subject)
-    assert.deepEqual(await store.confirm({ subject: mine.subject, handle: mine.handle, watch: qr.watch, accept: true }), {
-      status: 'code_used',
-    })
+    assert.deepEqual(
+      await store.confirm({ subject: mine.subject, handle: mine.handle, watch: qr.watch, accept: true }),
+      {
+        status: 'code_used',
+      },
+    )
     assert.deepEqual(await scan(mine, qr.codeHash, subject('k1')), { status: 'code_used' })
   })
 
@@ -354,9 +378,12 @@ describe('Postgres stores', { skip }, () => {
     assert.deepEqual(await store.transfer({ subject: mine.subject, device }), { status: 'key_has_name' })
     const qr = await code('transfer', mine)
     assert.equal((await scan(mine, qr.codeHash, device)).status, 'waiting')
-    assert.deepEqual(await store.confirm({ subject: mine.subject, handle: mine.handle, watch: qr.watch, accept: true }), {
-      status: 'key_has_name',
-    })
+    assert.deepEqual(
+      await store.confirm({ subject: mine.subject, handle: mine.handle, watch: qr.watch, accept: true }),
+      {
+        status: 'key_has_name',
+      },
+    )
     const left = await store.code(qr.codeHash)
     assert.equal(left?.usedAt, null)
     assert.equal(left?.handle, mine.handle)
@@ -384,13 +411,19 @@ describe('Postgres stores', { skip }, () => {
       const scanned = await scan(mine, qr.codeHash, subject('k1'), 'a1b2c3d4', timed)
       assert.deepEqual(scanned, { status: 'waiting', expiresAt: clock + 120_000 })
       clock += 119_000
-      assert.equal((await timed.confirm({ subject: mine.subject, handle: mine.handle, watch: qr.watch, accept: false })).status, 'declined')
+      assert.equal(
+        (await timed.confirm({ subject: mine.subject, handle: mine.handle, watch: qr.watch, accept: false })).status,
+        'declined',
+      )
       const late = await code('transfer', mine, 600_000)
       assert.equal((await scan(mine, late.codeHash, subject('k1'), 'a1b2c3d4', timed)).status, 'waiting')
       clock += 121_000
-      assert.deepEqual(await timed.confirm({ subject: mine.subject, handle: mine.handle, watch: late.watch, accept: true }), {
-        status: 'code_expired',
-      })
+      assert.deepEqual(
+        await timed.confirm({ subject: mine.subject, handle: mine.handle, watch: late.watch, accept: true }),
+        {
+          status: 'code_expired',
+        },
+      )
       assert.equal(await names.ownerOf(mine.handle), mine.subject)
     } finally {
       await timed.close?.()
@@ -442,7 +475,11 @@ describe('Postgres stores', { skip }, () => {
     assert.equal(verified.status, 'verified')
     assert.ok((await store.bySubject(first.subject))?.seekerVerifiedAt)
     assert.deepEqual(
-      await store.verifySeeker({ subject: first.subject, tokenHashes: [randomBytes(32).toString('hex')], codeHash: null }),
+      await store.verifySeeker({
+        subject: first.subject,
+        tokenHashes: [randomBytes(32).toString('hex')],
+        codeHash: null,
+      }),
       verified,
       'a reservation that holds a token keeps it, and spends no other',
     )
@@ -451,7 +488,9 @@ describe('Postgres stores', { skip }, () => {
     })
     // The first reservation moves to the app: its token stays spent.
     assert.equal((await store.transfer({ subject: first.subject, device: subject('k1') })).status, 'transferred')
-    const kept = await raw<{ key_subject: string | null }[]>`select key_subject from edge.genesis_tokens where token_hash = ${token}`
+    const kept = await raw<
+      { key_subject: string | null }[]
+    >`select key_subject from edge.genesis_tokens where token_hash = ${token}`
     assert.deepEqual([...kept], [{ key_subject: null }], 'kept as a hash, tied to nobody')
     assert.deepEqual(await store.verifySeeker({ subject: second.subject, tokenHashes: [token], codeHash: null }), {
       status: 'token_in_use',
@@ -460,21 +499,33 @@ describe('Postgres stores', { skip }, () => {
     const third = await created(reservation(handle()))
     const fourth = await created(reservation(handle()))
     const deleted = randomBytes(32).toString('hex')
-    assert.equal((await store.verifySeeker({ subject: third.subject, tokenHashes: [deleted], codeHash: null })).status, 'verified')
+    assert.equal(
+      (await store.verifySeeker({ subject: third.subject, tokenHashes: [deleted], codeHash: null })).status,
+      'verified',
+    )
     assert.equal(await store.delete(third.subject), true)
-    const left = await raw<{ key_subject: string | null }[]>`select key_subject from edge.genesis_tokens where token_hash = ${deleted}`
+    const left = await raw<
+      { key_subject: string | null }[]
+    >`select key_subject from edge.genesis_tokens where token_hash = ${deleted}`
     assert.deepEqual([...left], [{ key_subject: null }], 'kept after a delete too')
     assert.deepEqual(await store.verifySeeker({ subject: fourth.subject, tokenHashes: [deleted], codeHash: null }), {
       status: 'token_in_use',
     })
     const qr = await code('seeker', second)
     const other = randomBytes(32).toString('hex')
-    const withCode = await store.verifySeeker({ subject: second.subject, tokenHashes: [token, other], codeHash: qr.codeHash })
+    const withCode = await store.verifySeeker({
+      subject: second.subject,
+      tokenHashes: [token, other],
+      codeHash: qr.codeHash,
+    })
     assert.equal(withCode.status, 'verified')
     assert.ok((await store.code(qr.codeHash))?.usedAt)
-    assert.deepEqual(await store.verifySeeker({ subject: second.subject, tokenHashes: [other], codeHash: qr.codeHash }), {
-      status: 'code_used',
-    })
+    assert.deepEqual(
+      await store.verifySeeker({ subject: second.subject, tokenHashes: [other], codeHash: qr.codeHash }),
+      {
+        status: 'code_used',
+      },
+    )
     assert.deepEqual(await store.verifySeeker({ subject: subject('n1'), tokenHashes: [other], codeHash: null }), {
       status: 'no_reservation',
     })
@@ -486,7 +537,10 @@ describe('Postgres stores', { skip }, () => {
     const qr = await code('transfer', mine)
     const link = await code('telegram', mine, 30 * 60_000)
     const chat = chatId()
-    assert.equal(await store.telegramStart({ codeHash: link.codeHash, chatId: chat, consent: 'one-wave-message-v1' }), 'connected')
+    assert.equal(
+      await store.telegramStart({ codeHash: link.codeHash, chatId: chat, consent: 'one-wave-message-v1' }),
+      'connected',
+    )
     assert.equal(await chats(chat), 1)
     assert.equal(await store.delete(mine.subject), true)
     assert.equal(await names.state(name), 'free')
@@ -554,7 +608,9 @@ describe('Postgres stores', { skip }, () => {
     assert.deepEqual({ ...row }, { locale: 'uk', consent: 'one-wave-message-v1' })
 
     const due = async (openWave: number) =>
-      (await store.telegramDue({ openWave, limit: 1_000_000, staleMs: 600_000 })).due.filter((wait) => wait.subject === mine.subject)
+      (await store.telegramDue({ openWave, limit: 1_000_000, staleMs: 600_000 })).due.filter(
+        (wait) => wait.subject === mine.subject,
+      )
     assert.deepEqual(await due(2), [], 'not before its wave opens')
     assert.deepEqual(await due(3), [{ subject: mine.subject, chatId: chat, locale: 'uk' }])
     assert.deepEqual(await due(3), [], 'claimed: no second run sends it again')
@@ -574,7 +630,10 @@ describe('Postgres stores', { skip }, () => {
     assert.equal((await store.byCard(host.card))?.invites, 0, 'wave 3 by its invites today')
     const link = await code('telegram', host, 30 * 60_000)
     const chat = chatId()
-    assert.equal(await store.telegramStart({ codeHash: link.codeHash, chatId: chat, consent: 'one-wave-message-v1' }), 'connected')
+    assert.equal(
+      await store.telegramStart({ codeHash: link.codeHash, chatId: chat, consent: 'one-wave-message-v1' }),
+      'connected',
+    )
     const due = await store.telegramDue({ openWave: 2, limit: 1_000_000, staleMs: 600_000 })
     assert.deepEqual(
       due.due.filter((wait) => wait.subject === host.subject),
@@ -585,9 +644,15 @@ describe('Postgres stores', { skip }, () => {
     // One whose wave never opened waits for its own.
     const late = await created(reservation(handle()))
     const lateLink = await code('telegram', late, 30 * 60_000)
-    assert.equal(await store.telegramStart({ codeHash: lateLink.codeHash, chatId: chatId(), consent: 'one-wave-message-v1' }), 'connected')
+    assert.equal(
+      await store.telegramStart({ codeHash: lateLink.codeHash, chatId: chatId(), consent: 'one-wave-message-v1' }),
+      'connected',
+    )
     const lateDue = await store.telegramDue({ openWave: 2, limit: 1_000_000, staleMs: 600_000 })
-    assert.deepEqual(lateDue.due.filter((wait) => wait.subject === late.subject), [])
+    assert.deepEqual(
+      lateDue.due.filter((wait) => wait.subject === late.subject),
+      [],
+    )
     await store.telegramUnlink(late.subject)
   })
 
@@ -595,17 +660,21 @@ describe('Postgres stores', { skip }, () => {
     const mine = await created(reservation(handle()))
     const start = async () => {
       const link = await code('telegram', mine, 30 * 60_000)
-      assert.equal(await store.telegramStart({ codeHash: link.codeHash, chatId: chatId(), consent: 'one-wave-message-v1' }), 'connected')
+      assert.equal(
+        await store.telegramStart({ codeHash: link.codeHash, chatId: chatId(), consent: 'one-wave-message-v1' }),
+        'connected',
+      )
     }
-    const row = async () =>
-      ({
-        ...(
-          await raw<{ attempts: number; claimed: boolean }[]>`
+    const row = async () => ({
+      ...(
+        await raw<{ attempts: number; claimed: boolean }[]>`
             select attempts, claimed_at is not null as claimed from edge.telegram_waits where key_subject = ${mine.subject}`
-        )[0],
-      })
+      )[0],
+    })
     const mineDue = async () =>
-      (await store.telegramDue({ openWave: 3, limit: 1_000_000, staleMs: 600_000 })).due.filter((wait) => wait.subject === mine.subject)
+      (await store.telegramDue({ openWave: 3, limit: 1_000_000, staleMs: 600_000 })).due.filter(
+        (wait) => wait.subject === mine.subject,
+      )
     await start()
     assert.equal((await mineDue()).length, 1)
     assert.equal(await store.telegramRetry(mine.subject, 5), 'kept')
@@ -624,7 +693,10 @@ describe('Postgres stores', { skip }, () => {
       const mine = await created(reservation(handle()))
       const fresh = await code('telegram', mine, 30 * 60_000)
       const chat = chatId()
-      assert.equal(await store.telegramStart({ codeHash: fresh.codeHash, chatId: chat, consent: 'one-wave-message-v1' }), 'connected')
+      assert.equal(
+        await store.telegramStart({ codeHash: fresh.codeHash, chatId: chat, consent: 'one-wave-message-v1' }),
+        'connected',
+      )
       return { mine, chat }
     }
     const stopped = await link()
@@ -632,7 +704,8 @@ describe('Postgres stores', { skip }, () => {
     assert.equal(await chats(stopped.chat), 0)
 
     const failing = await link()
-    for (let attempt = 1; attempt < 3; attempt += 1) assert.equal(await store.telegramRetry(failing.mine.subject, 3), 'kept')
+    for (let attempt = 1; attempt < 3; attempt += 1)
+      assert.equal(await store.telegramRetry(failing.mine.subject, 3), 'kept')
     assert.equal(await store.telegramRetry(failing.mine.subject, 3), 'dropped')
     assert.equal(await chats(failing.chat), 0)
 
@@ -652,7 +725,10 @@ describe('Postgres stores', { skip }, () => {
 
     const expired = await created(reservation(handle()))
     const old = await code('telegram', expired, -1000)
-    assert.equal(await store.telegramStart({ codeHash: old.codeHash, chatId: chatId(), consent: 'one-wave-message-v1' }), 'code_expired')
+    assert.equal(
+      await store.telegramStart({ codeHash: old.codeHash, chatId: chatId(), consent: 'one-wave-message-v1' }),
+      'code_expired',
+    )
     const transfer = await code('transfer', expired)
     assert.equal(
       await store.telegramStart({ codeHash: transfer.codeHash, chatId: chatId(), consent: 'one-wave-message-v1' }),
@@ -676,9 +752,12 @@ describe('Postgres stores', { skip }, () => {
     // A Seeker code is held to the same rule.
     const seeker = await code('seeker', first)
     const token = randomBytes(32).toString('hex')
-    assert.deepEqual(await store.verifySeeker({ subject: second.subject, tokenHashes: [token], codeHash: seeker.codeHash }), {
-      status: 'code_expired',
-    })
+    assert.deepEqual(
+      await store.verifySeeker({ subject: second.subject, tokenHashes: [token], codeHash: seeker.codeHash }),
+      {
+        status: 'code_expired',
+      },
+    )
     assert.equal((await store.bySubject(second.subject))?.seekerVerifiedAt, null)
   })
 
@@ -715,7 +794,13 @@ describe('Postgres stores', { skip }, () => {
     const passkeyReservation = () => {
       const id = randomBytes(16).toString('base64url')
       const publicKey = new Uint8Array(randomBytes(77))
-      return created(reservation(handle(), { subject: passkeySubject(id), keyKind: 'passkey', passkey: { id, publicKey, counter: 0 } }))
+      return created(
+        reservation(handle(), {
+          subject: passkeySubject(id),
+          keyKind: 'passkey',
+          passkey: { id, publicKey, counter: 0 },
+        }),
+      )
     }
     const mine = await passkeyReservation()
     const other = await passkeyReservation()
@@ -772,9 +857,16 @@ describe('Postgres stores', { skip }, () => {
     const keyed = await created(reservation(handle()))
     const setRaw = (owner: string, value: string) =>
       raw`update edge.reservations set backup_subject = ${value} where key_subject = ${owner}`
-    await assert.rejects(setRaw(keyed.subject, subject('n1')), /violates check constraint "reservations_backup_passkey"/)
+    await assert.rejects(
+      setRaw(keyed.subject, subject('n1')),
+      /violates check constraint "reservations_backup_passkey"/,
+    )
     for (const value of [subject('k1'), subject('p1'), 'n1_short']) {
-      await assert.rejects(setRaw(mine.subject, value), /violates check constraint "reservations_backup_subject_check"/, value)
+      await assert.rejects(
+        setRaw(mine.subject, value),
+        /violates check constraint "reservations_backup_subject_check"/,
+        value,
+      )
     }
   })
 
@@ -789,7 +881,11 @@ describe('Postgres stores', { skip }, () => {
       }),
     )
     /** While a transaction that makes `key` a Name Key is still open, `step` waits for it. */
-    async function whileOpen<T>(key: string, write: (tx: postgres.TransactionSql) => Promise<unknown>, step: () => Promise<T>) {
+    async function whileOpen<T>(
+      key: string,
+      write: (tx: postgres.TransactionSql) => Promise<unknown>,
+      step: () => Promise<T>,
+    ) {
       let settled = false
       let pending: Promise<T> | undefined
       await raw.begin(async (tx) => {
@@ -910,7 +1006,8 @@ describe('Postgres stores', { skip }, () => {
     await names.claim(name, subject('k1'))
     assert.equal((await raw`delete from edge.names where handle = ${name} returning handle`).length, 0)
     assert.equal(
-      (await raw`update edge.names set owner_subject = ${subject('k1')} where handle = ${name} returning handle`).length,
+      (await raw`update edge.names set owner_subject = ${subject('k1')} where handle = ${name} returning handle`)
+        .length,
       0,
     )
     assert.equal(
@@ -963,11 +1060,21 @@ describe('Postgres stores', { skip }, () => {
   }
 
   it('opens a wave in batches, past one batch in a single run', async () => {
-    const rows = Array.from({ length: OPEN_BATCH + 1 }, () => ({ handle: handle(), subject: subject('n1'), card: newCard() }))
+    const rows = Array.from({ length: OPEN_BATCH + 1 }, () => ({
+      handle: handle(),
+      subject: subject('n1'),
+      card: newCard(),
+    }))
     await raw.begin(async (tx) => {
       await tx`insert into edge.names ${tx(rows.map((row) => ({ handle: row.handle, owner_subject: row.subject })))}`
       await tx`insert into edge.reservations ${tx(
-        rows.map((row) => ({ handle: row.handle, key_subject: row.subject, key_kind: 'key', color: 'lime', card: row.card })),
+        rows.map((row) => ({
+          handle: row.handle,
+          key_subject: row.subject,
+          key_kind: 'key',
+          color: 'lime',
+          card: row.card,
+        })),
       )}`
     })
     const report = await store.sweep({ openWave: 3, termMs: RESERVATION_TERM_MS, limit: 0 })
@@ -977,7 +1084,11 @@ describe('Postgres stores', { skip }, () => {
       where key_subject = any(${rows.map((row) => row.subject)}) and wave_opened_at is null`
     assert.equal(Number(waiting[0]?.n), 0)
     const waves = await raw<{ wave: number }[]>`select wave from edge.waves order by wave`
-    assert.deepEqual(waves.map((row) => row.wave), [1, 2, 3], 'when each wave first opened')
+    assert.deepEqual(
+      waves.map((row) => row.wave),
+      [1, 2, 3],
+      'when each wave first opened',
+    )
   })
 
   it('lets a lapse take only the reservation whose term ran out, never a newer one of the same key', async () => {
@@ -1054,7 +1165,10 @@ describe('Postgres stores', { skip }, () => {
       clock = (waves[0] as { opened_at: Date }).opened_at.getTime() + RESERVATION_TERM_MS - 60_000
       const token = randomBytes(32).toString('hex')
       const first = await created(reservation(handle(), { network: randomBytes(32).toString('hex') }))
-      assert.equal((await timed.verifySeeker({ subject: first.subject, tokenHashes: [token], codeHash: null })).status, 'verified')
+      assert.equal(
+        (await timed.verifySeeker({ subject: first.subject, tokenHashes: [token], codeHash: null })).status,
+        'verified',
+      )
       const early = await timed.sweep({ openWave: 3, termMs: RESERVATION_TERM_MS, limit: 0 })
       assert.equal(early.purged, 0, 'a minute before the term nothing goes')
       assert.equal((await raw`select 1 from edge.genesis_tokens where token_hash = ${token}`).length, 1)
@@ -1071,7 +1185,10 @@ describe('Postgres stores', { skip }, () => {
       const hashes = await raw<{ network_hash: string | null }[]>`
         select network_hash from edge.reservations where key_subject = any(${[first.subject, living.subject]})`
       assert.deepEqual([...hashes], [{ network_hash: null }, { network_hash: null }])
-      assert.equal((await timed.verifySeeker({ subject: living.subject, tokenHashes: [token], codeHash: null })).status, 'verified')
+      assert.equal(
+        (await timed.verifySeeker({ subject: living.subject, tokenHashes: [token], codeHash: null })).status,
+        'verified',
+      )
     } finally {
       await timed.close?.()
     }
@@ -1105,7 +1222,10 @@ describe('Postgres stores', { skip }, () => {
     const inboxes = createPostgresInboxStore(url)
     try {
       const nameless = subject('k1')
-      await assert.rejects(inboxes.bind(nameless, randomBytes(32).toString('hex')), (error: { code?: string }) => error.code === '23503')
+      await assert.rejects(
+        inboxes.bind(nameless, randomBytes(32).toString('hex')),
+        (error: { code?: string }) => error.code === '23503',
+      )
       const reserved = await created(reservation(handle()))
       await assert.rejects(
         raw`insert into edge.inboxes (owner_subject, inbox_id) values (${reserved.subject}, ${randomBytes(32).toString('hex')})`,
@@ -1115,7 +1235,10 @@ describe('Postgres stores', { skip }, () => {
       const owner = subject('k1')
       await names.claim(handle(), owner)
       assert.equal((await inboxes.bind(owner, randomBytes(32).toString('hex'))).status, 'bound')
-      await assert.rejects(raw`delete from edge.inboxes where owner_subject = ${owner}`, (error: { code?: string }) => error.code === '42501')
+      await assert.rejects(
+        raw`delete from edge.inboxes where owner_subject = ${owner}`,
+        (error: { code?: string }) => error.code === '42501',
+      )
       await assert.rejects(
         raw`insert into edge.inboxes (owner_subject, inbox_id) values (${subject('k1')}, ${'AB'.repeat(32)})`,
         (error: { code?: string }) => error.code === '23514',
@@ -1139,7 +1262,11 @@ describe('Postgres stores', { skip }, () => {
       clock = expiresAt + SPENT_GRACE_MS + 1_000
       const other = `${'1'.repeat(10)}.${randomBytes(16).toString('base64url')}.${randomBytes(32).toString('base64url')}`
       assert.equal(await inboxes.spendNonce(other, clock + 120_000), true, 'the cleanup runs with the next spend')
-      assert.equal((await raw`select 1 from edge.inbox_nonces where nonce = ${nonce}`).length, 0, 'and forgets the old one')
+      assert.equal(
+        (await raw`select 1 from edge.inbox_nonces where nonce = ${nonce}`).length,
+        0,
+        'and forgets the old one',
+      )
       await assert.rejects(
         raw`insert into edge.inbox_nonces (nonce, expires_at) values (${'not a challenge'}, now())`,
         (error: { code?: string }) => error.code === '23514',
@@ -1159,13 +1286,21 @@ describe('Postgres stores', { skip }, () => {
       // to the app, and a name claimed straight in the app.
       const prefix = `o${randomBytes(4).toString('hex')}`
       const first = await created(reservation(`${prefix}a`, { network: 'a'.repeat(64) }))
-      const second = await created(reservation(`${prefix}b`, { referrer: first.card, network: 'b'.repeat(64), color: 'iris' }))
+      const second = await created(
+        reservation(`${prefix}b`, { referrer: first.card, network: 'b'.repeat(64), color: 'iris' }),
+      )
       const third = await created(reservation(`${prefix}c`))
       const token = randomBytes(32).toString('hex')
-      assert.equal((await store.verifySeeker({ subject: first.subject, tokenHashes: [token], codeHash: null })).status, 'verified')
+      assert.equal(
+        (await store.verifySeeker({ subject: first.subject, tokenHashes: [token], codeHash: null })).status,
+        'verified',
+      )
       const link = await code('telegram', second, 30 * 60_000)
       const chat = chatId()
-      assert.equal(await store.telegramStart({ codeHash: link.codeHash, chatId: chat, consent: 'one-wave-message-v1' }), 'connected')
+      assert.equal(
+        await store.telegramStart({ codeHash: link.codeHash, chatId: chat, consent: 'one-wave-message-v1' }),
+        'connected',
+      )
       const device = subject('k1')
       assert.equal((await store.transfer({ subject: third.subject, device })).status, 'transferred')
       const app = subject('k1')
@@ -1179,16 +1314,47 @@ describe('Postgres stores', { skip }, () => {
 
       const later = await operator.overview(Date.now())
       const change = (pick: (figures: OverviewFigures) => number) => pick(later) - pick(earlier)
-      assert.equal(change((figures) => figures.reservations.active), 2)
-      assert.equal(change((figures) => figures.reservations.today), 3, 'the moved one still counts on its day')
-      assert.equal(change((figures) => figures.reservations.last7d), 3)
-      assert.equal(change((figures) => figures.reservations.movedToApp), 1)
-      assert.equal(change((figures) => figures.reservations.seekerVerified), 1)
-      assert.equal(change((figures) => figures.reservations.telegramWaiting), 1)
-      assert.equal(change((figures) => figures.reservations.invitesCounted), 1)
-      assert.equal(change((figures) => figures.reservations.byWave[1]), 1)
-      assert.equal(change((figures) => figures.reservations.byWave[2]), 0)
-      assert.equal(change((figures) => figures.reservations.byWave[3]), 1)
+      assert.equal(
+        change((figures) => figures.reservations.active),
+        2,
+      )
+      assert.equal(
+        change((figures) => figures.reservations.today),
+        3,
+        'the moved one still counts on its day',
+      )
+      assert.equal(
+        change((figures) => figures.reservations.last7d),
+        3,
+      )
+      assert.equal(
+        change((figures) => figures.reservations.movedToApp),
+        1,
+      )
+      assert.equal(
+        change((figures) => figures.reservations.seekerVerified),
+        1,
+      )
+      assert.equal(
+        change((figures) => figures.reservations.telegramWaiting),
+        1,
+      )
+      assert.equal(
+        change((figures) => figures.reservations.invitesCounted),
+        1,
+      )
+      assert.equal(
+        change((figures) => figures.reservations.byWave[1]),
+        1,
+      )
+      assert.equal(
+        change((figures) => figures.reservations.byWave[2]),
+        0,
+      )
+      assert.equal(
+        change((figures) => figures.reservations.byWave[3]),
+        1,
+      )
       assert.equal(
         change((figures) => figures.reservations.founders),
         [first, second, third].filter((mine) => mine.memberNo <= 10_000).length,
@@ -1196,14 +1362,32 @@ describe('Postgres stores', { skip }, () => {
       assert.equal(later.reservations.highestNumber, third.memberNo, 'the moved name holds the newest number')
       const { 1: one, 2: two, 3: three } = later.reservations.byWave
       assert.equal(one + two + three, later.reservations.active)
-      assert.equal(change((figures) => figures.names.total), 4)
-      assert.equal(change((figures) => figures.names.app), 2)
-      assert.equal(change((figures) => figures.inboxes), 1)
-      assert.equal(change((figures) => figures.walletsLinked), 1)
+      assert.equal(
+        change((figures) => figures.names.total),
+        4,
+      )
+      assert.equal(
+        change((figures) => figures.names.app),
+        2,
+      )
+      assert.equal(
+        change((figures) => figures.inboxes),
+        1,
+      )
+      assert.equal(
+        change((figures) => figures.walletsLinked),
+        1,
+      )
       assert.equal(later.daily.length, 30)
       assert.equal(later.daily.at(-1)?.day, dayOf(Date.now()))
-      assert.equal(change((figures) => figures.daily.at(-1)?.reservations ?? 0), 3)
-      assert.equal(change((figures) => figures.daily.at(-1)?.appNames ?? 0), 1)
+      assert.equal(
+        change((figures) => figures.daily.at(-1)?.reservations ?? 0),
+        3,
+      )
+      assert.equal(
+        change((figures) => figures.daily.at(-1)?.appNames ?? 0),
+        1,
+      )
 
       const page = await operator.names({ q: prefix, cursor: null, limit: 2 })
       assert.equal(page.total, 4)
@@ -1211,7 +1395,17 @@ describe('Postgres stores', { skip }, () => {
       assert.ok(claimed && Date.parse(claimed.createdAt) >= Date.parse(third.createdAt), 'newest first')
       assert.deepEqual(
         { ...claimed, createdAt: undefined },
-        { handle: `${prefix}d`, number: null, color: null, createdAt: undefined, status: 'app', wave: null, invites: null, telegram: false, seeker: false },
+        {
+          handle: `${prefix}d`,
+          number: null,
+          color: null,
+          createdAt: undefined,
+          status: 'app',
+          wave: null,
+          invites: null,
+          telegram: false,
+          seeker: false,
+        },
       )
       assert.deepEqual(moved, {
         handle: `${prefix}c`,
@@ -1253,7 +1447,9 @@ describe('Postgres stores', { skip }, () => {
       ])
       assert.equal((await operator.names({ q: `${prefix}b`, cursor: null, limit: 50 })).total, 1)
       const text = JSON.stringify([page, rest])
-      for (const secret of [first, second, third].flatMap((mine) => [mine.subject, mine.card]).concat([device, app, wallet, mint, inbox, token, String(chat)])) {
+      for (const secret of [first, second, third]
+        .flatMap((mine) => [mine.subject, mine.card])
+        .concat([device, app, wallet, mint, inbox, token, String(chat)])) {
         assert.ok(!text.includes(secret), 'no key subject, card, address, hash, chat or inbox')
       }
     } finally {

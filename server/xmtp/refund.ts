@@ -229,7 +229,8 @@ export function refundPlan(found: PaidTransaction, request: PayRequestFields): R
     index < 0 ? undefined : list?.find((balance) => balance.accountIndex === index)
   const transfers = instructions.filter((item) => {
     const info = item.parsed?.info
-    if (item.program !== 'spl-token' || item.parsed?.type !== 'transferChecked' || info?.mint !== request.mint) return false
+    if (item.program !== 'spl-token' || item.parsed?.type !== 'transferChecked' || info?.mint !== request.mint)
+      return false
     return balanceAt(meta.postTokenBalances, keys.indexOf(String(info.destination)))?.owner === mia
   })
   const transfer = transfers[0]
@@ -486,7 +487,10 @@ export class RefundLedger {
     const now = this.#now()
     const kept = this.#records.filter((record) => Date.parse(record.at) >= now - RETENTION_MS)
     if (this.#path && kept.length !== this.#lines) {
-      rewrite(this.#path, kept.map((record) => JSON.stringify(record)))
+      rewrite(
+        this.#path,
+        kept.map((record) => JSON.stringify(record)),
+      )
       this.#lines = kept.length
     }
     if (kept.length !== this.#records.length) {
@@ -584,7 +588,10 @@ export class RequestBook {
       (request) => Date.parse(String(request.expiresAt)) + REQUEST_GRACE_MS >= now,
     )
     if (this.#path && kept.length !== this.#lines) {
-      rewrite(this.#path, kept.map((request) => JSON.stringify(request)))
+      rewrite(
+        this.#path,
+        kept.map((request) => JSON.stringify(request)),
+      )
       this.#lines = kept.length
     }
     if (kept.length !== this.#requests.size) {
@@ -668,7 +675,11 @@ export function createRefunder(options: RefunderOptions) {
           absoluteSlot?: unknown
           blockHeight?: unknown
         }
-        const answer = (await rpc('getSignatureStatuses', [[signature], { searchTransactionHistory: true }], network)) as {
+        const answer = (await rpc(
+          'getSignatureStatuses',
+          [[signature], { searchTransactionHistory: true }],
+          network,
+        )) as {
           context?: { slot?: unknown }
           value?: (SignatureStatus | null)[]
         }
@@ -748,7 +759,8 @@ export function createRefunder(options: RefunderOptions) {
     const today = ledger.day(day)
     if (plan.units > rules.maxUnits[plan.currency]) return held('over_limit')
     if (today.count >= rules.dailyCount) return held('daily_limit')
-    if ((today.units.get(plan.currency) ?? 0n) + plan.units > rules.dailyUnits[plan.currency]) return held('daily_limit')
+    if ((today.units.get(plan.currency) ?? 0n) + plan.units > rules.dailyUnits[plan.currency])
+      return held('daily_limit')
     if ((today.senders.get(sender) ?? 0) >= rules.senderDailyCount) return held('sender_limit')
 
     const fee = refundFee(plan.kind, rules.computeUnitPrice)

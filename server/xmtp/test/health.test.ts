@@ -78,8 +78,10 @@ describe('the server', () => {
 
   async function start(code = 200) {
     const lines: string[] = []
-    const server = serveHealth(0, () => ({ body: { realMoney: 'on', status: code === 200 ? 'ok' : 'down', funds: 'ok' }, code }), (line) =>
-      lines.push(line),
+    const server = serveHealth(
+      0,
+      () => ({ body: { realMoney: 'on', status: code === 200 ? 'ok' : 'down', funds: 'ok' }, code }),
+      (line) => lines.push(line),
     )
     servers.push(server)
     await once(server, 'listening')
@@ -120,8 +122,10 @@ describe('the server', () => {
     taken.listen(0, '0.0.0.0')
     await once(taken, 'listening')
     const lines: string[] = []
-    const server = serveHealth((taken.address() as AddressInfo).port, () => ({ body: { realMoney: 'off', status: 'ok' }, code: 200 }), (line) =>
-      lines.push(line),
+    const server = serveHealth(
+      (taken.address() as AddressInfo).port,
+      () => ({ body: { realMoney: 'off', status: 'ok' }, code: 200 }),
+      (line) => lines.push(line),
     )
     await once(server, 'error')
     assert.deepEqual(lines, ['Health check off: EADDRINUSE'])

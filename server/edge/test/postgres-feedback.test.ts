@@ -68,7 +68,8 @@ describe('Postgres: feedback counters', { skip }, () => {
     clock.now += 10 * DAY_MS
     const day = dayOf(clock.now)
     const mine = counter()
-    for (let i = 0; i < FEEDBACK_PER_DAY; i += 1) assert.deepEqual(await store.take(mine, 1000), { day, status: 'taken' })
+    for (let i = 0; i < FEEDBACK_PER_DAY; i += 1)
+      assert.deepEqual(await store.take(mine, 1000), { day, status: 'taken' })
     const over = await store.take(mine, 1000)
     assert.equal(over.status, 'limited')
     assert.deepEqual(await rowsOf(day), [

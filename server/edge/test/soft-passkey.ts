@@ -61,7 +61,11 @@ export class SoftPasskey {
 
   register(options: PublicKeyCredentialCreationOptionsJSON, origin = this.origin): RegistrationResponseJSON {
     this.userHandle = options.user.id
-    const authData = this.authenticatorData(options.rp.id ?? '', FLAG_USER_PRESENT | FLAG_USER_VERIFIED | FLAG_ATTESTED, true)
+    const authData = this.authenticatorData(
+      options.rp.id ?? '',
+      FLAG_USER_PRESENT | FLAG_USER_VERIFIED | FLAG_ATTESTED,
+      true,
+    )
     const attestationObject = isoCBOR.encode(
       new Map<string, string | Uint8Array | Map<string, string>>([
         ['fmt', 'none'],

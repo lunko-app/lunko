@@ -128,9 +128,11 @@ export function parseOrderRequest(body: unknown): OrderQuery {
   const slippage = input.slippageBps ?? 'auto'
   const version = input.transactionVersion ?? 'v0'
   const invalid = (message: string) => new HttpError(400, 'invalid_request', message)
-  if (!isWalletAddress(inputMint) || !isWalletAddress(outputMint)) throw invalid('inputMint and outputMint: Solana mints')
+  if (!isWalletAddress(inputMint) || !isWalletAddress(outputMint))
+    throw invalid('inputMint and outputMint: Solana mints')
   if (inputMint === outputMint) throw invalid('inputMint and outputMint must differ')
-  if (typeof amount !== 'string' || !AMOUNT.test(amount)) throw invalid('amount: a positive integer string in the smallest units')
+  if (typeof amount !== 'string' || !AMOUNT.test(amount))
+    throw invalid('amount: a positive integer string in the smallest units')
   if (user !== null && !isWalletAddress(user)) throw invalid('userPublicKey: a Solana address')
   if (slippage !== 'auto' && !(Number.isInteger(slippage) && Number(slippage) >= 1 && Number(slippage) <= 5000)) {
     throw invalid('slippageBps: "auto" or an integer 1–5000')
@@ -361,11 +363,23 @@ function submitReason(error: { code?: unknown; message?: unknown; data?: { reaso
  * never from how many entries there are. A status Edge does not know claims nothing (`unknown`, ask
  * again later); anything else malformed is a provider failure, never a guess about the money.
  */
-function parseOrderStatus(raw: unknown, order: Pick<OrderStatusRequest, 'inputMint' | 'outputMint' | 'inAmount'>): OrderStatus {
+function parseOrderStatus(
+  raw: unknown,
+  order: Pick<OrderStatusRequest, 'inputMint' | 'outputMint' | 'inAmount'>,
+): OrderStatus {
   const body = fields(raw)
   const status = ORDER_STATUSES.find((known) => known === body.status)
   if (!status) {
-    return { status: 'unknown', inAmount: null, outAmount: null, fills: [], reverts: [], received: null, returned: null, outcome: null }
+    return {
+      status: 'unknown',
+      inAmount: null,
+      outAmount: null,
+      fills: [],
+      reverts: [],
+      received: null,
+      returned: null,
+      outcome: null,
+    }
   }
   const units = (value: unknown): value is string => typeof value === 'string' && UNITS.test(value)
   const signature = (value: unknown): value is string => typeof value === 'string' && SIGNATURE.test(value)

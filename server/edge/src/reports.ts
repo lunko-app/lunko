@@ -397,17 +397,15 @@ export function createPostgresReportStore(databaseUrl: string, now: () => number
           ${before}
           order by r.id desc
           limit ${query.limit + 1}`
-        const items = rows.slice(0, query.limit).map(
-          (row): ReportItem => ({
-            account: row.account,
-            handle: row.reported_handle,
-            id: row.id,
-            messages: row.messages.map(({ author, sentAt, text }) => ({ author, sentAt, text })),
-            reason: row.reason,
-            receivedAt: row.received_at.toISOString(),
-            window: { reporters: row.reporters, reports: row.reports },
-          }),
-        )
+        const items = rows.slice(0, query.limit).map((row): ReportItem => ({
+          account: row.account,
+          handle: row.reported_handle,
+          id: row.id,
+          messages: row.messages.map(({ author, sentAt, text }) => ({ author, sentAt, text })),
+          reason: row.reason,
+          receivedAt: row.received_at.toISOString(),
+          window: { reporters: row.reporters, reports: row.reports },
+        }))
         return { items, next: rows.length > query.limit ? (items.at(-1)?.id ?? null) : null, total: count?.total ?? 0 }
       })) as ReportsPage
     },

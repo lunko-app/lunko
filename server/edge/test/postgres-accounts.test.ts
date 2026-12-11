@@ -113,7 +113,9 @@ describe('Postgres: account deletion and reports', { skip }, () => {
 
     const stranger = deviceSubject()
     assert.deepEqual(await names.claim(olena.name, stranger), { status: 'taken' })
-    assert.deepEqual(await names.claim(`${olena.name.slice(0, 4)}_${olena.name.slice(4)}`, stranger), { status: 'taken' })
+    assert.deepEqual(await names.claim(`${olena.name.slice(0, 4)}_${olena.name.slice(4)}`, stranger), {
+      status: 'taken',
+    })
     assert.deepEqual(await names.claim(olena.name, olena.subject), { status: 'taken' }, 'the same key too')
     assert.equal(await names.state(olena.name), 'taken')
     const reserved = await reservations.create({
@@ -171,7 +173,8 @@ describe('Postgres: account deletion and reports', { skip }, () => {
     const second = await person()
     await reports.add(first.subject, report(scammer.inbox))
 
-    const find = async () => (await reports.page({ before: null, limit: 50 })).items.find((item) => item.handle === scammer.name)
+    const find = async () =>
+      (await reports.page({ before: null, limit: 50 })).items.find((item) => item.handle === scammer.name)
     const shown = await find()
     assert.ok(shown)
     assert.equal(shown.account, 'active')

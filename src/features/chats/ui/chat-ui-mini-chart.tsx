@@ -79,11 +79,7 @@ export function ChatUiMiniChart({
                 onPress={() => setRange(option)}
                 style={[styles.pill, active ? { backgroundColor: palette.accentTint } : null]}
               >
-                <Txt
-                  color={active ? palette.text : palette.text2}
-                  variant="caption"
-                  weight={active ? 700 : 500}
-                >
+                <Txt color={active ? palette.text : palette.text2} variant="caption" weight={active ? 700 : 500}>
                   {screenCopy.ranges[option]}
                 </Txt>
               </Pressable>

@@ -143,9 +143,17 @@ describe('Lunko Edge · @name ↔ inbox', () => {
       const mine = newIdentity()
       const someoneElse = newIdentity()
       // Bohdan's own identity key signs, but the request names another person's inbox.
-      await refused(await bind({ device: bohdan, handle: 'bohdan_m', identity: mine, inboxId: someoneElse.inboxId }), 400, 'inbox_not_yours')
+      await refused(
+        await bind({ device: bohdan, handle: 'bohdan_m', identity: mine, inboxId: someoneElse.inboxId }),
+        400,
+        'inbox_not_yours',
+      )
       const madeUp = 'ab'.repeat(32)
-      await refused(await bind({ device: bohdan, handle: 'bohdan_m', identity: mine, inboxId: madeUp }), 400, 'inbox_not_yours')
+      await refused(
+        await bind({ device: bohdan, handle: 'bohdan_m', identity: mine, inboxId: madeUp }),
+        400,
+        'inbox_not_yours',
+      )
       assert.equal(await isBound(bohdan, 'bohdan_m', someoneElse.inboxId), false)
       assert.equal(await isBound(bohdan, 'bohdan_m', madeUp), false)
       assert.equal(await isBound(bohdan, 'bohdan_m', mine.inboxId), false, 'nothing was bound')
@@ -157,7 +165,13 @@ describe('Lunko Edge · @name ↔ inbox', () => {
       const nonce = await challenge()
       const otherNonce = await challenge()
       await refused(
-        await bind({ device: iryna, handle: 'iryna_s', identity, identityText: SIGNED_MESSAGE.inboxBind('iryna_s', identity.inboxId, otherNonce), nonce }),
+        await bind({
+          device: iryna,
+          handle: 'iryna_s',
+          identity,
+          identityText: SIGNED_MESSAGE.inboxBind('iryna_s', identity.inboxId, otherNonce),
+          nonce,
+        }),
         400,
         'inbox_not_yours',
         'another challenge',
@@ -168,7 +182,10 @@ describe('Lunko Edge · @name ↔ inbox', () => {
         assert.equal((await json(answer)).error, 'invalid_identity_signature')
       }
       for (const inboxId of [identity.inboxId.toUpperCase(), identity.inboxId.slice(2), 42, null]) {
-        const answer = await post(`${base}/inbox/bind`, { ...(await bindBody({ device: iryna, handle: 'iryna_s', identity })), inboxId })
+        const answer = await post(`${base}/inbox/bind`, {
+          ...(await bindBody({ device: iryna, handle: 'iryna_s', identity })),
+          inboxId,
+        })
         await refused(answer, 400, 'invalid_inbox', String(inboxId))
       }
       assert.equal(await isBound(iryna, 'iryna_s', identity.inboxId), false)
@@ -201,11 +218,22 @@ describe('Lunko Edge · @name ↔ inbox', () => {
       await account('sofiia_l')
       const identity = newIdentity()
       // Texts that name another @name: Edge rebuilds the text with the name this key holds.
-      await refused(await bind({ device: marko, handle: 'sofiia_l', identity }), 401, 'invalid_signature', 'device and identity')
+      await refused(
+        await bind({ device: marko, handle: 'sofiia_l', identity }),
+        401,
+        'invalid_signature',
+        'device and identity',
+      )
       const nonce = await challenge()
       const ownText = SIGNED_MESSAGE.inboxBind('marko_d', identity.inboxId, nonce)
       await refused(
-        await bind({ device: marko, handle: 'marko_d', identity, nonce, identityText: ownText.replace('marko_d', 'sofiia_l') }),
+        await bind({
+          device: marko,
+          handle: 'marko_d',
+          identity,
+          nonce,
+          identityText: ownText.replace('marko_d', 'sofiia_l'),
+        }),
         400,
         'inbox_not_yours',
         'identity signed for another name',
@@ -213,9 +241,18 @@ describe('Lunko Edge · @name ↔ inbox', () => {
       // An identity signature made for someone else's binding never binds their inbox to this name.
       const sofiiaIdentity = newIdentity()
       const theirNonce = await challenge()
-      const theirs = signAsIdentity(sofiiaIdentity, SIGNED_MESSAGE.inboxBind('sofiia_l', sofiiaIdentity.inboxId, theirNonce))
+      const theirs = signAsIdentity(
+        sofiiaIdentity,
+        SIGNED_MESSAGE.inboxBind('sofiia_l', sofiiaIdentity.inboxId, theirNonce),
+      )
       await refused(
-        await bind({ device: marko, handle: 'marko_d', identity: sofiiaIdentity, identitySignature: theirs, nonce: theirNonce }),
+        await bind({
+          device: marko,
+          handle: 'marko_d',
+          identity: sofiiaIdentity,
+          identitySignature: theirs,
+          nonce: theirNonce,
+        }),
         400,
         'inbox_not_yours',
         'a signature lifted from another binding',
@@ -234,7 +271,12 @@ describe('Lunko Edge · @name ↔ inbox', () => {
         SIGNED_MESSAGE.nameClaim('dmytro_h', nonce),
         SIGNED_MESSAGE.messagingToken(nonce),
       ]) {
-        await refused(await bind({ device: dmytro, handle: 'dmytro_h', identity, nonce, deviceText }), 401, 'invalid_signature', deviceText)
+        await refused(
+          await bind({ device: dmytro, handle: 'dmytro_h', identity, nonce, deviceText }),
+          401,
+          'invalid_signature',
+          deviceText,
+        )
       }
       const checkText = SIGNED_MESSAGE.inboxCheck('dmytro_h', identity.inboxId, nonce)
       await refused(
@@ -244,8 +286,16 @@ describe('Lunko Edge · @name ↔ inbox', () => {
         'an identity signature for a check',
       )
       // A signed check is no binding either, and a signed binding no check.
-      await refused(await check(dmytro, 'dmytro_h', identity.inboxId, { nonce, text: bindText }), 401, 'invalid_signature')
-      assert.equal((await bind({ device: dmytro, handle: 'dmytro_h', identity, nonce })).status, 200, 'the challenge was not spent by the refusals')
+      await refused(
+        await check(dmytro, 'dmytro_h', identity.inboxId, { nonce, text: bindText }),
+        401,
+        'invalid_signature',
+      )
+      assert.equal(
+        (await bind({ device: dmytro, handle: 'dmytro_h', identity, nonce })).status,
+        200,
+        'the challenge was not spent by the refusals',
+      )
     })
   })
 
@@ -275,18 +325,28 @@ describe('Lunko Edge · @name ↔ inbox', () => {
       const yulia = newIdentity()
       const stranger = newKeys()
       await refused(await check(stranger, 'yulia_b', yulia.inboxId), 403, 'no_name')
-      await refused(await post(`${base}/names/inbox`, { handle: 'yulia_b', inboxId: yulia.inboxId }), 400, 'invalid_nonce')
+      await refused(
+        await post(`${base}/names/inbox`, { handle: 'yulia_b', inboxId: yulia.inboxId }),
+        400,
+        'invalid_nonce',
+      )
       const reader = await account('reader_two')
       const nonce = await challenge()
       const otherInbox = newIdentity().inboxId
       await refused(
-        await check(reader, 'yulia_b', yulia.inboxId, { nonce, text: SIGNED_MESSAGE.inboxCheck('yulia_b', otherInbox, nonce) }),
+        await check(reader, 'yulia_b', yulia.inboxId, {
+          nonce,
+          text: SIGNED_MESSAGE.inboxCheck('yulia_b', otherInbox, nonce),
+        }),
         401,
         'invalid_signature',
         'signed for another inbox',
       )
       await refused(
-        await check(reader, 'yulia_b', yulia.inboxId, { nonce, text: SIGNED_MESSAGE.inboxCheck('anna_k', yulia.inboxId, nonce) }),
+        await check(reader, 'yulia_b', yulia.inboxId, {
+          nonce,
+          text: SIGNED_MESSAGE.inboxCheck('anna_k', yulia.inboxId, nonce),
+        }),
         401,
         'invalid_signature',
         'signed for another name',
@@ -301,7 +361,8 @@ describe('Lunko Edge · @name ↔ inbox', () => {
       const inbox = newIdentity().inboxId
       const nonce = await challenge()
       const ask = (asker: Keys) => check(asker, 'yulia_b', inbox, { nonce })
-      for (let count = 0; count < INBOX_CHECKS_PER_MINUTE; count += 1) assert.equal((await ask(busy)).status, 200, String(count))
+      for (let count = 0; count < INBOX_CHECKS_PER_MINUTE; count += 1)
+        assert.equal((await ask(busy)).status, 200, String(count))
       const limited = await ask(busy)
       await refused(limited.clone(), 429, 'rate_limited')
       const wait = Number(limited.headers.get('retry-after'))
@@ -312,7 +373,11 @@ describe('Lunko Edge · @name ↔ inbox', () => {
       while (answered < INBOX_CHECKS_PER_DAY) {
         clock += 60_000
         const fresh = await challenge()
-        for (let count = 0; count < INBOX_CHECKS_PER_MINUTE && answered < INBOX_CHECKS_PER_DAY; count += 1, answered += 1) {
+        for (
+          let count = 0;
+          count < INBOX_CHECKS_PER_MINUTE && answered < INBOX_CHECKS_PER_DAY;
+          count += 1, answered += 1
+        ) {
           assert.equal((await check(busy, 'yulia_b', inbox, { nonce: fresh })).status, 200, String(answered))
         }
       }
@@ -343,7 +408,14 @@ describe('Lunko Edge · @name ↔ inbox', () => {
       assert.equal((await post(`${base}/inbox/bind`, body)).status, 409)
       assert.equal(await isBound(device, 'quiet_one', identity.inboxId), true)
       const logged = lines.slice(from).join('\n')
-      for (const secret of [identity.inboxId, identity.address.slice(2), 'quiet_one', device.hex, body.nonce, body.signature]) {
+      for (const secret of [
+        identity.inboxId,
+        identity.address.slice(2),
+        'quiet_one',
+        device.hex,
+        body.nonce,
+        body.signature,
+      ]) {
         assert.ok(!logged.includes(secret), `the log holds ${secret.slice(0, 12)}…`)
       }
       assert.match(logged, /POST \/inbox\/bind 200 \d+ms/)
@@ -391,7 +463,12 @@ describe('Lunko Edge · @name ↔ inbox', () => {
       assert.equal(await isBound(intruder, 'vira_n', theirs.inboxId), false)
       const nameless = newKeys()
       await refused(await bind({ device: nameless, handle: 'vira_n', identity: newIdentity() }), 403, 'no_name')
-      await refused(await bind({ device: service, handle: 'vira_n', identity: newIdentity() }), 403, 'no_name', 'a service key binds its own name only')
+      await refused(
+        await bind({ device: service, handle: 'vira_n', identity: newIdentity() }),
+        403,
+        'no_name',
+        'a service key binds its own name only',
+      )
     })
   })
 })

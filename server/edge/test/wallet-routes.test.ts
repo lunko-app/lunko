@@ -112,8 +112,14 @@ describe('Lunko Edge · wallet binding and the Seeker badge', () => {
     // The same answer by POST, which keeps the address out of the URL that hosting logs keep.
     const ask = (handle: string, body: unknown) => post(`${base}/names/${handle}/wallet`, body)
     assert.deepEqual(await json(await ask('olena_k', { address: wallet.address })), { bound: true, handle: 'olena_k' })
-    assert.deepEqual(await json(await ask('olena_k', { address: newKeys().address })), { bound: false, handle: 'olena_k' })
-    assert.deepEqual(await json(await ask('nobody_here', { address: wallet.address })), { bound: false, handle: 'nobody_here' })
+    assert.deepEqual(await json(await ask('olena_k', { address: newKeys().address })), {
+      bound: false,
+      handle: 'olena_k',
+    })
+    assert.deepEqual(await json(await ask('nobody_here', { address: wallet.address })), {
+      bound: false,
+      handle: 'nobody_here',
+    })
     for (const body of [{}, { address: 'not-an-address' }, { address: 42 }, null, [wallet.address]]) {
       const refused = await ask('olena_k', body)
       assert.equal(refused.status, 400, JSON.stringify(body))
@@ -125,10 +131,22 @@ describe('Lunko Edge · wallet binding and the Seeker badge', () => {
 
     // And with the name in the body too: neither the name nor the address sits in a request log.
     const askBody = (body: unknown) => post(`${base}/names/wallet`, body)
-    assert.deepEqual(await json(await askBody({ handle: 'olena_k', address: wallet.address })), { bound: true, handle: 'olena_k' })
-    assert.deepEqual(await json(await askBody({ handle: '@Olena_K', address: wallet.address })), { bound: true, handle: 'olena_k' })
-    assert.deepEqual(await json(await askBody({ handle: 'olena_k', address: newKeys().address })), { bound: false, handle: 'olena_k' })
-    assert.deepEqual(await json(await askBody({ handle: 'nobody_here', address: wallet.address })), { bound: false, handle: 'nobody_here' })
+    assert.deepEqual(await json(await askBody({ handle: 'olena_k', address: wallet.address })), {
+      bound: true,
+      handle: 'olena_k',
+    })
+    assert.deepEqual(await json(await askBody({ handle: '@Olena_K', address: wallet.address })), {
+      bound: true,
+      handle: 'olena_k',
+    })
+    assert.deepEqual(await json(await askBody({ handle: 'olena_k', address: newKeys().address })), {
+      bound: false,
+      handle: 'olena_k',
+    })
+    assert.deepEqual(await json(await askBody({ handle: 'nobody_here', address: wallet.address })), {
+      bound: false,
+      handle: 'nobody_here',
+    })
     for (const [body, error] of [
       [{ address: wallet.address }, 'invalid_handle'],
       [{ handle: 'olena_k' }, 'invalid_address'],

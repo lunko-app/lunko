@@ -296,7 +296,11 @@ describe('Lunko Edge · Market screen', () => {
     const candles = await getJson(edge, `/market/token/solana/${NEW_TOKEN}/chart?range=1d`)
     assert.equal(candles.status, 200)
     assert.ok(
-      edge.calls.at(-1)?.url.endsWith(`/tokens/${NEW_TOKEN}/ohlcv/minute?aggregate=15&currency=usd&include_empty_intervals=true&limit=96`),
+      edge.calls
+        .at(-1)
+        ?.url.endsWith(
+          `/tokens/${NEW_TOKEN}/ohlcv/minute?aggregate=15&currency=usd&include_empty_intervals=true&limit=96`,
+        ),
       edge.calls.at(-1)?.url,
     )
     assert.deepEqual(candles.body.data, {
@@ -308,7 +312,9 @@ describe('Lunko Edge · Market screen', () => {
     })
     assert.deepEqual(attribution(candles.body), ONCHAIN)
     await getJson(edge, `/market/token/solana/${NEW_TOKEN}/chart`)
-    assert.ok(edge.calls.at(-1)?.url.endsWith('/ohlcv/hour?aggregate=1&currency=usd&include_empty_intervals=true&limit=168'))
+    assert.ok(
+      edge.calls.at(-1)?.url.endsWith('/ohlcv/hour?aggregate=1&currency=usd&include_empty_intervals=true&limit=168'),
+    )
     assert.equal((await getJson(edge, `/market/token/solana/${NEW_TOKEN}/chart?range=2y`)).status, 400)
     assert.equal((await getJson(edge, '/market/token/solana/BONK/chart?range=1d')).status, 400)
   })
@@ -341,7 +347,10 @@ describe('Lunko Edge · Market screen', () => {
   it('serves an hour of minute candles and the whole history of a token', async () => {
     const hour = await getJson(edge, `/market/token/solana/${NEW_TOKEN}/chart?range=1h`)
     assert.equal(hour.status, 200)
-    assert.ok(edge.calls.at(-1)?.url.endsWith('/ohlcv/minute?aggregate=1&currency=usd&include_empty_intervals=true&limit=60'), edge.calls.at(-1)?.url)
+    assert.ok(
+      edge.calls.at(-1)?.url.endsWith('/ohlcv/minute?aggregate=1&currency=usd&include_empty_intervals=true&limit=60'),
+      edge.calls.at(-1)?.url,
+    )
     assert.equal(hour.body.data.range, '1h')
     // Each range is a span of time, not a count of candles: a minute without trades is not there, so the last
     // 60 candles of a quiet pool can reach back hours. Only the hour before the newest candle is kept.
@@ -356,9 +365,22 @@ describe('Lunko Edge · Market screen', () => {
     assert.equal(all.status, 200)
     const pages = edge.calls.slice(before).map((call) => call.url)
     assert.equal(pages.length, 3, pages.join('\n'))
-    assert.ok(pages[0]?.endsWith('/ohlcv/day?aggregate=1&currency=usd&include_empty_intervals=true&limit=1000'), pages[0])
-    assert.ok(pages[1]?.endsWith('/ohlcv/day?aggregate=1&before_timestamp=1765006299&currency=usd&include_empty_intervals=true&limit=1000'), pages[1])
-    assert.ok(pages[2]?.endsWith('/ohlcv/day?aggregate=1&before_timestamp=1748899999&currency=usd&include_empty_intervals=true&limit=1000'), pages[2])
+    assert.ok(
+      pages[0]?.endsWith('/ohlcv/day?aggregate=1&currency=usd&include_empty_intervals=true&limit=1000'),
+      pages[0],
+    )
+    assert.ok(
+      pages[1]?.endsWith(
+        '/ohlcv/day?aggregate=1&before_timestamp=1765006299&currency=usd&include_empty_intervals=true&limit=1000',
+      ),
+      pages[1],
+    )
+    assert.ok(
+      pages[2]?.endsWith(
+        '/ohlcv/day?aggregate=1&before_timestamp=1748899999&currency=usd&include_empty_intervals=true&limit=1000',
+      ),
+      pages[2],
+    )
     assert.deepEqual(all.body.data, {
       range: 'max',
       candles: [
@@ -382,9 +404,12 @@ describe('Lunko Edge · Market screen', () => {
 
   it('keeps provider keys out of answers, and coin ids, mints and search text out of the logs', async () => {
     const texts = await Promise.all(
-      ['/market/list?section=stocks', '/market/trending', `/market/search?q=${JUP}`, '/market/coin/jupiter-exchange-solana'].map(
-        async (path) => (await getJson(edge, path)).text,
-      ),
+      [
+        '/market/list?section=stocks',
+        '/market/trending',
+        `/market/search?q=${JUP}`,
+        '/market/coin/jupiter-exchange-solana',
+      ].map(async (path) => (await getJson(edge, path)).text),
     )
     for (const text of texts) {
       assert.ok(!text.includes(CG_KEY))
@@ -393,7 +418,10 @@ describe('Lunko Edge · Market screen', () => {
     assert.ok(edge.logs.some((line) => line.startsWith('GET /market/coin/:id 200')))
     assert.ok(edge.logs.some((line) => line.startsWith('GET /market/search 200')))
     for (const secret of [JUP, AAPL, NEW_TOKEN, 'jupiter-exchange-solana', 'q=']) {
-      assert.ok(edge.logs.every((line) => !line.includes(secret)), secret)
+      assert.ok(
+        edge.logs.every((line) => !line.includes(secret)),
+        secret,
+      )
     }
   })
 })

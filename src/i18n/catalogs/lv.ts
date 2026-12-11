@@ -263,8 +263,10 @@ export const lv: Catalog = {
       sendToFriendBody:
         'Atver tērzēšanu ar draugu, lai nosūtītu naudu. Katru pārskaitījumu paraksta tavs maks — Lunko nekad neglabā tavas atslēgas.',
       sendToFriendTitle: 'Sūtīt draugam',
-      tradesCountInfo: (count, buys, sells) => `Pūla darījumi 24 h (${count}): ${buys} pirkumi pret ${sells} pārdošanām.`,
-      tradesVolumeInfo: (count, buys, sells) => `Pēdējie ${count} pūla darījumi: nopirkts par ${buys}, pārdots par ${sells}.`,
+      tradesCountInfo: (count, buys, sells) =>
+        `Pūla darījumi 24 h (${count}): ${buys} pirkumi pret ${sells} pārdošanām.`,
+      tradesVolumeInfo: (count, buys, sells) =>
+        `Pēdējie ${count} pūla darījumi: nopirkts par ${buys}, pārdots par ${sells}.`,
       writtenByAi: 'Rakstīja MI',
     },
   },

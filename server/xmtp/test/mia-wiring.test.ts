@@ -30,11 +30,14 @@ function every<T extends ts.Node>(is: (node: ts.Node) => node is T): T[] {
 
 const callsOf = (name: string) => every(ts.isCallExpression).filter((call) => text(call.expression) === name)
 /** The top-level statement that holds `node`: top-level statements run once, at start, in order. */
-const topLevel = (node: ts.Node) => source.statements.find((statement) => statement.pos <= node.pos && node.end <= statement.end)
+const topLevel = (node: ts.Node) =>
+  source.statements.find((statement) => statement.pos <= node.pos && node.end <= statement.end)
 /** Names of an object literal's own keys. */
 const keys = (object: ts.ObjectLiteralExpression) =>
   object.properties.flatMap((property) =>
-    ts.isSpreadAssignment(property) || !property.name ? [] : [property.name.getText(source).replace(/^['"`]|['"`]$/g, '')],
+    ts.isSpreadAssignment(property) || !property.name
+      ? []
+      : [property.name.getText(source).replace(/^['"`]|['"`]$/g, '')],
   )
 
 describe("Mia's retention is wired in mia.ts", () => {
@@ -77,7 +80,9 @@ describe("Mia's retention is wired in mia.ts", () => {
     assert.equal(declaration?.initializer, call, 'the call itself, not a function that might never run')
     const options = call.arguments[0]
     assert.ok(options && ts.isObjectLiteralExpression(options))
-    const store = options.properties.find((property) => ts.isPropertyAssignment(property) && text(property.name) === 'store')
+    const store = options.properties.find(
+      (property) => ts.isPropertyAssignment(property) && text(property.name) === 'store',
+    )
     assert.ok(store && ts.isPropertyAssignment(store) && text(store.initializer) === 'client', 'store: client')
     const stream = callsOf('client.conversations.streamAllMessages')[0]
     assert.ok(stream)
@@ -87,7 +92,8 @@ describe("Mia's retention is wired in mia.ts", () => {
 
   it('handle() drops reactions and read receipts before anything else', () => {
     const handle = source.statements.find(
-      (statement): statement is ts.FunctionDeclaration => ts.isFunctionDeclaration(statement) && statement.name?.text === 'handle',
+      (statement): statement is ts.FunctionDeclaration =>
+        ts.isFunctionDeclaration(statement) && statement.name?.text === 'handle',
     )
     assert.ok(handle?.body)
     const parameter = handle.parameters[0]?.name.getText(source)
@@ -97,13 +103,17 @@ describe("Mia's retention is wired in mia.ts", () => {
     const then = first.thenStatement
     const returns =
       ts.isReturnStatement(then) ||
-      (ts.isBlock(then) && then.statements.length === 1 && then.statements[0] !== undefined && ts.isReturnStatement(then.statements[0]))
+      (ts.isBlock(then) &&
+        then.statements.length === 1 &&
+        then.statements[0] !== undefined &&
+        ts.isReturnStatement(then.statements[0]))
     assert.ok(returns && !first.elseStatement, 'and returns')
   })
 
   it('every message of the stream goes through handle()', () => {
     const streams = every(ts.isVariableDeclaration).filter(
-      (declaration) => declaration.initializer && text(declaration.initializer).startsWith('client.conversations.streamAllMessages('),
+      (declaration) =>
+        declaration.initializer && text(declaration.initializer).startsWith('client.conversations.streamAllMessages('),
     )
     assert.equal(streams.length, 1)
     const name = streams[0]?.name.getText(source)
@@ -120,7 +130,9 @@ describe("Mia's retention is wired in mia.ts", () => {
 
 describe("Mia's log of a failed answer", () => {
   it('names the failure by its kind only, with failureName from retention.ts: its message could quote a person', () => {
-    const failed = callsOf('log').filter((call) => call.arguments[1] !== undefined && text(call.arguments[1]) === "'answer failed'")
+    const failed = callsOf('log').filter(
+      (call) => call.arguments[1] !== undefined && text(call.arguments[1]) === "'answer failed'",
+    )
     assert.equal(failed.length, 1)
     const detail = failed[0]?.arguments[2]
     assert.ok(detail)
@@ -158,7 +170,9 @@ describe("Mia's script is wired in mia.ts", () => {
     const kept = every(ts.isVariableDeclaration).filter((declaration) => declaration.name.getText(source) === 'said')
     assert.equal(kept.length, 1)
     assert.equal(text(kept[0]?.initializer as ts.Node), "SCRIPTS[spoken ?? 'en']")
-    const spoken = every(ts.isVariableDeclaration).filter((declaration) => declaration.name.getText(source) === 'spoken')
+    const spoken = every(ts.isVariableDeclaration).filter(
+      (declaration) => declaration.name.getText(source) === 'spoken',
+    )
     assert.equal(spoken.length, 1)
     assert.equal(text(spoken[0]?.initializer as ts.Node), 'await spokenIn(conversation)')
   })

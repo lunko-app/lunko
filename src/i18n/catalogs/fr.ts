@@ -265,8 +265,10 @@ export const fr: Catalog = {
       sendToFriendBody:
         'Ouvrez une discussion avec un ami pour envoyer de l’argent. Votre portefeuille signe chaque transfert — Lunko ne détient jamais vos clés.',
       sendToFriendTitle: 'Envoyer à un ami',
-      tradesCountInfo: (count, buys, sells) => `Transactions du pool sur 24 h (${count}) : ${buys} achats contre ${sells} ventes.`,
-      tradesVolumeInfo: (count, buys, sells) => `${count} derniers échanges du pool : ${buys} achetés contre ${sells} vendus.`,
+      tradesCountInfo: (count, buys, sells) =>
+        `Transactions du pool sur 24 h (${count}) : ${buys} achats contre ${sells} ventes.`,
+      tradesVolumeInfo: (count, buys, sells) =>
+        `${count} derniers échanges du pool : ${buys} achetés contre ${sells} vendus.`,
       writtenByAi: 'Rédigé par IA',
     },
   },

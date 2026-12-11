@@ -43,16 +43,30 @@ const order = (edge: Edge, body: unknown) => post(edge, '/swap/order', body)
 const orderStatus = (edge: Edge, body: unknown) => post(edge, '/swap/order-status', body)
 
 /** Sends `parts` as a chunked body, with no content-length, and answers the status and error code. */
-function sendChunked(edge: Edge, path: string, parts: string[]): Promise<{ status: number; error: string; withLength: boolean }> {
+function sendChunked(
+  edge: Edge,
+  path: string,
+  parts: string[],
+): Promise<{ status: number; error: string; withLength: boolean }> {
   return new Promise((resolve, reject) => {
-    const req = request(`${edge.base}${path}`, { method: 'POST', headers: { 'content-type': 'application/json' } }, (res) => {
-      let text = ''
-      res.setEncoding('utf8')
-      res.on('data', (chunk: string) => {
-        text += chunk
-      })
-      res.on('end', () => resolve({ status: res.statusCode ?? 0, error: JSON.parse(text).error, withLength: req.hasHeader('content-length') }))
-    })
+    const req = request(
+      `${edge.base}${path}`,
+      { method: 'POST', headers: { 'content-type': 'application/json' } },
+      (res) => {
+        let text = ''
+        res.setEncoding('utf8')
+        res.on('data', (chunk: string) => {
+          text += chunk
+        })
+        res.on('end', () =>
+          resolve({
+            status: res.statusCode ?? 0,
+            error: JSON.parse(text).error,
+            withLength: req.hasHeader('content-length'),
+          }),
+        )
+      },
+    )
     req.on('error', reject)
     for (const part of parts) req.write(part)
     req.end()
@@ -282,7 +296,11 @@ describe('Lunko Edge · swap', () => {
       outcome: 'filled',
     })
     const query = new URL(edge.calls.at(-1)?.url ?? '').searchParams
-    assert.deepEqual(Object.fromEntries(query), { signature: SIGNATURE, lastValidBlockHeight: '350000000' }, "the order's mints and input stay with Edge")
+    assert.deepEqual(
+      Object.fromEntries(query),
+      { signature: SIGNATURE, lastValidBlockHeight: '350000000' },
+      "the order's mints and input stay with Edge",
+    )
 
     const part = (await ask(PART_SIGNATURE)).body.data
     assert.deepEqual([part.outcome, part.received, part.returned], ['filled_partly', '2400', '400000'])
@@ -290,10 +308,17 @@ describe('Lunko Edge · swap', () => {
     assert.equal(new URL(edge.calls.at(-1)?.url ?? '').searchParams.get('lastValidBlockHeight'), null)
 
     const returned = (await ask(RETURNED_SIGNATURE, { lastValidBlockHeight: null })).body.data
-    assert.deepEqual([returned.outcome, returned.fills, returned.received, returned.returned], ['returned', [], '0', '1000000'])
+    assert.deepEqual(
+      [returned.outcome, returned.fills, returned.received, returned.returned],
+      ['returned', [], '0', '1000000'],
+    )
 
     const zero = (await ask(ZERO_ENTRIES_SIGNATURE)).body.data
-    assert.deepEqual([zero.outcome, zero.fills.length, zero.reverts], ['filled', 1, []], 'entries that moved nothing do not count')
+    assert.deepEqual(
+      [zero.outcome, zero.fills.length, zero.reverts],
+      ['filled', 1, []],
+      'entries that moved nothing do not count',
+    )
 
     for (const [signature, why] of [
       [SHORT_FILL_SIGNATURE, 'a fill short of the input, with nothing back, is never filled'],
@@ -306,7 +331,11 @@ describe('Lunko Edge · swap', () => {
       assert.equal(answer.status, 200, why)
       assert.equal(answer.body.data.outcome, 'mismatch', why)
     }
-    assert.equal((await ask(SIGNATURE, { inAmount: '2000000' })).body.data.outcome, 'mismatch', 'filled against a larger order')
+    assert.equal(
+      (await ask(SIGNATURE, { inAmount: '2000000' })).body.data.outcome,
+      'mismatch',
+      'filled against a larger order',
+    )
 
     // Only entries in the order's own mints are summed; an entry in another token claims nothing.
     const foreignRevert = (await ask(FOREIGN_REVERT_SIGNATURE)).body.data
@@ -318,7 +347,11 @@ describe('Lunko Edge · swap', () => {
     assert.equal((await ask(FOREIGN_FILL_SIGNATURE)).body.data.outcome, 'mismatch', 'a fill into another token')
     const foreignFill = (await ask(FOREIGN_FILL_SIGNATURE)).body.data
     assert.deepEqual([foreignFill.received, foreignFill.fills.length], ['4000', 2], 'listed, not counted as received')
-    assert.equal((await ask(FAILED_FOREIGN_SIGNATURE)).body.data.outcome, 'mismatch', 'failed, yet another token came back')
+    assert.equal(
+      (await ask(FAILED_FOREIGN_SIGNATURE)).body.data.outcome,
+      'mismatch',
+      'failed, yet another token came back',
+    )
     for (const [extra, why] of [
       [{ outputMint: JUP }, 'filled into a token the order did not ask for'],
       [{ inputMint: TSLA, outputMint: USDC }, 'the order the other way round'],
@@ -326,10 +359,23 @@ describe('Lunko Edge · swap', () => {
       assert.equal((await ask(SIGNATURE, extra)).body.data.outcome, 'mismatch', why)
     }
     const otherInput = (await ask(RETURNED_SIGNATURE, { inputMint: JUP })).body.data
-    assert.deepEqual([otherInput.outcome, otherInput.returned], ['mismatch', '0'], 'a revert of a token the order did not spend')
+    assert.deepEqual(
+      [otherInput.outcome, otherInput.returned],
+      ['mismatch', '0'],
+      'a revert of a token the order did not spend',
+    )
 
     const open = (await ask(OPEN_SIGNATURE)).body.data
-    assert.deepEqual(open, { status: 'open', inAmount: '0', outAmount: '0', fills: [], reverts: [], received: '0', returned: '0', outcome: null })
+    assert.deepEqual(open, {
+      status: 'open',
+      inAmount: '0',
+      outAmount: '0',
+      fills: [],
+      reverts: [],
+      received: '0',
+      returned: '0',
+      outcome: null,
+    })
 
     const unknown = await ask(UNKNOWN_STATUS_SIGNATURE)
     assert.equal(unknown.status, 200, 'a status Edge does not know: ask again later, not a failure')
@@ -386,7 +432,11 @@ describe('Lunko Edge · swap', () => {
       const over = await send(path, sized(limit + 1))
       assert.equal(over.status, 413, `${path}: ${limit + 1} bytes`)
       assert.equal(over.body.error, 'payload_too_large')
-      assert.equal((await send(path, sized(limit))).status, 400, `${path}: ${limit} bytes are read, then refused as a request`)
+      assert.equal(
+        (await send(path, sized(limit))).status,
+        400,
+        `${path}: ${limit} bytes are read, then refused as a request`,
+      )
     }
     const chunked = await sendChunked(edge, '/swap/order', [`{"pad":"${'x'.repeat(600)}`, `${'x'.repeat(600)}"}`])
     assert.equal(chunked.withLength, false, 'sent in chunks, with no content-length')
@@ -395,7 +445,10 @@ describe('Lunko Edge · swap', () => {
 
   it('keeps the logs free of mints, amounts and signatures', () => {
     for (const secret of [USDC, TSLA, USER, SIGNATURE, '1000000']) {
-      assert.ok(edge.logs.every((line) => !line.includes(secret)), secret)
+      assert.ok(
+        edge.logs.every((line) => !line.includes(secret)),
+        secret,
+      )
     }
     assert.ok(edge.logs.some((line) => line.startsWith('POST /swap/order 200')))
     assert.ok(edge.logs.some((line) => line.startsWith('POST /swap/order-status 200')))
@@ -448,11 +501,16 @@ describe('Lunko Edge · swap without the provider', () => {
       assert.equal(quote.status, 200)
       assert.equal(quote.body.stock, null)
       assert.equal(new URL(edge.calls.at(-1)?.url ?? '').host, 'dev-quote-api.dflow.net')
-      assert.equal((await getJson(edge, '/swap/submit', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ transaction: SIGNED_TX }),
-      })).status, 200)
+      assert.equal(
+        (
+          await getJson(edge, '/swap/submit', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ transaction: SIGNED_TX }),
+          })
+        ).status,
+        200,
+      )
       assert.equal(edge.calls.at(-1)?.url, 'https://submit.dev-equities-api.dflow.net/submit-transaction')
       const health = await getJson(edge, '/health')
       assert.equal(health.body.swap.mode, 'developer')

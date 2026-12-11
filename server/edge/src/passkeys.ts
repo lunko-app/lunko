@@ -90,7 +90,8 @@ export async function verifyRegistration(
   now: number,
   spend: Spend,
 ): Promise<{ id: string; publicKey: Uint8Array; counter: number }> {
-  if (!response || typeof response !== 'object') throw new HttpError(400, 'invalid_key', 'key.response: the passkey answer')
+  if (!response || typeof response !== 'object')
+    throw new HttpError(400, 'invalid_key', 'key.response: the passkey answer')
   try {
     const result = await verifyRegistrationResponse({
       response: response as RegistrationResponseJSON,

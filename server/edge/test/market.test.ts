@@ -55,10 +55,10 @@ async function startEdge() {
     const body = url.includes(`/tokens/${MINT}/pools?`)
       ? POOLS_PAGE
       : url.includes('/top_holders')
-      ? { data: { id: `solana_${MINT}`, type: 'top_holder', attributes: { holders: [] } } }
-      : url.includes('/holders_chart')
-        ? { data: { attributes: { token_holders_list: [['2026-12-06T00:00:00.000Z', 1015134]] } } }
-        : { data: [] }
+        ? { data: { id: `solana_${MINT}`, type: 'top_holder', attributes: { holders: [] } } }
+        : url.includes('/holders_chart')
+          ? { data: { attributes: { token_holders_list: [['2026-12-06T00:00:00.000Z', 1015134]] } } }
+          : { data: [] }
     return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } })
   }) as typeof fetch
   const logs: string[] = []
@@ -217,7 +217,10 @@ describe('Lunko Edge · market provider failures', () => {
         state.status === 200
           ? { data: { attributes: { holders: [{ address: 'x', percentage: '1.0' }] } } }
           : { error: 'upstream-detail', status: state.status }
-      return new Response(JSON.stringify(body), { status: state.status, headers: { 'content-type': 'application/json' } })
+      return new Response(JSON.stringify(body), {
+        status: state.status,
+        headers: { 'content-type': 'application/json' },
+      })
     }) as typeof fetch
     const config = loadConfig({ COINGECKO_API_KEY: FAKE_KEY, COINGECKO_PLAN: 'pro', RATE_LIMIT_PER_MINUTE: '1000' })
     const app = createEdgeApp(config, { fetchImpl, log: () => {}, now: () => clock })

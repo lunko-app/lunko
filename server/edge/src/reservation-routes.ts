@@ -276,7 +276,10 @@ export function registryRoutes(deps: RegistryDeps): Route[] {
    * still holds the name. A code that outlived its reservation does nothing, not for a later
    * reservation of the same name either.
    */
-  async function liveCode(code: CodeRecord | null, kind: CodeKind | undefined): Promise<CodeRecord & { handle: string }> {
+  async function liveCode(
+    code: CodeRecord | null,
+    kind: CodeKind | undefined,
+  ): Promise<CodeRecord & { handle: string }> {
     if (!code || code.kind !== kind) throw codeExpired()
     if (code.usedAt !== null || code.deviceSubject !== null) throw conflict('code_used', 'this code was used already')
     if (code.declinedAt !== null) throw conflict('code_declined', 'the move was declined on the page')
@@ -299,14 +302,23 @@ export function registryRoutes(deps: RegistryDeps): Route[] {
     const { pow, limits } = config.reservations
     return [
       ...clientBuckets(secret, ip, now(), limits),
-      { bucket: 'day', hash: dayTotalHash(secret, now()), limit: NO_LIMIT, rampFrom: pow.rampFrom, rampStep: pow.rampStep },
+      {
+        bucket: 'day',
+        hash: dayTotalHash(secret, now()),
+        limit: NO_LIMIT,
+        rampFrom: pow.rampFrom,
+        rampStep: pow.rampStep,
+      },
     ]
   }
 
   /** How many times the usual work the next reservation from these counters costs: the most any asks. */
   async function workFor(buckets: readonly ClientBucket[], day: string): Promise<number> {
     const counts = await Promise.all(buckets.map((bucket) => reservations.counted(bucket.hash, day)))
-    return Math.max(1, ...buckets.map((bucket, index) => rampFactor(counts[index] ?? 0, bucket.rampFrom, bucket.rampStep)))
+    return Math.max(
+      1,
+      ...buckets.map((bucket, index) => rampFactor(counts[index] ?? 0, bucket.rampFrom, bucket.rampStep)),
+    )
   }
 
   function requireWaveOpen(reservation: Reservation): void {
@@ -362,7 +374,14 @@ export function registryRoutes(deps: RegistryDeps): Route[] {
   async function issueCode(reservation: Reservation, kind: 'transfer' | 'seeker', path: 'move' | 'seeker') {
     const { code, codeHash, watch } = newCode()
     const expiresAt = now() + CODE_TTL_MS
-    await reservations.addCode({ codeHash, watch, kind, handle: reservation.handle, subject: reservation.subject, expiresAt })
+    await reservations.addCode({
+      codeHash,
+      watch,
+      kind,
+      handle: reservation.handle,
+      subject: reservation.subject,
+      expiresAt,
+    })
     return { code, url: `${site.uri}/${path}#${code}`, expiresAt: new Date(expiresAt).toISOString(), watch }
   }
 
@@ -399,7 +418,13 @@ export function registryRoutes(deps: RegistryDeps): Route[] {
     requireWaveOpen(reservation)
     // A device that has a name already cannot take another: say so before the page is asked.
     if ((await names.nameOf(device)) !== null) throw conflict('key_has_name', 'this device already has a name')
-    const scanned = await reservations.scan({ codeHash, subject: live.subject, handle: live.handle, device, deviceTag: tag })
+    const scanned = await reservations.scan({
+      codeHash,
+      subject: live.subject,
+      handle: live.handle,
+      device,
+      deviceTag: tag,
+    })
     if (scanned.status !== 'waiting') {
       throw scanned.status === 'code_used' ? conflict('code_used', 'this code was used already') : codeExpired()
     }
@@ -425,7 +450,10 @@ export function registryRoutes(deps: RegistryDeps): Route[] {
     const state = await names.state(handle)
     if (state === 'taken') return { handle, available: false, reason: 'taken' }
     const rule = handleRule(handle)
-    if (rule) throw new HttpError(400, 'invalid_handle', 'handle: a–z, digits and _, 4–20 characters, starts with a letter', { details: { rule } })
+    if (rule)
+      throw new HttpError(400, 'invalid_handle', 'handle: a–z, digits and _, 4–20 characters, starts with a letter', {
+        details: { rule },
+      })
     if (state === 'look_alike') return { handle, available: false, reason: 'look_alike' }
     if (await heldForSkr(handle)) return { handle, available: false, reason: 'held_for_skr' }
     return { handle, available: true }
@@ -489,7 +517,11 @@ export function registryRoutes(deps: RegistryDeps): Route[] {
         if (result.status === 'taken') throw conflict('taken', 'this name is taken')
         if (result.status === 'look_alike') throw conflict('look_alike', 'this name looks like a taken one')
         if (result.status === 'key_has_name') {
-          return sendJson(res, 409, { error: 'key_has_name', message: 'this key already has a name', handle: result.handle })
+          return sendJson(res, 409, {
+            error: 'key_has_name',
+            message: 'this key already has a name',
+            handle: result.handle,
+          })
         }
         sendJson(res, result.status === 'claimed' ? 201 : 200, { handle: result.handle, status: result.status })
       },
@@ -629,7 +661,11 @@ export function registryRoutes(deps: RegistryDeps): Route[] {
           }
           throw new HttpError(503, 'try_again', 'try again')
         } finally {
-          if (!made) await reservations.release(buckets.map((bucket) => bucket.hash), day)
+          if (!made)
+            await reservations.release(
+              buckets.map((bucket) => bucket.hash),
+              day,
+            )
         }
       },
     },
@@ -683,7 +719,8 @@ export function registryRoutes(deps: RegistryDeps): Route[] {
         let nonce: string | null = null
         if (body.key !== null) {
           const key = objectOf(body.key)
-          if (key.kind !== 'key') throw new HttpError(400, 'invalid_key', 'key.kind: key; or key: null to remove the backup key')
+          if (key.kind !== 'key')
+            throw new HttpError(400, 'invalid_key', 'key.kind: key; or key: null to remove the backup key')
           nonce = checkChallenge(key.nonce, secret, now())
           const publicKey = parsePublicKey(key.publicKey)
           checkSignature(publicKey, reservationMessage('backup_key', nonce), key.signature)
@@ -750,7 +787,10 @@ export function registryRoutes(deps: RegistryDeps): Route[] {
           return transferByCode(res, proof.code, deviceSubject, deviceTag(devicePublicKey))
         }
         // The Name Key itself (a secret key or a passkey on this phone) moves the name at once.
-        const proven = await prove(proof, 'transfer', ['key', 'passkey'], { bind: { device: deviceHex }, sharedNonce: nonce })
+        const proven = await prove(proof, 'transfer', ['key', 'passkey'], {
+          bind: { device: deviceHex },
+          sharedNonce: nonce,
+        })
         const reservation = await reservationOf(proven.subject)
         requireWaveOpen(reservation)
         const result = await reservations.transfer({ subject: proven.subject, device: deviceSubject })

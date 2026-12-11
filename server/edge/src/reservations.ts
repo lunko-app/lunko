@@ -172,8 +172,7 @@ export interface NewCode {
 }
 
 export type TransferResult =
-  | { status: 'transferred'; reservation: Reservation }
-  | { status: 'no_reservation' | 'key_has_name' }
+  { status: 'transferred'; reservation: Reservation } | { status: 'no_reservation' | 'key_has_name' }
 
 export type ScanResult = { status: 'waiting'; expiresAt: number } | { status: 'code_used' | 'code_expired' }
 
@@ -240,7 +239,13 @@ export interface ReservationStore {
   /** Gives the name to the device key and deletes the reservation: a move with the Name Key itself. */
   transfer(input: { subject: string; device: string }): Promise<TransferResult>
   /** A device scanned a transfer code of the reservation `subject` holds as `handle`: it waits for the page. */
-  scan(input: { codeHash: string; subject: string; handle: string; device: string; deviceTag: string }): Promise<ScanResult>
+  scan(input: {
+    codeHash: string
+    subject: string
+    handle: string
+    device: string
+    deviceTag: string
+  }): Promise<ScanResult>
   /** The page with the Name Key accepts or declines the device that scanned its code. */
   confirm(input: { subject: string; handle: string; watch: string; accept: boolean }): Promise<ConfirmResult>
   /**
@@ -265,7 +270,11 @@ export interface ReservationStore {
    * Claims up to `limit` chats whose wave is open, so that no other run sends to them; first forgets
    * chats claimed more than `staleMs` ago and never marked sent (at most one message, never two).
    */
-  telegramDue(input: { openWave: number; limit: number; staleMs: number }): Promise<{ due: TelegramWait[]; dropped: number }>
+  telegramDue(input: {
+    openWave: number
+    limit: number
+    staleMs: number
+  }): Promise<{ due: TelegramWait[]; dropped: number }>
   /** The message went out (or can never go): the chat is forgotten. */
   telegramSent(subject: string): Promise<void>
   /** The message did not go out: try again later, or forget the chat after `maxAttempts`. */
@@ -462,7 +471,8 @@ export function createSession(secret: Buffer, subject: string, now: number): { t
 
 /** The subject of a valid session. */
 export function checkSession(secret: Buffer, token: unknown, now: number): string {
-  const match = typeof token === 'string' ? /^(\d{10})\.([np]1_[A-Za-z0-9_-]{32})\.([A-Za-z0-9_-]{43})$/.exec(token) : null
+  const match =
+    typeof token === 'string' ? /^(\d{10})\.([np]1_[A-Za-z0-9_-]{32})\.([A-Za-z0-9_-]{43})$/.exec(token) : null
   if (!match) throw new HttpError(400, 'invalid_proof', 'proof: a session token from the status answer')
   const [, expires = '', subject = '', mac = ''] = match
   const expected = hmac(secret, `reservation-session-v1.${expires}.${subject}`)
@@ -470,12 +480,17 @@ export function checkSession(secret: Buffer, token: unknown, now: number): strin
   if (given.length !== expected.length || !timingSafeEqual(given, expected)) {
     throw new HttpError(401, 'invalid_session', 'the session was not issued by this server')
   }
-  if (Number(expires) * 1000 < now) throw new HttpError(401, 'expired_session', 'the session expired; prove the key again')
+  if (Number(expires) * 1000 < now)
+    throw new HttpError(401, 'expired_session', 'the session expired; prove the key again')
   return subject
 }
 
 /** A passkey challenge bound to one purpose (registration, or one action and device): `<expires>.<random>.<mac>`. */
-export function createPasskeyChallenge(secret: Buffer, purpose: string, now: number): { token: string; expiresAt: number } {
+export function createPasskeyChallenge(
+  secret: Buffer,
+  purpose: string,
+  now: number,
+): { token: string; expiresAt: number } {
   const expires = Math.floor((now + PASSKEY_CHALLENGE_TTL_MS) / 1000)
   const random = randomBytes(16).toString('base64url')
   const mac = hmac(secret, `passkey-challenge-v1.${purpose}.${expires}.${random}`).toString('base64url')
@@ -569,7 +584,8 @@ export class MemoryReservationStore implements ReservationStore {
     for (const key of this.clients.keys()) if (key.slice(0, 10) < oldest) this.clients.delete(key)
     const over = buckets.findIndex((bucket) => (this.clients.get(`${day}.${bucket.hash}`) ?? 0) + 1 > bucket.limit)
     if (over >= 0) return over
-    for (const bucket of buckets) this.clients.set(`${day}.${bucket.hash}`, (this.clients.get(`${day}.${bucket.hash}`) ?? 0) + 1)
+    for (const bucket of buckets)
+      this.clients.set(`${day}.${bucket.hash}`, (this.clients.get(`${day}.${bucket.hash}`) ?? 0) + 1)
     return null
   }
 
@@ -589,7 +605,8 @@ export class MemoryReservationStore implements ReservationStore {
     if (input.passkey && this.find((row) => row.passkey?.id === input.passkey?.id)) return { status: 'passkey_in_use' }
     if (this.find((row) => row.backup === input.subject)) return { status: 'key_has_reservation' }
     const claimed = await this.names.claim(input.handle, input.subject)
-    if (claimed.status === 'already_yours' || claimed.status === 'key_has_name') return { status: 'key_has_reservation' }
+    if (claimed.status === 'already_yours' || claimed.status === 'key_has_name')
+      return { status: 'key_has_reservation' }
     if (claimed.status !== 'claimed') return { status: claimed.status }
     const card = input.referrer ? this.find((other) => other.card === input.referrer) : undefined
     // An invite from the referrer's own network does not count.
@@ -713,11 +730,22 @@ export class MemoryReservationStore implements ReservationStore {
   }
 
   /** A fresh code of `kind` for the reservation `subject` holds as `handle`; as in Postgres. */
-  private usable(codeHash: string, kind: CodeKind, handle: string, subject: string): 'ok' | 'code_used' | 'code_expired' {
+  private usable(
+    codeHash: string,
+    kind: CodeKind,
+    handle: string,
+    subject: string,
+  ): 'ok' | 'code_used' | 'code_expired' {
     const code = this.codes.get(codeHash)
     if (!code) return 'code_expired'
     const fits = code.kind === kind && code.handle === handle && code.subject === subject
-    if (fits && code.usedAt === null && code.declinedAt === null && code.deviceSubject === null && code.expiresAt > this.now()) {
+    if (
+      fits &&
+      code.usedAt === null &&
+      code.declinedAt === null &&
+      code.deviceSubject === null &&
+      code.expiresAt > this.now()
+    ) {
       return 'ok'
     }
     return code.usedAt !== null || code.deviceSubject !== null ? 'code_used' : 'code_expired'
@@ -743,7 +771,13 @@ export class MemoryReservationStore implements ReservationStore {
     return moved === 'moved' ? { status: 'transferred', reservation } : { status: moved }
   }
 
-  async scan(input: { codeHash: string; subject: string; handle: string; device: string; deviceTag: string }): Promise<ScanResult> {
+  async scan(input: {
+    codeHash: string
+    subject: string
+    handle: string
+    device: string
+    deviceTag: string
+  }): Promise<ScanResult> {
     const state = this.usable(input.codeHash, 'transfer', input.handle, input.subject)
     if (state !== 'ok') return { status: state }
     // Only while the Name Key that asked for the code still holds the name.
@@ -785,7 +819,11 @@ export class MemoryReservationStore implements ReservationStore {
     return { status: 'transferred', reservation, deviceTag }
   }
 
-  async verifySeeker(input: { subject: string; tokenHashes: string[]; codeHash: string | null }): Promise<SeekerResult> {
+  async verifySeeker(input: {
+    subject: string
+    tokenHashes: string[]
+    codeHash: string | null
+  }): Promise<SeekerResult> {
     const row = this.find((candidate) => candidate.subject === input.subject)
     if (!row) return { status: 'no_reservation' }
     const own = [...this.tokens].find(([, token]) => token.subject === row.subject)?.[0]
@@ -871,7 +909,11 @@ export class MemoryReservationStore implements ReservationStore {
     return this.waits.delete(subject)
   }
 
-  async telegramDue(input: { openWave: number; limit: number; staleMs: number }): Promise<{ due: TelegramWait[]; dropped: number }> {
+  async telegramDue(input: {
+    openWave: number
+    limit: number
+    staleMs: number
+  }): Promise<{ due: TelegramWait[]; dropped: number }> {
     let dropped = 0
     for (const [subject, wait] of this.waits) {
       if (wait.claimedAt !== null && wait.claimedAt + input.staleMs < this.now()) {
@@ -1038,7 +1080,9 @@ export function createPostgresReservationStore(databaseUrl: string, now: () => n
   }
 
   async function reservationRow(tx: postgres.TransactionSql, subject: string): Promise<Row | undefined> {
-    const rows = await tx<Row[]>`select ${columns} from edge.reservations r where r.key_subject = ${subject} for update of r`
+    const rows = await tx<
+      Row[]
+    >`select ${columns} from edge.reservations r where r.key_subject = ${subject} for update of r`
     return rows[0]
   }
 
@@ -1215,7 +1259,12 @@ export function createPostgresReservationStore(databaseUrl: string, now: () => n
         select passkey_public_key, passkey_counter, key_subject from edge.reservations where passkey_id = ${id}`
       const row = rows[0]
       return row
-        ? { id, publicKey: new Uint8Array(row.passkey_public_key), counter: Number(row.passkey_counter), subject: row.key_subject }
+        ? {
+            id,
+            publicKey: new Uint8Array(row.passkey_public_key),
+            counter: Number(row.passkey_counter),
+            subject: row.key_subject,
+          }
         : null
     },
     async setPasskeyCounter(id, counter) {
@@ -1329,7 +1378,10 @@ export function createPostgresReservationStore(databaseUrl: string, now: () => n
           const updated = await tx<{ seeker_verified_at: Date }[]>`
             update edge.reservations set seeker_verified_at = now()
             where key_subject = ${input.subject} returning seeker_verified_at`
-          return { status: 'verified', verifiedAt: (updated[0] as { seeker_verified_at: Date }).seeker_verified_at.toISOString() }
+          return {
+            status: 'verified',
+            verifiedAt: (updated[0] as { seeker_verified_at: Date }).seeker_verified_at.toISOString(),
+          }
         })
       } catch (error) {
         if (isUniqueViolation(error, 'genesis_tokens_pkey')) return { status: 'token_in_use' }

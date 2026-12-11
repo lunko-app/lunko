@@ -273,8 +273,10 @@ export const lt: Catalog = {
       sendToFriendBody:
         'Atidaryk pokalbį su draugu, kad išsiųstum pinigų. Kiekvieną pervedimą pasirašo tavo piniginė — Lunko niekada nesaugo tavo raktų.',
       sendToFriendTitle: 'Siųsti draugui',
-      tradesCountInfo: (count, buys, sells) => `Telkinio sandoriai per 24 val. (${count}): ${buys} pirkimų ir ${sells} pardavimų.`,
-      tradesVolumeInfo: (count, buys, sells) => `Paskutiniai ${count} telkinio sandoriai: nupirkta už ${buys}, parduota už ${sells}.`,
+      tradesCountInfo: (count, buys, sells) =>
+        `Telkinio sandoriai per 24 val. (${count}): ${buys} pirkimų ir ${sells} pardavimų.`,
+      tradesVolumeInfo: (count, buys, sells) =>
+        `Paskutiniai ${count} telkinio sandoriai: nupirkta už ${buys}, parduota už ${sells}.`,
       writtenByAi: 'Parašė DI',
     },
   },

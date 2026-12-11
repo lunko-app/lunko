@@ -277,7 +277,10 @@ describe('Lunko Edge · account deletion', () => {
     // Asked again after a lost answer: nothing is left, and the answer is the same.
     assert.deepEqual(await json(await deleteAccount(edge, olena.device, 'olena_k')), { deleted: true })
     // Nothing in the log names the person.
-    assert.ok(edge.logs.every((line) => !line.includes('olena')), 'no @name in the log')
+    assert.ok(
+      edge.logs.every((line) => !line.includes('olena')),
+      'no @name in the log',
+    )
   })
 
   it('holds the name and its look-alikes for the hold period, then frees it', async () => {
@@ -382,7 +385,9 @@ describe('Lunko Edge · reports', () => {
     const otherText = reportText(reported, { reason: 'spam' })
     const digest = createHash('sha256').update(signedText, 'utf8').digest('hex')
     await refused(
-      await report(edge, reporter.device, otherText, (nonce) => SIGNED_MESSAGE.report(reported.identity.inboxId, digest, nonce)),
+      await report(edge, reporter.device, otherText, (nonce) =>
+        SIGNED_MESSAGE.report(reported.identity.inboxId, digest, nonce),
+      ),
       401,
       'invalid_signature',
     )

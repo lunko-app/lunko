@@ -107,7 +107,14 @@ export type SendResult =
   | { status: 'paused' }
 
 /** Errors that mean the request never reached Telegram, so nothing can have been delivered. */
-const NOT_SENT = new Set(['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'ENETUNREACH', 'EHOSTUNREACH', 'UND_ERR_CONNECT_TIMEOUT'])
+const NOT_SENT = new Set([
+  'ECONNREFUSED',
+  'ENOTFOUND',
+  'EAI_AGAIN',
+  'ENETUNREACH',
+  'EHOSTUNREACH',
+  'UND_ERR_CONNECT_TIMEOUT',
+])
 
 /** Whether a failed call never reached Telegram, so nothing can have been delivered. */
 export function neverSent(error: unknown): boolean {
@@ -248,7 +255,10 @@ export async function setupTelegramBot(
   }
   const target = new URL(webhookUrl)
   const loopback = target.hostname === '127.0.0.1' || target.hostname === 'localhost'
-  if ((target.protocol !== 'https:' && !(target.protocol === 'http:' && loopback)) || target.pathname !== '/telegram/webhook') {
+  if (
+    (target.protocol !== 'https:' && !(target.protocol === 'http:' && loopback)) ||
+    target.pathname !== '/telegram/webhook'
+  ) {
     throw new Error('the webhook address must be https://<edge host>/telegram/webhook')
   }
   const profile = options.profile ?? 'check'

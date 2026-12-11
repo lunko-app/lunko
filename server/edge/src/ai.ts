@@ -57,15 +57,7 @@ const LANGUAGE_NAME: Record<ExplainLanguage, string> = {
   vi: 'Vietnamese (Tiếng Việt)',
 }
 
-export type SignalId =
-  | 'score'
-  | 'liquidity'
-  | 'honeypot'
-  | 'mint'
-  | 'freeze'
-  | 'concentration'
-  | 'developer'
-  | 'age'
+export type SignalId = 'score' | 'liquidity' | 'honeypot' | 'mint' | 'freeze' | 'concentration' | 'developer' | 'age'
 
 export type SignalLevel = 'ok' | 'caution' | 'danger' | 'unknown'
 export type CardState = 'calm' | 'caution' | 'danger'
@@ -224,9 +216,7 @@ export function parseExplainRequest(raw: unknown): ExplainRequest {
   const mintAuthority =
     card.mintAuthority === 'renounced' || card.mintAuthority === 'active' ? card.mintAuthority : null
   const freezeAuthority =
-    card.freezeAuthority === 'renounced' ||
-    card.freezeAuthority === 'active' ||
-    card.freezeAuthority === 'regulated'
+    card.freezeAuthority === 'renounced' || card.freezeAuthority === 'active' || card.freezeAuthority === 'regulated'
       ? card.freezeAuthority
       : null
   const honeypot = card.honeypot === 'yes' || card.honeypot === 'no' ? card.honeypot : null
@@ -755,26 +745,21 @@ export function buildTemplateExplanation(input: ExplainRequest): string {
 
   const pools = card.liquidityUsd !== null && card.liquidityUsd >= 0 ? compactUsd(card.liquidityUsd) : null
   const holders =
-    card.holdersCount !== null && card.holdersCount >= 0
-      ? Math.round(card.holdersCount).toLocaleString('en-US')
-      : null
-  const top10 =
-    card.top10Percent !== null && card.top10Percent >= 0 ? card.top10Percent.toFixed(1) : null
+    card.holdersCount !== null && card.holdersCount >= 0 ? Math.round(card.holdersCount).toLocaleString('en-US') : null
+  const top10 = card.top10Percent !== null && card.top10Percent >= 0 ? card.top10Percent.toFixed(1) : null
 
   const first =
     pools === null && holders === null && top10 === null
       ? pack.littleData(label)
       : pack.facts(label, pools, holders, top10)
 
-  const flagged =
-    card.signals.find((s) => s.level === 'danger') ?? card.signals.find((s) => s.level === 'caution')
+  const flagged = card.signals.find((s) => s.level === 'danger') ?? card.signals.find((s) => s.level === 'caution')
 
   let second: string
   if (card.honeypot === 'yes' || flagged?.id === 'honeypot') second = pack.signals.honeypot
   else if (card.freezeAuthority === 'active' || (flagged?.id === 'freeze' && flagged.level === 'danger'))
     second = pack.signals.freeze
-  else if (card.freezeAuthority === 'regulated' || flagged?.id === 'freeze')
-    second = pack.signals.regulated
+  else if (card.freezeAuthority === 'regulated' || flagged?.id === 'freeze') second = pack.signals.regulated
   else if (card.mintAuthority === 'active' || flagged?.id === 'mint') second = pack.signals.mint
   else if (flagged?.id === 'liquidity') second = pack.signals.liquidity
   else if (flagged?.id === 'concentration') second = pack.signals.concentration

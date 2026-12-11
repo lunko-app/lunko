@@ -149,31 +149,31 @@ One line per change, newest first.
 
 ## Conventions
 
-| Topic | Rule |
-|---|---|
-| Base URL | `https://lunko-edge.vercel.app` (later `https://api.lunko.app`); local `http://127.0.0.1:8787` |
-| Format | JSON in and out; a request body needs `content-type: application/json`. A body over its route's limit answers `413`, counted as it arrives, with a `content-length` or without one |
-| Errors | `{ "error": "<code>", "message": "<English, for developers>" }`, sometimes with extra fields named per route. Screens never show `message` or the code: they map `error` to their own human text |
-| Codes | 400 bad input · 401 bad or expired proof · 403 not allowed · 404 no such thing · 405 wrong method · 409 conflict · 413 body too large · 415 not JSON · 422 the provider refused the request · 429 too many requests · 502/503/504 a provider is unavailable or too slow |
-| Provider failures | `502 upstream_unavailable`, `503` when the provider is rate limiting us, `504 upstream_timeout` when it does not answer in time. The message never names the provider, its URL, status or body |
-| Paths | An unknown path answers `404 not_found`; a path no URL parser can read (such as `//`) answers `400 invalid_path` |
-| Rate limit | 120 requests per minute per client address on every route (`RATE_LIMIT_PER_MINUTE`), counted in memory per instance; `429 rate_limited` with `retry-after` in seconds. Some routes add their own limit below |
-| CORS | Only `https://lunko.app` and the site's local addresses `http://127.0.0.1:4180`, `:4181`, `:5180` and the same ports on `localhost` (`CORS_ORIGINS`). Preflight `OPTIONS` from another origin gets `403 origin_not_allowed`. The app sends no `Origin` and is not affected |
-| Logs | One line per request: method, route template, status, time. Never a @name, a key, an address, a code, a message text or a body |
-| Lookups | A @name, an address, an inbox or a watch token goes in a JSON body, never in a path or a query: the hosting provider's request log keeps the path and the query beside the caller's address, and would show who looks up whom. Each such route is a `POST`; the older path forms below stay only until the app, Mia and the site send the `POST`, then go. A public card (`GET /cards/:code`) is a link made to be shared and stays |
-| Signing | Edge never signs a transaction and never holds funds or keys of people. Every money transaction is signed by the person's wallet |
+| Topic             | Rule                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Base URL          | `https://lunko-edge.vercel.app` (later `https://api.lunko.app`); local `http://127.0.0.1:8787`                                                                                                                                                                                                                                                                                                                                      |
+| Format            | JSON in and out; a request body needs `content-type: application/json`. A body over its route's limit answers `413`, counted as it arrives, with a `content-length` or without one                                                                                                                                                                                                                                                  |
+| Errors            | `{ "error": "<code>", "message": "<English, for developers>" }`, sometimes with extra fields named per route. Screens never show `message` or the code: they map `error` to their own human text                                                                                                                                                                                                                                    |
+| Codes             | 400 bad input · 401 bad or expired proof · 403 not allowed · 404 no such thing · 405 wrong method · 409 conflict · 413 body too large · 415 not JSON · 422 the provider refused the request · 429 too many requests · 502/503/504 a provider is unavailable or too slow                                                                                                                                                             |
+| Provider failures | `502 upstream_unavailable`, `503` when the provider is rate limiting us, `504 upstream_timeout` when it does not answer in time. The message never names the provider, its URL, status or body                                                                                                                                                                                                                                      |
+| Paths             | An unknown path answers `404 not_found`; a path no URL parser can read (such as `//`) answers `400 invalid_path`                                                                                                                                                                                                                                                                                                                    |
+| Rate limit        | 120 requests per minute per client address on every route (`RATE_LIMIT_PER_MINUTE`), counted in memory per instance; `429 rate_limited` with `retry-after` in seconds. Some routes add their own limit below                                                                                                                                                                                                                        |
+| CORS              | Only `https://lunko.app` and the site's local addresses `http://127.0.0.1:4180`, `:4181`, `:5180` and the same ports on `localhost` (`CORS_ORIGINS`). Preflight `OPTIONS` from another origin gets `403 origin_not_allowed`. The app sends no `Origin` and is not affected                                                                                                                                                          |
+| Logs              | One line per request: method, route template, status, time. Never a @name, a key, an address, a code, a message text or a body                                                                                                                                                                                                                                                                                                      |
+| Lookups           | A @name, an address, an inbox or a watch token goes in a JSON body, never in a path or a query: the hosting provider's request log keeps the path and the query beside the caller's address, and would show who looks up whom. Each such route is a `POST`; the older path forms below stay only until the app, Mia and the site send the `POST`, then go. A public card (`GET /cards/:code`) is a link made to be shared and stays |
+| Signing           | Edge never signs a transaction and never holds funds or keys of people. Every money transaction is signed by the person's wallet                                                                                                                                                                                                                                                                                                    |
 
 ### Proofs
 
 A device key is an Ed25519 key that the phone makes for itself. Signed messages are UTF-8 text, lines
 joined with `\n`, no trailing newline, and always name their purpose.
 
-| Proof | Body field | How |
-|---|---|---|
-| Challenge | — | `POST /auth/challenge` → `{ "nonce", "expiresAt" }`, valid 120 s |
-| Device signature | `publicKey` (64 lowercase hex), `nonce`, `signature` (128 lowercase hex) | Ed25519 over the route's message |
-| Messaging identity signature | `identitySignature` (130 lowercase hex: `r‖s‖v`, `v` 27 or 28, 0 or 1 also) | The phone's XMTP identity key (secp256k1) signs the same text as an Ethereum personal message (EIP-191), as the SDK's `LocalSigningKey.sign({ text })` does. Edge recovers the address and derives the inbox from it; a high `s` is refused |
-| Wallet sign-in | `wallet: { "address", "message", "signature" }` (message and signature in base64) | The fields from `POST /wallet/challenge` or `POST /seeker/challenge`, signed with wallet-standard `signIn`, or the same text built with `createSignInMessageText` and signed with `signMessage` (Seed Vault has no `signIn`). Edge accepts only the exact text it issued; each nonce works once and lives 10 minutes |
+| Proof                        | Body field                                                                        | How                                                                                                                                                                                                                                                                                                                  |
+| ---------------------------- | --------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Challenge                    | —                                                                                 | `POST /auth/challenge` → `{ "nonce", "expiresAt" }`, valid 120 s                                                                                                                                                                                                                                                     |
+| Device signature             | `publicKey` (64 lowercase hex), `nonce`, `signature` (128 lowercase hex)          | Ed25519 over the route's message                                                                                                                                                                                                                                                                                     |
+| Messaging identity signature | `identitySignature` (130 lowercase hex: `r‖s‖v`, `v` 27 or 28, 0 or 1 also)       | The phone's XMTP identity key (secp256k1) signs the same text as an Ethereum personal message (EIP-191), as the SDK's `LocalSigningKey.sign({ text })` does. Edge recovers the address and derives the inbox from it; a high `s` is refused                                                                          |
+| Wallet sign-in               | `wallet: { "address", "message", "signature" }` (message and signature in base64) | The fields from `POST /wallet/challenge` or `POST /seeker/challenge`, signed with wallet-standard `signIn`, or the same text built with `createSignInMessageText` and signed with `signMessage` (Seed Vault has no `signIn`). Edge accepts only the exact text it issued; each nonce works once and lives 10 minutes |
 
 ## Market
 
@@ -181,16 +181,21 @@ Data comes from CoinGecko (Analyst plan) and its on-chain data from GeckoTermina
 Edge. Every market answer has the same envelope:
 
 ```json
-{ "data": {}, "asOf": "2026-12-07T10:00:00.000Z", "cache": "hit", "stale": true,
-  "attribution": [{ "text": "Data provided by CoinGecko", "url": "https://www.coingecko.com/en/api" }] }
+{
+  "data": {},
+  "asOf": "2026-12-07T10:00:00.000Z",
+  "cache": "hit",
+  "stale": true,
+  "attribution": [{ "text": "Data provided by CoinGecko", "url": "https://www.coingecko.com/en/api" }]
+}
 ```
 
-| Field | Meaning |
-|---|---|
-| `asOf` | When Edge took the data from the provider. Screens show it as "as of". Never older than 24 hours |
-| `cache` | `hit` or `miss`, for diagnostics |
-| `stale` | Present and `true` only when the provider failed and Edge answers with its last good copy (at most 24 hours old) |
-| `attribution` | Lines the screen shows next to the data |
+| Field         | Meaning                                                                                                          |
+| ------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `asOf`        | When Edge took the data from the provider. Screens show it as "as of". Never older than 24 hours                 |
+| `cache`       | `hit` or `miss`, for diagnostics                                                                                 |
+| `stale`       | Present and `true` only when the provider failed and Edge answers with its last good copy (at most 24 hours old) |
+| `attribution` | Lines the screen shows next to the data                                                                          |
 
 `404 no_data` means the provider has no data for that asset: the screen says "No data", never zero.
 Edge remembers a `no_data` answer for 5 minutes.
@@ -200,49 +205,59 @@ Edge remembers a `no_data` answer for 5 minutes.
 Lists, trending and search return items of one shape:
 
 ```json
-{ "kind": "coin", "id": "jupiter-exchange-solana", "symbol": "JUP", "name": "Jupiter",
-  "image": "https://…", "mint": "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN",
-  "price": 0.51, "change24h": -2.3, "marketCap": 1200000000, "volume24h": 31000000, "rank": 57,
-  "stock": null }
+{
+  "kind": "coin",
+  "id": "jupiter-exchange-solana",
+  "symbol": "JUP",
+  "name": "Jupiter",
+  "image": "https://…",
+  "mint": "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN",
+  "price": 0.51,
+  "change24h": -2.3,
+  "marketCap": 1200000000,
+  "volume24h": 31000000,
+  "rank": 57,
+  "stock": null
+}
 ```
 
-| Field | Meaning |
-|---|---|
-| `kind` | `coin` (CoinGecko coin), `token` (a Solana token known only on-chain), `stock` (tokenized stock) |
-| `id` | CoinGecko coin id for `coin`; the mint for `token` and `stock` |
-| `mint` | The Solana mint to buy or sell; `null` when the asset has no Solana mint (it can be shown, not traded). SOL is given as the wrapped SOL mint `So11111111111111111111111111111111111111112` |
-| `price`, `marketCap`, `volume24h` | US dollars; `null` when unknown |
-| `change24h` | Price change over 24 hours, percent; `null` when unknown |
-| `rank` | CoinGecko market-cap rank or `null` |
-| `stock` | `{ "ticker": "AAPL", "provider": "xstocks" }` for `stock`, else `null`. One ticker can have several mints, one per provider: each is its own item, and screens never pick one silently |
+| Field                             | Meaning                                                                                                                                                                                    |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `kind`                            | `coin` (CoinGecko coin), `token` (a Solana token known only on-chain), `stock` (tokenized stock)                                                                                           |
+| `id`                              | CoinGecko coin id for `coin`; the mint for `token` and `stock`                                                                                                                             |
+| `mint`                            | The Solana mint to buy or sell; `null` when the asset has no Solana mint (it can be shown, not traded). SOL is given as the wrapped SOL mint `So11111111111111111111111111111111111111112` |
+| `price`, `marketCap`, `volume24h` | US dollars; `null` when unknown                                                                                                                                                            |
+| `change24h`                       | Price change over 24 hours, percent; `null` when unknown                                                                                                                                   |
+| `rank`                            | CoinGecko market-cap rank or `null`                                                                                                                                                        |
+| `stock`                           | `{ "ticker": "AAPL", "provider": "xstocks" }` for `stock`, else `null`. One ticker can have several mints, one per provider: each is its own item, and screens never pick one silently     |
 
 ### Routes
 
-| Route | What | Cache |
-|---|---|---|
-| `GET /market/global` | Market-wide numbers for the market colour | 5 min |
-| `GET /market/price?ids=solana,usd-coin&vs=usd,uah` | Prices of up to 25 coins in up to 5 currencies | 60 s |
-| `GET /market/list?section=&sort=&page=` | A section of the Market screen | 5 min |
-| `GET /market/trending` | Trending coins and trending Solana tokens | 5–10 min |
-| `GET /market/search?q=` | Search coins, Solana tokens by mint, and stocks by ticker | 10 min |
-| `GET /market/coin/:id` | Asset page of a CoinGecko coin | 2 min |
-| `GET /market/coin/:id/chart?days=` | Price, volume and market-cap chart of a coin | 5 min – 6 h |
-| `GET /market/coin/:id/ohlc?days=` | Price candles of a coin | 5 min – 6 h |
-| `GET /market/token/solana/:mint` | On-chain token: price, supply, liquidity, 24 h volume, largest pools with their composition (raw provider `data`) | 10 min |
-| `GET /market/token/solana/:mint/info` | Holders count and distribution, issuer rights, GT Score (raw provider `data`) | 10 min |
-| `GET /market/token/solana/:mint/pools` | Up to 20 pools of the token by 24 h volume, unfiltered (raw provider `data`) | 10 min |
-| `GET /market/token/solana/:mint/holders` | Up to 40 largest holders with exchange and protocol labels (raw provider `data`, beta) | 1 h |
-| `GET /market/token/solana/:mint/holders-chart?days=7\|30\|max` | Number of holders over time (raw provider `data`, beta); default 7 | 1 h |
-| `GET /market/token/solana/:mint/chart?range=` | Price candles of a token from its pools | 5 min – 6 h |
-| `GET /market/pools/solana/multi?addresses=` | Up to 30 pools: locked liquidity share, exchange and composition (raw provider `data`) | 1 h |
+| Route                                                          | What                                                                                                              | Cache       |
+| -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- | ----------- |
+| `GET /market/global`                                           | Market-wide numbers for the market colour                                                                         | 5 min       |
+| `GET /market/price?ids=solana,usd-coin&vs=usd,uah`             | Prices of up to 25 coins in up to 5 currencies                                                                    | 60 s        |
+| `GET /market/list?section=&sort=&page=`                        | A section of the Market screen                                                                                    | 5 min       |
+| `GET /market/trending`                                         | Trending coins and trending Solana tokens                                                                         | 5–10 min    |
+| `GET /market/search?q=`                                        | Search coins, Solana tokens by mint, and stocks by ticker                                                         | 10 min      |
+| `GET /market/coin/:id`                                         | Asset page of a CoinGecko coin                                                                                    | 2 min       |
+| `GET /market/coin/:id/chart?days=`                             | Price, volume and market-cap chart of a coin                                                                      | 5 min – 6 h |
+| `GET /market/coin/:id/ohlc?days=`                              | Price candles of a coin                                                                                           | 5 min – 6 h |
+| `GET /market/token/solana/:mint`                               | On-chain token: price, supply, liquidity, 24 h volume, largest pools with their composition (raw provider `data`) | 10 min      |
+| `GET /market/token/solana/:mint/info`                          | Holders count and distribution, issuer rights, GT Score (raw provider `data`)                                     | 10 min      |
+| `GET /market/token/solana/:mint/pools`                         | Up to 20 pools of the token by 24 h volume, unfiltered (raw provider `data`)                                      | 10 min      |
+| `GET /market/token/solana/:mint/holders`                       | Up to 40 largest holders with exchange and protocol labels (raw provider `data`, beta)                            | 1 h         |
+| `GET /market/token/solana/:mint/holders-chart?days=7\|30\|max` | Number of holders over time (raw provider `data`, beta); default 7                                                | 1 h         |
+| `GET /market/token/solana/:mint/chart?range=`                  | Price candles of a token from its pools                                                                           | 5 min – 6 h |
+| `GET /market/pools/solana/multi?addresses=`                    | Up to 30 pools: locked liquidity share, exchange and composition (raw provider `data`)                            | 1 h         |
 
 #### `GET /market/list`
 
-| Parameter | Values |
-|---|---|
+| Parameter            | Values                                                                                                                                                                                                                                |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `section` (required) | `crypto` — Solana tokens without stablecoins and real-world assets · `memes` — Solana meme coins · `rwa` — real-world assets with a Solana mint, without tokenized stocks · `stocks` — tokenized stocks that the swap provider trades |
-| `sort` | `cap` (default) · `volume` · `gainers` · `losers` |
-| `page` | 1–5, 50 items per page |
+| `sort`               | `cap` (default) · `volume` · `gainers` · `losers`                                                                                                                                                                                     |
+| `page`               | 1–5, 50 items per page                                                                                                                                                                                                                |
 
 `data`: `{ "section", "sort", "page", "pageSize": 50, "total", "items": [Market item] }`.
 
@@ -272,14 +287,28 @@ whose ticker starts with `q`. `data`: `{ "query", "items": [Market item] }`.
 `id`: a CoinGecko coin id (`a–z`, digits, `-`). `data`:
 
 ```json
-{ "id": "solana", "symbol": "SOL", "name": "Solana", "image": "https://…",
-  "mint": "So11111111111111111111111111111111111111112", "rank": 6, "categories": ["…"],
-  "description": "Plain text in English, at most 600 characters", "homepage": "https://…",
-  "price": { "usd": 0, "eur": 0, "uah": 0 }, "marketCap": { "usd": 0, "eur": 0, "uah": 0 },
-  "fdv": { "usd": 0 }, "volume24h": { "usd": 0 }, "high24h": { "usd": 0 }, "low24h": { "usd": 0 },
+{
+  "id": "solana",
+  "symbol": "SOL",
+  "name": "Solana",
+  "image": "https://…",
+  "mint": "So11111111111111111111111111111111111111112",
+  "rank": 6,
+  "categories": ["…"],
+  "description": "Plain text in English, at most 600 characters",
+  "homepage": "https://…",
+  "price": { "usd": 0, "eur": 0, "uah": 0 },
+  "marketCap": { "usd": 0, "eur": 0, "uah": 0 },
+  "fdv": { "usd": 0 },
+  "volume24h": { "usd": 0 },
+  "high24h": { "usd": 0 },
+  "low24h": { "usd": 0 },
   "change": { "1h": 0, "24h": 0, "7d": 0, "30d": 0, "1y": 0 },
   "supply": { "circulating": 0, "total": 0, "max": null },
-  "ath": { "usd": 0, "date": "…" }, "atl": { "usd": 0, "date": "…" }, "lastUpdated": "…" }
+  "ath": { "usd": 0, "date": "…" },
+  "atl": { "usd": 0, "date": "…" },
+  "lastUpdated": "…"
+}
 ```
 
 Unknown numbers are `null`. Currencies: `usd`, `eur`, `uah`.
@@ -366,16 +395,17 @@ rules).
   app, in five groups. A name is in one group only, and every look-alike spelling of it is reserved
   with it.
 
-  | Group | What |
-  |---|---|
-  | `service` | Words of the service (`help`, `solana`, `mia_demo`, …), and a name where `admin`, `helpdesk`, `lunko`, `moderator`, `noreply`, `official`, `security`, `support` or `verified` stands as a word of its own: a `_` part (`support_team`), with digits (`admin2`), or joined only to other service words or to `app`, `team`, `help`, `real`, `the`, `bot`… (`lunkoapp`, `realadmin`), in look-alike spelling too (`adm1n`). A longer word that only contains one is an ordinary name (`badminton`, `supporter`, `unofficial`, `olena_lunkova`). Our own services (`SERVICE_KEYS`) may claim theirs |
-  | `crypto_finance` | Crypto and finance words, tickers and networks |
-  | `common_words` | Common English words of four letters or more |
-  | `places` | Countries, world cities, Ukrainian cities in Latin letters |
-  | `brands` | Brand names: such a name goes only to the brand's own owner, after a check by hand, outside these routes |
+  | Group            | What                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+  | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | `service`        | Words of the service (`help`, `solana`, `mia_demo`, …), and a name where `admin`, `helpdesk`, `lunko`, `moderator`, `noreply`, `official`, `security`, `support` or `verified` stands as a word of its own: a `_` part (`support_team`), with digits (`admin2`), or joined only to other service words or to `app`, `team`, `help`, `real`, `the`, `bot`… (`lunkoapp`, `realadmin`), in look-alike spelling too (`adm1n`). A longer word that only contains one is an ordinary name (`badminton`, `supporter`, `unofficial`, `olena_lunkova`). Our own services (`SERVICE_KEYS`) may claim theirs |
+  | `crypto_finance` | Crypto and finance words, tickers and networks                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+  | `common_words`   | Common English words of four letters or more                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+  | `places`         | Countries, world cities, Ukrainian cities in Latin letters                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+  | `brands`         | Brand names: such a name goes only to the brand's own owner, after a check by hand, outside these routes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 
   The lists never hold an ordinary first name; a test keeps it so. Each list is pinned by its count
   and digest in `test/reserve.test.ts`, so a list changes only on purpose.
+
 - While the `.skr` hold lasts, a name equal to an existing `<name>.skr` goes only to the wallet that
   owns that `.skr` right now, on the site and in the app. The hold lasts until 30 days after the
   first wave (wave 1) opens; after that, such a name is reserved like any other. Until the date the
@@ -416,12 +446,12 @@ one to themself. Edge sees no more than the address, and keeps no more.
 
 Routes that act on a reservation take a `proof`:
 
-| Kind | Body | Where it works |
-|---|---|---|
-| Secret key | `{ "kind": "key", "publicKey", "nonce", "signature" }` | everywhere but `backup_key`; the backup key of a passkey reservation counts as its Name Key |
-| Passkey | `{ "kind": "passkey", "response": AuthenticationResponseJSON }`, the challenge from `POST /reservations/passkey/challenge` for the same action | everywhere; the only proof for `backup_key` |
-| Session | `{ "kind": "session", "token" }` from a status answer, valid 10 minutes | `status`, `seeker_code`, `seeker`, `telegram`; never `delete`, `transfer_code` or `transfer_confirm` |
-| One-time code | `{ "kind": "code", "code" }` from a QR | `transfer` (transfer code, the app), `seeker` (Seeker code) |
+| Kind          | Body                                                                                                                                           | Where it works                                                                                       |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| Secret key    | `{ "kind": "key", "publicKey", "nonce", "signature" }`                                                                                         | everywhere but `backup_key`; the backup key of a passkey reservation counts as its Name Key          |
+| Passkey       | `{ "kind": "passkey", "response": AuthenticationResponseJSON }`, the challenge from `POST /reservations/passkey/challenge` for the same action | everywhere; the only proof for `backup_key`                                                          |
+| Session       | `{ "kind": "session", "token" }` from a status answer, valid 10 minutes                                                                        | `status`, `seeker_code`, `seeker`, `telegram`; never `delete`, `transfer_code` or `transfer_confirm` |
+| One-time code | `{ "kind": "code", "code" }` from a QR                                                                                                         | `transfer` (transfer code, the app), `seeker` (Seeker code)                                          |
 
 The secret key signs, over a challenge from `POST /auth/challenge`:
 
@@ -453,23 +483,23 @@ another action).
 
 ### Routes
 
-| Route | Proof | Answer |
-|---|---|---|
-| `POST /names/check` | — | Is the name free? |
-| `GET /names/:handle` | — | The same, by path: goes once the app and the site send `POST /names/check` |
-| `GET /reservations/pow` | — | Proof-of-work challenge |
-| `POST /reservations/passkey/options` | — | Options to create a passkey |
-| `POST /reservations/passkey/challenge` | — | Options to use a passkey for one action |
-| `POST /reservations` | key or new passkey | Reserve |
-| `POST /reservations/status` | any but code | The reservation and a 10-minute session |
-| `POST /reservations/delete` | key or passkey, fresh | Delete; the name is free at once |
-| `POST /reservations/backup-key` | fresh passkey, plus the backup key's signature | Add, replace or remove the backup Name Key of a passkey reservation |
-| `POST /reservations/transfer-code` | key or fresh passkey | One-time QR code to move the name, 2 minutes |
-| `POST /reservations/handoff` | — | What became of the QR? |
-| `GET /reservations/handoff/:watch` | — | The same, by path: goes once the site sends `POST /reservations/handoff` |
-| `POST /reservations/transfer` | key, passkey or transfer code, plus the device signature | Move the name to the device key (by code: once the page confirms) |
-| `POST /reservations/transfer/confirm` | key or passkey | The page confirms or declines the phone that scanned its QR |
-| `GET /cards/:code` | — | The public card that the person shares |
+| Route                                  | Proof                                                    | Answer                                                                     |
+| -------------------------------------- | -------------------------------------------------------- | -------------------------------------------------------------------------- |
+| `POST /names/check`                    | —                                                        | Is the name free?                                                          |
+| `GET /names/:handle`                   | —                                                        | The same, by path: goes once the app and the site send `POST /names/check` |
+| `GET /reservations/pow`                | —                                                        | Proof-of-work challenge                                                    |
+| `POST /reservations/passkey/options`   | —                                                        | Options to create a passkey                                                |
+| `POST /reservations/passkey/challenge` | —                                                        | Options to use a passkey for one action                                    |
+| `POST /reservations`                   | key or new passkey                                       | Reserve                                                                    |
+| `POST /reservations/status`            | any but code                                             | The reservation and a 10-minute session                                    |
+| `POST /reservations/delete`            | key or passkey, fresh                                    | Delete; the name is free at once                                           |
+| `POST /reservations/backup-key`        | fresh passkey, plus the backup key's signature           | Add, replace or remove the backup Name Key of a passkey reservation        |
+| `POST /reservations/transfer-code`     | key or fresh passkey                                     | One-time QR code to move the name, 2 minutes                               |
+| `POST /reservations/handoff`           | —                                                        | What became of the QR?                                                     |
+| `GET /reservations/handoff/:watch`     | —                                                        | The same, by path: goes once the site sends `POST /reservations/handoff`   |
+| `POST /reservations/transfer`          | key, passkey or transfer code, plus the device signature | Move the name to the device key (by code: once the page confirms)          |
+| `POST /reservations/transfer/confirm`  | key or passkey                                           | The page confirms or declines the phone that scanned its QR                |
+| `GET /cards/:code`                     | —                                                        | The public card that the person shares                                     |
 
 #### `POST /names/check`
 
@@ -507,9 +537,14 @@ works for that action (and device) only, once, for 2 minutes.
 #### `POST /reservations`
 
 ```json
-{ "handle": "dmytro", "color": "lime", "referrer": "Ab3dE9xY", "pow": "<base64>",
+{
+  "handle": "dmytro",
+  "color": "lime",
+  "referrer": "Ab3dE9xY",
+  "pow": "<base64>",
   "key": { "kind": "key", "publicKey": "…", "nonce": "…", "signature": "…" },
-  "skr": { "address": "…", "message": "…", "signature": "…" } }
+  "skr": { "address": "…", "message": "…", "signature": "…" }
+}
 ```
 
 - `color`: a card colour, one of `COLORS` in `src/reservations.ts` — brand accents from the token
@@ -517,7 +552,7 @@ works for that action (and device) only, once, for 2 minutes.
   colour needs no migration.
 - `referrer` (optional): the card code of the invite. An unknown code is ignored.
 - `key`: the secret key's proof with `action: reserve`, or `{ "kind": "passkey", "response":
-  RegistrationResponseJSON }` from `startRegistration`.
+RegistrationResponseJSON }` from `startRegistration`.
 - `skr`: only for a name with `held_for_skr` — a wallet sign-in from `POST /seeker/challenge` (a
   reservation route), asked for this name and this Name Key (`for.kind`: `key` with its public key,
   or `passkey` with the new passkey's credential id: run `startRegistration` first), by the wallet that
@@ -558,10 +593,23 @@ the proof-of-work and the key challenge are spent.
 Body `{ "proof": … }` (`action: status`). `200`:
 
 ```json
-{ "handle": "dmytro", "memberNo": 1234, "founder": true, "color": "lime", "card": "Ab3dE9xY",
-  "keyKind": "passkey", "invites": 2, "wave": 2, "waveOpen": false, "moveBy": "…",
-  "seeker": { "verified": true, "verifiedAt": "…" }, "telegram": { "connected": false },
-  "backupKey": false, "createdAt": "…", "session": { "token": "…", "expiresAt": "…" } }
+{
+  "handle": "dmytro",
+  "memberNo": 1234,
+  "founder": true,
+  "color": "lime",
+  "card": "Ab3dE9xY",
+  "keyKind": "passkey",
+  "invites": 2,
+  "wave": 2,
+  "waveOpen": false,
+  "moveBy": "…",
+  "seeker": { "verified": true, "verifiedAt": "…" },
+  "telegram": { "connected": false },
+  "backupKey": false,
+  "createdAt": "…",
+  "session": { "token": "…", "expiresAt": "…" }
+}
 ```
 
 `session` is given only for a key or passkey proof. `backupKey`: a passkey reservation holds a
@@ -629,17 +677,19 @@ expires; then `404 not_found`.
 #### `POST /reservations/transfer`
 
 ```json
-{ "proof": { "kind": "code", "code": "…" },
-  "device": { "publicKey": "<64 hex>", "nonce": "<from /auth/challenge>", "signature": "<128 hex>" } }
+{
+  "proof": { "kind": "code", "code": "…" },
+  "device": { "publicKey": "<64 hex>", "nonce": "<from /auth/challenge>", "signature": "<128 hex>" }
+}
 ```
 
 The device key signs `LUNKO name transfer v1\nnonce: <nonce>`.
 
 - With a transfer code (the app, after scanning the page's QR): the first scan ties the code to this
   device and answers `202 { "status": "waiting_confirmation", "handle", "device": "<8 hex>",
-  "expiresAt" }`; the page has 2 minutes from the scan to confirm. The app asks again with the same
+"expiresAt" }`; the page has 2 minutes from the scan to confirm. The app asks again with the same
   body and a fresh challenge every few seconds: `202` while the page decides, `200 { "handle",
-  "memberNo", "founder", "status": "transferred" }` once it confirmed, `409 code_declined` if it
+"memberNo", "founder", "status": "transferred" }` once it confirmed, `409 code_declined` if it
   declined, `410 code_expired` when the 2 minutes pass. Only the device that scanned hears the
   outcome; another device gets `409 code_used`.
 - With the Name Key itself (a secret key or a passkey on this phone): the proof signs the same nonce
@@ -682,11 +732,11 @@ ever: the hash stays when the reservation moves to the app, is deleted or lapses
 the last wave opened. A reservation that holds a token checks again with it and spends no other. It
 never stores the wallet address or the `.skr` name. A verified Seeker opens the first wave.
 
-| Route | Proof | Answer |
-|---|---|---|
-| `POST /seeker/challenge` | — | Wallet sign-in fields, valid 10 minutes |
-| `POST /seeker/verify` | key, passkey, session or Seeker code, plus the wallet sign-in | Verify |
-| `POST /seeker/code` | key, passkey or session | One-time code for the Seeker browser, 2 minutes |
+| Route                    | Proof                                                         | Answer                                          |
+| ------------------------ | ------------------------------------------------------------- | ----------------------------------------------- |
+| `POST /seeker/challenge` | —                                                             | Wallet sign-in fields, valid 10 minutes         |
+| `POST /seeker/verify`    | key, passkey, session or Seeker code, plus the wallet sign-in | Verify                                          |
+| `POST /seeker/code`      | key, passkey or session                                       | One-time code for the Seeker browser, 2 minutes |
 
 #### `POST /seeker/challenge`
 
@@ -738,10 +788,10 @@ says so; it never asks for a seed phrase, a password or money. The bot works onl
 `503 telegram_not_ready` (the page says "not yet"), the webhook route does not exist, and Edge starts
 as usual.
 
-| Route | Proof | Answer |
-|---|---|---|
-| `POST /telegram/link` | key, passkey or session | A `t.me` start link with a one-time code |
-| `POST /telegram/unlink` | key, passkey or session | Forget the chat |
+| Route                    | Proof                    | Answer                                                |
+| ------------------------ | ------------------------ | ----------------------------------------------------- |
+| `POST /telegram/link`    | key, passkey or session  | A `t.me` start link with a one-time code              |
+| `POST /telegram/unlink`  | key, passkey or session  | Forget the chat                                       |
 | `POST /telegram/webhook` | Telegram's secret header | Telegram's updates; the reply goes back in the answer |
 
 Stored: the chat id, the language and what the person agreed to by pressing Start, until the one
@@ -824,12 +874,12 @@ Swaps of any Solana token and buying or selling tokenized stocks go through DFlo
 and returns the transaction for the person's wallet to sign; it never signs and never holds funds.
 A swap is public on Solana like any transfer: no field or text of these answers calls it private.
 
-| Route | What |
-|---|---|
-| `GET /swap/equities` | Tokenized stocks that can be traded: `{ "data": [{ "ticker", "mint", "provider" }], "asOf" }`, cached 1 hour. One ticker can have one mint per provider |
-| `POST /swap/order` | Price, fees and the transaction to sign |
-| `POST /swap/submit` | Send a signed stock transaction when the order requires the provider's endpoint |
-| `POST /swap/order-status` | State of an asynchronous stock order |
+| Route                     | What                                                                                                                                                    |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /swap/equities`      | Tokenized stocks that can be traded: `{ "data": [{ "ticker", "mint", "provider" }], "asOf" }`, cached 1 hour. One ticker can have one mint per provider |
+| `POST /swap/order`        | Price, fees and the transaction to sign                                                                                                                 |
+| `POST /swap/submit`       | Send a signed stock transaction when the order requires the provider's endpoint                                                                         |
+| `POST /swap/order-status` | State of an asynchronous stock order                                                                                                                    |
 
 A wallet address or a transaction signature travels only in a request body, never in a path or a
 query: hosting logs keep paths and queries next to client addresses. The `GET` forms of these
@@ -839,13 +889,13 @@ routes answer `405`.
 
 Body (JSON, at most 1 KB):
 
-| Field | Values |
-|---|---|
-| `inputMint`, `outputMint` | Solana mints, different. Stocks trade against USDC |
-| `amount` | Input amount in the token's smallest units, an integer string |
-| `userPublicKey` | The person's wallet, optional. Without it the answer has the price and no transaction |
-| `slippageBps` | `"auto"` (default) or an integer 1–5000 |
-| `transactionVersion` | `"v0"` (default) or `"v1"` |
+| Field                     | Values                                                                                |
+| ------------------------- | ------------------------------------------------------------------------------------- |
+| `inputMint`, `outputMint` | Solana mints, different. Stocks trade against USDC                                    |
+| `amount`                  | Input amount in the token's smallest units, an integer string                         |
+| `userPublicKey`           | The person's wallet, optional. Without it the answer has the price and no transaction |
+| `slippageBps`             | `"auto"` (default) or an integer 1–5000                                               |
+| `transactionVersion`      | `"v0"` (default) or `"v1"`                                                            |
 
 Edge also sets: automatic priority fee, compute limit from simulation, sandwich protection, RFQ
 for stocks; no platform fee.
@@ -888,25 +938,25 @@ Body `{ "transaction": "<base64 signed transaction>" }` (at most 8 KB).
 
 Body (JSON, at most 512 bytes):
 
-| Field | Values |
-|---|---|
-| `signature` | The order's transaction signature |
-| `inputMint`, `outputMint` | The order's two mints, as sent to `POST /swap/order`. Only entries in them are summed; Edge does not send them on |
-| `inAmount` | The order's input in the token's smallest units, an integer string: the `amount` sent to `POST /swap/order`. Edge checks the outcome against it and does not send it on |
-| `lastValidBlockHeight` | Optional: the block height after which the swap can no longer go through; not lower than the height from the order. Without it the provider never answers `pending` or `expired` |
+| Field                     | Values                                                                                                                                                                           |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `signature`               | The order's transaction signature                                                                                                                                                |
+| `inputMint`, `outputMint` | The order's two mints, as sent to `POST /swap/order`. Only entries in them are summed; Edge does not send them on                                                                |
+| `inAmount`                | The order's input in the token's smallest units, an integer string: the `amount` sent to `POST /swap/order`. Edge checks the outcome against it and does not send it on          |
+| `lastValidBlockHeight`    | Optional: the block height after which the swap can no longer go through; not lower than the height from the order. Without it the provider never answers `pending` or `expired` |
 
 `404 no_order` when the provider knows no such order.
 
 `200 { "data": { "status", "inAmount", "outAmount", "fills", "reverts", "received", "returned", "outcome" } }`:
 
-| Field | Meaning |
-|---|---|
-| `status` | `pending` · `expired` · `failed` · `open` · `pendingClose` · `closed`; `expired`, `failed` and `closed` are final. `unknown` when the provider answers a status Edge does not know: the other fields are `null` or `[]`, nothing is claimed, and the screen says to check again later |
-| `inAmount`, `outAmount` | The provider's totals filled so far, integer strings in the smallest units of the input and output tokens |
-| `fills` | `[{ "signature", "inputMint", "inAmount", "outputMint", "outAmount" }]`, one per fill transaction that moved something, amounts including fees. Entries of zero are left out |
-| `reverts` | `[{ "signature", "mint", "amount" }]`, one per transaction that returned input to the person. Entries of zero are left out |
-| `received`, `returned` | What the screen shows: the sum of `fills[].outAmount` of the fills from `inputMint` into `outputMint`, and the sum of `reverts[].amount` of the reverts in `inputMint`. An entry in another token is listed and never added in |
-| `outcome` | Only once the status is final, from the sums: `filled` (the whole `inAmount` filled), `filled_partly` (part filled, the rest came back), `returned` (nothing filled, all of it came back) or `mismatch`. `null` before that, and for `failed` or `expired` when nothing moved |
+| Field                   | Meaning                                                                                                                                                                                                                                                                               |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `status`                | `pending` · `expired` · `failed` · `open` · `pendingClose` · `closed`; `expired`, `failed` and `closed` are final. `unknown` when the provider answers a status Edge does not know: the other fields are `null` or `[]`, nothing is claimed, and the screen says to check again later |
+| `inAmount`, `outAmount` | The provider's totals filled so far, integer strings in the smallest units of the input and output tokens                                                                                                                                                                             |
+| `fills`                 | `[{ "signature", "inputMint", "inAmount", "outputMint", "outAmount" }]`, one per fill transaction that moved something, amounts including fees. Entries of zero are left out                                                                                                          |
+| `reverts`               | `[{ "signature", "mint", "amount" }]`, one per transaction that returned input to the person. Entries of zero are left out                                                                                                                                                            |
+| `received`, `returned`  | What the screen shows: the sum of `fills[].outAmount` of the fills from `inputMint` into `outputMint`, and the sum of `reverts[].amount` of the reverts in `inputMint`. An entry in another token is listed and never added in                                                        |
+| `outcome`               | Only once the status is final, from the sums: `filled` (the whole `inAmount` filled), `filled_partly` (part filled, the rest came back), `returned` (nothing filled, all of it came back) or `mismatch`. `null` before that, and for `failed` or `expired` when nothing moved         |
 
 `mismatch` means the numbers do not add up: the provider's totals differ from the sums of the
 entries, a fill moved one side only, an entry is in a token that is not the order's, filled and
@@ -928,14 +978,14 @@ address from the identity signature and derives the inbox itself, `sha256(lowerc
 as XMTP does for an identity with nonce 0. It answers only "is this inbox @name's?", and only to an
 account: never "whose is this inbox?", never a list. An inbox never sits in a path, a query or a log.
 
-| Rule | How |
-|---|---|
-| One binding per name | The binding belongs to the account that holds the name; a new inbox replaces the old one (a reinstall) |
-| One name per inbox | An inbox another account holds answers `409 inbox_taken` |
-| Only the name's owner binds | Both signed texts carry the name Edge finds for the device key, never one the request names |
-| A challenge binds once | `409 nonce_used` on its second use; a challenge lives 120 s |
+| Rule                           | How                                                                                                                                                                                   |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| One binding per name           | The binding belongs to the account that holds the name; a new inbox replaces the old one (a reinstall)                                                                                |
+| One name per inbox             | An inbox another account holds answers `409 inbox_taken`                                                                                                                              |
+| Only the name's owner binds    | Both signed texts carry the name Edge finds for the device key, never one the request names                                                                                           |
+| A challenge binds once         | `409 nonce_used` on its second use; a challenge lives 120 s                                                                                                                           |
 | Checks are counted per account | 30 a minute and 300 a day from the account's first check (`INBOX_CHECKS_PER_MINUTE`, `INBOX_CHECKS_PER_DAY` in `src/app.ts`), in memory per instance, on top of the per-address limit |
-| The binding goes with its name | `on delete cascade` from `edge.names`; Edge itself never deletes a binding |
+| The binding goes with its name | `on delete cascade` from `edge.names`; Edge itself never deletes a binding                                                                                                            |
 
 #### `POST /inbox/bind`
 
@@ -1017,8 +1067,13 @@ Body at most 65 KB: `{ "report", "publicKey", "nonce", "signature" }`. `report` 
 fit it), read strictly (an unknown field is refused):
 
 ```json
-{ "v": 1, "inboxId": "<64 hex>", "conversationId": "<16–128 hex>", "reason": "spam | scam | abuse | other",
-  "messages": [{ "id": "<16–128 hex>", "sentAt": "<ISO time>", "author": "reported | reporter", "text": "<1–4000>" }] }
+{
+  "v": 1,
+  "inboxId": "<64 hex>",
+  "conversationId": "<16–128 hex>",
+  "reason": "spam | scam | abuse | other",
+  "messages": [{ "id": "<16–128 hex>", "sentAt": "<ISO time>", "author": "reported | reporter", "text": "<1–4000>" }]
+}
 ```
 
 At most 20 messages, each id once, none sent more than a day ahead of Edge's clock, no text with U+0000
@@ -1058,14 +1113,14 @@ wallet's address. Every call checks again that the address is still in `ADMIN_WA
 address out ends its sessions at the next call. Every answer carries `cache-control: no-store`; a body
 is at most 4 KB; the per-address limit, `CORS_ORIGINS` and the log rule apply as on every route.
 
-| Route | Body | Answer |
-|---|---|---|
-| `POST /admin/challenge` | none (`{}` is fine) | The SIWS fields, as from `POST /wallet/challenge`: statement `Sign in to the LUNKO operator panel. This is a signature, not a transfer.`, `uri` the origin of `WALLET_SIGN_IN_URI` with `/admin/` (`https://lunko.app/admin/`), a nonce that works once within 10 minutes |
-| `POST /admin/session` | `{ "wallet": { "address", "message", "signature" } }` | `200 { "token", "expiresAt" }`. `400 invalid_address`, `invalid_sign_in`, `invalid_nonce`; `401 invalid_sign_in`, `invalid_signature`, `invalid_nonce`, `expired_nonce`; `409 nonce_used`; `403 not_admin` for a wallet outside `ADMIN_WALLETS`, whose nonce is spent all the same |
-| `POST /admin/overview` | `{ "token" }` | The figures (Overview below) |
-| `POST /admin/names` | `{ "token", "q"?, "cursor"?, "limit"? }` | The names, newest first (Names below) |
-| `POST /admin/traffic` | `{ "token", "days": 1 \| 7 \| 30 \| 90 }` | The site's traffic (Traffic below) |
-| `POST /admin/reports` | `{ "token", "cursor"?, "limit"? }` | The reports, newest first (Reports below) |
+| Route                   | Body                                                  | Answer                                                                                                                                                                                                                                                                             |
+| ----------------------- | ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /admin/challenge` | none (`{}` is fine)                                   | The SIWS fields, as from `POST /wallet/challenge`: statement `Sign in to the LUNKO operator panel. This is a signature, not a transfer.`, `uri` the origin of `WALLET_SIGN_IN_URI` with `/admin/` (`https://lunko.app/admin/`), a nonce that works once within 10 minutes          |
+| `POST /admin/session`   | `{ "wallet": { "address", "message", "signature" } }` | `200 { "token", "expiresAt" }`. `400 invalid_address`, `invalid_sign_in`, `invalid_nonce`; `401 invalid_sign_in`, `invalid_signature`, `invalid_nonce`, `expired_nonce`; `409 nonce_used`; `403 not_admin` for a wallet outside `ADMIN_WALLETS`, whose nonce is spent all the same |
+| `POST /admin/overview`  | `{ "token" }`                                         | The figures (Overview below)                                                                                                                                                                                                                                                       |
+| `POST /admin/names`     | `{ "token", "q"?, "cursor"?, "limit"? }`              | The names, newest first (Names below)                                                                                                                                                                                                                                              |
+| `POST /admin/traffic`   | `{ "token", "days": 1 \| 7 \| 30 \| 90 }`             | The site's traffic (Traffic below)                                                                                                                                                                                                                                                 |
+| `POST /admin/reports`   | `{ "token", "cursor"?, "limit"? }`                    | The reports, newest first (Reports below)                                                                                                                                                                                                                                          |
 
 A token that is missing, malformed or not made by this Edge answers `401 invalid_session`, an old one
 `401 expired_session`, one whose wallet has left `ADMIN_WALLETS` `403 not_admin`.
@@ -1081,9 +1136,16 @@ deleted or lapsed leaves nothing behind, so it counts nowhere.
   "switches": { "reservations": "on", "openWave": 0 },
   "waves": [{ "wave": 1, "openedAt": "2026-12-20T00:00:00.000Z" }],
   "reservations": {
-    "active": 120, "today": 14, "last7d": 96, "founders": 131, "highestNumber": 140,
+    "active": 120,
+    "today": 14,
+    "last7d": 96,
+    "founders": 131,
+    "highestNumber": 140,
     "byWave": { "1": 8, "2": 30, "3": 82 },
-    "seekerVerified": 6, "telegramWaiting": 40, "invitesCounted": 51, "movedToApp": 11
+    "seekerVerified": 6,
+    "telegramWaiting": 40,
+    "invitesCounted": 51,
+    "movedToApp": 11
   },
   "names": { "total": 150, "app": 30 },
   "inboxes": 25,
@@ -1092,23 +1154,23 @@ deleted or lapsed leaves nothing behind, so it counts nowhere.
 }
 ```
 
-| Field | What it counts |
-|---|---|
-| `switches` | `RESERVATIONS` (`on` or `off`) and `OPEN_WAVE` as this instance read them |
-| `waves` | Each wave Edge has seen open and when it first did, by wave; empty before the first |
-| `reservations.active` | Reservations on the site, not moved to the app |
-| `reservations.today`, `last7d` | Reservations made today, and in the 7 days up to today, that are still held: on the site or moved to the app |
-| `reservations.founders` | Founder numbers (1–10 000) still held: by reservations on the site and by names that moved with theirs |
-| `reservations.highestNumber` | The highest member number still held, `null` before the first. Not the last number given out: a deleted reservation's number is not kept anywhere, and a number is never given twice |
-| `reservations.byWave` | Reservations on the site by the wave they expect: 1 with a Seeker check or three invites, 2 with one invite, 3 the rest |
-| `reservations.seekerVerified` | Reservations on the site that passed the Seeker check |
-| `reservations.telegramWaiting` | Telegram chats waiting for the one message about their wave |
-| `reservations.invitesCounted` | Invites counted to reservations on the site (one from the inviter's own network never counts) |
-| `reservations.movedToApp` | Reserved names now in the app with the founder number they brought |
-| `names.total`, `names.app` | Every @name; the ones an app account holds (moved from a reservation or claimed in the app) |
-| `inboxes` | Accounts with a linked messaging inbox |
-| `walletsLinked` | Accounts with a linked wallet |
-| `daily` | The 30 days up to today, oldest first: reservations made that day and still held, names claimed straight in the app that day |
+| Field                          | What it counts                                                                                                                                                                       |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `switches`                     | `RESERVATIONS` (`on` or `off`) and `OPEN_WAVE` as this instance read them                                                                                                            |
+| `waves`                        | Each wave Edge has seen open and when it first did, by wave; empty before the first                                                                                                  |
+| `reservations.active`          | Reservations on the site, not moved to the app                                                                                                                                       |
+| `reservations.today`, `last7d` | Reservations made today, and in the 7 days up to today, that are still held: on the site or moved to the app                                                                         |
+| `reservations.founders`        | Founder numbers (1–10 000) still held: by reservations on the site and by names that moved with theirs                                                                               |
+| `reservations.highestNumber`   | The highest member number still held, `null` before the first. Not the last number given out: a deleted reservation's number is not kept anywhere, and a number is never given twice |
+| `reservations.byWave`          | Reservations on the site by the wave they expect: 1 with a Seeker check or three invites, 2 with one invite, 3 the rest                                                              |
+| `reservations.seekerVerified`  | Reservations on the site that passed the Seeker check                                                                                                                                |
+| `reservations.telegramWaiting` | Telegram chats waiting for the one message about their wave                                                                                                                          |
+| `reservations.invitesCounted`  | Invites counted to reservations on the site (one from the inviter's own network never counts)                                                                                        |
+| `reservations.movedToApp`      | Reserved names now in the app with the founder number they brought                                                                                                                   |
+| `names.total`, `names.app`     | Every @name; the ones an app account holds (moved from a reservation or claimed in the app)                                                                                          |
+| `inboxes`                      | Accounts with a linked messaging inbox                                                                                                                                               |
+| `walletsLinked`                | Accounts with a linked wallet                                                                                                                                                        |
+| `daily`                        | The 30 days up to today, oldest first: reservations made that day and still held, names claimed straight in the app that day                                                         |
 
 When a name moved to the app is not recorded, so no figure counts moves by day.
 
@@ -1123,23 +1185,41 @@ lists every name. `limit` is 1–200, default 50. `cursor` is the `next` of the 
 {
   "total": 2,
   "items": [
-    { "handle": "olena_k", "number": 12, "color": "iris", "createdAt": "2026-12-08T09:12:44.512Z",
-      "status": "reserved", "wave": 2, "invites": 1, "telegram": true, "seeker": false },
-    { "handle": "taras", "number": null, "color": null, "createdAt": "2026-12-07T18:03:10.020Z",
-      "status": "app", "wave": null, "invites": null, "telegram": false, "seeker": true }
+    {
+      "handle": "olena_k",
+      "number": 12,
+      "color": "iris",
+      "createdAt": "2026-12-08T09:12:44.512Z",
+      "status": "reserved",
+      "wave": 2,
+      "invites": 1,
+      "telegram": true,
+      "seeker": false
+    },
+    {
+      "handle": "taras",
+      "number": null,
+      "color": null,
+      "createdAt": "2026-12-07T18:03:10.020Z",
+      "status": "app",
+      "wave": null,
+      "invites": null,
+      "telegram": false,
+      "seeker": true
+    }
   ],
   "next": null
 }
 ```
 
-| Field | `reserved` (on the site) | `app` (an app account holds it) |
-|---|---|---|
-| `number` | Its member number | The founder number it brought from its reservation; `null` when claimed in the app |
-| `color` | Its card's colour | `null` |
-| `createdAt` | When it was reserved | When it was reserved or claimed |
-| `wave`, `invites` | The wave it expects and its invites | `null` |
-| `telegram` | A chat waits for the message about its wave | `false` |
-| `seeker` | It passed the Seeker check | The account shows a Seeker badge |
+| Field             | `reserved` (on the site)                    | `app` (an app account holds it)                                                    |
+| ----------------- | ------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `number`          | Its member number                           | The founder number it brought from its reservation; `null` when claimed in the app |
+| `color`           | Its card's colour                           | `null`                                                                             |
+| `createdAt`       | When it was reserved                        | When it was reserved or claimed                                                    |
+| `wave`, `invites` | The wave it expects and its invites         | `null`                                                                             |
+| `telegram`        | A chat waits for the message about its wave | `false`                                                                            |
+| `seeker`          | It passed the Seeker check                  | The account shows a Seeker badge                                                   |
 
 An answer never holds a key, a passkey or its id, a key subject, a wallet address, a network hash, a
 Telegram chat, a Genesis Token or its hash, a card code or an inbox.
@@ -1152,24 +1232,30 @@ start of the first day and of the day after the last. Production pageviews only,
 default. Edge asks only these and keeps the answer for 60 seconds; each request waits at most 10
 seconds.
 
-| Field | Provider route (`https://api.vercel.com`, the project and team of the `VERCEL_ANALYTICS_*`) |
-|---|---|
-| `totals` | `GET /v1/query/web-analytics/visits/count` |
-| `daily` | `GET /v1/query/web-analytics/visits/aggregate?by=day` |
+| Field                                        | Provider route (`https://api.vercel.com`, the project and team of the `VERCEL_ANALYTICS_*`)                                                                                                                                             |
+| -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `totals`                                     | `GET /v1/query/web-analytics/visits/count`                                                                                                                                                                                              |
+| `daily`                                      | `GET /v1/query/web-analytics/visits/aggregate?by=day`                                                                                                                                                                                   |
 | `referrers`, `countries`, `devices`, `pages` | The same with `by=referrerHostname`, `country`, `deviceType`, `requestPath`: the top 10 of each. In `pages` every card page (`/c/<code>/`) is one row `/c/…` with the sums of their pageviews and visitors, so no card code leaves Edge |
-| `events` | `GET /v1/query/web-analytics/events/aggregate?by=eventName`: the top 20 |
-| `utm.sources`, `utm.campaigns` | `visits/aggregate` with `by=utmSource`, `utmCampaign`: the top 10 of each |
+| `events`                                     | `GET /v1/query/web-analytics/events/aggregate?by=eventName`: the top 20                                                                                                                                                                 |
+| `utm.sources`, `utm.campaigns`               | `visits/aggregate` with `by=utmSource`, `utmCampaign`: the top 10 of each                                                                                                                                                               |
 
 ```json
 {
-  "days": 7, "since": "2026-12-02T00:00:00.000Z", "until": "2026-12-09T00:00:00.000Z",
+  "days": 7,
+  "since": "2026-12-02T00:00:00.000Z",
+  "until": "2026-12-09T00:00:00.000Z",
   "asOf": "2026-12-08T12:00:00.000Z",
   "totals": { "visitors": 310, "pageviews": 912 },
   "daily": [{ "day": "2026-12-02", "visitors": 40, "pageviews": 101 }],
   "referrers": [{ "value": "t.co", "visitors": 120, "pageviews": 300 }],
-  "countries": [], "devices": [], "pages": [],
-  "events": [{ "name": "Reserve", "count": 14, "visitors": 14 }], "eventsAvailable": true,
-  "utm": null, "utmAvailable": false
+  "countries": [],
+  "devices": [],
+  "pages": [],
+  "events": [{ "name": "Reserve", "count": 14, "visitors": 14 }],
+  "eventsAvailable": true,
+  "utm": null,
+  "utmAvailable": false
 }
 ```
 
@@ -1192,20 +1278,20 @@ franking); the panel says so on every page. `400 invalid_cursor`, `400 invalid_l
 
 ## Other routes
 
-| Route | What |
-|---|---|
-| `GET /health` | Status, version, whether it runs as production, the reservation switch and open wave, the stores, whether the Telegram bot is `ready` and the sweep `scheduled` (a `CRON_SECRET` is set), the `.skr` hold and when it ends, whether the operator panel is on and can show traffic (`admin: { on, traffic }`), counters; no secrets, no addresses |
-| `POST /rpc/:cluster` | Solana JSON-RPC for `devnet` or `mainnet`, allow-listed methods |
-| `POST /spr/:cluster/rpc`, `POST /spr/:cluster/indexer/:method`, `GET /spr/keys/proving-keys/:set/:file` | Private-ring practice money on devnet |
-| `POST /auth/challenge` | Device challenge (120 s) |
-| `POST /names` | The app claims a @name: `{ "handle", "publicKey", "nonce", "signature", "skr"? }` (`skr`: a sign-in from `POST /seeker/challenge` asked for this name with `for.kind: device`), signature over `LUNKO name claim v1\nhandle: <name>\nnonce: <nonce>`. `201`/`200 { "handle", "status": "claimed" \| "already_yours" }` (a key's own name comes back `already_yours` without the `.skr` check); `409 taken`, `reserved`, `look_alike`, `held_for_skr`, `key_has_name` (with `handle`); `503 name_check_unavailable` |
-| `POST /names/wallet` | Body `{ "handle", "address" }` (at most 256 bytes): `{ "handle", "bound": true \| false }` — never the address. `400 invalid_handle`, `400 invalid_address` |
-| `POST /names/:handle/wallet`, `GET /names/:handle/wallet?address=` | The same answer, with the name in the path (and the address in the query). Kept only until Mia and the app send `POST /names/wallet`, then removed |
-| `POST /names/seeker` | Body `{ "handle" }` (at most 256 bytes): `{ "handle", "seeker", "skr", "checkedAt" }`, checked on mainnet within the last minute |
-| `GET /names/:handle/seeker` | The same answer by path, until the app sends `POST /names/seeker` |
-| `POST /wallet/challenge`, `/wallet/bind`, `/wallet/unbind`, `/wallet/seeker-badge` | Wallet binding of an app account (SIWS) and its Seeker badge |
-| `POST /inbox/bind`, `POST /names/inbox` | The account's messaging inbox and the yes-or-no check of it (see «@name ↔ inbox») |
-| `POST /auth/messaging-token`, `GET /.well-known/jwks.json` | Messaging-server tokens for accounts with a @name |
+| Route                                                                                                   | What                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `GET /health`                                                                                           | Status, version, whether it runs as production, the reservation switch and open wave, the stores, whether the Telegram bot is `ready` and the sweep `scheduled` (a `CRON_SECRET` is set), the `.skr` hold and when it ends, whether the operator panel is on and can show traffic (`admin: { on, traffic }`), counters; no secrets, no addresses                                                                                                                                                                   |
+| `POST /rpc/:cluster`                                                                                    | Solana JSON-RPC for `devnet` or `mainnet`, allow-listed methods                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `POST /spr/:cluster/rpc`, `POST /spr/:cluster/indexer/:method`, `GET /spr/keys/proving-keys/:set/:file` | Private-ring practice money on devnet                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `POST /auth/challenge`                                                                                  | Device challenge (120 s)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `POST /names`                                                                                           | The app claims a @name: `{ "handle", "publicKey", "nonce", "signature", "skr"? }` (`skr`: a sign-in from `POST /seeker/challenge` asked for this name with `for.kind: device`), signature over `LUNKO name claim v1\nhandle: <name>\nnonce: <nonce>`. `201`/`200 { "handle", "status": "claimed" \| "already_yours" }` (a key's own name comes back `already_yours` without the `.skr` check); `409 taken`, `reserved`, `look_alike`, `held_for_skr`, `key_has_name` (with `handle`); `503 name_check_unavailable` |
+| `POST /names/wallet`                                                                                    | Body `{ "handle", "address" }` (at most 256 bytes): `{ "handle", "bound": true \| false }` — never the address. `400 invalid_handle`, `400 invalid_address`                                                                                                                                                                                                                                                                                                                                                        |
+| `POST /names/:handle/wallet`, `GET /names/:handle/wallet?address=`                                      | The same answer, with the name in the path (and the address in the query). Kept only until Mia and the app send `POST /names/wallet`, then removed                                                                                                                                                                                                                                                                                                                                                                 |
+| `POST /names/seeker`                                                                                    | Body `{ "handle" }` (at most 256 bytes): `{ "handle", "seeker", "skr", "checkedAt" }`, checked on mainnet within the last minute                                                                                                                                                                                                                                                                                                                                                                                   |
+| `GET /names/:handle/seeker`                                                                             | The same answer by path, until the app sends `POST /names/seeker`                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `POST /wallet/challenge`, `/wallet/bind`, `/wallet/unbind`, `/wallet/seeker-badge`                      | Wallet binding of an app account (SIWS) and its Seeker badge                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `POST /inbox/bind`, `POST /names/inbox`                                                                 | The account's messaging inbox and the yes-or-no check of it (see «@name ↔ inbox»)                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `POST /auth/messaging-token`, `GET /.well-known/jwks.json`                                              | Messaging-server tokens for accounts with a @name                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 
 ## Feedback
 
@@ -1220,9 +1306,14 @@ Body at most 3 MB + 32 KB: `{ "feedback", "publicKey", "nonce", "signature" }`. 
 text, at most 3 MB in UTF-8 (`FEEDBACK_MAX_BYTES`), read strictly (an unknown field is refused):
 
 ```json
-{ "v": 1, "kind": "broken | awkward | idea", "text": "<1–2000>", "images": ["<base64 JPEG>"],
+{
+  "v": 1,
+  "kind": "broken | awkward | idea",
+  "text": "<1–2000>",
+  "images": ["<base64 JPEG>"],
   "device": { "model": "Solana Seeker", "os": "Android 15", "app": "0.1.0 (12)", "language": "uk" },
-  "reply": false }
+  "reply": false
+}
 ```
 
 At most 3 screenshots, each a JPEG of at most 700 KB (`FEEDBACK_MAX_IMAGE_BYTES`, one budget with the
@@ -1271,37 +1362,37 @@ Environment only; `.env.example` lists every variable. Secrets never go into the
 an answer. A whole-number setting takes digits only: one that is set to anything else, or out of its
 range, stops the start and names the variable; an empty one takes the default.
 
-| Variable | Use |
-|---|---|
-| `HOST`, `PORT` | Where Edge listens (default `127.0.0.1` and 8787); `PORT` is an integer 1–65 535 |
-| `COINGECKO_API_KEY`, `COINGECKO_PLAN` | Market data |
-| `DFLOW_API_KEY` | Swap. Without it development uses DFlow's developer endpoints, which have no stock list (`/swap/equities` then answers `502`), and production answers `503 swap_unavailable` |
-| `RPC_MAINNET_URL`, `RPC_DEVNET_URL` | Solana RPC upstreams; mainnet also checks Seeker and `.skr`. `RPC_MAINNET_URL` is required in production (a keyed provider URL, `https`); development falls back to the public endpoints |
-| `NAMES_DATABASE_URL` | Postgres of the registry (schema `edge`); required in production |
-| `AUTH_CHALLENGE_SECRET` | HMAC key of challenges, sessions, codes and keyed hashes; required in production. Never rotate it while the waves run: the stored network hashes then match nothing (an invite from the card's own network counts again) and every spent Genesis Token can open wave 1 once more |
-| `PASSKEY_RP_ID`, `PASSKEY_ORIGINS` | WebAuthn relying party (default `lunko.app`) and accepted origins (default `https://lunko.app`; add the app's `android:apk-key-hash:…`). Local passkeys need `localhost`, never `127.0.0.1` |
-| `CORS_ORIGINS` | Origins allowed to call Edge from a browser |
-| `RESERVATIONS` | `on` or `off`: the reservation, Seeker and card routes. Default `off` everywhere, development included |
-| `OPEN_WAVE` | 0–3: the highest open wave. Default 0 everywhere |
-| `SKR_HOLD_UNTIL` | When the `.skr` hold ends: the date the first wave opens plus 30 days (see the name rules), as an ISO time with its zone, in the form `YYYY-MM-DDThh:mm:ssZ` or with `+hh:mm`; anything else stops the start. Unset until that date is known, and the hold does not end |
-| `RESERVATION_LIMIT_PER_DAY` | Reservations a day per IPv6 /64 (one address) before `429 limit_reached` (default 20); from one IPv4 address, where the proof of work starts to grow |
-| `RESERVATION_CAP_PER_DAY_V4` | Reservations a day per IPv4 address before `429 limit_reached` (default 300): one carrier address may carry many people, so this is a safety cap only |
-| `RESERVATION_RAMP_V4_24`, `_V6_56`, `_V6_48` | Reservations a day per IPv4 /24 (default 100), IPv6 /56 (40) and IPv6 /48 (200) past which the proof of work doubles, every as many more; never a refusal. The hardest ramp counts: ×16 in all at most |
-| `TELEGRAM_BOT_TOKEN` | The bot's token from BotFather. Unset: the bot is off and `POST /telegram/link` answers `503 telegram_not_ready`. It goes with `TELEGRAM_WEBHOOK_SECRET`: one of the pair without the other stops the start |
-| `TELEGRAM_WEBHOOK_SECRET` | 32–256 characters `A–Z a–z 0–9 _ -`, made by the owner: Telegram sends it with every update |
-| `TELEGRAM_BOT_USERNAME` | The bot's name for the `t.me` link (default `LunkoApp_bot`); it must end in `bot` |
-| `TELEGRAM_FEEDBACK_CHAT_ID`, `TELEGRAM_FEEDBACK_BOT_TOKEN` | The owner's chat that feedback goes to, and optionally a bot of its own for it (see «Feedback»); without that token feedback goes through the name bot of `TELEGRAM_BOT_TOKEN`. Feedback is on once the chat and a bot are both there; a token of its own without the chat, or the chat without any bot, leaves Edge starting as usual, `POST /feedback` answering `503 feedback_off` and `/health` saying `"telegram": "incomplete"` |
-| `TELEGRAM_API_URL` | The Bot API origin of both bots (default `https://api.telegram.org`; tests point it at a local fake) |
-| `CRON_SECRET` | 16–256 characters: the scheduler's `Bearer` for `GET /cron/sweep`. Unset, the route answers `401` to everyone |
-| `EDGE_SWEEP_SCHEDULE` | Build time only (`npm run build:vercel`): the cron of `GET /cron/sweep`, default `*/5 * * * *`. A plan that runs crons once a day takes a daily one |
-| `POW_COST`, `POW_COUNTER_MAX` | Proof-of-work difficulty (defaults 5000 and 600) |
-| `POW_RAMP_FROM`, `POW_RAMP_STEP` | Past `POW_RAMP_FROM` reservations of the day (default 5000), every `POW_RAMP_STEP` more (5000) doubles the counter; with the network ramps, the hardest counts, ×16 in all at most |
-| `RATE_LIMIT_PER_MINUTE` | Requests per client address a minute: an integer 1–1 000 000, default 120 |
-| `XMTP_JWT_TTL_SECONDS` | Lifetime of a messaging token: an integer 60–86 400, default 600 |
-| `SERVICE_KEYS` | Device keys (hex, comma-separated) of our own services, which may claim kept-back names such as `mia_demo` |
-| `TRUST_PROXY` | `1` behind a proxy that sets the client address (always on Vercel) |
-| `ADMIN_WALLETS` | Wallets that may open the operator panel: base58 Solana addresses, comma-separated. Unset or empty: the panel is off and every `/admin/*` path answers `404`. An entry that is not an address of 32 bytes stops the start |
-| `VERCEL_ANALYTICS_TOKEN`, `VERCEL_ANALYTICS_PROJECT_ID`, `VERCEL_ANALYTICS_TEAM_ID` | `/admin/traffic`: a token that may read the site's Web Analytics (best one scoped to the site's project), the site's project id (`prj_…`) and its team id (`team_…`). All three or none: a part of them stops the start; none, and `/admin/traffic` answers `503 traffic_not_configured` |
+| Variable                                                                            | Use                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `HOST`, `PORT`                                                                      | Where Edge listens (default `127.0.0.1` and 8787); `PORT` is an integer 1–65 535                                                                                                                                                                                                                                                                                                                                                      |
+| `COINGECKO_API_KEY`, `COINGECKO_PLAN`                                               | Market data                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `DFLOW_API_KEY`                                                                     | Swap. Without it development uses DFlow's developer endpoints, which have no stock list (`/swap/equities` then answers `502`), and production answers `503 swap_unavailable`                                                                                                                                                                                                                                                          |
+| `RPC_MAINNET_URL`, `RPC_DEVNET_URL`                                                 | Solana RPC upstreams; mainnet also checks Seeker and `.skr`. `RPC_MAINNET_URL` is required in production (a keyed provider URL, `https`); development falls back to the public endpoints                                                                                                                                                                                                                                              |
+| `NAMES_DATABASE_URL`                                                                | Postgres of the registry (schema `edge`); required in production                                                                                                                                                                                                                                                                                                                                                                      |
+| `AUTH_CHALLENGE_SECRET`                                                             | HMAC key of challenges, sessions, codes and keyed hashes; required in production. Never rotate it while the waves run: the stored network hashes then match nothing (an invite from the card's own network counts again) and every spent Genesis Token can open wave 1 once more                                                                                                                                                      |
+| `PASSKEY_RP_ID`, `PASSKEY_ORIGINS`                                                  | WebAuthn relying party (default `lunko.app`) and accepted origins (default `https://lunko.app`; add the app's `android:apk-key-hash:…`). Local passkeys need `localhost`, never `127.0.0.1`                                                                                                                                                                                                                                           |
+| `CORS_ORIGINS`                                                                      | Origins allowed to call Edge from a browser                                                                                                                                                                                                                                                                                                                                                                                           |
+| `RESERVATIONS`                                                                      | `on` or `off`: the reservation, Seeker and card routes. Default `off` everywhere, development included                                                                                                                                                                                                                                                                                                                                |
+| `OPEN_WAVE`                                                                         | 0–3: the highest open wave. Default 0 everywhere                                                                                                                                                                                                                                                                                                                                                                                      |
+| `SKR_HOLD_UNTIL`                                                                    | When the `.skr` hold ends: the date the first wave opens plus 30 days (see the name rules), as an ISO time with its zone, in the form `YYYY-MM-DDThh:mm:ssZ` or with `+hh:mm`; anything else stops the start. Unset until that date is known, and the hold does not end                                                                                                                                                               |
+| `RESERVATION_LIMIT_PER_DAY`                                                         | Reservations a day per IPv6 /64 (one address) before `429 limit_reached` (default 20); from one IPv4 address, where the proof of work starts to grow                                                                                                                                                                                                                                                                                  |
+| `RESERVATION_CAP_PER_DAY_V4`                                                        | Reservations a day per IPv4 address before `429 limit_reached` (default 300): one carrier address may carry many people, so this is a safety cap only                                                                                                                                                                                                                                                                                 |
+| `RESERVATION_RAMP_V4_24`, `_V6_56`, `_V6_48`                                        | Reservations a day per IPv4 /24 (default 100), IPv6 /56 (40) and IPv6 /48 (200) past which the proof of work doubles, every as many more; never a refusal. The hardest ramp counts: ×16 in all at most                                                                                                                                                                                                                                |
+| `TELEGRAM_BOT_TOKEN`                                                                | The bot's token from BotFather. Unset: the bot is off and `POST /telegram/link` answers `503 telegram_not_ready`. It goes with `TELEGRAM_WEBHOOK_SECRET`: one of the pair without the other stops the start                                                                                                                                                                                                                           |
+| `TELEGRAM_WEBHOOK_SECRET`                                                           | 32–256 characters `A–Z a–z 0–9 _ -`, made by the owner: Telegram sends it with every update                                                                                                                                                                                                                                                                                                                                           |
+| `TELEGRAM_BOT_USERNAME`                                                             | The bot's name for the `t.me` link (default `LunkoApp_bot`); it must end in `bot`                                                                                                                                                                                                                                                                                                                                                     |
+| `TELEGRAM_FEEDBACK_CHAT_ID`, `TELEGRAM_FEEDBACK_BOT_TOKEN`                          | The owner's chat that feedback goes to, and optionally a bot of its own for it (see «Feedback»); without that token feedback goes through the name bot of `TELEGRAM_BOT_TOKEN`. Feedback is on once the chat and a bot are both there; a token of its own without the chat, or the chat without any bot, leaves Edge starting as usual, `POST /feedback` answering `503 feedback_off` and `/health` saying `"telegram": "incomplete"` |
+| `TELEGRAM_API_URL`                                                                  | The Bot API origin of both bots (default `https://api.telegram.org`; tests point it at a local fake)                                                                                                                                                                                                                                                                                                                                  |
+| `CRON_SECRET`                                                                       | 16–256 characters: the scheduler's `Bearer` for `GET /cron/sweep`. Unset, the route answers `401` to everyone                                                                                                                                                                                                                                                                                                                         |
+| `EDGE_SWEEP_SCHEDULE`                                                               | Build time only (`npm run build:vercel`): the cron of `GET /cron/sweep`, default `*/5 * * * *`. A plan that runs crons once a day takes a daily one                                                                                                                                                                                                                                                                                   |
+| `POW_COST`, `POW_COUNTER_MAX`                                                       | Proof-of-work difficulty (defaults 5000 and 600)                                                                                                                                                                                                                                                                                                                                                                                      |
+| `POW_RAMP_FROM`, `POW_RAMP_STEP`                                                    | Past `POW_RAMP_FROM` reservations of the day (default 5000), every `POW_RAMP_STEP` more (5000) doubles the counter; with the network ramps, the hardest counts, ×16 in all at most                                                                                                                                                                                                                                                    |
+| `RATE_LIMIT_PER_MINUTE`                                                             | Requests per client address a minute: an integer 1–1 000 000, default 120                                                                                                                                                                                                                                                                                                                                                             |
+| `XMTP_JWT_TTL_SECONDS`                                                              | Lifetime of a messaging token: an integer 60–86 400, default 600                                                                                                                                                                                                                                                                                                                                                                      |
+| `SERVICE_KEYS`                                                                      | Device keys (hex, comma-separated) of our own services, which may claim kept-back names such as `mia_demo`                                                                                                                                                                                                                                                                                                                            |
+| `TRUST_PROXY`                                                                       | `1` behind a proxy that sets the client address (always on Vercel)                                                                                                                                                                                                                                                                                                                                                                    |
+| `ADMIN_WALLETS`                                                                     | Wallets that may open the operator panel: base58 Solana addresses, comma-separated. Unset or empty: the panel is off and every `/admin/*` path answers `404`. An entry that is not an address of 32 bytes stops the start                                                                                                                                                                                                             |
+| `VERCEL_ANALYTICS_TOKEN`, `VERCEL_ANALYTICS_PROJECT_ID`, `VERCEL_ANALYTICS_TEAM_ID` | `/admin/traffic`: a token that may read the site's Web Analytics (best one scoped to the site's project), the site's project id (`prj_…`) and its team id (`team_…`). All three or none: a part of them stops the start; none, and `/admin/traffic` answers `503 traffic_not_configured`                                                                                                                                              |
 
 ### Database
 
@@ -1310,11 +1401,11 @@ and then leaves nothing behind: apply it with `psql -v ON_ERROR_STOP=1 -f <file>
 as one batch, never statement by statement. Each waits at most 5 s for its locks and ends itself when
 its client goes quiet for 10 s, so it never holds Edge's queries for long.
 
-| Folder | What |
-|---|---|
-| `sql/` | One file per change, applied in name order. `2026-12-07-name-skeletons.sql` (the look-alike form) goes in before v0.2. Applied 2026-12-08, before v0.3.3: `2026-12-08-name-reservations.sql` (the reservation tables, the founder number on `edge.names`, the Telegram chats, the spent Genesis Tokens and the wave times; `GET /cron/sweep` reads them even while reservations are off) and `2026-12-08-inbox-bindings.sql` (the inbox bindings and their spent challenges). Applied 2026-12-10, before v0.3.5: `2026-12-10-account-deletion-and-reports.sql` (`edge.name_holds`, `edge.reports`, the policy that lets Edge delete an app name while its hold exists); before v0.3.6: `2026-12-10-feedback-counters.sql` (`edge.feedback_counts`, the day counters of `POST /feedback`) |
-| `sql/pending/` | Written and tested, not applied yet (none now). A file moves into `sql/` under the date it is applied, and its undo in `sql/rollback/` takes the same name |
-| `sql/rollback/` | The undo of a change, run only to go back: never part of the name order |
+| Folder          | What                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sql/`          | One file per change, applied in name order. `2026-12-07-name-skeletons.sql` (the look-alike form) goes in before v0.2. Applied 2026-12-08, before v0.3.3: `2026-12-08-name-reservations.sql` (the reservation tables, the founder number on `edge.names`, the Telegram chats, the spent Genesis Tokens and the wave times; `GET /cron/sweep` reads them even while reservations are off) and `2026-12-08-inbox-bindings.sql` (the inbox bindings and their spent challenges). Applied 2026-12-10, before v0.3.5: `2026-12-10-account-deletion-and-reports.sql` (`edge.name_holds`, `edge.reports`, the policy that lets Edge delete an app name while its hold exists); before v0.3.6: `2026-12-10-feedback-counters.sql` (`edge.feedback_counts`, the day counters of `POST /feedback`) |
+| `sql/pending/`  | Written and tested, not applied yet (none now). A file moves into `sql/` under the date it is applied, and its undo in `sql/rollback/` takes the same name                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `sql/rollback/` | The undo of a change, run only to go back: never part of the name order                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 
 A migration goes in before the version that reads it, and the deploy is checked at once: v0.3.5 went out after
 `2026-12-10-account-deletion-and-reports.sql`, then a free name was checked with `POST /names/check` (`200` with

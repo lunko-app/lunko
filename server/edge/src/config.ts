@@ -512,7 +512,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): EdgeConfig {
     ai: {
       apiKey: env.ANTHROPIC_API_KEY?.trim() || undefined,
       model: readAiModel(env.ANTHROPIC_MODEL),
-      apiBase: readUpstream('ANTHROPIC_API_URL', env.ANTHROPIC_API_URL, 'https://api.anthropic.com').replace(/\/+$/, ''),
+      apiBase: readUpstream('ANTHROPIC_API_URL', env.ANTHROPIC_API_URL, 'https://api.anthropic.com').replace(
+        /\/+$/,
+        '',
+      ),
     },
   }
 }

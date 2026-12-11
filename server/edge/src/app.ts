@@ -106,7 +106,8 @@ const RESERVATION_ROUTE = /^\/(reservations|seeker|cards|telegram|cron)(\/|$)/
  * turn the Telegram message off (`/stop` in the bot too), and the sweep keeps the retention terms.
  * The passkey challenge answers only for deleting and for Telegram then.
  */
-const ALWAYS_ROUTE = /^\/(reservations\/delete|reservations\/passkey\/challenge|telegram\/unlink|telegram\/webhook|cron\/sweep)$/
+const ALWAYS_ROUTE =
+  /^\/(reservations\/delete|reservations\/passkey\/challenge|telegram\/unlink|telegram\/webhook|cron\/sweep)$/
 /**
  * Routes called by Telegram and the scheduler: each checks its own shared secret first, and their
  * callers share a few addresses, so the per-address limit would only slow them down.
@@ -144,7 +145,8 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
   const tokens = createTokenIssuer(config.xmtpTokens, now)
   const limiter = new RateLimiter(config.rateLimitPerMinute, 60_000, now)
   const names =
-    deps.names ?? (config.names.databaseUrl ? createPostgresNameStore(config.names.databaseUrl) : new MemoryNameStore(now))
+    deps.names ??
+    (config.names.databaseUrl ? createPostgresNameStore(config.names.databaseUrl) : new MemoryNameStore(now))
   const reservations = deps.reservations ?? createReservationStore(config, names, now)
   const wallets =
     deps.wallets ??
@@ -260,7 +262,10 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
             // The .skr hold as this instance read it: `until: null` means it does not end.
             skrHold: {
               on: skrHoldOn(config.reservations.skrHoldUntil, now()),
-              until: config.reservations.skrHoldUntil === null ? null : new Date(config.reservations.skrHoldUntil).toISOString(),
+              until:
+                config.reservations.skrHoldUntil === null
+                  ? null
+                  : new Date(config.reservations.skrHoldUntil).toISOString(),
             },
           },
           // The reservation switch as this instance read it: checked right after a deploy.
@@ -278,7 +283,11 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
           // Whether in-app feedback reaches the owner's bot; never the token or the chat.
           feedback: {
             store: feedback.kind,
-            telegram: feedbackReady(config.feedback) ? 'ready' : config.feedback.incomplete ? 'incomplete' : 'not_ready',
+            telegram: feedbackReady(config.feedback)
+              ? 'ready'
+              : config.feedback.incomplete
+                ? 'incomplete'
+                : 'not_ready',
           },
           // Whether the operator panel's routes exist and can show traffic; never its wallets or token.
           admin: { on: adminOn, traffic: adminOn && traffic.configured },
@@ -329,7 +338,8 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
       method: 'GET',
       name: '/market/search',
       pattern: /^\/market\/search$/,
-      handler: async ({ res, url }) => sendJson(res, 200, await screen.search(parseSearchQuery(url.searchParams.get('q')))),
+      handler: async ({ res, url }) =>
+        sendJson(res, 200, await screen.search(parseSearchQuery(url.searchParams.get('q')))),
     },
     {
       method: 'GET',
@@ -586,7 +596,8 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
       method: 'GET',
       name: '/names/:handle/wallet',
       pattern: /^\/names\/([^/]{1,64})\/wallet$/,
-      handler: async ({ res, params, url }) => sendJson(res, 200, await walletBound(params[0], url.searchParams.get('address'))),
+      handler: async ({ res, params, url }) =>
+        sendJson(res, 200, await walletBound(params[0], url.searchParams.get('address'))),
     },
     {
       // Path form of POST /names/seeker.

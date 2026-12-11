@@ -20,7 +20,8 @@ export const SIGN_IN_STATEMENT = 'Link this wallet to your LUNKO account.'
  * and its nonce is bound to that name and to the key that will use it (a device key, a Name Key or a
  * passkey), so the signature serves nobody else.
  */
-export const seekerStatement = (handle: string) => `Verify Seeker for @${handle} on LUNKO. This is a signature, not a transfer.`
+export const seekerStatement = (handle: string) =>
+  `Verify Seeker for @${handle} on LUNKO. This is a signature, not a transfer.`
 
 /** The operator panel's sign-in (README «Operator panel»): a signature, never a transfer. */
 export const ADMIN_STATEMENT = 'Sign in to the LUNKO operator panel. This is a signature, not a transfer.'
@@ -194,7 +195,10 @@ export function verifyWalletSignIn(
   const text = message.toString('utf8')
   const nonce = /\nNonce: ([^\n]+)\n/.exec(text)?.[1]
   const nonceExpiresAt = checkWalletNonce(nonce, secret, now, purpose, binding)
-  const expected = signInMessageText(challengeFor(site, nonce as string, nonceExpiresAt / 1000, purpose, binding), address)
+  const expected = signInMessageText(
+    challengeFor(site, nonce as string, nonceExpiresAt / 1000, purpose, binding),
+    address,
+  )
   if (text !== expected)
     throw new HttpError(401, 'invalid_sign_in', 'the signed text is not the one this server asked for')
   const key = createPublicKey({

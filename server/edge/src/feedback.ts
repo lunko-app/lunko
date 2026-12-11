@@ -204,7 +204,12 @@ export const FEEDBACK_KIND_LABEL: Record<FeedbackKind, string> = {
  */
 export function feedbackMessage(feedback: Feedback, handle: string | null): string {
   const { app, language, model, os } = feedback.device
-  const lines = [FEEDBACK_KIND_LABEL[feedback.kind], feedback.text.trim(), '', `${model} · ${os} · LUNKO ${app} · ${language}`]
+  const lines = [
+    FEEDBACK_KIND_LABEL[feedback.kind],
+    feedback.text.trim(),
+    '',
+    `${model} · ${os} · LUNKO ${app} · ${language}`,
+  ]
   if (handle) lines.push(`Відповісти: @${handle}`)
   return lines.join('\n')
 }
@@ -466,7 +471,8 @@ export async function forwardFeedback(
   }
   const form = new FormData()
   form.set('chat_id', chatId)
-  if (replyTo !== null) form.set('reply_parameters', JSON.stringify({ allow_sending_without_reply: true, message_id: replyTo }))
+  if (replyTo !== null)
+    form.set('reply_parameters', JSON.stringify({ allow_sending_without_reply: true, message_id: replyTo }))
   const photo = (bytes: Buffer, index: number) =>
     new File([new Uint8Array(bytes)], `feedback-${index + 1}.jpg`, { type: 'image/jpeg' })
   let method: string

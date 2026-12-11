@@ -40,7 +40,11 @@ export function personalMessageHash(text: string): Uint8Array {
  */
 export function signerAddress(text: string, signature: unknown): string {
   if (typeof signature !== 'string' || !/^[0-9a-f]{130}$/.test(signature)) {
-    throw new HttpError(400, 'invalid_identity_signature', 'identitySignature: 65 bytes (r, s, v), 130 lowercase hex characters')
+    throw new HttpError(
+      400,
+      'invalid_identity_signature',
+      'identitySignature: 65 bytes (r, s, v), 130 lowercase hex characters',
+    )
   }
   const bytes = Buffer.from(signature, 'hex')
   const v = bytes[64] ?? -1
@@ -51,12 +55,17 @@ export function signerAddress(text: string, signature: unknown): string {
   let publicKey: Uint8Array
   try {
     // noble's recovered form puts the recovery bit first, Ethereum's last.
-    const parsed = secp256k1.Signature.fromBytes(Buffer.concat([Buffer.of(recovery), bytes.subarray(0, 64)]), 'recovered')
+    const parsed = secp256k1.Signature.fromBytes(
+      Buffer.concat([Buffer.of(recovery), bytes.subarray(0, 64)]),
+      'recovered',
+    )
     if (parsed.hasHighS()) throw new Error('high s')
     publicKey = parsed.recoverPublicKey(personalMessageHash(text)).toBytes(false)
   } catch {
     throw new HttpError(401, 'invalid_identity_signature', 'the identity signature does not sign this text')
   }
   // An uncompressed key is 0x04 and 64 bytes; the address is the last 20 bytes of their keccak256.
-  return `0x${Buffer.from(keccak_256(publicKey.subarray(1))).subarray(12).toString('hex')}`
+  return `0x${Buffer.from(keccak_256(publicKey.subarray(1)))
+    .subarray(12)
+    .toString('hex')}`
 }

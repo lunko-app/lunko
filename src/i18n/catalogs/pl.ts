@@ -267,8 +267,10 @@ export const pl: Catalog = {
       sendToFriendBody:
         'Otwórz czat ze znajomym, aby wysłać pieniądze. Każdy przelew podpisuje Twój portfel — Lunko nigdy nie trzyma Twoich kluczy.',
       sendToFriendTitle: 'Wyślij znajomemu',
-      tradesCountInfo: (count, buys, sells) => `Transakcje w puli z 24 h (${count}): ${buys} kupna i ${sells} sprzedaży.`,
-      tradesVolumeInfo: (count, buys, sells) => `Ostatnie ${count} transakcji w puli: kupno ${buys}, sprzedaż ${sells}.`,
+      tradesCountInfo: (count, buys, sells) =>
+        `Transakcje w puli z 24 h (${count}): ${buys} kupna i ${sells} sprzedaży.`,
+      tradesVolumeInfo: (count, buys, sells) =>
+        `Ostatnie ${count} transakcji w puli: kupno ${buys}, sprzedaż ${sells}.`,
       writtenByAi: 'Napisane przez AI',
     },
   },

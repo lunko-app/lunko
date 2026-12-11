@@ -17,12 +17,17 @@ export interface Identity {
 export function newIdentity(): Identity {
   const secretKey = secp256k1.utils.randomSecretKey()
   const publicKey = secp256k1.getPublicKey(secretKey, false)
-  const address = `0x${Buffer.from(keccak_256(publicKey.subarray(1))).subarray(12).toString('hex')}`
+  const address = `0x${Buffer.from(keccak_256(publicKey.subarray(1)))
+    .subarray(12)
+    .toString('hex')}`
   return { address, inboxId: inboxIdOf(address), secretKey }
 }
 
 /** An EIP-191 personal signature `r‖s‖v`, `v` 27 or 28, as 130 lowercase hex characters. */
 export function signAsIdentity(identity: Identity, text: string): string {
-  const recovered = secp256k1.sign(personalMessageHash(text), identity.secretKey, { format: 'recovered', prehash: false })
+  const recovered = secp256k1.sign(personalMessageHash(text), identity.secretKey, {
+    format: 'recovered',
+    prehash: false,
+  })
   return Buffer.concat([recovered.subarray(1), Buffer.of(27 + (recovered[0] ?? 0))]).toString('hex')
 }

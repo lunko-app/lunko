@@ -73,7 +73,8 @@ function line(step: string, status: number, fields: Record<string, unknown> = {}
 }
 
 /** A test name nobody else uses: `smoke_` and six letters. */
-const testHandle = () => `smoke_${Array.from({ length: 6 }, () => 'abcdefghijklmnopqrstuvwxyz'[randomInt(26)]).join('')}`
+const testHandle = () =>
+  `smoke_${Array.from({ length: 6 }, () => 'abcdefghijklmnopqrstuvwxyz'[randomInt(26)]).join('')}`
 
 async function nonce(): Promise<string> {
   const { body } = await call('POST', '/auth/challenge', {})
@@ -88,7 +89,12 @@ async function pow(): Promise<string> {
 }
 
 function keyProof(key: Keys, action: ReservationAction, given: string, extra: ProofBinding = {}) {
-  return { kind: 'key', publicKey: key.hex, nonce: given, signature: signWith(key, reservationMessage(action, given, extra)).toString('hex') }
+  return {
+    kind: 'key',
+    publicKey: key.hex,
+    nonce: given,
+    signature: signWith(key, reservationMessage(action, given, extra)).toString('hex'),
+  }
 }
 
 async function passkeyProof(passkey: SoftPasskey, action: ReservationAction) {
@@ -109,7 +115,11 @@ async function main() {
   // can be reserved; the refusal comes before any proof is spent.
   for (const name of ['bitcoin', 'b1tc0in', 'kyiv', 'google']) {
     const top = await call('GET', `/names/${name}`)
-    line(`GET /names/${name}`, top.status, { available: top.body.available, reason: top.body.reason, group: top.body.group })
+    line(`GET /names/${name}`, top.status, {
+      available: top.body.available,
+      reason: top.body.reason,
+      group: top.body.group,
+    })
     assert.equal(top.body.reason, 'reserved')
   }
   const reserveKey = newKeys()
@@ -164,7 +174,9 @@ async function main() {
 
   // 2. Moving the name: the page shows a QR, the app scans it and signs with its device key, the page
   // with the Name Key confirms, and the app, asking again, hears that the name is its own.
-  const code = await call('POST', '/reservations/transfer-code', { proof: keyProof(key, 'transfer_code', await nonce()) })
+  const code = await call('POST', '/reservations/transfer-code', {
+    proof: keyProof(key, 'transfer_code', await nonce()),
+  })
   line('POST /reservations/transfer-code', code.status, {
     url: String(code.body.url).replace(/#.*/, '#<code>'),
     expiresAt: code.body.expiresAt,
@@ -179,7 +191,11 @@ async function main() {
   const scan = async () => {
     const given = await nonce()
     return call('POST', '/reservations/transfer', {
-      device: { publicKey: device.hex, nonce: given, signature: signWith(device, transferMessage(given)).toString('hex') },
+      device: {
+        publicKey: device.hex,
+        nonce: given,
+        signature: signWith(device, transferMessage(given)).toString('hex'),
+      },
       proof: { kind: 'code', code: code.body.code },
     })
   }
@@ -258,11 +274,16 @@ async function main() {
     pow: await pow(),
     key: { kind: 'passkey', response: passkey.register(options.options) },
   })
-  line('POST /reservations (passkey)', withPasskey.status, { keyKind: withPasskey.body.keyKind, wave: withPasskey.body.wave })
+  line('POST /reservations (passkey)', withPasskey.status, {
+    keyKind: withPasskey.body.keyKind,
+    wave: withPasskey.body.wave,
+  })
   assert.equal(withPasskey.status, 201)
 
   const passkeyStatus = await call('POST', '/reservations/status', { proof: await passkeyProof(passkey, 'status') })
-  line('POST /reservations/status (passkey)', passkeyStatus.status, { session: passkeyStatus.body.session ? 'issued' : 'none' })
+  line('POST /reservations/status (passkey)', passkeyStatus.status, {
+    session: passkeyStatus.body.session ? 'issued' : 'none',
+  })
   assert.equal(passkeyStatus.status, 200)
 
   const session = { kind: 'session', token: passkeyStatus.body.session.token }
@@ -319,14 +340,22 @@ async function backupKey() {
   assert.equal(byBackup.status, 200)
   assert.equal(byBackup.body.handle, handle)
 
-  const code = await call('POST', '/reservations/transfer-code', { proof: keyProof(backup, 'transfer_code', await nonce()) })
-  line('POST /reservations/transfer-code (backup key)', code.status, { url: String(code.body.url).replace(/#.*/, '#<code>') })
+  const code = await call('POST', '/reservations/transfer-code', {
+    proof: keyProof(backup, 'transfer_code', await nonce()),
+  })
+  line('POST /reservations/transfer-code (backup key)', code.status, {
+    url: String(code.body.url).replace(/#.*/, '#<code>'),
+  })
   assert.equal(code.status, 201)
   const device = newKeys()
   const scan = async () => {
     const given = await nonce()
     return call('POST', '/reservations/transfer', {
-      device: { publicKey: device.hex, nonce: given, signature: signWith(device, transferMessage(given)).toString('hex') },
+      device: {
+        publicKey: device.hex,
+        nonce: given,
+        signature: signWith(device, transferMessage(given)).toString('hex'),
+      },
       proof: { kind: 'code', code: code.body.code },
     })
   }
@@ -338,7 +367,9 @@ async function backupKey() {
     accept: true,
     proof: keyProof(backup, 'transfer_confirm', await nonce()),
   })
-  line('POST /reservations/transfer/confirm (the page, backup key)', confirmed.status, { status: confirmed.body.status })
+  line('POST /reservations/transfer/confirm (the page, backup key)', confirmed.status, {
+    status: confirmed.body.status,
+  })
   assert.equal(confirmed.status, 200)
   const moved = await scan()
   line('POST /reservations/transfer (QR code, the phone asks again)', moved.status, { status: moved.body.status })
@@ -349,7 +380,9 @@ async function backupKey() {
   assert.equal(byPasskey.status, 404)
   assert.equal(byPasskey.body.error, 'no_reservation')
   const backupAgain = await call('POST', '/reservations/status', { proof: keyProof(backup, 'status', await nonce()) })
-  line('POST /reservations/status, the backup key after the move', backupAgain.status, { error: backupAgain.body.error })
+  line('POST /reservations/status, the backup key after the move', backupAgain.status, {
+    error: backupAgain.body.error,
+  })
   assert.equal(backupAgain.status, 404)
   assert.equal(backupAgain.body.error, 'no_reservation')
 }
@@ -368,7 +401,10 @@ async function telegram(proof: unknown, ready: boolean, handle: string) {
     return
   }
   const url = String(link.body.url)
-  line('POST /telegram/link', link.status, { url: url.replace(/start=.*/, 'start=<code>'), expiresAt: link.body.expiresAt })
+  line('POST /telegram/link', link.status, {
+    url: url.replace(/start=.*/, 'start=<code>'),
+    expiresAt: link.body.expiresAt,
+  })
   assert.equal(link.status, 201)
   assert.match(url, /^https:\/\/t\.me\/[A-Za-z0-9_]+bot\?start=[A-Za-z0-9_-]{22}$/i)
   assert.ok(!url.includes(handle), 'the link never carries the name')
@@ -378,7 +414,13 @@ async function telegram(proof: unknown, ready: boolean, handle: string) {
   const chatId = randomInt(100_000_000, 2_000_000_000)
   const update = (text: string) => ({
     update_id: randomInt(1, 1_000_000),
-    message: { message_id: 1, date: Math.floor(Date.now() / 1000), chat: { id: chatId, type: 'private' }, from: { id: chatId, language_code: 'uk' }, text },
+    message: {
+      message_id: 1,
+      date: Math.floor(Date.now() / 1000),
+      chat: { id: chatId, type: 'private' },
+      from: { id: chatId, language_code: 'uk' },
+      text,
+    },
   })
   const noSecret = await call('POST', '/telegram/webhook', update(`/start ${startCode}`))
   line('POST /telegram/webhook (no secret header)', noSecret.status, { error: noSecret.body.error })
@@ -414,13 +456,18 @@ async function moveLikeThePhone(code: string) {
   const ask = async () => {
     const given = await nonce()
     return call('POST', '/reservations/transfer', {
-      device: { publicKey: device.hex, nonce: given, signature: signWith(device, transferMessage(given)).toString('hex') },
+      device: {
+        publicKey: device.hex,
+        nonce: given,
+        signature: signWith(device, transferMessage(given)).toString('hex'),
+      },
       proof: { kind: 'code', code },
     })
   }
   let moved = await ask()
   for (let tries = 0; moved.status === 202 && tries < 60; tries += 1) {
-    if (tries === 0) line('POST /reservations/transfer (QR code, a new device key)', moved.status, { status: moved.body.status })
+    if (tries === 0)
+      line('POST /reservations/transfer (QR code, a new device key)', moved.status, { status: moved.body.status })
     await new Promise((resolve) => setTimeout(resolve, 2_000))
     moved = await ask()
   }

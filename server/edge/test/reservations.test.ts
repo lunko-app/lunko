@@ -122,7 +122,9 @@ async function deviceChallenge(edge: Edge): Promise<string> {
 
 /** A proof-of-work challenge as the site fetches it, from the client address `ip` if one is given. */
 async function powChallenge(edge: Edge, ip?: string): Promise<Challenge> {
-  return (await json(await fetch(`${edge.base}/reservations/pow`, ip ? { headers: { 'x-real-ip': ip } } : {}))) as Challenge
+  return (await json(
+    await fetch(`${edge.base}/reservations/pow`, ip ? { headers: { 'x-real-ip': ip } } : {}),
+  )) as Challenge
 }
 
 /** How many times the usual work a challenge asks for, as Edge signed it into the challenge. */
@@ -158,9 +160,21 @@ async function keyProof(edge: Edge, key: Keys, action: ReservationAction) {
  * The body of a reservation: a fresh proof-of-work (fetched from `ip`, as the browser that sends it
  * would) and the key's signature over a fresh challenge.
  */
-async function reservationBody(edge: Edge, handle: string, key: Keys, extra: Record<string, unknown> = {}, ip?: string) {
+async function reservationBody(
+  edge: Edge,
+  handle: string,
+  key: Keys,
+  extra: Record<string, unknown> = {},
+  ip?: string,
+) {
   const nonce = await deviceChallenge(edge)
-  return { handle, color: 'lime', pow: await pow(edge, ip), key: signedProof(key, 'reserve', nonce, { handle }), ...extra }
+  return {
+    handle,
+    color: 'lime',
+    pow: await pow(edge, ip),
+    key: signedProof(key, 'reserve', nonce, { handle }),
+    ...extra,
+  }
 }
 
 async function reserve(edge: Edge, handle: string, key: Keys, extra: Record<string, unknown> = {}) {
@@ -243,7 +257,9 @@ const confirmMove = (edge: Edge, proof: unknown, watch: string, accept: unknown 
   post(`${edge.base}/reservations/transfer/confirm`, { proof, watch, accept })
 
 async function transferCode(edge: Edge, key: Keys) {
-  return json(await post(`${edge.base}/reservations/transfer-code`, { proof: await keyProof(edge, key, 'transfer_code') }))
+  return json(
+    await post(`${edge.base}/reservations/transfer-code`, { proof: await keyProof(edge, key, 'transfer_code') }),
+  )
 }
 
 const deviceTagOf = (device: Keys) =>
@@ -259,7 +275,10 @@ describe('Lunko Edge · name reservations on the site', () => {
   after(() => edge.close())
 
   it('answers whether a name is free, taken, a look-alike, reserved or held for a .skr owner', async () => {
-    assert.deepEqual(await json(await fetch(`${edge.base}/names/olena_free`)), { handle: 'olena_free', available: true })
+    assert.deepEqual(await json(await fetch(`${edge.base}/names/olena_free`)), {
+      handle: 'olena_free',
+      available: true,
+    })
     assert.equal((await reserve(edge, 'olena_k', newKeys())).status, 201)
     assert.deepEqual(await json(await fetch(`${edge.base}/names/olena_k`)), {
       handle: 'olena_k',
@@ -434,13 +453,18 @@ describe('Lunko Edge · name reservations on the site', () => {
     assert.equal((await post(status(), { proof: once })).status, 200)
     assert.equal((await post(status(), { proof: once })).status, 401)
     assert.equal((await post(status(), { proof: await passkeyProof(edge, passkey, 'delete') })).status, 401)
-    const { options: request } = await json(await post(`${edge.base}/reservations/passkey/challenge`, { action: 'status' }))
+    const { options: request } = await json(
+      await post(`${edge.base}/reservations/passkey/challenge`, { action: 'status' }),
+    )
     const elsewhere = { kind: 'passkey', response: passkey.authenticate(request, 'https://lunko.example') }
     assert.equal((await post(status(), { proof: elsewhere })).status, 401, 'another site cannot use the passkey')
     assert.equal((await post(status(), { proof: await passkeyProof(edge, new SoftPasskey(), 'status') })).status, 404)
 
     const forged = `${answer.session.token.split('.').slice(0, 2).join('.')}.${'A'.repeat(43)}`
-    assert.equal((await json(await post(status(), { proof: { kind: 'session', token: forged } }))).error, 'invalid_session')
+    assert.equal(
+      (await json(await post(status(), { proof: { kind: 'session', token: forged } }))).error,
+      'invalid_session',
+    )
     clock += 11 * 60_000
     assert.equal(
       (await json(await post(status(), { proof: { kind: 'session', token: answer.session.token } }))).error,
@@ -456,7 +480,10 @@ describe('Lunko Edge · name reservations on the site', () => {
     assert.equal(shown.handle, 'nadia_k')
     const waves = [2, 2, 1]
     for (const [index, name] of ['nadia_f1', 'nadia_f2', 'nadia_f3'].entries()) {
-      assert.equal((await reserveFrom(edge, `198.51.${100 + index}.7`, name, newKeys(), { referrer: card })).status, 201)
+      assert.equal(
+        (await reserveFrom(edge, `198.51.${100 + index}.7`, name, newKeys(), { referrer: card })).status,
+        201,
+      )
       const answer = await json(await post(status(), { proof: await keyProof(edge, host, 'status') }))
       assert.equal(answer.invites, index + 1)
       assert.equal(answer.wave, waves[index])
@@ -477,7 +504,9 @@ describe('Lunko Edge · name reservations on the site', () => {
     )
     // Only a fresh proof of the Name Key deletes: not a session left open on a shared screen.
     const { session } = await json(await post(status(), { proof: await keyProof(edge, key, 'status') }))
-    const bySession = await post(`${edge.base}/reservations/delete`, { proof: { kind: 'session', token: session.token } })
+    const bySession = await post(`${edge.base}/reservations/delete`, {
+      proof: { kind: 'session', token: session.token },
+    })
     assert.equal(bySession.status, 400)
     assert.equal((await json(bySession)).error, 'invalid_proof')
     const deleted = await post(`${edge.base}/reservations/delete`, { proof: await keyProof(edge, key, 'delete') })
@@ -491,7 +520,9 @@ describe('Lunko Edge · name reservations on the site', () => {
   it('moves a name to the app with a QR code once the page with the Name Key confirms the phone', async () => {
     const key = newKeys()
     await reserve(edge, 'bohdan_p', key)
-    const issued = await post(`${edge.base}/reservations/transfer-code`, { proof: await keyProof(edge, key, 'transfer_code') })
+    const issued = await post(`${edge.base}/reservations/transfer-code`, {
+      proof: await keyProof(edge, key, 'transfer_code'),
+    })
     assert.equal(issued.status, 201)
     const code = await json(issued)
     assert.match(code.code, /^[A-Za-z0-9_-]{22}$/)
@@ -558,14 +589,22 @@ describe('Lunko Edge · name reservations on the site', () => {
     // The phone hears it on its next ask, with the founder number the name keeps.
     const moved = await transfer(edge, device, byCode)
     assert.equal(moved.status, 200)
-    assert.deepEqual(await json(moved), { handle: 'bohdan_p', memberNo: answer.memberNo, founder: true, status: 'transferred' })
+    assert.deepEqual(await json(moved), {
+      handle: 'bohdan_p',
+      memberNo: answer.memberNo,
+      founder: true,
+      status: 'transferred',
+    })
     const watched = await watch()
     assert.equal(watched.state, 'used')
     assert.equal(watched.device, deviceTagOf(device))
     assert.match(watched.usedAt, ISO)
 
     // The name is the device's now, the code and the Name Key are done.
-    assert.deepEqual(await json(await claimInApp(edge, device, 'bohdan_p')), { handle: 'bohdan_p', status: 'already_yours' })
+    assert.deepEqual(await json(await claimInApp(edge, device, 'bohdan_p')), {
+      handle: 'bohdan_p',
+      status: 'already_yours',
+    })
     const reused = await transfer(edge, newKeys(), byCode)
     assert.equal(reused.status, 409)
     assert.equal((await json(reused)).error, 'code_used')
@@ -592,14 +631,20 @@ describe('Lunko Edge · name reservations on the site', () => {
     assert.equal((await json(await transfer(edge, newKeys(), byCode))).error, 'code_used')
     const again = await confirmMove(edge, await keyProof(edge, key, 'transfer_confirm'), code.watch, true)
     assert.equal((await json(again)).error, 'code_used')
-    assert.equal((await post(status(), { proof: await keyProof(edge, key, 'status') })).status, 200, 'the reservation stays')
+    assert.equal(
+      (await post(status(), { proof: await keyProof(edge, key, 'status') })).status,
+      200,
+      'the reservation stays',
+    )
   })
 
   it('moves a name with the Name Key itself, bound to the receiving device', async () => {
     const key = newKeys()
     await reserve(edge, 'marta_l', key)
     const device = newKeys()
-    const wrongDevice = await transfer(edge, device, (nonce) => signedProof(key, 'transfer', nonce, { device: newKeys().hex }))
+    const wrongDevice = await transfer(edge, device, (nonce) =>
+      signedProof(key, 'transfer', nonce, { device: newKeys().hex }),
+    )
     assert.equal(wrongDevice.status, 401)
     const moved = await transfer(edge, device, (nonce) => signedProof(key, 'transfer', nonce, { device: device.hex }))
     assert.equal(moved.status, 200)
@@ -624,7 +669,9 @@ describe('Lunko Edge · name reservations on the site', () => {
     const passkey = new SoftPasskey()
     assert.equal((await registerPasskey(edge, passkey, 'pavlo_site')).status, 201)
     const code = await json(
-      await post(`${edge.base}/reservations/transfer-code`, { proof: await passkeyProof(edge, passkey, 'transfer_code') }),
+      await post(`${edge.base}/reservations/transfer-code`, {
+        proof: await passkeyProof(edge, passkey, 'transfer_code'),
+      }),
     )
     const byCode = () => ({ kind: 'code', code: code.code })
     const refused = await transfer(edge, device, byCode)
@@ -717,7 +764,10 @@ describe('Lunko Edge · name reservations on the site', () => {
 
     // A sign-in made to bind a wallet in the app is not a Seeker check.
     const bind = (await json(await post(`${edge.base}/wallet/challenge`, {}))) as WalletChallenge
-    const wrongPurpose = await post(verify, { wallet: signInWith(bind, newKeys()), proof: await keyProof(edge, second, 'seeker') })
+    const wrongPurpose = await post(verify, {
+      wallet: signInWith(bind, newKeys()),
+      proof: await keyProof(edge, second, 'seeker'),
+    })
     assert.equal(wrongPurpose.status, 401)
 
     // The challenge says which name and which key it is for.
@@ -766,7 +816,11 @@ describe('Lunko Edge · name reservations on the site', () => {
     const reused = await seeker(second, 'iryna_g2')
     assert.equal(reused.status, 409)
     assert.equal((await json(reused)).error, 'token_in_use')
-    assert.equal((await json(await post(`${edge.base}/reservations/status`, { proof: await keyProof(edge, second, 'status') }))).wave, 3)
+    assert.equal(
+      (await json(await post(`${edge.base}/reservations/status`, { proof: await keyProof(edge, second, 'status') })))
+        .wave,
+      3,
+    )
     // Nor does a delete free it.
     const third = newKeys()
     await reserve(edge, 'iryna_g3', third)
@@ -823,7 +877,9 @@ describe('Lunko Edge · name reservations on the site', () => {
       assert.equal((await verifyOn(last, third, 'iryna_p3')).status, 200, 'the token is no longer remembered')
       // Its network hash gone, an invite from the same network counts again.
       assert.equal((await reserve(last, 'iryna_p4', newKeys(), { referrer: card })).status, 201)
-      const invites = (await json(await post(`${last.base}/reservations/status`, { proof: await keyProof(last, third, 'status') }))).invites
+      const invites = (
+        await json(await post(`${last.base}/reservations/status`, { proof: await keyProof(last, third, 'status') }))
+      ).invites
       assert.equal(invites, 1)
     } finally {
       waiting.close()
@@ -851,7 +907,10 @@ describe('Lunko Edge · name reservations on the site', () => {
     const phone = newKeys()
     edge.chain.giveGenesisToken(phone.address)
     const spare = await seekerSignIn(edge, phone, undefined, byCode)
-    const verified = await post(`${edge.base}/seeker/verify`, { wallet: await seekerSignIn(edge, phone, undefined, byCode), proof: byCode })
+    const verified = await post(`${edge.base}/seeker/verify`, {
+      wallet: await seekerSignIn(edge, phone, undefined, byCode),
+      proof: byCode,
+    })
     assert.equal(verified.status, 200)
     assert.equal((await json(verified)).seeker, true)
     assert.equal((await json(await fetch(`${edge.base}/reservations/handoff/${code.watch}`))).state, 'used')
@@ -868,22 +927,37 @@ describe('Lunko Edge · name reservations on the site', () => {
     assert.equal(held.status, 409)
     assert.equal((await json(held)).error, 'held_for_skr')
     const visitor = newKeys()
-    const stranger = await reserve(edge, 'vasyl', visitor, { skr: await seekerSignIn(edge, newKeys(), 'vasyl', forKey(visitor)) })
+    const stranger = await reserve(edge, 'vasyl', visitor, {
+      skr: await seekerSignIn(edge, newKeys(), 'vasyl', forKey(visitor)),
+    })
     assert.equal(stranger.status, 403)
     assert.equal((await json(stranger)).error, 'skr_not_owner')
     // The owner's sign-in for one key does not hand the name to another key.
-    const lent = await reserve(edge, 'vasyl', newKeys(), { skr: await seekerSignIn(edge, owner, 'vasyl', forKey(newKeys())) })
+    const lent = await reserve(edge, 'vasyl', newKeys(), {
+      skr: await seekerSignIn(edge, owner, 'vasyl', forKey(newKeys())),
+    })
     assert.equal(lent.status, 401)
     assert.equal((await json(lent)).error, 'invalid_nonce')
     const mine = newKeys()
-    assert.equal((await reserve(edge, 'vasyl', mine, { skr: await seekerSignIn(edge, owner, 'vasyl', forKey(mine)) })).status, 201)
+    assert.equal(
+      (await reserve(edge, 'vasyl', mine, { skr: await seekerSignIn(edge, owner, 'vasyl', forKey(mine)) })).status,
+      201,
+    )
 
     await edge.chain.registerSkr('halyna', owner.address)
     assert.equal((await claimInApp(edge, newKeys(), 'halyna')).status, 409)
     const phone = newKeys()
-    const other = await claimInApp(edge, newKeys(), 'halyna', await seekerSignIn(edge, owner, 'halyna', forDevice(phone)))
+    const other = await claimInApp(
+      edge,
+      newKeys(),
+      'halyna',
+      await seekerSignIn(edge, owner, 'halyna', forDevice(phone)),
+    )
     assert.equal(other.status, 401, 'a sign-in for one phone does not serve another')
-    assert.equal((await claimInApp(edge, phone, 'halyna', await seekerSignIn(edge, owner, 'halyna', forDevice(phone)))).status, 201)
+    assert.equal(
+      (await claimInApp(edge, phone, 'halyna', await seekerSignIn(edge, owner, 'halyna', forDevice(phone)))).status,
+      201,
+    )
   })
 
   it('looks at the .skr hold before it spends the visitor’s proofs', async () => {
@@ -895,7 +969,10 @@ describe('Lunko Edge · name reservations on the site', () => {
     assert.equal(held.status, 409)
     assert.equal((await json(held)).error, 'held_for_skr')
     // The same proof-of-work and key challenge, now with the owner's sign-in: none of them was spent.
-    const reserved = await post(`${edge.base}/reservations`, { ...body, skr: await seekerSignIn(edge, owner, 'vasylyna', forKey(key)) })
+    const reserved = await post(`${edge.base}/reservations`, {
+      ...body,
+      skr: await seekerSignIn(edge, owner, 'vasylyna', forKey(key)),
+    })
     assert.equal(reserved.status, 201)
   })
 
@@ -903,7 +980,10 @@ describe('Lunko Edge · name reservations on the site', () => {
     const owner = newKeys()
     await edge.chain.registerSkr('stepan', owner.address)
     const device = newKeys()
-    assert.equal((await claimInApp(edge, device, 'stepan', await seekerSignIn(edge, owner, 'stepan', forDevice(device)))).status, 201)
+    assert.equal(
+      (await claimInApp(edge, device, 'stepan', await seekerSignIn(edge, owner, 'stepan', forDevice(device)))).status,
+      201,
+    )
     const again = await claimInApp(edge, device, 'stepan')
     assert.equal(again.status, 200)
     assert.deepEqual(await json(again), { handle: 'stepan', status: 'already_yours' })
@@ -947,10 +1027,16 @@ describe('Lunko Edge · a code and the reservation it was issued for', () => {
     const holder = newKeys()
     assert.equal((await reserve(edge, 'lev_m', holder)).status, 201)
     // The holder asks for a code and deletes the reservation at once: the code lands after the delete.
-    assert.equal((await post(`${edge.base}/reservations/delete`, { proof: await keyProof(edge, holder, 'delete') })).status, 200)
+    assert.equal(
+      (await post(`${edge.base}/reservations/delete`, { proof: await keyProof(edge, holder, 'delete') })).status,
+      200,
+    )
     const late = newCode()
     const seekerLate = newCode()
-    for (const [fresh, kind] of [[late, 'transfer'], [seekerLate, 'seeker']] as const) {
+    for (const [fresh, kind] of [
+      [late, 'transfer'],
+      [seekerLate, 'seeker'],
+    ] as const) {
       await store.addCode({
         codeHash: fresh.codeHash,
         watch: fresh.watch,
@@ -968,22 +1054,40 @@ describe('Lunko Edge · a code and the reservation it was issued for', () => {
     assert.equal((await json(moved)).error, 'no_reservation')
     const seekerSign = await seekerChallenge(edge, undefined, { kind: 'code', code: seekerLate.code })
     assert.equal(seekerSign.status, 404, 'nor does it sign a Seeker in for the new holder')
-    const kept = await json(await post(`${edge.base}/reservations/status`, { proof: await keyProof(edge, next, 'status') }))
+    const kept = await json(
+      await post(`${edge.base}/reservations/status`, { proof: await keyProof(edge, next, 'status') }),
+    )
     assert.equal(kept.handle, 'lev_m', 'the name stays with the person who reserved it last')
     assert.equal(kept.seeker.verified, false)
 
     // The store keeps the rule on its own: handed the new holder's key, the codes are still not theirs.
     const device = keySubject(Buffer.from(newKeys().hex, 'hex'))
     assert.deepEqual(
-      await store.scan({ codeHash: late.codeHash, subject: subjectOf(next), handle: 'lev_m', device, deviceTag: '00000000' }),
+      await store.scan({
+        codeHash: late.codeHash,
+        subject: subjectOf(next),
+        handle: 'lev_m',
+        device,
+        deviceTag: '00000000',
+      }),
       { status: 'code_expired' },
     )
     assert.deepEqual(
-      await store.scan({ codeHash: late.codeHash, subject: subjectOf(holder), handle: 'lev_m', device, deviceTag: '00000000' }),
+      await store.scan({
+        codeHash: late.codeHash,
+        subject: subjectOf(holder),
+        handle: 'lev_m',
+        device,
+        deviceTag: '00000000',
+      }),
       { status: 'code_expired' },
     )
     assert.deepEqual(
-      await store.verifySeeker({ subject: subjectOf(next), tokenHashes: ['ab'.repeat(32)], codeHash: seekerLate.codeHash }),
+      await store.verifySeeker({
+        subject: subjectOf(next),
+        tokenHashes: ['ab'.repeat(32)],
+        codeHash: seekerLate.codeHash,
+      }),
       { status: 'code_expired' },
     )
     assert.equal((await store.bySubject(subjectOf(next)))?.handle, 'lev_m')
@@ -1019,7 +1123,11 @@ describe('Lunko Edge · the backup Name Key of a passkey reservation', () => {
 
   before(async () => {
     telegram = await startFakeTelegram()
-    edge = await startEdge({ TELEGRAM_BOT_TOKEN: token, TELEGRAM_WEBHOOK_SECRET: secret, TELEGRAM_API_URL: telegram.url })
+    edge = await startEdge({
+      TELEGRAM_BOT_TOKEN: token,
+      TELEGRAM_WEBHOOK_SECRET: secret,
+      TELEGRAM_API_URL: telegram.url,
+    })
   })
   after(() => {
     edge.close()
@@ -1046,12 +1154,21 @@ describe('Lunko Edge · the backup Name Key of a passkey reservation', () => {
         network: null,
         passkey: passkeyId ? { id: passkeyId, publicKey: new Uint8Array(8), counter: 0 } : null,
       })
-    const [mine, other, keyed, backup] = [subjectOf('p1', 'a'), subjectOf('p1', 'b'), subjectOf('n1', 'c'), subjectOf('n1', 'd')]
+    const [mine, other, keyed, backup] = [
+      subjectOf('p1', 'a'),
+      subjectOf('p1', 'b'),
+      subjectOf('n1', 'c'),
+      subjectOf('n1', 'd'),
+    ]
     assert.equal((await make('memmine', mine, 'Mmine001', 'passkey-a')).status, 'created')
     assert.equal((await make('memother', other, 'Mother01', 'passkey-b')).status, 'created')
     assert.equal((await make('memkeyed', keyed, 'Mkeyed01', null)).status, 'created')
 
-    assert.equal(await store.setBackup({ subject: keyed, backup }), 'no_reservation', 'a secret-key reservation takes none')
+    assert.equal(
+      await store.setBackup({ subject: keyed, backup }),
+      'no_reservation',
+      'a secret-key reservation takes none',
+    )
     assert.equal(await store.setBackup({ subject: mine, backup: keyed }), 'key_has_reservation')
     assert.equal(await store.setBackup({ subject: mine, backup }), 'set')
     assert.equal(await store.primaryOf(backup), mine)
@@ -1077,7 +1194,10 @@ describe('Lunko Edge · the backup Name Key of a passkey reservation', () => {
       assert.equal(refused.status, 400)
       assert.equal((await json(refused)).error, 'invalid_proof')
     }
-    assert.equal((await post(route(), { proof: await passkeyProof(edge, passkey, 'status'), key: await keyPart(backup) })).status, 401)
+    assert.equal(
+      (await post(route(), { proof: await passkeyProof(edge, passkey, 'status'), key: await keyPart(backup) })).status,
+      401,
+    )
 
     // A key that did not sign, or no key at all, spends no passkey answer: the same answer then adds it.
     const proof = await passkeyProof(edge, passkey, 'backup_key')
@@ -1091,7 +1211,11 @@ describe('Lunko Edge · the backup Name Key of a passkey reservation', () => {
     const added = await post(route(), { proof, key: await keyPart(backup) })
     assert.equal(added.status, 200)
     assert.deepEqual(await json(added), { backupKey: true })
-    assert.equal((await post(route(), { proof, key: await keyPart(newKeys()) })).status, 401, 'a passkey answer works once')
+    assert.equal(
+      (await post(route(), { proof, key: await keyPart(newKeys()) })).status,
+      401,
+      'a passkey answer works once',
+    )
 
     // The backup key answers for the reservation, as the passkey does.
     const byBackup = await json(await status(await keyProof(edge, backup, 'status')))
@@ -1104,7 +1228,10 @@ describe('Lunko Edge · the backup Name Key of a passkey reservation', () => {
     // Replaced: the old key holds nothing; a signature of the new key is spent once.
     const next = newKeys()
     const nextPart = await keyPart(next)
-    assert.equal((await post(route(), { proof: await passkeyProof(edge, passkey, 'backup_key'), key: nextPart })).status, 200)
+    assert.equal(
+      (await post(route(), { proof: await passkeyProof(edge, passkey, 'backup_key'), key: nextPart })).status,
+      200,
+    )
     const replay = await post(route(), { proof: await passkeyProof(edge, passkey, 'backup_key'), key: nextPart })
     assert.equal(replay.status, 409)
     assert.equal((await json(replay)).error, 'nonce_used')
@@ -1143,7 +1270,10 @@ describe('Lunko Edge · the backup Name Key of a passkey reservation', () => {
     assert.equal((await json(await fetch(`${edge.base}/names/ihor_backup`))).available, true)
 
     // A reservation made with a secret Name Key takes no backup key: only a passkey adds one.
-    const keyed = await post(route(), { proof: await keyProof(edge, holder, 'backup_key'), key: await keyPart(newKeys()) })
+    const keyed = await post(route(), {
+      proof: await keyProof(edge, holder, 'backup_key'),
+      key: await keyPart(newKeys()),
+    })
     assert.equal(keyed.status, 400)
     assert.equal((await json(keyed)).error, 'invalid_proof')
     assert.equal((await addBackup(new SoftPasskey(), newKeys())).status, 404)
@@ -1174,10 +1304,16 @@ describe('Lunko Edge · the backup Name Key of a passkey reservation', () => {
       assert.equal((await json(gone)).error, 'no_reservation')
     }
     const another = newKeys()
-    const again = await transfer(edge, another, (nonce) => signedProof(backup, 'transfer', nonce, { device: another.hex }))
+    const again = await transfer(edge, another, (nonce) =>
+      signedProof(backup, 'transfer', nonce, { device: another.hex }),
+    )
     assert.equal(again.status, 404, 'the backup key moves nothing a second time')
     assert.equal((await addBackup(passkey, newKeys())).status, 404)
-    assert.equal((await reserve(edge, 'nadia_next', backup)).status, 201, 'a backup key whose reservation is gone is free')
+    assert.equal(
+      (await reserve(edge, 'nadia_next', backup)).status,
+      201,
+      'a backup key whose reservation is gone is free',
+    )
   })
 
   it('moves the name with the backup key itself, bound to the receiving device', async () => {
@@ -1198,7 +1334,10 @@ describe('Lunko Edge · the backup Name Key of a passkey reservation', () => {
     const backup = newKeys()
     assert.equal((await addBackup(passkey, backup)).status, 200)
 
-    const linked = await post(`${edge.base}/telegram/link`, { proof: await keyProof(edge, backup, 'telegram'), locale: 'en' })
+    const linked = await post(`${edge.base}/telegram/link`, {
+      proof: await keyProof(edge, backup, 'telegram'),
+      locale: 'en',
+    })
     assert.equal(linked.status, 201)
     const start = new URL((await json(linked)).url).searchParams.get('start')
     const chat = 777_321
@@ -1236,7 +1375,10 @@ describe('Lunko Edge · the backup Name Key of a passkey reservation', () => {
 
     // A session from the backup key does not delete; a fresh proof of the backup key does.
     const session = (await json(await status(await keyProof(edge, backup, 'status')))).session.token
-    assert.equal((await post(`${edge.base}/reservations/delete`, { proof: { kind: 'session', token: session } })).status, 400)
+    assert.equal(
+      (await post(`${edge.base}/reservations/delete`, { proof: { kind: 'session', token: session } })).status,
+      400,
+    )
     const deleted = await post(`${edge.base}/reservations/delete`, { proof: await keyProof(edge, backup, 'delete') })
     assert.deepEqual(await json(deleted), { deleted: true })
     assert.equal((await status(await passkeyProof(edge, passkey, 'status'))).status, 404)
@@ -1293,7 +1435,11 @@ describe('Lunko Edge · reservation limits and waves', () => {
       const works: number[] = []
       for (const [index, handle] of ['lena_one', 'lena_two', 'lena_three', 'lena_four', 'lena_five'].entries()) {
         works.push(workOf(await powChallenge(edge, ip)))
-        assert.equal((await reserveFrom(edge, ip, handle, newKeys())).status, 201, `${index}: a crowd behind one address gets in`)
+        assert.equal(
+          (await reserveFrom(edge, ip, handle, newKeys())).status,
+          201,
+          `${index}: a crowd behind one address gets in`,
+        )
       }
       assert.deepEqual(works, [1, 1, 2, 2, 4], 'twice the work every RESERVATION_LIMIT_PER_DAY more')
       const sixth = await reserveFrom(edge, ip, 'lena_six', newKeys())
@@ -1426,7 +1572,11 @@ describe('Lunko Edge · reservation limits and waves', () => {
       assert.equal(stale.status, 403, 'a challenge four times too easy')
       assert.equal((await json(stale)).error, 'bot_check_failed')
       assert.equal((await json(await fetch(`${edge.base}/names/lena_seven_9`))).available, true)
-      assert.equal((await from('2001:db8:dd:106::1', 'lena_seven_9')).status, 201, 'a new challenge at the work it asks')
+      assert.equal(
+        (await from('2001:db8:dd:106::1', 'lena_seven_9')).status,
+        201,
+        'a new challenge at the work it asks',
+      )
     } finally {
       edge.close()
     }
@@ -1481,7 +1631,11 @@ describe('Lunko Edge · reservation limits and waves', () => {
       const twice = await reserveFrom(edge, '203.0.113.9', 'lena_back_b', key)
       assert.equal(twice.status, 409)
       assert.equal((await json(twice)).error, 'key_has_reservation')
-      assert.equal((await reserveFrom(edge, '203.0.113.9', 'lena_back_c', newKeys())).status, 201, 'the refused one gave its count back')
+      assert.equal(
+        (await reserveFrom(edge, '203.0.113.9', 'lena_back_c', newKeys())).status,
+        201,
+        'the refused one gave its count back',
+      )
       assert.equal((await reserveFrom(edge, '203.0.113.9', 'lena_back_d', newKeys())).status, 429)
     } finally {
       edge.close()
@@ -1517,9 +1671,17 @@ describe('Lunko Edge · reservation limits and waves', () => {
       // altcha-lib draws the counter from 0 to its bound, both included.
       assert.ok(quiet <= 10, `a quiet day: the usual work, POW_COUNTER_MAX 10 (${quiet})`)
       for (let index = 0; index < 6; index += 1) {
-        assert.equal((await reserveFrom(edge, `192.0.2.${index + 1}`, `lena_rush_${index}`, newKeys())).status, 201, `${index}`)
+        assert.equal(
+          (await reserveFrom(edge, `192.0.2.${index + 1}`, `lena_rush_${index}`, newKeys())).status,
+          201,
+          `${index}`,
+        )
       }
-      assert.equal(workOf(await powChallenge(edge, '192.0.2.200')), 16, 'a busy /24 on a busy day: ×16, the ramps never multiply')
+      assert.equal(
+        workOf(await powChallenge(edge, '192.0.2.200')),
+        16,
+        'a busy /24 on a busy day: ×16, the ramps never multiply',
+      )
       assert.equal(workOf(await powChallenge(edge, '198.51.100.200')), 16, 'from any network')
       const busy = await largest(30)
       assert.ok(busy > 10 && busy <= 160, `a busy day: up to sixteen times the work (${busy})`)
@@ -1535,20 +1697,36 @@ describe('Lunko Edge · reservation limits and waves', () => {
       const host = newKeys()
       const { card } = await json(await reserveFrom(edge, '203.0.113.20', 'lena_net_host', host))
       const invites = async () =>
-        (await json(await post(`${edge.base}/reservations/status`, { proof: await keyProof(edge, host, 'status') }))).invites
+        (await json(await post(`${edge.base}/reservations/status`, { proof: await keyProof(edge, host, 'status') })))
+          .invites
       const self = newKeys()
       assert.equal((await reserveFrom(edge, '203.0.113.21', 'lena_net_self', self, { referrer: card })).status, 201)
-      assert.equal(await invites(), 0, 'the same /24 is the same network: no invite, the reservation is made all the same')
+      assert.equal(
+        await invites(),
+        0,
+        'the same /24 is the same network: no invite, the reservation is made all the same',
+      )
       await post(`${edge.base}/reservations/delete`, { proof: await keyProof(edge, self, 'delete') })
       assert.equal(await invites(), 0, 'and nothing to take back')
-      assert.equal((await reserveFrom(edge, '203.0.114.21', 'lena_net_friend', newKeys(), { referrer: card })).status, 201)
+      assert.equal(
+        (await reserveFrom(edge, '203.0.114.21', 'lena_net_friend', newKeys(), { referrer: card })).status,
+        201,
+      )
       assert.equal(await invites(), 1, 'another /24 counts')
 
       const v6 = newKeys()
       const { card: v6Card } = await json(await reserveFrom(edge, '2001:db8:cc:1::1', 'lena_net_six', v6))
-      assert.equal((await reserveFrom(edge, '2001:db8:cc:ff00::1', 'lena_net_six_a', newKeys(), { referrer: v6Card })).status, 201)
-      assert.equal((await reserveFrom(edge, '2001:db8:cd::1', 'lena_net_six_b', newKeys(), { referrer: v6Card })).status, 201)
-      const v6Invites = (await json(await post(`${edge.base}/reservations/status`, { proof: await keyProof(edge, v6, 'status') }))).invites
+      assert.equal(
+        (await reserveFrom(edge, '2001:db8:cc:ff00::1', 'lena_net_six_a', newKeys(), { referrer: v6Card })).status,
+        201,
+      )
+      assert.equal(
+        (await reserveFrom(edge, '2001:db8:cd::1', 'lena_net_six_b', newKeys(), { referrer: v6Card })).status,
+        201,
+      )
+      const v6Invites = (
+        await json(await post(`${edge.base}/reservations/status`, { proof: await keyProof(edge, v6, 'status') }))
+      ).invites
       assert.equal(v6Invites, 1, 'only the other /48 counts')
       const secret = Buffer.alloc(32, 7)
       assert.equal(networkHash(secret, '203.0.113.1'), networkHash(secret, '203.0.113.254'))
@@ -1618,7 +1796,8 @@ describe('Lunko Edge · reservation limits and waves', () => {
         await reserveFrom(edge, `198.51.${110 + index}.1`, `lena_invited${index}`, guest, { referrer: card })
       }
       const invites = async () =>
-        (await json(await post(`${edge.base}/reservations/status`, { proof: await keyProof(edge, host, 'status') }))).invites
+        (await json(await post(`${edge.base}/reservations/status`, { proof: await keyProof(edge, host, 'status') })))
+          .invites
       assert.equal(await invites(), 2)
       for (const guest of guests) {
         await post(`${edge.base}/reservations/delete`, { proof: await keyProof(edge, guest, 'delete') })
@@ -1673,10 +1852,21 @@ describe('Lunko Edge · reservation limits and waves', () => {
     const edge = await startEdge({ CRON_SECRET: secret })
     try {
       assert.equal((await fetch(`${edge.base}/cron/sweep`)).status, 401)
-      assert.equal((await fetch(`${edge.base}/cron/sweep`, { headers: { authorization: `Bearer ${'d'.repeat(32)}` } })).status, 401)
+      assert.equal(
+        (await fetch(`${edge.base}/cron/sweep`, { headers: { authorization: `Bearer ${'d'.repeat(32)}` } })).status,
+        401,
+      )
       const run = await fetch(`${edge.base}/cron/sweep`, { headers: { authorization: `Bearer ${secret}` } })
       assert.equal(run.status, 200)
-      assert.deepEqual(Object.keys(await json(run)).sort(), ['feedback', 'holds', 'lapsed', 'opened', 'purged', 'reports', 'telegram'])
+      assert.deepEqual(Object.keys(await json(run)).sort(), [
+        'feedback',
+        'holds',
+        'lapsed',
+        'opened',
+        'purged',
+        'reports',
+        'telegram',
+      ])
       assert.equal((await json(await fetch(`${edge.base}/health`))).reservations.sweep, 'scheduled')
       assert.ok(!edge.logs.join('\n').includes(secret))
     } finally {
@@ -1695,13 +1885,19 @@ describe('Lunko Edge · reservation limits and waves', () => {
     try {
       const key = newKeys()
       await reserve(edge, 'ivan_w', key)
-      const answer = await json(await post(`${edge.base}/reservations/status`, { proof: await keyProof(edge, key, 'status') }))
+      const answer = await json(
+        await post(`${edge.base}/reservations/status`, { proof: await keyProof(edge, key, 'status') }),
+      )
       assert.equal(answer.waveOpen, false)
-      const code = await post(`${edge.base}/reservations/transfer-code`, { proof: await keyProof(edge, key, 'transfer_code') })
+      const code = await post(`${edge.base}/reservations/transfer-code`, {
+        proof: await keyProof(edge, key, 'transfer_code'),
+      })
       assert.equal(code.status, 409)
       assert.equal((await json(code)).error, 'wave_not_open')
       const device = newKeys()
-      const direct = await transfer(edge, device, (nonce) => signedProof(key, 'transfer', nonce, { device: device.hex }))
+      const direct = await transfer(edge, device, (nonce) =>
+        signedProof(key, 'transfer', nonce, { device: device.hex }),
+      )
       assert.equal(direct.status, 409)
       assert.equal((await json(direct)).error, 'wave_not_open')
     } finally {
@@ -1890,7 +2086,10 @@ describe('Lunko Edge · the reservation switch', () => {
     const on = await startEdge({ RESERVATIONS: 'on', OPEN_WAVE: '1' })
     try {
       const health = await json(await fetch(`${on.base}/health`))
-      assert.deepEqual({ switch: health.reservations.switch, openWave: health.reservations.openWave }, { switch: 'on', openWave: 1 })
+      assert.deepEqual(
+        { switch: health.reservations.switch, openWave: health.reservations.openWave },
+        { switch: 'on', openWave: 1 },
+      )
       assert.equal(await missing(await post(`${on.base}/seeker/challenge`, {})), false)
     } finally {
       on.close()
@@ -1901,13 +2100,11 @@ describe('Lunko Edge · the reservation switch', () => {
     const edge = await startEdge({ RESERVATIONS: 'off' })
     try {
       for (const [method, path] of reservationRoutes) {
-        const response =
-          method === 'POST' ? await post(`${edge.base}${path}`, {}) : await fetch(`${edge.base}${path}`)
+        const response = method === 'POST' ? await post(`${edge.base}${path}`, {}) : await fetch(`${edge.base}${path}`)
         assert.ok(await missing(response), `${method} ${path}`)
       }
       for (const [method, path] of alwaysRoutes) {
-        const response =
-          method === 'POST' ? await post(`${edge.base}${path}`, {}) : await fetch(`${edge.base}${path}`)
+        const response = method === 'POST' ? await post(`${edge.base}${path}`, {}) : await fetch(`${edge.base}${path}`)
         assert.equal(await missing(response), false, `${method} ${path} stays`)
       }
       const preflight = await fetch(`${edge.base}/reservations`, {
@@ -1940,7 +2137,11 @@ describe('Lunko Edge · the reservation switch', () => {
       assert.equal((await json(claim)).error, 'held_for_skr')
       // The owner's sign-in comes from a reservation route, so nobody takes the name while off.
       assert.ok(await missing(await post(`${edge.base}/seeker/challenge`, {})))
-      assert.equal((await claimInApp(edge, newKeys(), 'halyna_m')).status, 201, 'a name with no .skr is claimed as usual')
+      assert.equal(
+        (await claimInApp(edge, newKeys(), 'halyna_m')).status,
+        201,
+        'a name with no .skr is claimed as usual',
+      )
     } finally {
       edge.close()
     }
@@ -1968,9 +2169,15 @@ describe('Lunko Edge · the reservation switch', () => {
         await json(await post(`${off.base}/telegram/unlink`, { proof: await passkeyProof(off, passkey, 'telegram') })),
         { connected: false },
       )
-      assert.equal((await post(`${off.base}/reservations/delete`, { proof: await passkeyProof(off, passkey, 'delete') })).status, 200)
+      assert.equal(
+        (await post(`${off.base}/reservations/delete`, { proof: await passkeyProof(off, passkey, 'delete') })).status,
+        200,
+      )
       assert.equal((await json(await fetch(`${off.base}/names/halyna_pk`))).available, true)
-      assert.equal((await post(`${off.base}/reservations/delete`, { proof: await keyProof(off, key, 'delete') })).status, 200)
+      assert.equal(
+        (await post(`${off.base}/reservations/delete`, { proof: await keyProof(off, key, 'delete') })).status,
+        200,
+      )
       assert.equal((await json(await fetch(`${off.base}/names/halyna_off`))).available, true)
 
       const sweep = await fetch(`${off.base}/cron/sweep`, { headers: { authorization: `Bearer ${secret}` } })
@@ -1986,8 +2193,7 @@ describe('Lunko Edge · the reservation switch', () => {
     const edge = await startEdge({ RESERVATIONS: 'on' })
     try {
       for (const [method, path] of [...reservationRoutes, ...alwaysRoutes]) {
-        const response =
-          method === 'POST' ? await post(`${edge.base}${path}`, {}) : await fetch(`${edge.base}${path}`)
+        const response = method === 'POST' ? await post(`${edge.base}${path}`, {}) : await fetch(`${edge.base}${path}`)
         assert.equal(await missing(response), false, `${method} ${path}`)
       }
     } finally {
@@ -2033,7 +2239,8 @@ describe('Lunko Edge · the Telegram bot of one message', () => {
   }
   const startCode = (url: string) => new URL(url).searchParams.get('start') ?? ''
   const connected = async (edge: Edge, key: Keys) =>
-    (await json(await post(`${edge.base}/reservations/status`, { proof: await keyProof(edge, key, 'status') }))).telegram.connected
+    (await json(await post(`${edge.base}/reservations/status`, { proof: await keyProof(edge, key, 'status') })))
+      .telegram.connected
 
   it('starts without a token: the button answers "not yet", spends no proof, and there is no webhook', async () => {
     const edge = await startEdge()
@@ -2058,8 +2265,14 @@ describe('Lunko Edge · the Telegram bot of one message', () => {
   it('reads the bot settings and never echoes a token', () => {
     assert.equal(loadConfig({}).telegram.token, null)
     assert.equal(loadConfig({}).telegram.username, 'LunkoApp_bot')
-    assert.throws(() => loadConfig({ TELEGRAM_BOT_TOKEN: token }), /TELEGRAM_WEBHOOK_SECRET is required with TELEGRAM_BOT_TOKEN/)
-    assert.throws(() => loadConfig({ TELEGRAM_WEBHOOK_SECRET: secret }), /TELEGRAM_BOT_TOKEN is required with TELEGRAM_WEBHOOK_SECRET/)
+    assert.throws(
+      () => loadConfig({ TELEGRAM_BOT_TOKEN: token }),
+      /TELEGRAM_WEBHOOK_SECRET is required with TELEGRAM_BOT_TOKEN/,
+    )
+    assert.throws(
+      () => loadConfig({ TELEGRAM_WEBHOOK_SECRET: secret }),
+      /TELEGRAM_BOT_TOKEN is required with TELEGRAM_WEBHOOK_SECRET/,
+    )
     for (const [name, value] of [
       ['TELEGRAM_BOT_TOKEN', 'not-a-token-value'],
       ['TELEGRAM_WEBHOOK_SECRET', 'short'],
@@ -2143,7 +2356,11 @@ describe('Lunko Edge · the Telegram bot of one message', () => {
         (await json(await update(edge, 'привіт', 777_002, { from: { id: 1, language_code: 'uk-UA' } }))).text,
         TELEGRAM_TEXT.help.uk,
       )
-      assert.deepEqual(await json(await update(edge, '/stop', 9, { chat: { id: -100, type: 'group' } })), {}, 'groups are ignored')
+      assert.deepEqual(
+        await json(await update(edge, '/stop', 9, { chat: { id: -100, type: 'group' } })),
+        {},
+        'groups are ignored',
+      )
       const stopped = await json(await update(edge, '/stop@LunkoApp_bot', 777_002))
       assert.equal(stopped.text, TELEGRAM_TEXT.stopped.en)
       assert.equal(await connected(edge, key), false)
@@ -2176,7 +2393,15 @@ describe('Lunko Edge · the Telegram bot of one message', () => {
       const before = sent().length
       telegram.answerNext('blocked', 'slow_down')
       const first = await edge.sweep()
-      assert.deepEqual(first.telegram, { sent: 0, gone: 1, unsure: 0, retried: 0, dropped: 0, paused: true, stopped: false })
+      assert.deepEqual(first.telegram, {
+        sent: 0,
+        gone: 1,
+        unsure: 0,
+        retried: 0,
+        dropped: 0,
+        paused: true,
+        stopped: false,
+      })
       assert.equal(await connected(edge, people[0] as Keys), false, 'a blocked bot forgets the chat')
       assert.equal(await connected(edge, people[1] as Keys), true, 'slowed down: kept for the next run')
       const second = await edge.sweep()
@@ -2329,7 +2554,15 @@ describe('Lunko Edge · the Telegram bot of one message', () => {
       assert.equal(sent().length - before, 5, 'one send a run, never the whole queue')
       assert.equal(await waiting(), 2, 'five failures dropped one chat; the two others paid nothing')
       const back = await edge.sweep()
-      assert.deepEqual(back.telegram, { sent: 2, gone: 0, unsure: 0, retried: 0, dropped: 0, paused: false, stopped: false })
+      assert.deepEqual(back.telegram, {
+        sent: 2,
+        gone: 0,
+        unsure: 0,
+        retried: 0,
+        dropped: 0,
+        paused: false,
+        stopped: false,
+      })
     } finally {
       edge.close()
     }
@@ -2414,7 +2647,11 @@ describe('Lunko Edge · the Telegram bot of one message', () => {
       await relink(other, 789_004)
       assert.equal(await reservations.telegramRetry(otherSubject, 2), 'kept')
       await relink(other, 789_005)
-      assert.equal(await reservations.telegramRetry(otherSubject, 2), 'kept', 'the try before the new link is forgotten')
+      assert.equal(
+        await reservations.telegramRetry(otherSubject, 2),
+        'kept',
+        'the try before the new link is forgotten',
+      )
     } finally {
       edge.close()
     }
@@ -2472,11 +2709,14 @@ describe('Lunko Edge · the Telegram bot of one message', () => {
     // A published description without the server line is reported, not changed.
     telegram.profile.description = 'One message when your LUNKO wave opens.'
     const missing = await setupTelegramBot(config, webhook)
-    assert.deepEqual(missing.steps.find((step) => step.method === 'getMyDescription'), {
-      method: 'getMyDescription',
-      ok: false,
-      note: 'does not name our server',
-    })
+    assert.deepEqual(
+      missing.steps.find((step) => step.method === 'getMyDescription'),
+      {
+        method: 'getMyDescription',
+        ok: false,
+        note: 'does not name our server',
+      },
+    )
     assert.equal(telegram.profile.description, 'One message when your LUNKO wave opens.')
 
     // --profile writes ours, in English and Ukrainian, and then the check passes again.
@@ -2506,6 +2746,9 @@ describe('Lunko Edge · the Telegram bot of one message', () => {
       assert.match(description, language === 'en' ? /never ask for your seed phrase/ : /ніколи не просимо сід-фразу/)
     }
     await assert.rejects(setupTelegramBot(config, 'http://edge.lunko.example/telegram/webhook'), /https/)
-    await assert.rejects(setupTelegramBot(loadConfig({}).telegram, 'https://edge.lunko.example/telegram/webhook'), /needed/)
+    await assert.rejects(
+      setupTelegramBot(loadConfig({}).telegram, 'https://edge.lunko.example/telegram/webhook'),
+      /needed/,
+    )
   })
 })

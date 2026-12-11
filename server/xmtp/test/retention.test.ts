@@ -104,7 +104,10 @@ function fakeStore(conversations: FakeConversation[], options: { failing?: Set<s
 
 const left = (conversations: FakeConversation[]) =>
   conversations.flatMap((conversation) =>
-    conversation.messages.flatMap((message) => [message.id, ...(message.reactions ?? []).map((reaction) => reaction.id)]),
+    conversation.messages.flatMap((message) => [
+      message.id,
+      ...(message.reactions ?? []).map((reaction) => reaction.id),
+    ]),
   )
 
 describe('what a sweep takes', () => {
@@ -147,7 +150,12 @@ describe('what a sweep takes', () => {
       },
     ]
     const { store } = fakeStore(conversations)
-    assert.deepEqual(await sweepMessages(store, sweepCutoff(NOW)), { conversations: 1, deleted: 3, kept: 0, timedOut: false })
+    assert.deepEqual(await sweepMessages(store, sweepCutoff(NOW)), {
+      conversations: 1,
+      deleted: 3,
+      kept: 0,
+      timedOut: false,
+    })
     assert.deepEqual(left(conversations), ['young', 'young-reaction'])
   })
 
@@ -207,7 +215,12 @@ describe('every conversation, every old message', () => {
       },
     ]
     const { store } = fakeStore(conversations)
-    assert.deepEqual(await sweepMessages(store, sweepCutoff(NOW)), { conversations: 1, deleted: 1_234, kept: 0, timedOut: false })
+    assert.deepEqual(await sweepMessages(store, sweepCutoff(NOW)), {
+      conversations: 1,
+      deleted: 1_234,
+      kept: 0,
+      timedOut: false,
+    })
     assert.deepEqual(left(conversations), ['fresh'])
   })
 
@@ -233,7 +246,12 @@ describe('every conversation, every old message', () => {
 
   it('an empty database is a quiet sweep', async () => {
     const { calls, store } = fakeStore([])
-    assert.deepEqual(await sweepMessages(store, sweepCutoff(NOW)), { conversations: 0, deleted: 0, kept: 0, timedOut: false })
+    assert.deepEqual(await sweepMessages(store, sweepCutoff(NOW)), {
+      conversations: 0,
+      deleted: 0,
+      kept: 0,
+      timedOut: false,
+    })
     assert.equal(calls.lists.length, 1)
   })
 })
@@ -259,7 +277,12 @@ describe('a message that will not go', () => {
 
     // The next sweep tries them again.
     const again = fakeStore(conversations)
-    assert.deepEqual(await sweepMessages(again.store, sweepCutoff(NOW + HOUR)), { conversations: 1, deleted: 2, kept: 0, timedOut: false })
+    assert.deepEqual(await sweepMessages(again.store, sweepCutoff(NOW + HOUR)), {
+      conversations: 1,
+      deleted: 2,
+      kept: 0,
+      timedOut: false,
+    })
     assert.deepEqual(left(conversations), [])
   })
 
@@ -268,7 +291,12 @@ describe('a message that will not go', () => {
     const stuck = Array.from({ length: 500 }, (_, index) => ({ id: `s${index}`, insertedAt: NOW - 30 * HOUR + index }))
     const conversations: FakeConversation[] = [{ createdAt: NOW - 40 * HOUR, id: 'c1', messages: stuck }]
     const { calls, store } = fakeStore(conversations, { stubborn: new Set(stuck.map((message) => message.id)) })
-    assert.deepEqual(await sweepMessages(store, sweepCutoff(NOW)), { conversations: 1, deleted: 500, kept: 500, timedOut: false })
+    assert.deepEqual(await sweepMessages(store, sweepCutoff(NOW)), {
+      conversations: 1,
+      deleted: 500,
+      kept: 500,
+      timedOut: false,
+    })
     assert.equal(calls.deleteLocally, 500)
     assert.ok(calls.looks <= 3, `${calls.looks} looks`)
   })
@@ -282,10 +310,20 @@ describe('a message that will not go', () => {
       },
     ]
     const first = fakeStore(conversations, { failing: new Set(['stuck']) })
-    assert.deepEqual(await sweepMessages(first.store, sweepCutoff(NOW)), { conversations: 1, deleted: 0, kept: 1, timedOut: false })
+    assert.deepEqual(await sweepMessages(first.store, sweepCutoff(NOW)), {
+      conversations: 1,
+      deleted: 0,
+      kept: 1,
+      timedOut: false,
+    })
     assert.deepEqual(left(conversations), ['old', 'stuck'])
     const again = fakeStore(conversations)
-    assert.deepEqual(await sweepMessages(again.store, sweepCutoff(NOW + HOUR)), { conversations: 1, deleted: 2, kept: 0, timedOut: false })
+    assert.deepEqual(await sweepMessages(again.store, sweepCutoff(NOW + HOUR)), {
+      conversations: 1,
+      deleted: 2,
+      kept: 0,
+      timedOut: false,
+    })
     assert.deepEqual(left(conversations), [])
   })
 })
@@ -507,7 +545,11 @@ describe('keepRetention: a pass that does not finish', () => {
     const listed = calls.lists.length
     mock.timers.tick(SWEEP_EVERY_MS - (Date.now() - NOW))
     await settle()
-    assert.equal(calls.lists[listed]?.beforeId, 'c2', 'the next pass starts after c2, where the last one stopped, and takes c2 last')
+    assert.equal(
+      calls.lists[listed]?.beforeId,
+      'c2',
+      'the next pass starts after c2, where the last one stopped, and takes c2 last',
+    )
     assert.deepEqual(left(conversations), [])
     assert.match(lines.at(-1) ?? '', /^Old messages: \d+ deleted in 3 conversations, \d+ ms$/)
     // Finished: the pass after that starts from the top again.
@@ -577,7 +619,9 @@ describe('keepRetention: a pass that does not finish', () => {
         conversations: {
           async list(options) {
             const page = await fake.store.conversations.list(options)
-            return page.map((conversation) => (conversation.id === 'c2' ? { ...conversation, messages: unreadable } : conversation))
+            return page.map((conversation) =>
+              conversation.id === 'c2' ? { ...conversation, messages: unreadable } : conversation,
+            )
           },
           deleteMessageLocally: (id) => fake.store.conversations.deleteMessageLocally(id),
         },

@@ -100,9 +100,12 @@ export function fakeMainnet() {
     if (outage === 'down') return new Response('service unavailable', { status: 503 })
     if (outage === 'garbled') return new Response('<html>maintenance</html>', { status: 200 })
     if (outage === 'rpc_error') {
-      return new Response(JSON.stringify({ id: 1, jsonrpc: '2.0', error: { code: -32005, message: 'Node is behind' } }), {
-        status: 200,
-      })
+      return new Response(
+        JSON.stringify({ id: 1, jsonrpc: '2.0', error: { code: -32005, message: 'Node is behind' } }),
+        {
+          status: 200,
+        },
+      )
     }
     const { method, params } = JSON.parse(String(init?.body)) as { method: string; params: unknown[] }
     let result: unknown
@@ -152,10 +155,17 @@ export function fakeMainnet() {
     /** Registers `<label>.skr` to `owner`; `primary` also makes it the owner's main name. */
     async registerSkr(label: string, owner: string, options: { primary?: boolean; expiresAt?: bigint } = {}) {
       const hashed = createHash('sha256').update(`ALT Name Service${label}`).digest()
-      const nameAccount = await pda(ANS_PROGRAM, [hashed, new Uint8Array(32), new Uint8Array(encoder.encode(SKR_PARENT))])
+      const nameAccount = await pda(ANS_PROGRAM, [
+        hashed,
+        new Uint8Array(32),
+        new Uint8Array(encoder.encode(SKR_PARENT)),
+      ])
       accounts.set(nameAccount, { owner: ANS_PROGRAM, data: nameRecord(owner, options.expiresAt ?? 0n) })
       if (options.primary) {
-        const mainDomain = await pda(TLD_HOUSE_PROGRAM, ['main_domain', new Uint8Array(encoder.encode(owner as Address))])
+        const mainDomain = await pda(TLD_HOUSE_PROGRAM, [
+          'main_domain',
+          new Uint8Array(encoder.encode(owner as Address)),
+        ])
         accounts.set(mainDomain, { owner: TLD_HOUSE_PROGRAM, data: mainDomainData(label) })
       }
     },

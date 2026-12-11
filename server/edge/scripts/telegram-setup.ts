@@ -22,7 +22,10 @@ const config = loadConfig()
 const { steps, usernameMatches } = await setupTelegramBot(config.telegram, webhookUrl, {
   profile: args.includes('--profile') ? 'set' : 'check',
 })
-for (const step of steps) console.log(`${step.ok ? 'ok    ' : 'failed'} ${step.method}${step.note ? ` · ${step.note}` : ''}`)
-console.log(usernameMatches ? `ok     bot is @${config.telegram.username}` : `failed bot is not @${config.telegram.username}`)
+for (const step of steps)
+  console.log(`${step.ok ? 'ok    ' : 'failed'} ${step.method}${step.note ? ` · ${step.note}` : ''}`)
+console.log(
+  usernameMatches ? `ok     bot is @${config.telegram.username}` : `failed bot is not @${config.telegram.username}`,
+)
 // exitCode, not exit(): on Windows, exiting while fetch closes its sockets can crash Node itself.
 process.exitCode = steps.every((step) => step.ok) && usernameMatches ? 0 : 1

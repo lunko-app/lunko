@@ -82,7 +82,7 @@ export function createEdgeAssistant(options?: {
         if (!source) return null
         const explanation = validateClientExplanation(body.explanation)
         if (!explanation) return null
-        const ai = source === 'ai' ? parseAiMark(body.ai) ?? { by: 'lunko', role: 'wrote' } : null
+        const ai = source === 'ai' ? (parseAiMark(body.ai) ?? { by: 'lunko', role: 'wrote' }) : null
         const asOf = textOf(body.asOf) ?? new Date().toISOString()
         return { ai, asOf, explanation, source }
       } catch {

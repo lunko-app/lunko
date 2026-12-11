@@ -1,10 +1,23 @@
-# LUNKO
+<p align="center">
+  <img src="docs/screenshots/00-hero-banner.png" alt="LUNKO — Private chat. One-tap stocks. Built for Solana Seeker." width="100%" />
+</p>
 
-**Private chat. One-tap stocks.**
+<h1 align="center">LUNKO</h1>
+
+<p align="center">
+  <strong>Private chat. One-tap stocks.</strong><br />
+  <a href="https://github.com/lunko-app/lunko/actions/workflows/ci.yml"><img src="https://github.com/lunko-app/lunko/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+  <a href="https://github.com/lunko-app/lunko/releases/latest"><img src="https://img.shields.io/badge/Android_APK-v1.0.1_(arm64--v8a)-7C5CFF" alt="Android APK v1.0.1" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-3B82F6" alt="Apache 2.0" /></a>
+  <a href="https://lunko.app"><img src="https://img.shields.io/badge/Web-lunko.app-9FE870" alt="lunko.app" /></a>
+</p>
 
 LUNKO is the private messenger with money on Solana. Messages are encrypted on your device using the open MLS standard: our server can't see the text of messages between people. Money is non-custodial: keys stay in your wallet, and we can't move your money. One private app. You decide what it becomes.
 
-Built natively for **Solana Seeker** and Android (`1.0.1`), this repository contains the React Native + Expo mobile app (`src/`), its zero-key proxy and identity server **Lunko Edge** (`server/edge/`), and the self-hosted XMTP 8.0.0 messaging configuration with **Mia**, our scripted demo contact (`server/xmtp/`).
+Built natively for **Solana Seeker** and Android (`1.0.1`), this repository contains the React Native + Expo mobile app ([src/](src/)), its zero-key proxy and identity server **Lunko Edge** ([server/edge/](server/edge/)), and the self-hosted XMTP 8.0.0 messaging stack with **Mia**, our scripted demo contact ([server/xmtp/](server/xmtp/)).
+
+> **Install on Solana Seeker or Android (`arm64-v8a`):**
+> Download **[`lunko-1.0.1.apk`](https://github.com/lunko-app/lunko/releases/download/v1.0.1/lunko-1.0.1.apk)** from [GitHub Releases](https://github.com/lunko-app/lunko/releases/tag/v1.0.1) · `SHA-256: fbc5b8c31f8055824a70e656c39e6b258bb2ebf9f708f28a040a47e46f524ba8` · Signed with LUNKO's publisher key (`DB:B8:03:56…91:80:01:EE`, verified via [`lunko.app/.well-known/assetlinks.json`](https://lunko.app/.well-known/assetlinks.json)).
 
 ### Key capabilities in `1.0.1`
 
@@ -13,11 +26,67 @@ Built natively for **Solana Seeker** and Android (`1.0.1`), this repository cont
 - **Non-custodial Solana money & one-tap tokenized stocks:** Person-to-person `SOL`, `USDC`, and `SKR` transfers with **Verified Requests** and confirmed on-chain **Receipts** (`Lunko charges nothing for person-to-person transfers. The Solana network fee is shown before you sign.`), plus public Solana swaps and data cards for tokenized stocks via DFlow (`Swaps run through DFlow as ordinary public Solana transactions.`).
 - **Native Solana Seeker experience:** Mobile Wallet Adapter + **Seed Vault** biometric signing, mainnet Sign-In With Solana (SIWS) bound to `https://lunko.app`, server-verified Seeker Genesis Token badge and primary `.skr` name, and transactions clean for hardware wallets (`TransferChecked`, no lookup tables, no on-chain `Memo`).
 
-|                                      Chat, Living Card & Pool Pressure                                              |                                          Money & Market Colour                                           |                           Tokenized Stock (`NVDAx`)                           |                                      Public Solana Swap                                      |
-| :-----------------------------------------------------------------------------------------------------------------: | :------------------------------------------------------------------------------------------------------: | :---------------------------------------------------------------------------: | :------------------------------------------------------------------------------------------: |
-| ![Chat with Mia, on-device translation, NVDAx Living Card, OHLCV mini-chart, AI summary and pool trades](docs/screenshots/01-chat-living-card.png) | ![Money screen with veiled balance and Lunko Market colour](docs/screenshots/02-money-market-colour.png) | ![NVIDIA xStock data card and chart](docs/screenshots/03-tokenized-stock.png) | ![Swap screen showing minimum received and Solana network fee](docs/screenshots/04-swap.png) |
+|                                                             `Lunko, check` Living Card                                                             |                                          Money & Market Colour                                           |                            Tokenized Stocks Directory                             |                             `NVIDIA xStock` Chart                             |                                      Public Solana Swap                                      |
+| :------------------------------------------------------------------------------------------------------------------------------------------------: | :------------------------------------------------------------------------------------------------------: | :-------------------------------------------------------------------------------: | :---------------------------------------------------------------------------: | :------------------------------------------------------------------------------------------: |
+| ![Chat with Mia, on-device translation, NVDAx Living Card, OHLCV mini-chart, AI summary and pool trades](docs/screenshots/01-chat-living-card.png) | ![Money screen with veiled balance and Lunko Market colour](docs/screenshots/02-money-market-colour.png) | ![Tokenized stocks directory on Solana](docs/screenshots/05-stocks-directory.png) | ![NVIDIA xStock data card and chart](docs/screenshots/03-tokenized-stock.png) | ![Swap screen showing minimum received and Solana network fee](docs/screenshots/04-swap.png) |
 
-<sub>Screenshots captured on Solana Seeker (`1.0.1`). Market prices & charts: <a href="https://www.coingecko.com/en/api">Data provided by CoinGecko</a> · On-chain pool, holder & trade data: <a href="https://www.geckoterminal.com">On-chain data provided by GeckoTerminal</a>.</sub>
+<sub>Screenshots captured on physical Solana Seeker hardware (`1.0.1`). Market prices & charts: <a href="https://www.coingecko.com/en/api">Data provided by CoinGecko</a> · On-chain pool, holder & trade data: <a href="https://www.geckoterminal.com">On-chain data provided by GeckoTerminal</a>.</sub>
+
+---
+
+## System architecture & privacy boundaries
+
+The Android APK ships with **zero provider API keys, zero keyed RPC URLs, and zero Firebase/analytics SDKs**. All third-party credentials stay inside **Lunko Edge** (`server/edge/`), while private message content and translation stay strictly on the user's phone:
+
+```mermaid
+flowchart LR
+  subgraph Phone["Solana Seeker / Android Phone (app.lunko)"]
+    UI["Chats · Money · Lens · My LUNKO"]
+    MLS["XMTP 8.0.0 MLS + SQLCipher\n(Hardware-backed SecureStore)"]
+    MLK["On-Device Google ML Kit\n(Offline Translation + Logcat Filter)"]
+    CMD["Local Check Parser & Risk Engine\n(8 Deterministic Signals)"]
+    MWA["Mobile Wallet Adapter\n(Seed Vault / Phantom / Solflare)"]
+    UI --> MLS
+    MLS --> MLK
+    UI --> CMD
+    UI --> MWA
+  end
+
+  subgraph Messaging["Self-Hosted Messaging (server/xmtp/)"]
+    XNODE["XMTP 8.0.0 Node + Postgres 17\n(Encrypted Envelopes Only)"]
+    MIA["Mia Scripted Demo Bot\n(22h Auto-Retention Purge)"]
+  end
+
+  subgraph Edge["Lunko Edge v0.3.8 — Zero-Key Proxy (server/edge/)"]
+    MKT["/market/* Bounded TTL Cache"]
+    RPC["/rpc/* Allowlisted JSON-RPC\n+ Mainnet SIWS / SGT / .skr Verifier"]
+    SWP["/swap/* DFlow Quote & Submit"]
+    AI["POST /ai/explain (Public Metrics Only,\nZDR Claude Haiku + 14-Lang Fallback)"]
+    AUTH["@name Registry & EdDSA XMTP JWTs"]
+  end
+
+  MLS <-->|"TLS gRPC (MLS Ciphertext)"| XNODE
+  XNODE <--> MIA
+  CMD -->|"Asset Mint / Coin ID Only"| MKT
+  CMD -->|"Structured Public Metrics Only"| AI
+  UI --> AUTH
+  UI --> SWP
+  UI --> RPC
+  MWA -->|"User Signs in Seed Vault"| RPC
+
+  MKT -->|"x-cg-pro-api-key"| CG["CoinGecko Pro / Analyst\n& GeckoTerminal Onchain (20 Endpoints)"]
+  RPC -->|"Hidden Upstream Key"| SOL["Solana Mainnet & Devnet"]
+  SWP -->|"Hidden Upstream Key"| DFL["DFlow Equities & Swaps"]
+```
+
+| Action in LUNKO                | On Your Phone                                                                 | LUNKO Servers (`Edge` + `XMTP`)                                                                                   | Public Solana / Upstream Providers                                                                |
+| :----------------------------- | :---------------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------ |
+| **1:1 chat between people**    | Encrypted & decrypted locally (MLS / SQLCipher)                               | Encrypted envelopes + minimal routing metadata (who talks to whom, and when); **never message text**              | Nothing on-chain                                                                                  |
+| **Per-reader translation**     | Runs locally on device after decryption (Google ML Kit, works offline)        | **Nothing leaves your phone**                                                                                     | Nothing                                                                                           |
+| **`Lunko, check SKR` in chat** | Command detected locally; chat messages never hit the network                 | `Edge` sees only the asset identifier & public market figures (`POST /ai/explain` runs under Zero Data Retention) | CoinGecko / GeckoTerminal see `Edge`'s server IP, never yours                                     |
+| **Chat with `Mia` (Demo bot)** | Explicitly labelled `Demo bot. This is a conversation with the LUNKO server.` | `Mia` decrypts messages to reply by script and purges them within 22 hours                                        | Practice money (devnet) or optional refunded mainnet micro-transfer                               |
+| **Person-to-person transfer**  | Verified Request checked locally + via `Edge`; signed in Seed Vault / MWA     | `Edge` proxies allowlisted RPC calls without exposing your IP to the RPC provider                                 | Sender, recipient, token, and amount are public on Solana (`TransferChecked`, **no `Memo` text**) |
+| **Swaps & tokenized stocks**   | Simulated before opening your wallet; signed in Seed Vault / MWA              | `Edge` proxies DFlow order quotes (POST body keeps addresses out of URL logs)                                     | Public Solana swap transaction via DFlow                                                          |
 
 ---
 

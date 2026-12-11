@@ -50,7 +50,10 @@ const REAL_AMOUNT: Record<PayCurrency, string> = { SKR: '10', SOL: '0.001', USDC
  * MIA_PAY_NETWORK=devnet, and only with refund rules that send mainnet payments back.
  * A setting that cannot be read stops her at start, before she asks anyone for anything.
  */
-export function moneyFromEnv(env: Readonly<Record<string, string | undefined>>, rules: RefundRules | null): MoneyConfig {
+export function moneyFromEnv(
+  env: Readonly<Record<string, string | undefined>>,
+  rules: RefundRules | null,
+): MoneyConfig {
   const network = env.MIA_PAY_NETWORK ?? 'mainnet'
   if (network !== 'mainnet' && network !== 'devnet') throw new Error('MIA_PAY_NETWORK must be mainnet or devnet')
   const currency = env.MIA_PAY_CURRENCY ?? 'USDC'
@@ -140,7 +143,8 @@ export class RealMoneyQuota {
   #parse(line: string): string | null {
     try {
       const value = JSON.parse(line) as { v?: unknown; day?: unknown; c?: unknown }
-      if (value.v !== 1 || value.day !== this.#day || typeof value.c !== 'string' || !QUOTA_LINE.test(value.c)) return null
+      if (value.v !== 1 || value.day !== this.#day || typeof value.c !== 'string' || !QUOTA_LINE.test(value.c))
+        return null
       return value.c
     } catch {
       return null

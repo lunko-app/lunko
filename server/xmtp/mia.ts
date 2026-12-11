@@ -248,7 +248,9 @@ const practiceLine = `${MONEY.practice.amount} ${MONEY.practice.currency} on ${M
 console.log(
   verified
     ? `@${MIA_HANDLE} holds the wallet; requests: ${
-        MONEY.real ? `${MONEY.real.amount} ${MONEY.real.currency} on mainnet, sent back; practice ` : 'practice money only, '
+        MONEY.real
+          ? `${MONEY.real.amount} ${MONEY.real.currency} on mainnet, sent back; practice `
+          : 'practice money only, '
       }${practiceLine}`
     : 'Requests use the older practice link',
 )
@@ -458,7 +460,11 @@ async function answer(conversation: Conversation, text: string): Promise<void> {
       requests.add(request)
       await conversation.sendText(lines.request(ask))
       await conversation.sendText(requestLink(request, walletKey))
-      return log(conversation.id, 'sent a Verified Request', `${ask.currency} on ${ask.cluster}${reason ? ` · ${reason}` : ''}`)
+      return log(
+        conversation.id,
+        'sent a Verified Request',
+        `${ask.currency} on ${ask.cluster}${reason ? ` · ${reason}` : ''}`,
+      )
     }
     await conversation.sendText(lines.request({ amount: REQUEST_SOL, currency: 'SOL', kind: 'practice' }))
     await conversation.sendText(REQUEST_LINK)

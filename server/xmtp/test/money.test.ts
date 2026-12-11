@@ -27,8 +27,20 @@ const ON = { MIA_REFUNDS: 'on' } as const
 describe('real money is on only together with refunds', () => {
   it('asks by default for 0.1 USDC on mainnet, and 0.001 SOL on devnet as practice money', () => {
     const money = moneyFromEnv(ON, DEFAULT_RULES)
-    assert.deepEqual(money.real, { amount: '0.1', cluster: 'mainnet-beta', currency: 'USDC', kind: 'real', units: 100_000n })
-    assert.deepEqual(money.practice, { amount: '0.001', cluster: 'devnet', currency: 'SOL', kind: 'practice', units: 1_000_000n })
+    assert.deepEqual(money.real, {
+      amount: '0.1',
+      cluster: 'mainnet-beta',
+      currency: 'USDC',
+      kind: 'real',
+      units: 100_000n,
+    })
+    assert.deepEqual(money.practice, {
+      amount: '0.001',
+      cluster: 'devnet',
+      currency: 'SOL',
+      kind: 'practice',
+      units: 1_000_000n,
+    })
     assert.equal(money.practice, PRACTICE)
   })
 
@@ -76,7 +88,8 @@ describe("the person's greeting names their money", () => {
   })
 
   it('gives a plain greeting, typed or from an older app, the default', () => {
-    for (const text of ['👋', 'hi', 'Hello!', 'hey.', 'Привіт', 'вітаю!', 'hola ']) assert.equal(greeting(text), 'real', text)
+    for (const text of ['👋', 'hi', 'Hello!', 'hey.', 'Привіт', 'вітаю!', 'hola '])
+      assert.equal(greeting(text), 'real', text)
   })
 
   it('takes nothing else for a greeting', () => {
@@ -125,7 +138,10 @@ describe('what she asks for in a conversation', () => {
     const choice = await chooseMoney({ config: real, conversation: 'a', quota, room, wants: 'practice' })
     assert.deepEqual(choice, { ask: PRACTICE, reason: 'set_by_person' })
     assert.deepEqual(calls, [])
-    assert.ok(quota.has('a') && (await chooseMoney({ config: real, conversation: 'a', quota, room, wants: 'real' })).ask.kind === 'real')
+    assert.ok(
+      quota.has('a') &&
+        (await chooseMoney({ config: real, conversation: 'a', quota, room, wants: 'real' })).ask.kind === 'real',
+    )
   })
 
   it('practice money while real money is off', async () => {
@@ -140,7 +156,13 @@ describe('what she asks for in a conversation', () => {
   it('practice money when she could not send it back, or cannot tell', async () => {
     for (const room of [false, 'fails'] as const) {
       const state = setup(room)
-      const choice = await chooseMoney({ config: real, conversation: 'a', quota: state.quota, room: state.room, wants: 'real' })
+      const choice = await chooseMoney({
+        config: real,
+        conversation: 'a',
+        quota: state.quota,
+        room: state.room,
+        wants: 'real',
+      })
       assert.deepEqual(choice, { ask: PRACTICE, reason: 'no_room' })
     }
   })
@@ -148,7 +170,8 @@ describe('what she asks for in a conversation', () => {
   it('real money at most three times a day in one conversation, as one sender is refunded, and again the next day', async () => {
     const { clock, quota, room } = setup()
     const ask = (conversation: string) => chooseMoney({ config: real, conversation, quota, room, wants: 'real' })
-    for (let round = 0; round < DEFAULT_RULES.senderDailyCount; round += 1) assert.equal((await ask('a')).ask.kind, 'real')
+    for (let round = 0; round < DEFAULT_RULES.senderDailyCount; round += 1)
+      assert.equal((await ask('a')).ask.kind, 'real')
     assert.deepEqual(await ask('a'), { ask: PRACTICE, reason: 'quota' })
     assert.equal((await ask('b')).ask.kind, 'real', 'another conversation still gets real money')
     clock.now += DAY
@@ -173,7 +196,10 @@ describe('the quota on her volume', () => {
   let files = 0
 
   function fileAt(clock: { now: number }) {
-    const file: QuotaFile = { path: join(folder, `quota-${(files += 1)}.jsonl`), secret: quotaSecret(new Uint8Array(32).fill(7)) }
+    const file: QuotaFile = {
+      path: join(folder, `quota-${(files += 1)}.jsonl`),
+      secret: quotaSecret(new Uint8Array(32).fill(7)),
+    }
     return { file, open: () => new RealMoneyQuota(DEFAULT_RULES.senderDailyCount, () => clock.now, file) }
   }
 
@@ -182,13 +208,19 @@ describe('the quota on her volume', () => {
     const { open } = fileAt(clock)
     const before = open()
     for (let round = 0; round < DEFAULT_RULES.senderDailyCount; round += 1) {
-      assert.equal((await chooseMoney({ config: real, conversation: CONVERSATION, quota: before, room, wants: 'real' })).ask.kind, 'real')
+      assert.equal(
+        (await chooseMoney({ config: real, conversation: CONVERSATION, quota: before, room, wants: 'real' })).ask.kind,
+        'real',
+      )
     }
     const restarted = open()
-    assert.deepEqual(await chooseMoney({ config: real, conversation: CONVERSATION, quota: restarted, room, wants: 'real' }), {
-      ask: PRACTICE,
-      reason: 'quota',
-    })
+    assert.deepEqual(
+      await chooseMoney({ config: real, conversation: CONVERSATION, quota: restarted, room, wants: 'real' }),
+      {
+        ask: PRACTICE,
+        reason: 'quota',
+      },
+    )
     assert.ok(restarted.has('another conversation'))
   })
 
@@ -198,7 +230,10 @@ describe('the quota on her volume', () => {
     open().take(CONVERSATION)
     const text = readFileSync(file.path, 'utf8')
     assert.ok(!text.includes(CONVERSATION))
-    const lines = text.trim().split('\n').map((line) => JSON.parse(line) as Record<string, unknown>)
+    const lines = text
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line) as Record<string, unknown>)
     assert.equal(lines.length, 1)
     assert.deepEqual(Object.keys(lines[0] ?? {}).sort(), ['c', 'day', 'v'])
     assert.equal(lines[0]?.day, '2026-12-08')
@@ -218,7 +253,10 @@ describe('the quota on her volume', () => {
     today.take('b')
     today.prune()
     assert.deepEqual(
-      readFileSync(file.path, 'utf8').trim().split('\n').map((line) => JSON.parse(line).day),
+      readFileSync(file.path, 'utf8')
+        .trim()
+        .split('\n')
+        .map((line) => JSON.parse(line).day),
       ['2026-12-09'],
       'the timer leaves only today',
     )

@@ -44,7 +44,10 @@ export class MemoryAccountStore implements AccountStore {
   private readonly inboxes: MemoryInboxStore
   private readonly now: () => number
 
-  constructor(stores: { names: MemoryNameStore; wallets: MemoryWalletStore; inboxes: MemoryInboxStore }, now: () => number) {
+  constructor(
+    stores: { names: MemoryNameStore; wallets: MemoryWalletStore; inboxes: MemoryInboxStore },
+    now: () => number,
+  ) {
     this.names = stores.names
     this.wallets = stores.wallets
     this.inboxes = stores.inboxes

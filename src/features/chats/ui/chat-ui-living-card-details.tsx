@@ -122,7 +122,9 @@ export function ChatUiLivingCardDetails({
       </Well>
 
       <View style={styles.facts}>
-        {marketCap ? <Fact label={copy.marketCap} value={formatCardCompact(card.marketCapUsd, currency, rate, lang)} /> : null}
+        {marketCap ? (
+          <Fact label={copy.marketCap} value={formatCardCompact(card.marketCapUsd, currency, rate, lang)} />
+        ) : null}
         <Fact label={copy.gtScore} value={formatScore(card.gtScore, lang)} />
       </View>
       {card.gtScoreParts !== null ? <MarketUiGtScore parts={card.gtScoreParts} /> : null}
@@ -341,7 +343,9 @@ function poolFigures(
   // answer does not have is left out, never shown as "No data" in the middle of a line (Seeker, 08.12).
   const figures = [
     pool.money === null ? null : `${pool.money.symbol} ${formatCardCompact(pool.money.usd, currency, rate, lang)}`,
-    pool.volume24hUsd === null ? null : `${copy.volume24h} ${formatCardCompact(pool.volume24hUsd, currency, rate, lang)}`,
+    pool.volume24hUsd === null
+      ? null
+      : `${copy.volume24h} ${formatCardCompact(pool.volume24hUsd, currency, rate, lang)}`,
     pool.buys24h === null ? null : `${copy.buys} ${formatCount(pool.buys24h, lang)}`,
     pool.sells24h === null ? null : `${copy.sells} ${formatCount(pool.sells24h, lang)}`,
     lock === undefined || lock.lockedPercent === null

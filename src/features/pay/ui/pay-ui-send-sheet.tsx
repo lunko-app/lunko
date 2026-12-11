@@ -38,9 +38,7 @@ function startingCurrency(
 ): PayCurrency {
   if (!preferredMint) return 'USDC'
   const matched =
-    preferredMint === 'So11111111111111111111111111111111111111112'
-      ? 'SOL'
-      : currencyOfMint(payCluster, preferredMint)
+    preferredMint === 'So11111111111111111111111111111111111111112' ? 'SOL' : currencyOfMint(payCluster, preferredMint)
   return matched && currencies.includes(matched) ? matched : 'USDC'
 }
 /** USDC first (UX_FLOWS F-08 step 2); SKR only with real money (H-07). */
@@ -82,9 +80,7 @@ export function PayUiSendSheet({
   const payCluster: PayCluster = cluster.id === 'solana:mainnet' ? 'mainnet-beta' : 'devnet'
   const currencies = currenciesOn(payCluster)
   const name = `@${peerHandle}`
-  const [currency, setCurrency] = useState<PayCurrency>(() =>
-    startingCurrency(payCluster, currencies, preferredMint),
-  )
+  const [currency, setCurrency] = useState<PayCurrency>(() => startingCurrency(payCluster, currencies, preferredMint))
   const [amountText, setAmountText] = useState('')
   const [tried, setTried] = useState(false)
   const [asking, setAsking] = useState(false)

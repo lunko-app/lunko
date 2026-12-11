@@ -10,16 +10,7 @@ import type { AddressInfo } from 'node:net'
  * what Telegram answers to a wrong or revoked token.
  */
 export type TelegramMood =
-  | 'ok'
-  | 'blocked'
-  | 'chat_not_found'
-  | 'slow_down'
-  | 'down'
-  | 'reset'
-  | 'hang'
-  | 'refused'
-  | 'unauthorized'
-  | 'no_bot'
+  'ok' | 'blocked' | 'chat_not_found' | 'slow_down' | 'down' | 'reset' | 'hang' | 'refused' | 'unauthorized' | 'no_bot'
 
 export interface TelegramCall {
   method: string
@@ -47,7 +38,8 @@ export async function startFakeTelegram(): Promise<FakeTelegram> {
   const calls: TelegramCall[] = []
   const moods: TelegramMood[] = []
   const profile = {
-    description: 'One message when your LUNKO wave opens. A conversation with the bot is a conversation with the LUNKO server.',
+    description:
+      'One message when your LUNKO wave opens. A conversation with the bot is a conversation with the LUNKO server.',
     shortDescription: 'LUNKO · a conversation with the LUNKO server',
   }
   const fake = { onSend: undefined as (() => void) | undefined }
@@ -94,8 +86,10 @@ export async function startFakeTelegram(): Promise<FakeTelegram> {
         case 'down':
           return send(502, { ok: false, error_code: 502, description: 'Bad Gateway' })
         case 'ok':
-          if (method === 'getMe') return send(200, { ok: true, result: { id: 1, is_bot: true, username: 'LunkoApp_bot' } })
-          if (method === 'getMyDescription') return send(200, { ok: true, result: { description: profile.description } })
+          if (method === 'getMe')
+            return send(200, { ok: true, result: { id: 1, is_bot: true, username: 'LunkoApp_bot' } })
+          if (method === 'getMyDescription')
+            return send(200, { ok: true, result: { description: profile.description } })
           if (method === 'getMyShortDescription') {
             return send(200, { ok: true, result: { short_description: profile.shortDescription } })
           }

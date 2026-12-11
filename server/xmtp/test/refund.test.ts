@@ -87,11 +87,7 @@ interface SolTransfer {
   lamports: number
 }
 
-function solPayment(
-  references: string[],
-  transfers: SolTransfer[],
-  options: { err?: unknown } = {},
-): PaidTransaction {
+function solPayment(references: string[], transfers: SolTransfer[], options: { err?: unknown } = {}): PaidTransaction {
   const keys: string[] = []
   const add = (key: string) => {
     if (!keys.includes(key)) keys.push(key)
@@ -238,9 +234,15 @@ function rpcOf(chain: Chain): Rpc {
       case 'getBalance':
         return { context: { slot: 1 }, value: Number(chain.balance) }
       case 'getAccountInfo':
-        return { context: { slot: 1 }, value: chain.accounts.has(String(params[0])) ? { owner: TOKEN_PROGRAM, lamports: 2_039_280 } : null }
+        return {
+          context: { slot: 1 },
+          value: chain.accounts.has(String(params[0])) ? { owner: TOKEN_PROGRAM, lamports: 2_039_280 } : null,
+        }
       case 'getTokenAccountBalance':
-        return { context: { slot: 1 }, value: { amount: String(chain.tokens.get(String(params[0])) ?? 0n), decimals: 6 } }
+        return {
+          context: { slot: 1 },
+          value: { amount: String(chain.tokens.get(String(params[0])) ?? 0n), decimals: 6 },
+        }
       case 'getLatestBlockhash':
         return { context: { slot: 1 }, value: { blockhash: BLOCKHASH, lastValidBlockHeight: LAST_VALID } }
       case 'sendTransaction':
@@ -271,13 +273,15 @@ function rpcOf(chain: Chain): Rpc {
   }
 }
 
-async function setup(options: {
-  chain?: Partial<Chain>
-  clock?: { now: number }
-  ledgerPath?: string
-  rules?: RefundRules
-  wallet?: Wallet
-} = {}) {
+async function setup(
+  options: {
+    chain?: Partial<Chain>
+    clock?: { now: number }
+    ledgerPath?: string
+    rules?: RefundRules
+    wallet?: Wallet
+  } = {},
+) {
   const wallet = options.wallet ?? (await newWallet())
   const chain: Chain = {
     accounts: new Set(),
@@ -379,7 +383,12 @@ describe('what goes back', () => {
       assert.deepEqual(outcome, { status: 'refunded' })
       const { instructions } = decode(chain.sent[0] ?? '')
       const checked = instructions.find((instruction) => instruction.program === TOKEN_PROGRAM)
-      assert.deepEqual(checked?.accounts, [transfer.destination, PAY_MINTS['mainnet-beta'][currency], transfer.source, wallet.address])
+      assert.deepEqual(checked?.accounts, [
+        transfer.destination,
+        PAY_MINTS['mainnet-beta'][currency],
+        transfer.source,
+        wallet.address,
+      ])
       assert.equal(checked?.data[0], 12, 'TransferChecked')
       assert.equal(checked?.data.readBigUInt64LE(1), 120_000n)
       assert.equal(checked?.data[9], 6, 'with the decimals of the payment')
@@ -426,7 +435,10 @@ describe('the same sender, or nobody', () => {
       source: randomAddress(),
     })
     const tokens = tokenPayment(usdc, [twice(randomAddress()), twice(randomAddress())])
-    assert.equal((await refunder.refund({ found: tokens, request: usdc, signature: randomSignature() })).reason, 'ambiguous')
+    assert.equal(
+      (await refunder.refund({ found: tokens, request: usdc, signature: randomSignature() })).reason,
+      'ambiguous',
+    )
     assert.equal(chain.sent.length, 0)
   })
 
@@ -443,7 +455,15 @@ describe('the same sender, or nobody', () => {
     const request = requestTo(wallet.address, 'USDC')
     const found = tokenPayment(
       request,
-      [{ amount: 100_000n, destination: randomAddress(), destinationOwner: wallet.address, owner: randomAddress(), source: randomAddress() }],
+      [
+        {
+          amount: 100_000n,
+          destination: randomAddress(),
+          destinationOwner: wallet.address,
+          owner: randomAddress(),
+          source: randomAddress(),
+        },
+      ],
       { knownSource: false },
     )
     assert.equal((await refunder.refund({ found, request, signature: randomSignature() })).reason, 'sender')
@@ -457,11 +477,22 @@ describe('the same sender, or nobody', () => {
     const failed = solPayment([request.reference], transfer, { err: { InstructionError: [0, 'Custom'] } })
     const unrelated = solPayment([randomAddress()], transfer)
     assert.equal((await refunder.refund({ found: failed, request, signature: randomSignature() })).reason, 'not_paid')
-    assert.equal((await refunder.refund({ found: unrelated, request, signature: randomSignature() })).reason, 'not_paid')
+    assert.equal(
+      (await refunder.refund({ found: unrelated, request, signature: randomSignature() })).reason,
+      'not_paid',
+    )
     const usdc = requestTo(wallet.address, 'USDC')
     const other = tokenPayment(
       usdc,
-      [{ amount: 100_000n, destination: randomAddress(), destinationOwner: wallet.address, owner: randomAddress(), source: randomAddress() }],
+      [
+        {
+          amount: 100_000n,
+          destination: randomAddress(),
+          destinationOwner: wallet.address,
+          owner: randomAddress(),
+          source: randomAddress(),
+        },
+      ],
       { programId: TOKEN_2022_PROGRAM },
     )
     assert.equal((await refunder.refund({ found: other, request: usdc, signature: randomSignature() })).reason, 'asset')
@@ -477,7 +508,10 @@ describe('once', () => {
     const signature = randomSignature()
     assert.equal((await refunder.refund({ found, request, signature })).status, 'refunded')
     assert.equal((await refunder.refund({ found, request, signature })).status, 'already')
-    const another = solPayment([request.reference], [{ from: randomAddress(), lamports: 1_000_000, to: wallet.address }])
+    const another = solPayment(
+      [request.reference],
+      [{ from: randomAddress(), lamports: 1_000_000, to: wallet.address }],
+    )
     assert.equal((await refunder.refund({ found: another, request, signature: randomSignature() })).status, 'already')
     assert.equal(chain.sent.length, 1)
   })
@@ -720,7 +754,10 @@ describe('switch and memory', () => {
       assert.equal(text.includes(secret), false)
     }
     assert.deepEqual(
-      text.trim().split('\n').map((line) => (JSON.parse(line) as { status: string }).status),
+      text
+        .trim()
+        .split('\n')
+        .map((line) => (JSON.parse(line) as { status: string }).status),
       ['sending', 'refunded'],
     )
   })
@@ -805,7 +842,10 @@ describe('switch and memory', () => {
     book.add(second)
     assert.equal(book.get(first.requestId), undefined)
     assert.deepEqual(
-      readFileSync(path, 'utf8').trim().split('\n').map((line) => (JSON.parse(line) as { requestId: string }).requestId),
+      readFileSync(path, 'utf8')
+        .trim()
+        .split('\n')
+        .map((line) => (JSON.parse(line) as { requestId: string }).requestId),
       [second.requestId],
     )
 
@@ -825,7 +865,9 @@ describe('switch and memory', () => {
     assert.notDeepEqual(ledgerSecret(randomBytes(32)), secret)
     // RFC 5869 by hand: extract with an empty salt (HashLen zero bytes), then one block of expand.
     const prk = createHmac('sha256', Buffer.alloc(32)).update(databaseKey).digest()
-    const okm = createHmac('sha256', prk).update(Buffer.concat([Buffer.from('LUNKO refund ledger v1'), Buffer.of(1)])).digest()
+    const okm = createHmac('sha256', prk)
+      .update(Buffer.concat([Buffer.from('LUNKO refund ledger v1'), Buffer.of(1)]))
+      .digest()
     assert.deepEqual(Buffer.from(secret), okm)
   })
 
@@ -928,7 +970,9 @@ describe('real money only, and room for it before she asks', () => {
   })
 
   it('calls her funds low below a day of refunds at the limit above the floor, or without the account', async () => {
-    const day = DEFAULT_RULES.floorLamports + BigInt(DEFAULT_RULES.dailyCount) * refundFee('token', DEFAULT_RULES.computeUnitPrice)
+    const day =
+      DEFAULT_RULES.floorLamports +
+      BigInt(DEFAULT_RULES.dailyCount) * refundFee('token', DEFAULT_RULES.computeUnitPrice)
     assert.equal(day, 1_350_000n)
     const { chain, refunder, wallet } = await setup({ chain: { balance: day } })
     assert.equal(await refunder.funds('mainnet', 'SOL'), 'ok')

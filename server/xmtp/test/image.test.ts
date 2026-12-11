@@ -18,7 +18,11 @@ function copied(): string[] {
     .filter((line) => /^COPY\s/i.test(line))
     .flatMap((line) => {
       assert.ok(!/--from=/i.test(line), 'a copy from another stage needs its own check')
-      const words = line.trim().split(/\s+/).slice(1).filter((word) => !word.startsWith('--'))
+      const words = line
+        .trim()
+        .split(/\s+/)
+        .slice(1)
+        .filter((word) => !word.startsWith('--'))
       return words.slice(0, -1)
     })
 }

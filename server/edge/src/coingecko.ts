@@ -325,7 +325,9 @@ export function summarizePoolTrades(pool: string, token: string | null, raw: unk
 
   for (const row of rows) {
     const attrs =
-      row && typeof row === 'object' && (row as { attributes?: unknown }).attributes &&
+      row &&
+      typeof row === 'object' &&
+      (row as { attributes?: unknown }).attributes &&
       typeof (row as { attributes?: unknown }).attributes === 'object'
         ? ((row as { attributes: Record<string, unknown> }).attributes ?? {})
         : null

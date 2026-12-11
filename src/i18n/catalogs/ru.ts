@@ -275,7 +275,8 @@ export const ru: Catalog = {
         'Открой чат с другом, чтобы отправить деньги. Каждый перевод подписывает твой кошелёк — Lunko никогда не хранит твои ключи.',
       sendToFriendTitle: 'Отправить другу',
       tradesCountInfo: (count, buys, sells) => `Сделки пула за сутки (${count}): ${buys} покупок, ${sells} продаж.`,
-      tradesVolumeInfo: (count, buys, sells) => `Последние ${count} сделок пула: покупок на ${buys}, продаж на ${sells}.`,
+      tradesVolumeInfo: (count, buys, sells) =>
+        `Последние ${count} сделок пула: покупок на ${buys}, продаж на ${sells}.`,
       writtenByAi: 'Написано AI',
     },
   },

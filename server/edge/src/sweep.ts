@@ -61,7 +61,11 @@ export async function runSweep(deps: SweepDeps): Promise<SweepReport> {
   // The Telegram budget counts from here: the database part of the run spends it too.
   const started = now()
   const openWave = config.reservations.openWave
-  const { opened, lapsed, purged } = await reservations.sweep({ openWave, termMs: RESERVATION_TERM_MS, limit: LAPSE_PER_RUN })
+  const { opened, lapsed, purged } = await reservations.sweep({
+    openWave,
+    termMs: RESERVATION_TERM_MS,
+    limit: LAPSE_PER_RUN,
+  })
   const telegram = { sent: 0, gone: 0, unsure: 0, retried: 0, dropped: 0, paused: false, stopped: false }
 
   if (telegramReady(config.telegram) && openWave > 0) {
@@ -85,7 +89,12 @@ export async function runSweep(deps: SweepDeps): Promise<SweepReport> {
           await releaseFrom(index)
           break send
         }
-        const result = await sendTelegramMessage(config.telegram, wait.chatId, TELEGRAM_TEXT.wave[wait.locale], deps.fetchImpl)
+        const result = await sendTelegramMessage(
+          config.telegram,
+          wait.chatId,
+          TELEGRAM_TEXT.wave[wait.locale],
+          deps.fetchImpl,
+        )
         if (result.status === 'sent' || result.status === 'gone') {
           await reservations.telegramSent(wait.subject)
           telegram[result.status] += 1
@@ -103,7 +112,8 @@ export async function runSweep(deps: SweepDeps): Promise<SweepReport> {
           telegram.unsure += 1
         } else {
           // It surely did not go out: one attempt counts, on this chat only.
-          if ((await reservations.telegramRetry(wait.subject, TELEGRAM_MAX_ATTEMPTS)) === 'dropped') telegram.dropped += 1
+          if ((await reservations.telegramRetry(wait.subject, TELEGRAM_MAX_ATTEMPTS)) === 'dropped')
+            telegram.dropped += 1
           telegram.retried += 1
         }
         // Either way Telegram may be down: the run stops sending, and nobody else pays an attempt for it.

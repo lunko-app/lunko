@@ -30,7 +30,11 @@ describe('XMTP identity', () => {
   it('recovers the address of a signature the XMTP SDK made, and derives the inbox the SDK derived', () => {
     assert.equal(signerAddress(SDK.text, SDK.signature), SDK.address)
     assert.equal(inboxIdOf(SDK.address), SDK.inboxId)
-    assert.equal(inboxIdOf(SDK.address.toUpperCase().replace('0X', '0x')), SDK.inboxId, 'the address counts in lowercase')
+    assert.equal(
+      inboxIdOf(SDK.address.toUpperCase().replace('0X', '0x')),
+      SDK.inboxId,
+      'the address counts in lowercase',
+    )
   })
 
   it('builds the texts word for word as the app does: the binding text is the one the SDK signed', () => {
@@ -94,7 +98,16 @@ nonce: ${nonce}`,
 
   it('takes an inbox id as 64 lowercase hex characters only', () => {
     assert.equal(parseInboxId(SDK.inboxId), SDK.inboxId)
-    for (const value of [SDK.inboxId.toUpperCase(), `0x${SDK.inboxId}`, SDK.inboxId.slice(1), `${SDK.inboxId}0`, '', 7, null, [SDK.inboxId]]) {
+    for (const value of [
+      SDK.inboxId.toUpperCase(),
+      `0x${SDK.inboxId}`,
+      SDK.inboxId.slice(1),
+      `${SDK.inboxId}0`,
+      '',
+      7,
+      null,
+      [SDK.inboxId],
+    ]) {
       assert.throws(() => parseInboxId(value), refusal(400, 'invalid_inbox'), String(value))
     }
   })

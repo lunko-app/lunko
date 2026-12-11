@@ -3,7 +3,14 @@
 // Answers are shaped here, so the app reads one item format whatever the source; each keeps the
 // oldest "as of" time of the data it was built from, and its attribution lines.
 
-import { ATTRIBUTION, PATTERNS, isSolanaAddress, type Attribution, type CoinGeckoClient, type MarketResult } from './coingecko.ts'
+import {
+  ATTRIBUTION,
+  PATTERNS,
+  isSolanaAddress,
+  type Attribution,
+  type CoinGeckoClient,
+  type MarketResult,
+} from './coingecko.ts'
 import type { DflowClient, Equity } from './dflow.ts'
 import { HttpError } from './http.ts'
 
@@ -163,7 +170,11 @@ function chunks<T>(items: T[], size: number): T[][] {
 }
 
 /** Merges several answers into one: the oldest time, a hit only if all were hits, every attribution once. */
-function combine<T>(data: T, parts: Array<MarketResult<unknown> | { asOf: string; cache: 'hit' | 'miss'; stale?: true }>, attribution: Attribution): MarketResult<T> {
+function combine<T>(
+  data: T,
+  parts: Array<MarketResult<unknown> | { asOf: string; cache: 'hit' | 'miss'; stale?: true }>,
+  attribution: Attribution,
+): MarketResult<T> {
   const asOf = parts.map((part) => part.asOf).sort()[0] ?? new Date().toISOString()
   const stale = parts.some((part) => part.stale)
   return {
@@ -290,18 +301,32 @@ export class MarketScreen {
       { vs_currency: 'usd', category: 'stablecoins', order: 'market_cap_desc', per_page: '250', page: '1' },
       TTL.stablecoins,
       COINGECKO,
-      { name: 'ids', transform: (raw) => new Set((Array.isArray(raw) ? raw : []).map((row) => String((row as MarketsRow).id))) },
+      {
+        name: 'ids',
+        transform: (raw) => new Set((Array.isArray(raw) ? raw : []).map((row) => String((row as MarketsRow).id))),
+      },
     )
   }
 
   private markets(query: Record<string, string>): Promise<MarketResult<MarketsRow[]>> {
-    return this.cg.get('/coins/markets', { vs_currency: 'usd', per_page: '250', page: '1', ...query }, TTL.list, COINGECKO, {
-      name: 'rows',
-      transform: (raw) => (Array.isArray(raw) ? (raw as MarketsRow[]) : []),
-    })
+    return this.cg.get(
+      '/coins/markets',
+      { vs_currency: 'usd', per_page: '250', page: '1', ...query },
+      TTL.list,
+      COINGECKO,
+      {
+        name: 'rows',
+        transform: (raw) => (Array.isArray(raw) ? (raw as MarketsRow[]) : []),
+      },
+    )
   }
 
-  private async equitiesOrNone(): Promise<{ list: Equity[]; asOf: string; cache: 'hit' | 'miss'; stale?: true } | null> {
+  private async equitiesOrNone(): Promise<{
+    list: Equity[]
+    asOf: string
+    cache: 'hit' | 'miss'
+    stale?: true
+  } | null> {
     try {
       return await this.dflow.equities()
     } catch {
@@ -359,7 +384,9 @@ export class MarketScreen {
   async stockItems(): Promise<MarketResult<MarketItem[]>> {
     const [equities, mints] = await Promise.all([this.dflow.equities(), this.coinMints()])
     const allMints = [...new Set(equities.list.map((equity) => equity.mint))].sort()
-    const coinIds = [...new Set(allMints.map((mint) => mints.data.byMint.get(mint)).filter((id) => id !== undefined))].sort()
+    const coinIds = [
+      ...new Set(allMints.map((mint) => mints.data.byMint.get(mint)).filter((id) => id !== undefined)),
+    ].sort()
     const unlisted = allMints.filter((mint) => !mints.data.byMint.has(mint))
     const [coins, prices, names] = await Promise.all([
       coinIds.length ? this.markets({ ids: coinIds.join(',') }) : null,
@@ -401,21 +428,31 @@ export class MarketScreen {
     return combine(items, parts, ONCHAIN)
   }
 
-  private async tokenNames(mints: string[]): Promise<MarketResult<Map<string, { name: string; image: string | null }>> | null> {
+  private async tokenNames(
+    mints: string[],
+  ): Promise<MarketResult<Map<string, { name: string; image: string | null }>> | null> {
     try {
-      return await this.cg.get(`/onchain/networks/solana/tokens/multi/${mints.join(',')}`, {}, TTL.stockNames, ONCHAIN, {
-        name: 'names',
-        transform: (raw) => {
-          const names = new Map<string, { name: string; image: string | null }>()
-          for (const token of ((raw as { data?: unknown[] })?.data ?? []) as Array<{ attributes?: Record<string, unknown> }>) {
-            const address = token.attributes?.address
-            if (typeof address === 'string') {
-              names.set(address, { name: text(token.attributes?.name), image: image(token.attributes?.image_url) })
+      return await this.cg.get(
+        `/onchain/networks/solana/tokens/multi/${mints.join(',')}`,
+        {},
+        TTL.stockNames,
+        ONCHAIN,
+        {
+          name: 'names',
+          transform: (raw) => {
+            const names = new Map<string, { name: string; image: string | null }>()
+            for (const token of ((raw as { data?: unknown[] })?.data ?? []) as Array<{
+              attributes?: Record<string, unknown>
+            }>) {
+              const address = token.attributes?.address
+              if (typeof address === 'string') {
+                names.set(address, { name: text(token.attributes?.name), image: image(token.attributes?.image_url) })
+              }
             }
-          }
-          return names
+            return names
+          },
         },
-      })
+      )
     } catch {
       return null
     }
@@ -423,7 +460,12 @@ export class MarketScreen {
 
   async trending(): Promise<MarketResult<{ coins: MarketItem[]; solana: MarketItem[] }>> {
     const [trending, pools, mints, stables, equities] = await Promise.all([
-      this.cg.get<{ coins?: Array<{ item?: Record<string, unknown> }> }>('/search/trending', {}, TTL.trendingCoins, COINGECKO),
+      this.cg.get<{ coins?: Array<{ item?: Record<string, unknown> }> }>(
+        '/search/trending',
+        {},
+        TTL.trendingCoins,
+        COINGECKO,
+      ),
       this.cg.get<TrendingPools>(
         '/onchain/networks/solana/trending_pools',
         { duration: '24h', include: 'base_token' },
@@ -777,7 +819,9 @@ function coinPage(raw: unknown): CoinPage {
   const solana = platforms.solana
   const images = (coin.image ?? {}) as Record<string, unknown>
   const links = (coin.links ?? {}) as Record<string, unknown>
-  const homepage = Array.isArray(links.homepage) ? links.homepage.find((url) => typeof url === 'string' && url.startsWith('https://')) : null
+  const homepage = Array.isArray(links.homepage)
+    ? links.homepage.find((url) => typeof url === 'string' && url.startsWith('https://'))
+    : null
   const usd = (value: unknown) => num((value as Record<string, unknown> | undefined)?.usd)
   const date = (value: unknown) => {
     const iso = (value as Record<string, unknown> | undefined)?.usd

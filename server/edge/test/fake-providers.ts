@@ -476,7 +476,12 @@ function dflowTrade(state: ProviderState, url: URL): Response {
       case OPEN_SIGNATURE:
         return json(200, { status: 'open', inAmount: '0', outAmount: '0' })
       case BROKEN_SIGNATURE:
-        return json(200, { status: 'closed', inAmount: '1000000', outAmount: '4000', fills: [{ qtyIn: '1000000', qtyOut: '4000' }] })
+        return json(200, {
+          status: 'closed',
+          inAmount: '1000000',
+          outAmount: '4000',
+          fills: [{ qtyIn: '1000000', qtyOut: '4000' }],
+        })
       case EMPTY_CLOSED_SIGNATURE:
         return json(200, { status: 'closed', inAmount: '0', outAmount: '0' })
       case ZERO_ENTRIES_SIGNATURE:
@@ -484,7 +489,10 @@ function dflowTrade(state: ProviderState, url: URL): Response {
           status: 'closed',
           inAmount: '1000000',
           outAmount: '4000',
-          fills: [{ ...fill, inAmount: '1000000', outAmount: '4000' }, { ...fill, signature: '5'.repeat(88), inAmount: '0', outAmount: '0' }],
+          fills: [
+            { ...fill, inAmount: '1000000', outAmount: '4000' },
+            { ...fill, signature: '5'.repeat(88), inAmount: '0', outAmount: '0' },
+          ],
           reverts: [{ signature: '3'.repeat(88), mint: USDC, amount: '0' }],
         })
       case SHORT_FILL_SIGNATURE:
@@ -497,11 +505,21 @@ function dflowTrade(state: ProviderState, url: URL): Response {
           fills: [{ ...fill, inAmount: '1000000', outAmount: '4000' }],
         })
       case ONE_SIDED_SIGNATURE:
-        return json(200, { status: 'closed', inAmount: '1000000', outAmount: '0', fills: [{ ...fill, inAmount: '1000000', outAmount: '0' }] })
+        return json(200, {
+          status: 'closed',
+          inAmount: '1000000',
+          outAmount: '0',
+          fills: [{ ...fill, inAmount: '1000000', outAmount: '0' }],
+        })
       case UNKNOWN_STATUS_SIGNATURE:
         return json(200, { status: 'settling', inAmount: '1000000', outAmount: '4000' })
       case EXPIRED_MOVED_SIGNATURE:
-        return json(200, { status: 'expired', inAmount: '1000000', outAmount: '4000', fills: [{ ...fill, inAmount: '1000000', outAmount: '4000' }] })
+        return json(200, {
+          status: 'expired',
+          inAmount: '1000000',
+          outAmount: '4000',
+          fills: [{ ...fill, inAmount: '1000000', outAmount: '4000' }],
+        })
       case FOREIGN_REVERT_SIGNATURE:
         return json(200, {
           status: 'closed',
@@ -525,7 +543,12 @@ function dflowTrade(state: ProviderState, url: URL): Response {
           ],
         })
       case FAILED_FOREIGN_SIGNATURE:
-        return json(200, { status: 'failed', inAmount: '0', outAmount: '0', reverts: [{ signature: '3'.repeat(88), mint: TSLA, amount: '5' }] })
+        return json(200, {
+          status: 'failed',
+          inAmount: '0',
+          outAmount: '0',
+          reverts: [{ signature: '3'.repeat(88), mint: TSLA, amount: '5' }],
+        })
       default:
         return json(200, {
           status: 'closed',
@@ -651,7 +674,11 @@ export async function startEdge(
 export type Edge = Awaited<ReturnType<typeof startEdge>>
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export async function getJson(edge: Edge, path: string, init?: RequestInit): Promise<{ status: number; body: any; text: string }> {
+export async function getJson(
+  edge: Edge,
+  path: string,
+  init?: RequestInit,
+): Promise<{ status: number; body: any; text: string }> {
   const response = await fetch(`${edge.base}${path}`, init)
   const text = await response.text()
   return { status: response.status, body: text ? JSON.parse(text) : null, text }

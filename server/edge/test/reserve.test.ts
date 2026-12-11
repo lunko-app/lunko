@@ -44,12 +44,48 @@ const PINNED: Record<ReserveGroup, { count: number; sha256: string }> = {
  * (2026-12-08). Every other first name is free, the 17 words he let go that day included.
  */
 const OWNER_KEPT = [
-  'akash', 'armani', 'bristol', 'chanel', 'darwin', 'dell', 'dior', 'dublin', 'ford', 'gucci', 'hermes', 'india',
-  'izmail', 'jupiter', 'kenya', 'lima', 'memphis', 'prada', 'satoshi', 'tesla', 'valencia', 'versace', 'vienna',
+  'akash',
+  'armani',
+  'bristol',
+  'chanel',
+  'darwin',
+  'dell',
+  'dior',
+  'dublin',
+  'ford',
+  'gucci',
+  'hermes',
+  'india',
+  'izmail',
+  'jupiter',
+  'kenya',
+  'lima',
+  'memphis',
+  'prada',
+  'satoshi',
+  'tesla',
+  'valencia',
+  'versace',
+  'vienna',
 ]
 const OWNER_RELEASED = [
-  'bunny', 'candy', 'diamond', 'king', 'kitty', 'lucky', 'major', 'melody', 'mercy', 'ocean', 'prince', 'princess',
-  'rain', 'river', 'star', 'storm', 'sunny',
+  'bunny',
+  'candy',
+  'diamond',
+  'king',
+  'kitty',
+  'lucky',
+  'major',
+  'melody',
+  'mercy',
+  'ocean',
+  'prince',
+  'princess',
+  'rain',
+  'river',
+  'star',
+  'storm',
+  'sunny',
 ]
 
 async function firstNames(): Promise<string[]> {
@@ -89,7 +125,10 @@ describe('the reserve of top names', () => {
   it('never keeps back an ordinary first name, but the words the owner chose to keep', async () => {
     const names = await firstNames()
     assert.ok(names.length > 800, 'the fixture holds hundreds of names')
-    assert.ok(names.every((name) => /^[a-z]+$/.test(name)), 'one bare name per line')
+    assert.ok(
+      names.every((name) => /^[a-z]+$/.test(name)),
+      'one bare name per line',
+    )
     const kept = names.filter((name) => handleRule(name) === null && reserveGroup(name) !== null)
     assert.deepEqual(kept, OWNER_KEPT)
     for (const name of OWNER_RELEASED) {
@@ -124,40 +163,109 @@ describe('the reserve of top names', () => {
 
   it('keeps service words back inside a name where they stand as a whole, and only there', () => {
     for (const name of [
-      'lunko_fan', 'adm1n_x', 'officialbank', 'my_support', 'verified_olena', 'no_reply_desk', 'lunkoapp', 'support_team',
-      'admin2', '2admin', 'lunk0', 'l_u_n_k_o', 'the_lunko', 'realadmin', 'lunkoofficial', 'thelunkoapp', 'noreply1',
+      'lunko_fan',
+      'adm1n_x',
+      'officialbank',
+      'my_support',
+      'verified_olena',
+      'no_reply_desk',
+      'lunkoapp',
+      'support_team',
+      'admin2',
+      '2admin',
+      'lunk0',
+      'l_u_n_k_o',
+      'the_lunko',
+      'realadmin',
+      'lunkoofficial',
+      'thelunkoapp',
+      'noreply1',
     ]) {
       assert.equal(reserveGroup(name), 'service', name)
     }
     // A word that merely contains a service word is an ordinary name.
     for (const name of [
-      'badminton', 'badminton_kyiv', 'anna_dmin', 'olena_lunkova', 'unofficial', 'supporter', 'supportive', 'lunkov',
-      'cybersecurity', 'securityguard', 'olena_k', 'helpful_taras', 'teamwork_ivan', 'rooted_in',
+      'badminton',
+      'badminton_kyiv',
+      'anna_dmin',
+      'olena_lunkova',
+      'unofficial',
+      'supporter',
+      'supportive',
+      'lunkov',
+      'cybersecurity',
+      'securityguard',
+      'olena_k',
+      'helpful_taras',
+      'teamwork_ivan',
+      'rooted_in',
     ]) {
       assert.equal(reserveGroup(name), null, name)
     }
     for (const word of SERVICE_SUBSTRINGS) assert.ok(word.length >= 5, `${word} is long enough to mean the service`)
-    for (const affix of SERVICE_AFFIXES) assert.equal(handleRule(`lunko${affix}`), null, `lunko${affix} is a name to keep back`)
+    for (const affix of SERVICE_AFFIXES)
+      assert.equal(handleRule(`lunko${affix}`), null, `lunko${affix} is a name to keep back`)
     assert.ok(SERVICE_WORDS.includes('mia_demo'))
   })
 
   it('keeps lunko back anywhere in a name but in a surname, and the service words in the plural and with what impersonates', () => {
     for (const name of [
       // lunko anywhere, in look-alike spelling
-      'getlunko', 'mylunko', 'lunkoai', 'lunkoua', 'lunkoid', 'lunkomoney', 'lunkos', 'lunko2app', 'lunko_vip', 'l_u_n_k_0',
-      'lunk0_ua', 'iunko', 'lunkolunkov', 'xlunkox',
+      'getlunko',
+      'mylunko',
+      'lunkoai',
+      'lunkoua',
+      'lunkoid',
+      'lunkomoney',
+      'lunkos',
+      'lunko2app',
+      'lunko_vip',
+      'l_u_n_k_0',
+      'lunk0_ua',
+      'iunko',
+      'lunkolunkov',
+      'xlunkox',
       // plurals, affixes, country codes
-      'admins', 'moderators', 'officials', 'mysupport', 'getadmin', 'tryadmin', 'adminai', 'support_id', 'officialua',
-      'adminhq', 'support_us', 'ua_support', 'adminua', 'official_de', 'supportapp',
+      'admins',
+      'moderators',
+      'officials',
+      'mysupport',
+      'getadmin',
+      'tryadmin',
+      'adminai',
+      'support_id',
+      'officialua',
+      'adminhq',
+      'support_us',
+      'ua_support',
+      'adminua',
+      'official_de',
+      'supportapp',
     ]) {
       assert.equal(reserveGroup(name), 'service', name)
     }
     for (const name of [
       // surnames: lunko followed by v
-      'olena_lunkova', 'lunkov', 'lunkovych', 'lunkova_olena', 'taras_lunkov', 'lunkov_2',
+      'olena_lunkova',
+      'lunkov',
+      'lunkovych',
+      'lunkova_olena',
+      'taras_lunkov',
+      'lunkov_2',
       // words that merely contain a service word, plural or affix included
-      'supporter', 'supporters', 'supportive', 'insecurity', 'officially', 'officialdom', 'administer', 'administration',
-      'moderately', 'verifiedby', 'badminton', 'unofficial', 'cybersecurity',
+      'supporter',
+      'supporters',
+      'supportive',
+      'insecurity',
+      'officially',
+      'officialdom',
+      'administer',
+      'administration',
+      'moderately',
+      'verifiedby',
+      'badminton',
+      'unofficial',
+      'cybersecurity',
     ]) {
       assert.equal(reserveGroup(name), null, name)
     }
@@ -190,7 +298,12 @@ describe('Lunko Edge · reserved names over HTTP', () => {
     const app = createEdgeApp(config, { fetchImpl: chain.fetchImpl, log: () => undefined, names })
     const server = createServer((req, res) => void app.handle(req, res))
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
-    return { base: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, names, chain, close: () => server.close() }
+    return {
+      base: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+      names,
+      chain,
+      close: () => server.close(),
+    }
   }
   const post = (url: string, body: unknown) =>
     fetch(url, { body: JSON.stringify(body), headers: { 'content-type': 'application/json' }, method: 'POST' })
@@ -211,7 +324,11 @@ describe('Lunko Edge · reserved names over HTTP', () => {
         const sample = [names[0], names[Math.floor(names.length / 2)], names[names.length - 1]] as string[]
         for (const name of sample) {
           const answer = await (await fetch(`${edge.base}/names/${name}`)).json()
-          assert.deepEqual(answer, { handle: name, available: false, reason: 'reserved', group: reserveGroup(name) }, name)
+          assert.deepEqual(
+            answer,
+            { handle: name, available: false, reason: 'reserved', group: reserveGroup(name) },
+            name,
+          )
         }
       }
       const alike = await (await fetch(`${edge.base}/names/b1tc0in`)).json()

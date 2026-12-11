@@ -2,7 +2,11 @@ import { describe, expect, it, jest } from '@jest/globals'
 
 import { createEdgeAssistant } from '@/adapters/assistant/edge-assistant'
 import type { TokenCardData } from '@/features/market/data-access/token-card'
-import { buildPublicCardPayload, resolveCardExplanation, validateClientExplanation } from '@/features/market/data-access/ai-explain'
+import {
+  buildPublicCardPayload,
+  resolveCardExplanation,
+  validateClientExplanation,
+} from '@/features/market/data-access/ai-explain'
 import { riskSignals } from '@/features/market/util/risk-signals'
 
 jest.mock('@/core/config', () => ({ EDGE_URL: 'http://edge.test', MARKET_EDGE_URL: 'http://edge.test' }))
