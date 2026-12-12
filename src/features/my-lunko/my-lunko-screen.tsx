@@ -14,6 +14,7 @@ import {
   useLunkoPosition,
 } from '@/features/my-lunko/data-access/features-store'
 import {
+  enterRearrangeMode,
   moveCustomBarItem,
   resetLayout,
   setCustomLabels,
@@ -22,11 +23,13 @@ import {
   setLayoutPreset,
   setSectionPlace,
   toggleCustomBarItem,
+  useHiddenLayoutEntries,
   useLayoutChoice,
   useResolvedBar,
 } from '@/features/my-lunko/data-access/layout-store'
 import { MY_LUNKO_COPY } from '@/features/my-lunko/my-lunko-copy'
 import { MyLunkoLiveSample } from '@/features/my-lunko/ui/my-lunko-live-sample'
+import { HiddenItemsSheet } from '@/features/my-lunko/ui/rearrange-chrome'
 import {
   chatsInMenuWithCounter,
   currentMode,
@@ -132,9 +135,11 @@ export function MyLunkoScreen() {
   const [tool, setTool] = useState<LookTool>('theme')
   const [basePickerOpen, setBasePickerOpen] = useState(false)
   const [customOpen, setCustomOpen] = useState(false)
+  const [hiddenOpen, setHiddenOpen] = useState(false)
   const [allFeaturesOpen, setAllFeaturesOpen] = useState(false)
   const [askMoneyOff, setAskMoneyOff] = useState(false)
   const [askReset, setAskReset] = useState(false)
+  const hiddenEntries = useHiddenLayoutEntries()
 
   const activeMode = currentMode(features)
 
@@ -713,6 +718,50 @@ export function MyLunkoScreen() {
           />
         </Card>
 
+        <Card padded={false}>
+          <Row
+            chevron
+            leading={
+              <View style={[styles.featureIcon, { backgroundColor: palette.accentTint }]}>
+                <Icon color={palette.accentText} name="arrows-down-up" size={20} />
+              </View>
+            }
+            onPress={() => {
+              tapHaptic()
+              const target = chatsInMenuWithCounter(features) ? '/(wallet)' : '/chats'
+              router.back()
+              requestAnimationFrame(() => {
+                enterRearrangeMode()
+                router.navigate(target)
+              })
+            }}
+            subtitle={myCopy.rearrange.openHint}
+            subtitleLines={0}
+            title={myCopy.rearrange.openOnScreen}
+            titleLines={2}
+          />
+          <Row
+            chevron
+            leading={
+              <View style={[styles.featureIcon, { backgroundColor: palette.sunken }]}>
+                <Icon color={palette.text2} name="eye-slash" size={20} />
+              </View>
+            }
+            onPress={() => {
+              tapHaptic()
+              setHiddenOpen(true)
+            }}
+            subtitle={
+              hiddenEntries.length > 0
+                ? myCopy.rearrange.hiddenCount(hiddenEntries.length)
+                : myCopy.rearrange.hiddenEmpty
+            }
+            subtitleLines={0}
+            title={myCopy.rearrange.hiddenTitle}
+            titleLines={2}
+          />
+        </Card>
+
         {/* 3. FEATURES (Функції) */}
         <SectionTitle>{myCopy.featuresSection}</SectionTitle>
         <View style={[styles.grid2, largeText ? styles.stackCol : null]}>
@@ -897,6 +946,9 @@ export function MyLunkoScreen() {
       <Sheet onClose={() => setCustomOpen(false)} open={customOpen} title={myCopy.custom.title}>
         <CustomLayoutSheet onClose={() => setCustomOpen(false)} resolvedCount={resolvedBar.items.length} />
       </Sheet>
+
+      {/* Hidden Items Sheet (MY_LUNKO §20, §77; T-176) */}
+      <HiddenItemsSheet onClose={() => setHiddenOpen(false)} open={hiddenOpen} />
 
       {/* Money Off Confirmation Sheet (P-14 (3)) */}
       <Sheet onClose={() => setAskMoneyOff(false)} open={askMoneyOff} title={settingsCopy.moneyOffTitle}>

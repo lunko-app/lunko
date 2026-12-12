@@ -5,7 +5,6 @@
 package app.lunko.screenshield
 
 import android.view.WindowManager
-import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 
@@ -18,8 +17,10 @@ class ScreenShieldModule : Module() {
 
     Function("setFlagSecure") { enabled: Boolean ->
       secure = enabled
-      applyFlagSecure()
-    }.runOnQueue(Queues.MAIN)
+      appContext.currentActivity?.runOnUiThread {
+        applyFlagSecure()
+      }
+    }
 
     OnActivityEntersForeground {
       appContext.currentActivity?.runOnUiThread {

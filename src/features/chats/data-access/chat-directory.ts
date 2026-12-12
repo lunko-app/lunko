@@ -6,6 +6,7 @@ import { MIA_INBOX, MIA_INBOXES, XMTP_TEST_BOT } from '@/core/config'
 import { $account, saveAccount } from '@/features/account/data-access/account-store'
 import { checkInboxOf, EdgeBusyError } from '@/features/account/data-access/edge-account'
 import { forgetSentNames, learnNames, shareMyName } from '@/features/chats/data-access/chat-names'
+import { $pendingChatSend } from '@/features/chats/data-access/pending-chat-send'
 import { forgetInvitesOnDevice } from '@/features/chats/data-access/pending-invite'
 import { type Contact, nameToCheck, needsCheck, pauseAfter, withCheck, withClaim } from '@/features/chats/util/contacts'
 import { nameToShare, readName, withName } from '@/features/chats/util/display-name'
@@ -339,6 +340,7 @@ export async function forgetChatsOnDevice(): Promise<void> {
   looked.clear()
   namesRead.clear()
   scanned = null
+  $pendingChatSend.set(null)
   $contacts.set({})
   $chatList.set({ status: 'loading' })
   $blocked.set({ status: 'loading' })

@@ -1,12 +1,15 @@
 import { useStore } from '@nanostores/react'
 import { useRouter } from 'expo-router'
 import { useState } from 'react'
-import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native'
+import { Keyboard, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { $account } from '@/features/account/data-access/account-store'
 import { CHATS_COPY } from '@/features/chats/chats-copy'
+import { $pendingChatSend } from '@/features/chats/data-access/pending-chat-send'
 import { useKeyboardOverlap } from '@/features/chats/data-access/use-keyboard-overlap'
+import { ChatUiMoneyBar } from '@/features/chats/ui/chat-ui-money-bar'
+import { parseMoneyCommand } from '@/features/chats/util/money-command'
 import {
   type CommunitySpaceItem,
   sendSpaceEntry,
@@ -63,7 +66,10 @@ export function SpaceGroupChatView({ onBack, space: item }: { onBack: () => void
   const walletLink = useWalletLink()
 
   const [draft, setDraft] = useState('')
+  const [dismissedDraft, setDismissedDraft] = useState<string | null>(null)
   const [showOriginalIds, setShowOriginalIds] = useState<Record<string, boolean>>({})
+  const moneyCommand = parseMoneyCommand(draft)
+  const showMoneyBar = moneyCommand !== null && dismissedDraft !== draft
 
   const ownVerdict = evaluateSeekerGate(
     item.metadata.access,
@@ -160,31 +166,66 @@ export function SpaceGroupChatView({ onBack, space: item }: { onBack: () => void
             },
           ]}
         >
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => openTokenCard('SKR')}
-            style={[
-              styles.lunkoCheckBar,
-              {
-                backgroundColor: palette.accentTint,
-                borderColor: alpha(palette.accentFill, 0.25),
-              },
-            ]}
-          >
-            <View style={[styles.skrDot, { backgroundColor: palette.canvas }]}>
-              <Txt variant="caption" weight={700}>
-                S
+          {showMoneyBar && moneyCommand ? (
+            <ChatUiMoneyBar
+              command={moneyCommand}
+              currentChatCanSendHere={false}
+              onDismiss={() => setDismissedDraft(draft)}
+              onOpenSendToContact={(peerInboxId, preferredMint, amount) => {
+                Keyboard.dismiss()
+                setDraft('')
+                setDismissedDraft(null)
+                $pendingChatSend.set({ amount, peerInboxId, preferredMint })
+                router.push({ params: { inbox: peerInboxId }, pathname: '/chats/person' })
+              }}
+              onOpenSwap={(params) => {
+                Keyboard.dismiss()
+                setDraft('')
+                setDismissedDraft(null)
+                router.push({
+                  params: {
+                    ...(params.amount ? { amount: params.amount } : {}),
+                    kind: params.kind,
+                    mint: params.mint,
+                    side: params.side,
+                    symbol: params.symbol,
+                    ...(params.targetAmount ? { targetAmount: params.targetAmount } : {}),
+                  },
+                  pathname: '/(wallet)/swap',
+                })
+              }}
+              onPickRecipient={(handle) => {
+                setDismissedDraft(null)
+                setDraft((current) => `${current.trim()} @${handle}`)
+              }}
+            />
+          ) : (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => openTokenCard('SKR')}
+              style={[
+                styles.lunkoCheckBar,
+                {
+                  backgroundColor: palette.accentTint,
+                  borderColor: alpha(palette.accentFill, 0.25),
+                },
+              ]}
+            >
+              <View style={[styles.skrDot, { backgroundColor: palette.canvas }]}>
+                <Txt variant="caption" weight={700}>
+                  S
+                </Txt>
+              </View>
+              <Txt color={palette.accentText} numberOfLines={1} style={styles.flex} variant="subhead" weight={600}>
+                {copy.groupChat.checkTokenPrompt('SKR')}
               </Txt>
-            </View>
-            <Txt color={palette.accentText} numberOfLines={1} style={styles.flex} variant="subhead" weight={600}>
-              {copy.groupChat.checkTokenPrompt('SKR')}
-            </Txt>
-            <View style={[styles.openCardBadge, { backgroundColor: palette.mood.calm.tint }]}>
-              <Txt color={palette.mood.calm.text} variant="caption" weight={700}>
-                {copy.groupChat.openCard}
-              </Txt>
-            </View>
-          </Pressable>
+              <View style={[styles.openCardBadge, { backgroundColor: palette.mood.calm.tint }]}>
+                <Txt color={palette.mood.calm.text} variant="caption" weight={700}>
+                  {copy.groupChat.openCard}
+                </Txt>
+              </View>
+            </Pressable>
+          )}
 
           <View style={styles.composerRow}>
             <View style={[styles.inputBox, { backgroundColor: palette.sunken, borderColor: palette.border }]}>

@@ -14,9 +14,15 @@ import { ClusterUiPracticeSwitch } from '@/features/cluster/ui/cluster-ui-practi
 import { DevSecretTaps, DevSettingsLinks } from '@/features/dev/dev-gate'
 import { FEEDBACK_COPY } from '@/features/feedback/feedback-copy'
 import { applyMode, useFeatures } from '@/features/my-lunko/data-access/features-store'
-import { setChatDeckView, useResolvedBar } from '@/features/my-lunko/data-access/layout-store'
+import {
+  setChatDeckView,
+  useHiddenLayoutEntries,
+  useRearrangeMode,
+  useResolvedBar,
+} from '@/features/my-lunko/data-access/layout-store'
 import { MY_LUNKO_COPY } from '@/features/my-lunko/my-lunko-copy'
 import { MyLunkoCard } from '@/features/my-lunko/ui/my-lunko-card'
+import { HiddenItemsSheet, RearrangeTopBar } from '@/features/my-lunko/ui/rearrange-chrome'
 import type { SecondarySection } from '@/features/my-lunko/util/layout'
 import { SAFETY_COPY } from '@/features/safety/safety-copy'
 import { SETTINGS_COPY } from '@/features/settings/settings-copy'
@@ -50,6 +56,8 @@ export function SettingsFeatureEntry() {
   const account = useAccount()
   const features = useFeatures()
   const resolvedBar = useResolvedBar()
+  const rearrangeMode = useRearrangeMode()
+  const hiddenEntries = useHiddenLayoutEntries()
   const unreadChats = useUnreadChatsCount()
   const profile = account.status === 'ready' ? account.profile : null
   const currency = useCurrency()
@@ -57,10 +65,18 @@ export function SettingsFeatureEntry() {
   const largeText = useLargeText()
   const under = me ? nameUnderPicture(me, largeText) : false
   const [naming, setNaming] = useState(false)
+  const [hiddenOpen, setHiddenOpen] = useState(false)
   const appVersion = Constants.expoConfig?.version ?? ''
 
   return (
-    <Screen title={copy.title}>
+    <Screen header={rearrangeMode ? <RearrangeTopBar /> : undefined} title={rearrangeMode ? undefined : copy.title}>
+      {rearrangeMode ? (
+        <Card level={1}>
+          <Txt tone="secondary" variant="subhead">
+            {myCopy.rearrange.menuFixedNote}
+          </Txt>
+        </Card>
+      ) : null}
       {profile && me ? (
         <Card style={under ? styles.profileUnder : styles.profile}>
           {/* How friends see me: my name with the @name under it, or the @name once (C-135). A tap
@@ -112,6 +128,24 @@ export function SettingsFeatureEntry() {
         </Card>
       ) : null}
       <MyLunkoCard />
+      {hiddenEntries.length > 0 ? (
+        <Card padded={false} style={styles.links}>
+          <Row
+            chevron
+            leading={
+              <View style={[styles.rowIcon, { backgroundColor: palette.accentTint }]}>
+                <Icon color={palette.accentText} name="eye-slash" size={20} />
+              </View>
+            }
+            onPress={() => setHiddenOpen(true)}
+            subtitle={myCopy.rearrange.hiddenCount(hiddenEntries.length)}
+            subtitleLines={0}
+            title={myCopy.rearrange.hiddenTitle}
+            titleLines={2}
+          />
+        </Card>
+      ) : null}
+      <HiddenItemsSheet onClose={() => setHiddenOpen(false)} open={hiddenOpen} />
       {resolvedBar.chatsInMenu ? (
         <Card style={styles.walletChatsCard}>
           <Row

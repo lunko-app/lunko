@@ -3,17 +3,22 @@ import type { BottomTabBarProps } from 'expo-router/js-tabs'
 import { type ReactNode, useEffect, useMemo, useState } from 'react'
 import { Keyboard, PanResponder, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native'
 import Animated, { useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { useUnreadChatsCount } from '@/features/chats/data-access/unread-count'
 import { LENS_COPY } from '@/features/lens/lens-copy'
 import { useLunkoPosition } from '@/features/my-lunko/data-access/features-store'
 import {
+  enterRearrangeMode,
+  exitRearrangeMode,
   markFirstChatReplySeen,
   setChatDeckView,
   useChatDeckView,
+  useRearrangeMode,
   useResolvedBar,
 } from '@/features/my-lunko/data-access/layout-store'
 import { MY_LUNKO_COPY } from '@/features/my-lunko/my-lunko-copy'
+import { RearrangeBarDock } from '@/features/my-lunko/ui/rearrange-chrome'
 import { type BarItemId, CHAT_FILTERS, type ChatFilterId } from '@/features/my-lunko/util/layout'
 import { SETTINGS_COPY } from '@/features/settings/settings-copy'
 import { useCopy } from '@/i18n/language'
@@ -57,7 +62,7 @@ const FILTER_ICON: Record<ChatFilterId, IconName> = {
 }
 
 function useKeyboardShown(): boolean {
-  const [shown, setShown] = useState(false)
+  const [shown, setShown] = useState(() => Keyboard.isVisible?.() ?? false)
   useEffect(() => {
     const show = Keyboard.addListener('keyboardDidShow', () => setShown(true))
     const hide = Keyboard.addListener('keyboardDidHide', () => setShown(false))
@@ -113,6 +118,10 @@ export function HeaderMenuButton() {
       accessibilityLabel={settingsCopy.tabs.menu}
       accessibilityRole="button"
       hitSlop={4}
+      onLongPress={() => {
+        tapHaptic()
+        enterRearrangeMode()
+      }}
       onPress={() => router.navigate('/settings')}
       style={({ pressed }) => [
         styles.headerMenuBtn,
@@ -141,6 +150,7 @@ export function TabBar({ descriptors, emitter, insets, navigateToTab, state }: B
   const keyboardShown = useKeyboardShown()
   const segments = useSegments()
   const resolved = useResolvedBar()
+  const rearrangeMode = useRearrangeMode()
   const lunkoPosition = useLunkoPosition()
   const deckView = useChatDeckView()
   const unreadChats = useUnreadChatsCount()
@@ -153,14 +163,22 @@ export function TabBar({ descriptors, emitter, insets, navigateToTab, state }: B
   const hiddenByScreen = StyleSheet.flatten(focusedOptions.tabBarStyle)?.display === 'none'
   // A screen opened inside a tab (a chat, an asset, a swap, My LUNKO) takes the whole height & width (MY_LUNKO §49).
   const nested = segments.length > 1
-  const hidden = hiddenByScreen || keyboardShown || nested || resolved.barHidden
+  const keyboardOpen = keyboardShown && (Keyboard.isVisible?.() ?? true)
+  const hidden = hiddenByScreen || keyboardOpen || nested || resolved.barHidden
+
+  useEffect(() => {
+    if (nested && rearrangeMode) {
+      exitRearrangeMode()
+    }
+  }, [nested, rearrangeMode])
 
   useEffect(() => {
     const topConsumed = !hidden && resolved.placement === 'top'
-    const bottomOverlay =
+    const islandExtra =
       !hidden && resolved.placement === 'island' ? layout.islandHeight + Math.max(insets.bottom, space[3]) : 0
-    setChromeInsets({ bottomOverlay, topConsumed })
-  }, [hidden, insets.bottom, resolved.placement])
+    const rearrangeExtra = rearrangeMode && !nested ? 168 : 0
+    setChromeInsets({ bottomOverlay: islandExtra + rearrangeExtra, topConsumed })
+  }, [hidden, insets.bottom, nested, rearrangeMode, resolved.placement])
 
   useEffect(
     () => () => {
@@ -251,13 +269,21 @@ export function TabBar({ descriptors, emitter, insets, navigateToTab, state }: B
 
   function onLongPressBar() {
     tapHaptic()
-    router.push('/settings/my-lunko')
+    enterRearrangeMode()
   }
+
+  const rearrangeOutline = rearrangeMode
+    ? {
+        borderColor: palette.accent,
+        borderStyle: 'dashed' as const,
+        borderWidth: 1.5,
+      }
+    : null
 
   if (resolved.placement === 'island') {
     return (
       <View pointerEvents="box-none" style={[styles.islandHost, { bottom: Math.max(insets.bottom, space[3]) }]}>
-        <View role="tablist" style={[styles.islandPill, islandLook(palette)]}>
+        <View role="tablist" style={[styles.islandPill, islandLook(palette), rearrangeOutline]}>
           {resolved.items.map((item) => {
             const focused = isItemFocused(item)
             const color = focused ? palette.accentText : palette.text2
@@ -287,7 +313,8 @@ export function TabBar({ descriptors, emitter, insets, navigateToTab, state }: B
           styles.topWrap,
           {
             backgroundColor: palette.surface,
-            borderBottomColor: palette.border,
+            borderBottomColor: rearrangeMode ? palette.accent : palette.border,
+            borderBottomWidth: rearrangeMode ? 1.5 : StyleSheet.hairlineWidth,
             paddingTop: insets.top,
           },
         ]}
@@ -373,7 +400,8 @@ export function TabBar({ descriptors, emitter, insets, navigateToTab, state }: B
           styles.sideRail,
           {
             backgroundColor: palette.surface,
-            borderRightColor: palette.border,
+            borderRightColor: rearrangeMode ? palette.accent : palette.border,
+            borderRightWidth: rearrangeMode ? 1.5 : StyleSheet.hairlineWidth,
             paddingBottom: Math.max(insets.bottom, space[2]),
             paddingTop: insets.top + space[2],
           },
@@ -444,6 +472,7 @@ export function TabBar({ descriptors, emitter, insets, navigateToTab, state }: B
         styles.bar,
         barLook(palette),
         { borderTopColor: barLook(palette).borderColor, paddingBottom: insets.bottom },
+        rearrangeOutline,
       ]}
     >
       {resolved.items.map((item) => {
@@ -629,11 +658,12 @@ function SideRailButton({
  */
 export function TabSwipeFrame({ children, signedIn }: { children: ReactNode; signedIn: boolean }) {
   const resolved = useResolvedBar()
+  const rearrangeMode = useRearrangeMode()
   const segments = useSegments()
   const router = useRouter()
   const { width } = useWindowDimensions()
   const nested = segments.length > 1
-  const active = signedIn && !nested && resolved.swipeTabs && !resolved.barHidden
+  const active = signedIn && !nested && !rearrangeMode && resolved.swipeTabs && !resolved.barHidden
 
   const navigableItems = useMemo(
     () =>
@@ -689,6 +719,27 @@ export function TabSwipeFrame({ children, signedIn }: { children: ReactNode; sig
   return (
     <View style={styles.swipeHost} {...(active ? responder.panHandlers : {})}>
       {children}
+      {signedIn && !nested && rearrangeMode ? <RearrangeFloatingDock /> : null}
+    </View>
+  )
+}
+
+function RearrangeFloatingDock() {
+  const resolved = useResolvedBar()
+  const insets = useSafeAreaInsets()
+  const safeBottom = Math.max(insets.bottom, space[3])
+  const bottomOffset = resolved.barHidden
+    ? safeBottom + space[2]
+    : resolved.placement === 'bottom'
+      ? layout.tabBarHeight + insets.bottom + space[2]
+      : resolved.placement === 'island'
+        ? layout.islandHeight + safeBottom + space[2]
+        : safeBottom + space[2]
+  const leftOffset = !resolved.barHidden && resolved.placement === 'side' ? layout.sideRailWidth : 0
+
+  return (
+    <View pointerEvents="box-none" style={[styles.rearrangeDockHost, { bottom: bottomOffset, left: leftOffset }]}>
+      <RearrangeBarDock />
     </View>
   )
 }
@@ -756,6 +807,12 @@ const styles = StyleSheet.create({
   },
   item: { alignItems: 'center', flex: 1, gap: 2, justifyContent: 'center', minHeight: 56 },
   pill: { borderRadius: radius.pill, height: 32, position: 'absolute', width: 60 },
+  rearrangeDockHost: {
+    left: 0,
+    position: 'absolute',
+    right: 0,
+    zIndex: 40,
+  },
   sideBtn: {
     alignItems: 'center',
     borderRadius: radius.sm,

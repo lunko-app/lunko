@@ -61,6 +61,7 @@ import {
   isDollarStable,
   shareUnits,
   type SwapShare,
+  targetToPayInput,
   unitsToFiatInput,
   usdValue,
 } from '@/features/swap/util/swap-share'
@@ -141,12 +142,20 @@ export function SwapFeatureScreen() {
   const lang = useUiLanguage()
   const router = useRouter()
   const queryClient = useQueryClient()
-  const params = useLocalSearchParams<{ kind?: string; mint?: string; side?: string; symbol?: string }>()
+  const params = useLocalSearchParams<{
+    amount?: string
+    kind?: string
+    mint?: string
+    side?: string
+    symbol?: string
+    targetAmount?: string
+  }>()
   const side: SwapSide = params.side === 'buy' || params.side === 'sell' ? params.side : 'swap'
   const [start] = useState(() => startingMints(side, params.mint, params.kind))
   const [fromMint, setFromMint] = useState(start[0])
   const [toMint, setToMint] = useState(start[1])
-  const [amountText, setAmountText] = useState('')
+  const [amountText, setAmountText] = useState(() => (params.amount ? cleanAmountInput(params.amount, 9, lang) : ''))
+  const [userTypedAmount, setUserTypedAmount] = useState(() => Boolean(params.amount))
   const [fiatText, setFiatText] = useState('')
   const [inputInFiat, setInputInFiat] = useState(false)
   /** The share chip that filled the amount; typing by hand puts its light out. */
@@ -183,6 +192,20 @@ export function SwapFeatureScreen() {
   const toPrice = useSwapUsdPrice(toMint, toPriced).data ?? null
   const fromUsd = fromPriced ? fromPrice : null
   const toUsd = toPriced ? toPrice : null
+  // Derived initial `You pay` amount for chat buy commands (`buy 0.1 SOL`, `buy 0.05 NVDAx`, T-149) until the person edits manually.
+  const derivedTargetInput =
+    !userTypedAmount && params.targetAmount && from && to
+      ? targetToPayInput({
+          fromDecimals: from.decimals,
+          fromMint,
+          fromUsd: isDollarStable(fromMint) ? 1 : (fromPrice?.priceUsd ?? null),
+          lang,
+          targetAmount: params.targetAmount,
+          toDecimals: to.decimals,
+          toUsd: isDollarStable(toMint) ? 1 : (toPrice?.priceUsd ?? null),
+        })
+      : null
+  const effectiveAmountText = userTypedAmount ? amountText : (derivedTargetInput ?? amountText)
   const available = balance.data ?? null
   const spendable = available === null ? null : fromMint === SOL_MINT ? available - SOL_RESERVE : available
   const canToggleFiat = Boolean(from && fromPriced && fromUsd && rate)
@@ -193,7 +216,7 @@ export function SwapFeatureScreen() {
       ? shareUnits(spendable, share)
       : fiatMode
         ? fiatToTokenUnits(fiatText, from.decimals, fromUsd?.priceUsd ?? null, rate?.perUsd ?? null)
-        : toUnits(amountText, from.decimals)
+        : toUnits(effectiveAmountText, from.decimals)
   const settledUnits = useSettled(units, QUOTE_DELAY)
   const busy = stage !== 'idle' && stage !== 'done' && stage !== 'closed'
 
@@ -253,6 +276,7 @@ export function SwapFeatureScreen() {
           : null
 
   function choose(mint: string) {
+    setUserTypedAmount(true)
     if (picking === 'from') {
       if (mint === toMint) setToMint(fromMint)
       setFromMint(mint)
@@ -269,6 +293,7 @@ export function SwapFeatureScreen() {
   }
 
   function switchSides() {
+    setUserTypedAmount(true)
     setFromMint(toMint)
     setToMint(fromMint)
     setAmountText('')
@@ -279,6 +304,7 @@ export function SwapFeatureScreen() {
   }
 
   function typeAmount(text: string) {
+    setUserTypedAmount(true)
     if (fiatMode) {
       setFiatText(text)
     } else {
@@ -289,6 +315,7 @@ export function SwapFeatureScreen() {
 
   function toggleFiatMode() {
     if (!from || !canToggleFiat) return
+    setUserTypedAmount(true)
     if (fiatMode) {
       setAmountText(units !== null ? unitsToInput(units, from.decimals, lang) : '')
       setInputInFiat(false)
@@ -301,6 +328,7 @@ export function SwapFeatureScreen() {
   }
 
   function pickShare(next: SwapShare) {
+    setUserTypedAmount(true)
     const shareOf = shareUnits(spendable, next)
     if (!from || shareOf === null) return
     setAmountText(unitsToInput(shareOf, from.decimals, lang))
@@ -576,7 +604,7 @@ export function SwapFeatureScreen() {
               lang={lang}
               onChange={typeAmount}
               prefix={fiatMode ? FIAT_SYMBOL[currency] : null}
-              value={fiatMode ? fiatText : amountText}
+              value={fiatMode ? fiatText : effectiveAmountText}
             />
           </View>
           <SwapUiBalanceLine

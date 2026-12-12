@@ -9,30 +9,49 @@ import {
   type BarItemId,
   type BarPlacement,
   type ChatDeckView,
+  type ChatsBlockId,
   DEFAULT_LAYOUT_CHOICE,
+  DEFAULT_SCREEN_BLOCKS,
+  type HiddenLayoutEntry,
   isSecondarySection,
   type LayoutChoice,
   type LayoutPreset,
+  listHiddenEntries,
+  type LunkoBlockId,
+  type MoneyBlockId,
+  moveBarItemInChoice,
+  moveBarPlacementInChoice,
+  moveBlockInChoice,
+  normalizeScreenBlocks,
   parseLayoutChoice,
+  type RearrangeScreenId,
+  resetRearrangeInChoice,
   resolveBarState,
   type ResolvedBarState,
+  restoreHiddenEntryInChoice,
+  type ScreenBlocksState,
   type SecondarySection,
   type SectionPlace,
+  setBarItemHiddenInChoice,
+  setBlockHiddenInChoice,
 } from '@/features/my-lunko/util/layout'
 import { TOKENS } from '@/ui/tokens.generated'
 
-// Local-only layout & section placement persistence for "My LUNKO" (P-14 (4), P-21).
-// Never sent to Lunko Edge or peers.
+// Local-only layout, section placement & on-screen Rearrange persistence for "My LUNKO"
+// (P-14 (4), P-21, T-175, T-176). Never sent to Lunko Edge or peers.
 
 const storage = createMMKV({ id: 'lunko-layout' })
 const STORE_KEY = 'layout'
 const MAKE_YOURS_DISMISSED_KEY = 'make-yours-dismissed'
 const FIRST_REPLY_SEEN_KEY = 'first-reply-seen'
+const MAX_UNDO_STEPS = 25
 
 export const $layoutChoice = atom<LayoutChoice>(parseLayoutChoice(storage.getString?.(STORE_KEY)))
 export const $chatDeckView = atom<ChatDeckView>('all')
 export const $makeYoursDismissed = atom<boolean>(storage.getBoolean?.(MAKE_YOURS_DISMISSED_KEY) === true)
 export const $firstReplySeen = atom<boolean>(storage.getBoolean?.(FIRST_REPLY_SEEN_KEY) === true)
+export const $rearrangeMode = atom<boolean>(false)
+export const $rearrangeUndoStack = atom<readonly LayoutChoice[]>([])
 
 function save(next: LayoutChoice) {
   $layoutChoice.set(next)
@@ -41,6 +60,71 @@ function save(next: LayoutChoice) {
 
 export function getLayoutChoice(): LayoutChoice {
   return $layoutChoice.get()
+}
+
+export function enterRearrangeMode() {
+  $rearrangeUndoStack.set([])
+  $rearrangeMode.set(true)
+}
+
+export function exitRearrangeMode() {
+  $rearrangeMode.set(false)
+  $rearrangeUndoStack.set([])
+}
+
+function applyWithUndo(updater: (current: LayoutChoice) => LayoutChoice) {
+  const current = $layoutChoice.get()
+  const next = updater(current)
+  if (next === current || JSON.stringify(next) === JSON.stringify(current)) return
+  const stack = $rearrangeUndoStack.get()
+  $rearrangeUndoStack.set([...stack.slice(-(MAX_UNDO_STEPS - 1)), current])
+  save(next)
+}
+
+export function undoRearrangeChange() {
+  const stack = $rearrangeUndoStack.get()
+  if (stack.length === 0) return
+  const previous = stack[stack.length - 1]
+  $rearrangeUndoStack.set(stack.slice(0, -1))
+  if (previous) save(previous)
+}
+
+export function resetRearrangeLayout() {
+  applyWithUndo(resetRearrangeInChoice)
+}
+
+export function moveScreenBlock(
+  screen: RearrangeScreenId,
+  blockId: ChatsBlockId | MoneyBlockId | LunkoBlockId,
+  direction: -1 | 1,
+) {
+  applyWithUndo((current) => moveBlockInChoice(current, screen, blockId, direction))
+}
+
+export function hideScreenBlock(screen: RearrangeScreenId, blockId: ChatsBlockId | MoneyBlockId | LunkoBlockId) {
+  applyWithUndo((current) => setBlockHiddenInChoice(current, screen, blockId, true))
+}
+
+export function moveRearrangeBarItem(item: BarItemId, direction: -1 | 1) {
+  applyWithUndo((current) => moveBarItemInChoice(current, $features.get(), item, direction))
+}
+
+export function hideRearrangeBarItem(item: BarItemId) {
+  applyWithUndo((current) => setBarItemHiddenInChoice(current, item, true))
+}
+
+export function moveRearrangeBarPlacement(placement: BarPlacement) {
+  applyWithUndo((current) => moveBarPlacementInChoice(current, placement))
+}
+
+export function restoreHiddenEntry(entry: HiddenLayoutEntry) {
+  if ($rearrangeMode.get()) {
+    applyWithUndo((current) => restoreHiddenEntryInChoice(current, entry))
+    return
+  }
+  const current = $layoutChoice.get()
+  const next = restoreHiddenEntryInChoice(current, entry)
+  if (next !== current) save(next)
 }
 
 export function setLayoutPreset(preset: LayoutPreset) {
@@ -78,6 +162,7 @@ export function toggleCustomBarItem(item: BarItemId) {
   const present = current.barOrder.includes(item)
   let nextOrder: BarItemId[]
   const nextPlaces = { ...current.sectionPlaces }
+  const nextHiddenBar = (current.hiddenBarItems ?? []).filter((id) => id !== item)
 
   if (present) {
     if (current.barOrder.length <= TOKENS.layout.minBarItems) return
@@ -102,6 +187,7 @@ export function toggleCustomBarItem(item: BarItemId) {
   save({
     ...current,
     barOrder: nextOrder,
+    hiddenBarItems: nextHiddenBar,
     preset: 'custom',
     sectionPlaces: nextPlaces,
   })
@@ -127,7 +213,6 @@ export function setSectionPlace(section: SecondarySection, place: SectionPlace) 
   if (place === 'bar') {
     if (!nextOrder.includes(section)) {
       if (nextOrder.length >= TOKENS.layout.maxBarItems) {
-        // Replace the last non-core secondary item if full, otherwise ignore if all 5 slots are core/filled.
         const removableIdx = [...nextOrder]
           .reverse()
           .findIndex((id) => id !== 'chats' && id !== 'menu' && isSecondarySection(id))
@@ -157,9 +242,20 @@ export function setSectionPlace(section: SecondarySection, place: SectionPlace) 
 }
 
 export function resetLayout() {
+  $rearrangeMode.set(false)
+  $rearrangeUndoStack.set([])
   save({
     ...DEFAULT_LAYOUT_CHOICE,
     barOrder: [...DEFAULT_LAYOUT_CHOICE.barOrder],
+    blocks: {
+      chatsHidden: [],
+      chatsOrder: [...DEFAULT_SCREEN_BLOCKS.chatsOrder],
+      lunkoHidden: [],
+      lunkoOrder: [...DEFAULT_SCREEN_BLOCKS.lunkoOrder],
+      moneyHidden: [],
+      moneyOrder: [...DEFAULT_SCREEN_BLOCKS.moneyOrder],
+    },
+    hiddenBarItems: [],
     sectionPlaces: { ...DEFAULT_LAYOUT_CHOICE.sectionPlaces },
   })
   $chatDeckView.set('all')
@@ -192,6 +288,24 @@ export function useShowMakeLunkoYours(): boolean {
 
 export function useLayoutChoice(): LayoutChoice {
   return useStore($layoutChoice)
+}
+
+export function useScreenBlocks(): ScreenBlocksState {
+  const choice = useLayoutChoice()
+  return useMemo(() => normalizeScreenBlocks(choice.blocks), [choice.blocks])
+}
+
+export function useHiddenLayoutEntries(): readonly HiddenLayoutEntry[] {
+  const choice = useLayoutChoice()
+  return useMemo(() => listHiddenEntries(choice), [choice])
+}
+
+export function useRearrangeMode(): boolean {
+  return useStore($rearrangeMode)
+}
+
+export function useCanUndoRearrange(): boolean {
+  return useStore($rearrangeUndoStack).length > 0
 }
 
 export function useResolvedBar(): ResolvedBarState {

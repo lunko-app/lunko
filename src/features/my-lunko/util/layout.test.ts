@@ -3,10 +3,19 @@ import { describe, expect, it } from '@jest/globals'
 import { ALL_ON, MODES } from '@/features/my-lunko/util/features'
 import {
   BAR_PLACEMENTS,
+  canHideScreenBlock,
   DEFAULT_LAYOUT_CHOICE,
   type LayoutChoice,
+  listHiddenEntries,
+  moveBarItemInChoice,
+  moveBarPlacementInChoice,
+  moveBlockInChoice,
   parseLayoutChoice,
+  resetRearrangeInChoice,
   resolveBarState,
+  restoreHiddenEntryInChoice,
+  setBarItemHiddenInChoice,
+  setBlockHiddenInChoice,
 } from '@/features/my-lunko/util/layout'
 
 describe('My LUNKO Unified Bar, 4 Placements, Custom Layout & Wallet-only Mode (T-175, C-119)', () => {
@@ -115,5 +124,74 @@ describe('My LUNKO Unified Bar, 4 Placements, Custom Layout & Wallet-only Mode (
     expect(resolved.menuSections).toEqual(['channels', 'saved'])
     expect(resolved.defaultSections.has('market')).toBe(false)
     expect(resolved.defaultSections.has('moments')).toBe(true)
+  })
+
+  it('rearranges and hides screen blocks & bar items while protecting core blocks ("My funds", "Saved", "Lens", "Chats") (T-176)', () => {
+    let choice: LayoutChoice = { ...DEFAULT_LAYOUT_CHOICE }
+
+    // Core non-hideable blocks cannot be hidden even if requested or loaded from corrupted JSON
+    expect(canHideScreenBlock('money', 'funds')).toBe(false)
+    expect(canHideScreenBlock('chats', 'saved')).toBe(false)
+    expect(canHideScreenBlock('lunko', 'lens')).toBe(false)
+    expect(setBlockHiddenInChoice(choice, 'money', 'funds', true)).toBe(choice)
+    expect(setBlockHiddenInChoice(choice, 'chats', 'saved', true)).toBe(choice)
+    expect(setBlockHiddenInChoice(choice, 'lunko', 'lens', true)).toBe(choice)
+    expect(setBarItemHiddenInChoice(choice, 'chats', true)).toBe(choice)
+
+    // Reorder Money blocks: move 'funds' down below 'quick'
+    choice = moveBlockInChoice(choice, 'money', 'funds', 1)
+    expect(choice.blocks?.moneyOrder).toEqual(['quick', 'funds', 'market', 'activity'])
+
+    // Hide 'market' on Money, 'moments' on Chats, 'hints' on Lunko, and 'menu' on the Bar
+    choice = setBlockHiddenInChoice(choice, 'money', 'market', true)
+    choice = setBlockHiddenInChoice(choice, 'chats', 'moments', true)
+    choice = setBlockHiddenInChoice(choice, 'lunko', 'hints', true)
+    choice = setBarItemHiddenInChoice(choice, 'menu', true)
+
+    // Hiding Menu from the bar moves Menu to the 3-line header button automatically (MY_LUNKO §59)
+    const barAfterHide = resolveBarState(ALL_ON, choice)
+    expect(barAfterHide.items).toEqual(['chats', 'money', 'lunko'])
+    expect(barAfterHide.menuInHeader).toBe(true)
+
+    // Reorder bar items (`lunko` earlier before `money`) and move bar to Island
+    choice = moveBarItemInChoice(choice, ALL_ON, 'lunko', -1)
+    choice = moveBarPlacementInChoice(choice, 'island')
+    const islandBar = resolveBarState(ALL_ON, choice)
+    expect(islandBar.placement).toBe('island')
+    expect(islandBar.items).toEqual(['chats', 'lunko', 'money'])
+
+    // Persistence round-trip keeps rearranged order and strips any injected invalid hides
+    const roundTripped = parseLayoutChoice(
+      JSON.stringify({
+        ...choice,
+        blocks: {
+          ...choice.blocks,
+          chatsHidden: ['moments', 'saved'],
+          moneyHidden: ['market', 'funds'],
+        },
+        hiddenBarItems: ['chats', 'menu'],
+      }),
+    )
+    expect(roundTripped.blocks?.moneyHidden).toEqual(['market'])
+    expect(roundTripped.blocks?.chatsHidden).toEqual(['moments'])
+    expect(roundTripped.hiddenBarItems).toEqual(['menu'])
+
+    // All 4 hidden items appear in "Hidden" and restore in 1 tap
+    const hidden = listHiddenEntries(roundTripped)
+    expect(hidden).toEqual([
+      { item: 'menu', kind: 'bar' },
+      { blockId: 'moments', kind: 'block', screen: 'chats' },
+      { blockId: 'market', kind: 'block', screen: 'money' },
+      { blockId: 'hints', kind: 'block', screen: 'lunko' },
+    ])
+
+    const restoredOne = restoreHiddenEntryInChoice(roundTripped, hidden[2]!)
+    expect(restoredOne.blocks?.moneyHidden).toEqual([])
+
+    // Reset returns the ready layout and clears every hidden block and bar item
+    const reset = resetRearrangeInChoice(restoredOne)
+    expect(reset.preset).toBe('island')
+    expect(listHiddenEntries(reset)).toHaveLength(0)
+    expect(reset.blocks?.moneyOrder).toEqual(['funds', 'quick', 'market', 'activity'])
   })
 })

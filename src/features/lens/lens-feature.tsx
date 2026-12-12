@@ -14,7 +14,16 @@ import { LensUiScanner } from '@/features/lens/ui/lens-ui-scanner'
 import { type LensInput, readLensInput } from '@/features/lens/util/lens-input'
 import { appRunningMs } from '@/features/lens/util/startup-timing'
 import { useLunkoPosition } from '@/features/my-lunko/data-access/features-store'
-import { useResolvedBar } from '@/features/my-lunko/data-access/layout-store'
+import {
+  hideScreenBlock,
+  moveScreenBlock,
+  useRearrangeMode,
+  useResolvedBar,
+  useScreenBlocks,
+} from '@/features/my-lunko/data-access/layout-store'
+import { MY_LUNKO_COPY } from '@/features/my-lunko/my-lunko-copy'
+import { blockTitleFor, RearrangeBlockFrame, RearrangeTopBar } from '@/features/my-lunko/ui/rearrange-chrome'
+import { canHideScreenBlock, type LunkoBlockId } from '@/features/my-lunko/util/layout'
 import { useCopy } from '@/i18n/language'
 import { Button, IconButton } from '@/ui/button'
 import { Icon, type IconName } from '@/ui/icon'
@@ -50,9 +59,12 @@ const LUNKO_STILL = require('../../../assets/images/lunko/lunko_still_market_cal
 
 export function LensFeature() {
   const copy = useCopy(LENS_COPY)
+  const myCopy = useCopy(MY_LUNKO_COPY)
   const lunkoPosition = useLunkoPosition()
   const resolvedBar = useResolvedBar()
-  const showHeaderMenu = resolvedBar.barHidden && resolvedBar.menuInHeader
+  const rearrangeMode = useRearrangeMode()
+  const screenBlocks = useScreenBlocks()
+  const showHeaderMenu = resolvedBar.menuInHeader && (resolvedBar.barHidden || resolvedBar.placement !== 'top')
   const [draft, setDraft] = useState('')
   const [reading, setReading] = useState<Reading | null>(null)
   const [scanning, setScanning] = useState(false)
@@ -89,50 +101,86 @@ export function LensFeature() {
     return () => cancelAnimationFrame(frame)
   }, [reading])
 
-  return (
-    <Screen accessory={showHeaderMenu ? <HeaderMenuButton /> : undefined} title={copy.title}>
-      <View style={styles.top}>
-        <LensField
-          copy={copy}
-          onChange={(value) => {
-            // A paste arrives in one change and opens at once; typed text waits for the keyboard's Go.
-            const pasted = value.length - draft.length > 1
-            setDraft(value)
-            if (pasted && readLensInput(value).kind !== 'nothing') open(value, 'paste')
-          }}
-          onClear={() => setDraft('')}
-          onSubmit={() => open(draft, 'paste')}
-          value={draft}
-        />
-        {scanning ? null : (
-          <Button icon="scan" kind="secondary" onPress={() => setScanning(true)}>
-            {copy.scanQr}
-          </Button>
-        )}
-      </View>
+  const visibleBlocks = screenBlocks.lunkoOrder.filter((blockId) => {
+    if (screenBlocks.lunkoHidden.includes(blockId)) return false
+    if (blockId === 'lens') return true
+    return rearrangeMode || (!scanning && !reading)
+  })
 
-      {scanning ? (
-        <LensUiScanner onClose={() => setScanning(false)} onScanned={(data) => open(data, 'qr')} />
-      ) : reading ? (
-        <LensResult copy={copy} key={reading.id} lunkoOff={lunkoPosition === 'off'} reading={reading} />
-      ) : lunkoPosition === 'off' ? (
-        <Txt align="center" style={styles.hint} tone="secondary" variant="subhead">
+  function renderLunkoBlockContent(blockId: LunkoBlockId) {
+    if (blockId === 'lens') {
+      return (
+        <View style={styles.top}>
+          <LensField
+            copy={copy}
+            onChange={(value) => {
+              // A paste arrives in one change and opens at once; typed text waits for the keyboard's Go.
+              const pasted = value.length - draft.length > 1
+              setDraft(value)
+              if (pasted && readLensInput(value).kind !== 'nothing') open(value, 'paste')
+            }}
+            onClear={() => setDraft('')}
+            onSubmit={() => open(draft, 'paste')}
+            value={draft}
+          />
+          {scanning ? null : (
+            <Button icon="scan" kind="secondary" onPress={() => setScanning(true)}>
+              {copy.scanQr}
+            </Button>
+          )}
+          {!rearrangeMode && scanning ? (
+            <LensUiScanner onClose={() => setScanning(false)} onScanned={(data) => open(data, 'qr')} />
+          ) : !rearrangeMode && reading ? (
+            <LensResult copy={copy} key={reading.id} lunkoOff={lunkoPosition === 'off'} reading={reading} />
+          ) : null}
+        </View>
+      )
+    }
+
+    return lunkoPosition === 'off' ? (
+      <Txt align="center" style={styles.hint} tone="secondary" variant="subhead">
+        {copy.hint}
+      </Txt>
+    ) : (
+      <Card level={1} style={styles.helperCard}>
+        <Image
+          accessibilityIgnoresInvertColors
+          accessible={false}
+          resizeMode="contain"
+          source={LUNKO_STILL}
+          style={styles.helperMascot}
+        />
+        <Txt style={styles.flex} tone="secondary" variant="subhead">
           {copy.hint}
         </Txt>
-      ) : (
-        <Card level={1} style={styles.helperCard}>
-          <Image
-            accessibilityIgnoresInvertColors
-            accessible={false}
-            resizeMode="contain"
-            source={LUNKO_STILL}
-            style={styles.helperMascot}
-          />
-          <Txt style={styles.flex} tone="secondary" variant="subhead">
-            {copy.hint}
-          </Txt>
-        </Card>
-      )}
+      </Card>
+    )
+  }
+
+  return (
+    <Screen
+      accessory={!rearrangeMode && showHeaderMenu ? <HeaderMenuButton /> : undefined}
+      header={rearrangeMode ? <RearrangeTopBar /> : undefined}
+      title={rearrangeMode ? undefined : copy.title}
+    >
+      {visibleBlocks.map((blockId, index) => {
+        const content = renderLunkoBlockContent(blockId)
+        if (!rearrangeMode) return <View key={blockId}>{content}</View>
+        return (
+          <RearrangeBlockFrame
+            canHide={canHideScreenBlock('lunko', blockId)}
+            canMoveDown={index < visibleBlocks.length - 1}
+            canMoveUp={index > 0}
+            key={blockId}
+            label={blockTitleFor('lunko', blockId, { lensCopy: copy, myCopy })}
+            onHide={() => hideScreenBlock('lunko', blockId)}
+            onMoveDown={() => moveScreenBlock('lunko', blockId, 1)}
+            onMoveUp={() => moveScreenBlock('lunko', blockId, -1)}
+          >
+            {content}
+          </RearrangeBlockFrame>
+        )
+      })}
     </Screen>
   )
 }

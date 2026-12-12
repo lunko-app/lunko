@@ -1,4 +1,4 @@
-import { toUnits } from '@/features/swap/util/swap-amount'
+import { cleanAmountInput, formatUnits, toUnits } from '@/features/swap/util/swap-amount'
 import { USDC_MINT, USDT_MINT } from '@/features/swap/util/swap-sides'
 import { type FiatCurrency, fiatDigits, fiatMinimum } from '@/i18n/currency'
 import { decimalMark } from '@/i18n/format'
@@ -89,4 +89,37 @@ export function unitsToFiatInput(
   const local = usd * perUsd
   if (!Number.isFinite(local) || local <= 0) return ''
   return fiatDigits(local, currency).replace('.', decimalMark(lang))
+}
+
+/**
+ * Estimates the `You pay` input string needed to buy `targetAmount` of `toMint` (`T-149`, e.g. `buy 0.1 SOL`
+ * or `buy 0.05 NVDAx`), formatted cleanly for the active UI language so the live quote simulates and shows
+ * the exact received amount and every fee before signing.
+ */
+export function targetToPayInput(params: {
+  readonly targetAmount: string
+  readonly toDecimals: number
+  readonly toUsd: number | null
+  readonly fromDecimals: number
+  readonly fromUsd: number | null
+  readonly fromMint: string
+  readonly lang: UiLanguage
+}): string | null {
+  const targetUnits = toUnits(params.targetAmount, params.toDecimals)
+  const usd = usdValue(targetUnits, params.toDecimals, params.toUsd)
+  if (usd === null || usd <= 0) return null
+
+  if (isDollarStable(params.fromMint)) {
+    const rounded =
+      usd >= 0.05 ? (Math.round(usd * 100) / 100).toFixed(2) : usd.toFixed(Math.min(params.fromDecimals, 4))
+    const trimmed = rounded.replace(/\.?0+$/, '')
+    const cleaned = cleanAmountInput(trimmed || '0.01', params.fromDecimals, params.lang)
+    return toUnits(cleaned, params.fromDecimals) ? cleaned : null
+  }
+
+  const fromUnits = fiatToTokenUnits(usd.toFixed(6), params.fromDecimals, params.fromUsd, 1)
+  if (fromUnits === null || fromUnits <= 0n) return null
+  const words = formatUnits(fromUnits, params.fromDecimals, 'en', 4).replace(/,/g, '')
+  const cleaned = cleanAmountInput(words, params.fromDecimals, params.lang)
+  return toUnits(cleaned, params.fromDecimals) ? cleaned : null
 }

@@ -85,6 +85,29 @@ export interface MyLunkoCopy {
   resetConfirmBody: string
   resetConfirmAction: string
   cancel: string
+  /** On-screen Rearrange mode & Hidden items restore (T-176, MY_LUNKO §§66–80). */
+  rearrange: {
+    title: string
+    openOnScreen: string
+    openHint: string
+    undo: string
+    changed: string
+    hide: string
+    restore: string
+    moveUp: string
+    moveDown: string
+    hiddenTitle: string
+    hiddenEmpty: string
+    hiddenCount: (count: number) => string
+    menuFixedNote: string
+    momentsYou: string
+    blocks: {
+      filters: string
+      quick: string
+      activity: string
+      hints: string
+    }
+  }
 }
 
 const EN: MyLunkoCopy = {
@@ -220,6 +243,28 @@ const EN: MyLunkoCopy = {
     veil: 'Veil',
     waves: 'Waves',
   },
+  rearrange: {
+    blocks: {
+      activity: 'Recent transfers',
+      filters: 'Chat filters',
+      hints: 'Lunko hints',
+      quick: 'Quick actions',
+    },
+    changed: 'Layout updated',
+    hiddenCount: (count) => `${count} hidden`,
+    hiddenEmpty: 'Nothing is hidden right now',
+    hiddenTitle: 'Hidden',
+    hide: 'Hide',
+    menuFixedNote: 'Menu keeps a fixed order — adjust the bar below or switch tabs.',
+    momentsYou: 'You',
+    moveDown: 'Move down',
+    moveUp: 'Move up',
+    openHint: 'Or long-press the bar on any screen',
+    openOnScreen: 'Rearrange on screen',
+    restore: 'Restore',
+    title: 'Rearrange',
+    undo: 'Undo',
+  },
 }
 
 const UK: MyLunkoCopy = {
@@ -354,6 +399,28 @@ const UK: MyLunkoCopy = {
     photo: 'Своє фото',
     veil: 'Вуаль',
     waves: 'Хвилі',
+  },
+  rearrange: {
+    blocks: {
+      activity: 'Останні перекази',
+      filters: 'Фільтри чатів',
+      hints: 'Підказки Lunko',
+      quick: 'Швидкі дії',
+    },
+    changed: 'Розкладку змінено',
+    hiddenCount: (count) => `Сховано: ${count}`,
+    hiddenEmpty: 'Зараз нічого не сховано',
+    hiddenTitle: 'Сховане',
+    hide: 'Сховати',
+    menuFixedNote: 'Порядок у «Меню» сталий — налаштуй панель унизу або відкрий іншу вкладку.',
+    momentsYou: 'Ти',
+    moveDown: 'Нижче',
+    moveUp: 'Вище',
+    openHint: 'Або затисни панель на будь-якому екрані',
+    openOnScreen: 'Переставити на екрані',
+    restore: 'Повернути',
+    title: 'Переставити',
+    undo: 'Скасувати',
   },
 }
 

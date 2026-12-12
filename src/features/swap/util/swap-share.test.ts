@@ -5,6 +5,7 @@ import {
   fiatToTokenUnits,
   isDollarStable,
   shareUnits,
+  targetToPayInput,
   unitsToFiatInput,
   usdValue,
 } from './swap-share'
@@ -65,5 +66,43 @@ describe('swap shares', () => {
     expect(fiatInputDecimals('usd')).toBe(2)
     expect(fiatInputDecimals('uah')).toBe(2)
     expect(fiatInputDecimals('jpy')).toBe(0)
+  })
+
+  it('estimates the pay-side input amount for buy commands like "buy 0.1 SOL" or "buy 100 SKR"', () => {
+    // Buy 0.1 SOL at $185.40 / SOL paying USDC ($1) -> 18.54 USDC (18,54 in uk).
+    expect(
+      targetToPayInput({
+        fromDecimals: 6,
+        fromMint: USDC_MINT,
+        fromUsd: 1,
+        lang: 'en',
+        targetAmount: '0.1',
+        toDecimals: 9,
+        toUsd: 185.4,
+      }),
+    ).toBe('18.54')
+    expect(
+      targetToPayInput({
+        fromDecimals: 6,
+        fromMint: USDC_MINT,
+        fromUsd: 1,
+        lang: 'uk',
+        targetAmount: '0,1',
+        toDecimals: 9,
+        toUsd: 185.4,
+      }),
+    ).toBe('18,54')
+    // Buy 100 SKR at $0.03 / SKR paying SOL ($150 / SOL) -> $3 = 0.02 SOL.
+    expect(
+      targetToPayInput({
+        fromDecimals: 9,
+        fromMint: SOL_MINT,
+        fromUsd: 150,
+        lang: 'en',
+        targetAmount: '100',
+        toDecimals: 6,
+        toUsd: 0.03,
+      }),
+    ).toBe('0.02')
   })
 })

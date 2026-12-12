@@ -47,6 +47,7 @@ function currenciesOn(cluster: PayCluster): PayCurrency[] {
 }
 
 export function PayUiSendSheet({
+  initialAmount,
   onAsk,
   onClose,
   onSent,
@@ -57,6 +58,8 @@ export function PayUiSendSheet({
   preferredMint,
   sharedAddress,
 }: {
+  /** Optional positive amount from a chat money command (`надішли 5 USDC`, T-149) to open on the review card. */
+  initialAmount?: string | null
   /** Sends the ask for a wallet address into the chat. */
   onAsk: () => Promise<void>
   onClose: () => void
@@ -80,14 +83,39 @@ export function PayUiSendSheet({
   const payCluster: PayCluster = cluster.id === 'solana:mainnet' ? 'mainnet-beta' : 'devnet'
   const currencies = currenciesOn(payCluster)
   const name = `@${peerHandle}`
-  const [currency, setCurrency] = useState<PayCurrency>(() => startingCurrency(payCluster, currencies, preferredMint))
-  const [amountText, setAmountText] = useState('')
+  const startCurrency = startingCurrency(payCluster, currencies, preferredMint)
+  const [currency, setCurrency] = useState<PayCurrency>(startCurrency)
+  const [amountText, setAmountText] = useState(() =>
+    initialAmount ? cleanAmountInput(initialAmount, DECIMALS[startCurrency], lang) : '',
+  )
   const [tried, setTried] = useState(false)
   const [asking, setAsking] = useState(false)
   const [asked, setAsked] = useState(false)
   const [askFailed, setAskFailed] = useState(false)
-  // A transfer that went to the wallet before a restart comes back as it was (A-06 rule 5).
-  const [request, setRequest] = useState<PayRequest | null>(() => sendDrafts.waiting(peerInboxId) ?? null)
+  // A transfer that went to the wallet before a restart comes back as it was (A-06 rule 5);
+  // a chat money command with a shared address opens directly on the review card (T-149, P-15 (7)).
+  const [request, setRequest] = useState<PayRequest | null>(() => {
+    const waiting = sendDrafts.waiting(peerInboxId)
+    if (waiting) return waiting
+    if (!open || !initialAmount || !sharedAddress) return null
+    const cleaned = cleanAmountInput(initialAmount, DECIMALS[startCurrency], lang)
+    const startUnits = toUnits(cleaned, DECIMALS[startCurrency])
+    const startMint = mintOf(payCluster, startCurrency)
+    if (startUnits === null || startUnits <= 0n || startMint === undefined) return null
+    const made: PayRequest = {
+      amount: fromBaseUnits(startUnits, DECIMALS[startCurrency]),
+      cluster: payCluster,
+      currency: startCurrency,
+      handle: peerHandle,
+      mint: startMint as Address | null,
+      proof: '',
+      recipient: sharedAddress as Address,
+      reference: newReference(),
+      requestId: newRequestId(),
+    }
+    sendDrafts.set(peerInboxId, made)
+    return made
+  })
 
   const units = toUnits(amountText, DECIMALS[currency])
   const amount = units !== null && units > 0n ? fromBaseUnits(units, DECIMALS[currency]) : null

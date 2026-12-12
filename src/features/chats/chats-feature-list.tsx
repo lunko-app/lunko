@@ -23,13 +23,18 @@ import { findInvite, invitePath, readHello } from '@/features/chats/util/invite'
 import { messageLabel } from '@/features/chats/util/message-label'
 import {
   dismissMakeLunkoYours,
+  hideScreenBlock,
+  moveScreenBlock,
   setChatDeckView,
   useChatDeckView,
+  useRearrangeMode,
   useResolvedBar,
+  useScreenBlocks,
   useShowMakeLunkoYours,
 } from '@/features/my-lunko/data-access/layout-store'
 import { MY_LUNKO_COPY } from '@/features/my-lunko/my-lunko-copy'
-import { CHAT_FILTERS, type ChatDeckView } from '@/features/my-lunko/util/layout'
+import { blockTitleFor, RearrangeBlockFrame, RearrangeTopBar } from '@/features/my-lunko/ui/rearrange-chrome'
+import { canHideScreenBlock, CHAT_FILTERS, type ChatDeckView, type ChatsBlockId } from '@/features/my-lunko/util/layout'
 import { useSavedVault } from '@/features/saved/data-access/saved-store'
 import { SAVED_COPY } from '@/features/saved/saved-copy'
 import { SavedWorkspace } from '@/features/saved/ui/saved-workspace'
@@ -69,6 +74,8 @@ export function ChatsFeatureList() {
   const lang = useUiLanguage()
   const palette = usePalette()
   const resolvedBar = useResolvedBar()
+  const rearrangeMode = useRearrangeMode()
+  const screenBlocks = useScreenBlocks()
   const deckView = useChatDeckView()
   const showMakeYours = useShowMakeLunkoYours()
   const savedVault = useSavedVault()
@@ -87,7 +94,7 @@ export function ChatsFeatureList() {
   const empty = list.status === 'ready' && chats.length === 0
   // While «Were you invited?» asks, it is the screen's one main action: the empty card waits.
   const [asking, setAsking] = useState(false)
-  const showHeaderMenu = resolvedBar.barHidden && resolvedBar.menuInHeader
+  const showHeaderMenu = resolvedBar.menuInHeader && (resolvedBar.barHidden || resolvedBar.placement !== 'top')
 
   const visibleSpaces =
     deckView === 'all'
@@ -121,60 +128,160 @@ export function ChatsFeatureList() {
   const showingPersonal = deckView === 'all' || deckView === 'personal'
   const showingSpaceFilter = deckView === 'groups' || deckView === 'channels' || deckView === 'rooms'
 
+  const confirmedMomentContacts = chats
+    .map((chat) => contacts[chat.peerInboxId])
+    .filter((c): c is Contact & { handle: string } => Boolean(c?.handle))
+    .slice(0, 6)
+
+  function isTopBlockVisible(blockId: ChatsBlockId): boolean {
+    if (screenBlocks.chatsHidden.includes(blockId)) return false
+    if (blockId === 'moments') {
+      return resolvedBar.defaultSections.has('moments') && (showingPersonal || rearrangeMode)
+    }
+    if (blockId === 'filters') {
+      return !resolvedBar.filtersInSideRail && (chipItems.length > 1 || rearrangeMode)
+    }
+    return resolvedBar.defaultSections.has('saved') && (deckView === 'all' || rearrangeMode)
+  }
+
+  const visibleTopBlocks = screenBlocks.chatsOrder.filter(isTopBlockVisible)
+
+  function renderTopBlockContent(blockId: ChatsBlockId) {
+    if (blockId === 'moments') {
+      return (
+        <MomentsStrip
+          contacts={confirmedMomentContacts}
+          onOpenMoments={() => setChatDeckView('moments')}
+          youLabel={myCopy.rearrange.momentsYou}
+        />
+      )
+    }
+    if (blockId === 'filters') {
+      return <ChipRow items={chipItems} onSelect={setChatDeckView} selected={deckView} />
+    }
+    return (
+      <Card padded={false} style={styles.list}>
+        <Row
+          accessibilityLabel={`${savedCopy.title}. ${savedVault.items.length > 0 ? savedCopy.pinnedCount(savedVault.items.length) : savedCopy.pinnedSubtitle}`}
+          chevron
+          leading={
+            <View style={[styles.spaceLeading, { backgroundColor: palette.accentTint }]}>
+              <Icon color={palette.accentText} filled name="bookmark-simple" size={24} />
+            </View>
+          }
+          messagePreview
+          onPress={() => router.push('/chats/saved')}
+          subtitle={
+            savedVault.items.length > 0 ? savedCopy.pinnedCount(savedVault.items.length) : savedCopy.pinnedSubtitle
+          }
+          subtitleLines={1}
+          title={savedCopy.title}
+        />
+      </Card>
+    )
+  }
+
   return (
     <Screen
       accessory={
-        <View style={styles.actions}>
-          {!empty ? <InvitePill label={inviteCopy.invite} /> : null}
-          <IconButton
-            accessibilityLabel={spacesCopy.list.newSpace}
-            icon="pencil-simple"
-            onPress={() => router.push('/chats/new-space')}
-          />
-          {!empty ? (
-            <IconButton accessibilityLabel={copy.scanQr} icon="scan" onPress={() => router.push('/chats/scan')} />
-          ) : null}
-          {showHeaderMenu ? <HeaderMenuButton /> : null}
-        </View>
-      }
-      onRefresh={() => {
-        void refreshChats()
-        void refreshSpaces()
-      }}
-      title={copy.title}
-    >
-      {!resolvedBar.filtersInSideRail && chipItems.length > 1 ? (
-        <ChipRow items={chipItems} onSelect={setChatDeckView} selected={deckView} />
-      ) : null}
-
-      {showMakeYours && showingPersonal ? <MakeLunkoYoursCard /> : null}
-      {fresh && showingPersonal ? <InvitedCard onShown={setAsking} /> : null}
-
-      {showingPersonal ? (
-        <>
-          <Card padded={false} style={styles.list}>
-            {deckView === 'all' && resolvedBar.defaultSections.has('saved') ? (
-              <Row
-                accessibilityLabel={`${savedCopy.title}. ${savedVault.items.length > 0 ? savedCopy.pinnedCount(savedVault.items.length) : savedCopy.pinnedSubtitle}`}
-                chevron
-                leading={
-                  <View style={[styles.spaceLeading, { backgroundColor: palette.accentTint }]}>
-                    <Icon color={palette.accentText} filled name="bookmark-simple" size={24} />
-                  </View>
-                }
-                messagePreview
-                onPress={() => router.push('/chats/saved')}
-                subtitle={
-                  savedVault.items.length > 0
-                    ? savedCopy.pinnedCount(savedVault.items.length)
-                    : savedCopy.pinnedSubtitle
-                }
-                subtitleLines={1}
-                title={savedCopy.title}
-              />
+        rearrangeMode ? undefined : (
+          <View style={styles.actions}>
+            {!empty ? <InvitePill label={inviteCopy.invite} /> : null}
+            <IconButton
+              accessibilityLabel={spacesCopy.list.newSpace}
+              icon="pencil-simple"
+              onPress={() => router.push('/chats/new-space')}
+            />
+            {!empty ? (
+              <IconButton accessibilityLabel={copy.scanQr} icon="scan" onPress={() => router.push('/chats/scan')} />
             ) : null}
-            {deckView === 'all'
-              ? visibleSpaces.map((spaceItem) => (
+            {showHeaderMenu ? <HeaderMenuButton /> : null}
+          </View>
+        )
+      }
+      header={rearrangeMode ? <RearrangeTopBar /> : undefined}
+      onRefresh={
+        rearrangeMode
+          ? undefined
+          : () => {
+              void refreshChats()
+              void refreshSpaces()
+            }
+      }
+      title={rearrangeMode ? undefined : copy.title}
+    >
+      {visibleTopBlocks.map((blockId, index) => {
+        const content = renderTopBlockContent(blockId)
+        if (!rearrangeMode) return <View key={blockId}>{content}</View>
+        return (
+          <RearrangeBlockFrame
+            canHide={canHideScreenBlock('chats', blockId)}
+            canMoveDown={index < visibleTopBlocks.length - 1}
+            canMoveUp={index > 0}
+            key={blockId}
+            label={blockTitleFor('chats', blockId, { myCopy })}
+            onHide={() => hideScreenBlock('chats', blockId)}
+            onMoveDown={() => moveScreenBlock('chats', blockId, 1)}
+            onMoveUp={() => moveScreenBlock('chats', blockId, -1)}
+          >
+            {content}
+          </RearrangeBlockFrame>
+        )
+      })}
+
+      {!rearrangeMode && showMakeYours && showingPersonal ? <MakeLunkoYoursCard /> : null}
+      {!rearrangeMode && fresh && showingPersonal ? <InvitedCard onShown={setAsking} /> : null}
+
+      <View pointerEvents={rearrangeMode ? 'none' : 'auto'} style={rearrangeMode ? styles.stillList : styles.listWrap}>
+        {showingPersonal ? (
+          <>
+            <Card padded={false} style={styles.list}>
+              {deckView === 'all'
+                ? visibleSpaces.map((spaceItem) => (
+                    <SpaceRow
+                      copy={spacesCopy}
+                      item={spaceItem}
+                      key={spaceItem.conversationId}
+                      lang={lang}
+                      onPress={() =>
+                        router.push({
+                          params: { id: spaceItem.conversationId },
+                          pathname: '/chats/space',
+                        })
+                      }
+                    />
+                  ))
+                : null}
+              {deckView === 'all' ? (
+                <Row
+                  accessibilityLabel={`${MIA_NAME}, ${copy.botLabel}. ${copy.botServerLine}`}
+                  chevron
+                  leading={<MiaAvatar size={52} />}
+                  messagePreview
+                  onPress={() => router.push('/chats/mia')}
+                  subtitle={copy.botServerLine}
+                  subtitleLines={2}
+                  title={MIA_NAME}
+                  titleAccessory={<BotPill />}
+                />
+              ) : null}
+              {chats.map((chat) => (
+                <PersonRow
+                  chat={chat}
+                  contact={contacts[chat.peerInboxId]}
+                  key={chat.peerInboxId}
+                  onPress={() => router.push({ params: { inbox: chat.peerInboxId }, pathname: '/chats/person' })}
+                />
+              ))}
+            </Card>
+
+            {empty && !asking && !rearrangeMode ? <PeopleEmpty /> : null}
+          </>
+        ) : showingSpaceFilter ? (
+          visibleSpaces.length > 0 ? (
+            <>
+              <Card padded={false} style={styles.list}>
+                {visibleSpaces.map((spaceItem) => (
                   <SpaceRow
                     copy={spacesCopy}
                     item={spaceItem}
@@ -187,64 +294,21 @@ export function ChatsFeatureList() {
                       })
                     }
                   />
-                ))
-              : null}
-            {deckView === 'all' ? (
-              <Row
-                accessibilityLabel={`${MIA_NAME}, ${copy.botLabel}. ${copy.botServerLine}`}
-                chevron
-                leading={<MiaAvatar size={52} />}
-                messagePreview
-                onPress={() => router.push('/chats/mia')}
-                subtitle={copy.botServerLine}
-                subtitleLines={2}
-                title={MIA_NAME}
-                titleAccessory={<BotPill />}
-              />
-            ) : null}
-            {chats.map((chat) => (
-              <PersonRow
-                chat={chat}
-                contact={contacts[chat.peerInboxId]}
-                key={chat.peerInboxId}
-                onPress={() => router.push({ params: { inbox: chat.peerInboxId }, pathname: '/chats/person' })}
-              />
-            ))}
-          </Card>
-
-          {empty && !asking ? <PeopleEmpty /> : null}
-        </>
-      ) : showingSpaceFilter ? (
-        visibleSpaces.length > 0 ? (
-          <>
-            <Card padded={false} style={styles.list}>
-              {visibleSpaces.map((spaceItem) => (
-                <SpaceRow
-                  copy={spacesCopy}
-                  item={spaceItem}
-                  key={spaceItem.conversationId}
-                  lang={lang}
-                  onPress={() =>
-                    router.push({
-                      params: { id: spaceItem.conversationId },
-                      pathname: '/chats/space',
-                    })
-                  }
-                />
-              ))}
-            </Card>
-            <Button icon="plus" kind="secondary" onPress={() => router.push('/chats/new-space')}>
-              {spacesCopy.list.newSpace}
-            </Button>
-          </>
+                ))}
+              </Card>
+              <Button icon="plus" kind="secondary" onPress={() => router.push('/chats/new-space')}>
+                {spacesCopy.list.newSpace}
+              </Button>
+            </>
+          ) : (
+            <DeckSectionEmpty view={deckView} />
+          )
+        ) : deckView === 'saved' ? (
+          <SavedWorkspace />
         ) : (
           <DeckSectionEmpty view={deckView} />
-        )
-      ) : deckView === 'saved' ? (
-        <SavedWorkspace />
-      ) : (
-        <DeckSectionEmpty view={deckView} />
-      )}
+        )}
+      </View>
       {list.status === 'failed' ? (
         <Card style={styles.notice}>
           <Txt variant="bodyStrong">{copy.listFailed}</Txt>
@@ -611,6 +675,59 @@ function InvitedCard({ onShown }: { onShown: (shown: boolean) => void }) {
   )
 }
 
+function MomentsStrip({
+  contacts,
+  onOpenMoments,
+  youLabel,
+}: {
+  contacts: readonly (Contact & { handle: string })[]
+  onOpenMoments: () => void
+  youLabel: string
+}) {
+  const palette = usePalette()
+  return (
+    <View style={styles.momentsStrip}>
+      <Pressable
+        accessibilityLabel={youLabel}
+        accessibilityRole="button"
+        onPress={onOpenMoments}
+        style={styles.momentTile}
+      >
+        <View style={[styles.momentRing, { borderColor: palette.accent }]}>
+          <View style={[styles.momentAvatar, { backgroundColor: palette.accentTint }]}>
+            <Icon color={palette.accentText} name="sparkle" size={20} />
+          </View>
+          <View style={[styles.momentPlus, { backgroundColor: palette.accent, borderColor: palette.canvas }]}>
+            <Icon color={palette.onAccent} name="plus" size={11} />
+          </View>
+        </View>
+        <Txt numberOfLines={1} tone="secondary" variant="caption" weight={600}>
+          {youLabel}
+        </Txt>
+      </Pressable>
+      {contacts.map((contact) => {
+        const display = contact.name?.trim() || `@${contact.handle}`
+        return (
+          <Pressable
+            accessibilityLabel={display}
+            accessibilityRole="button"
+            key={contact.inboxId}
+            onPress={onOpenMoments}
+            style={styles.momentTile}
+          >
+            <View style={[styles.momentRing, { borderColor: palette.borderStrong }]}>
+              <Avatar label={initials(display)} seed={contact.inboxId} size={44} />
+            </View>
+            <Txt numberOfLines={1} tone="secondary" variant="caption">
+              {display}
+            </Txt>
+          </Pressable>
+        )
+      })}
+    </View>
+  )
+}
+
 const styles = StyleSheet.create({
   actions: { flexDirection: 'row', gap: space[1] },
   blurred: { opacity: 0.45 },
@@ -632,6 +749,44 @@ const styles = StyleSheet.create({
     paddingRight: space[4],
   },
   list: { paddingHorizontal: 16, paddingVertical: 4 },
+  listWrap: { gap: space[4] },
+  momentAvatar: {
+    alignItems: 'center',
+    borderRadius: 22,
+    height: 44,
+    justifyContent: 'center',
+    width: 44,
+  },
+  momentPlus: {
+    alignItems: 'center',
+    borderRadius: 10,
+    borderWidth: 2,
+    bottom: -2,
+    height: 20,
+    justifyContent: 'center',
+    position: 'absolute',
+    right: -2,
+    width: 20,
+  },
+  momentRing: {
+    alignItems: 'center',
+    borderRadius: 27,
+    borderWidth: 2,
+    height: 54,
+    justifyContent: 'center',
+    width: 54,
+  },
+  momentsStrip: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: space[3],
+    paddingVertical: space[1],
+  },
+  momentTile: {
+    alignItems: 'center',
+    gap: 4,
+    width: 62,
+  },
   notice: { gap: space[2] },
   spaceLeading: {
     alignItems: 'center',
@@ -639,5 +794,9 @@ const styles = StyleSheet.create({
     height: 52,
     justifyContent: 'center',
     width: 52,
+  },
+  stillList: {
+    gap: space[4],
+    opacity: 0.45,
   },
 })

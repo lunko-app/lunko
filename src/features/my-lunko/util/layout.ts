@@ -6,24 +6,38 @@ import {
 } from '@/features/my-lunko/util/features'
 import { TOKENS } from '@/ui/tokens.generated'
 
-// Unified navigation bar & layout model for "My LUNKO" (MY_LUNKO §§41–65; DECISIONS P-03, P-14,
-// P-21, C-97, C-98, C-119). One deterministic pure function resolves what sits on the bar, where
-// the bar sits, whether Menu moves to the 3-line header button, whether Chats move to Menu with an
-// unread badge ("Wallet only", C-119), and where secondary sections appear.
+// Unified navigation bar, screen blocks & rearrange model for "My LUNKO" (MY_LUNKO §§41–80; DECISIONS
+// P-03, P-14, P-21, C-97, C-98, C-119; T-175, T-176). One deterministic pure model resolves what sits
+// on the bar, where the bar sits, whether Menu moves to the 3-line header button, whether Chats move to
+// Menu with an unread badge ("Wallet only", C-119), where secondary sections appear, and the order &
+// hidden state of blocks on Chats, Money and Lunko.
 
 export type BarPlacement = 'bottom' | 'island' | 'top' | 'side'
 export type LayoutPreset = BarPlacement | 'custom'
 export type SecondarySection = 'market' | 'moments' | 'channels' | 'rooms' | 'saved'
 export type SectionPlace = 'default' | 'bar' | 'menu'
 export type BarItemId = 'chats' | 'money' | 'lunko' | 'menu' | SecondarySection
+export type HideableBarItemId = Exclude<BarItemId, 'chats'>
 export type ChatFilterId = 'all' | 'personal' | 'groups' | 'channels' | 'rooms'
 export type ChatDeckView = ChatFilterId | 'saved' | 'moments'
+
+export type RearrangeScreenId = 'chats' | 'money' | 'lunko'
+export type ChatsBlockId = 'moments' | 'filters' | 'saved'
+export type MoneyBlockId = 'funds' | 'quick' | 'market' | 'activity'
+export type LunkoBlockId = 'lens' | 'hints'
 
 export const BAR_PLACEMENTS: readonly BarPlacement[] = ['bottom', 'island', 'top', 'side']
 export const LAYOUT_PRESETS: readonly LayoutPreset[] = ['bottom', 'island', 'top', 'side', 'custom']
 export const SECONDARY_SECTIONS: readonly SecondarySection[] = ['market', 'moments', 'channels', 'rooms', 'saved']
 export const SECTION_PLACES: readonly SectionPlace[] = ['default', 'bar', 'menu']
 export const CHAT_FILTERS: readonly ChatFilterId[] = ['all', 'personal', 'groups', 'channels', 'rooms']
+
+export const DEFAULT_CHATS_BLOCKS: readonly ChatsBlockId[] = Object.freeze(['moments', 'filters', 'saved'])
+export const HIDEABLE_CHATS_BLOCKS: readonly ChatsBlockId[] = Object.freeze(['moments', 'filters'])
+export const DEFAULT_MONEY_BLOCKS: readonly MoneyBlockId[] = Object.freeze(['funds', 'quick', 'market', 'activity'])
+export const HIDEABLE_MONEY_BLOCKS: readonly MoneyBlockId[] = Object.freeze(['quick', 'market', 'activity'])
+export const DEFAULT_LUNKO_BLOCKS: readonly LunkoBlockId[] = Object.freeze(['lens', 'hints'])
+export const HIDEABLE_LUNKO_BLOCKS: readonly LunkoBlockId[] = Object.freeze(['hints'])
 
 export const ALL_BAR_ITEMS: readonly BarItemId[] = [
   'chats',
@@ -37,6 +51,24 @@ export const ALL_BAR_ITEMS: readonly BarItemId[] = [
   'menu',
 ]
 
+export interface ScreenBlocksState {
+  readonly chatsOrder: readonly ChatsBlockId[]
+  readonly chatsHidden: readonly ChatsBlockId[]
+  readonly moneyOrder: readonly MoneyBlockId[]
+  readonly moneyHidden: readonly MoneyBlockId[]
+  readonly lunkoOrder: readonly LunkoBlockId[]
+  readonly lunkoHidden: readonly LunkoBlockId[]
+}
+
+export const DEFAULT_SCREEN_BLOCKS: ScreenBlocksState = Object.freeze({
+  chatsHidden: Object.freeze([]),
+  chatsOrder: DEFAULT_CHATS_BLOCKS,
+  lunkoHidden: Object.freeze([]),
+  lunkoOrder: DEFAULT_LUNKO_BLOCKS,
+  moneyHidden: Object.freeze([]),
+  moneyOrder: DEFAULT_MONEY_BLOCKS,
+})
+
 export interface LayoutChoice {
   preset: LayoutPreset
   placement: BarPlacement
@@ -44,6 +76,10 @@ export interface LayoutChoice {
   showLabels: boolean
   swipeTabs: boolean
   sectionPlaces: Readonly<Record<SecondarySection, SectionPlace>>
+  /** Bar items hidden via on-screen Rearrange (`chats` can never be hidden here, MY_LUNKO §71). */
+  hiddenBarItems?: readonly HideableBarItemId[]
+  /** Screen block order & hidden blocks on Chats, Money and Lunko (MY_LUNKO §§72–74). */
+  blocks?: ScreenBlocksState
 }
 
 export const DEFAULT_SECTION_PLACES: Readonly<Record<SecondarySection, SectionPlace>> = Object.freeze({
@@ -58,6 +94,8 @@ export const DEFAULT_BAR_ORDER: readonly BarItemId[] = Object.freeze(['chats', '
 
 export const DEFAULT_LAYOUT_CHOICE: LayoutChoice = Object.freeze({
   barOrder: DEFAULT_BAR_ORDER,
+  blocks: DEFAULT_SCREEN_BLOCKS,
+  hiddenBarItems: Object.freeze([]),
   placement: 'bottom',
   preset: 'bottom',
   sectionPlaces: DEFAULT_SECTION_PLACES,
@@ -85,6 +123,50 @@ export function isSecondarySection(item: BarItemId): item is SecondarySection {
   return (SECONDARY_SECTIONS as readonly string[]).includes(item)
 }
 
+function normalizeOrder<T extends string>(raw: unknown, defaults: readonly T[]): readonly T[] {
+  const seen = new Set<T>()
+  if (Array.isArray(raw)) {
+    for (const item of raw) {
+      if ((defaults as readonly unknown[]).includes(item)) seen.add(item as T)
+    }
+  }
+  for (const item of defaults) seen.add(item)
+  return [...seen]
+}
+
+function normalizeHidden<T extends string>(raw: unknown, allowed: readonly T[]): readonly T[] {
+  const seen = new Set<T>()
+  if (Array.isArray(raw)) {
+    for (const item of raw) {
+      if ((allowed as readonly unknown[]).includes(item)) seen.add(item as T)
+    }
+  }
+  return [...seen]
+}
+
+/** Normalizes screen block order and structurally prevents hiding `funds`, `saved` or `lens` (P-21 (4), MY_LUNKO §§72–74). */
+export function normalizeScreenBlocks(raw?: Partial<ScreenBlocksState> | null): ScreenBlocksState {
+  return {
+    chatsHidden: normalizeHidden(raw?.chatsHidden, HIDEABLE_CHATS_BLOCKS),
+    chatsOrder: normalizeOrder(raw?.chatsOrder, DEFAULT_CHATS_BLOCKS),
+    lunkoHidden: normalizeHidden(raw?.lunkoHidden, HIDEABLE_LUNKO_BLOCKS),
+    lunkoOrder: normalizeOrder(raw?.lunkoOrder, DEFAULT_LUNKO_BLOCKS),
+    moneyHidden: normalizeHidden(raw?.moneyHidden, HIDEABLE_MONEY_BLOCKS),
+    moneyOrder: normalizeOrder(raw?.moneyOrder, DEFAULT_MONEY_BLOCKS),
+  }
+}
+
+export function normalizeHiddenBarItems(raw?: unknown): readonly HideableBarItemId[] {
+  const hideable = ALL_BAR_ITEMS.filter((id): id is HideableBarItemId => id !== 'chats')
+  return normalizeHidden(raw, hideable)
+}
+
+export function canHideScreenBlock(screen: RearrangeScreenId, blockId: string): boolean {
+  if (screen === 'chats') return (HIDEABLE_CHATS_BLOCKS as readonly string[]).includes(blockId)
+  if (screen === 'money') return (HIDEABLE_MONEY_BLOCKS as readonly string[]).includes(blockId)
+  return (HIDEABLE_LUNKO_BLOCKS as readonly string[]).includes(blockId)
+}
+
 export interface ResolvedBarState {
   preset: LayoutPreset
   placement: BarPlacement
@@ -92,7 +174,7 @@ export interface ResolvedBarState {
   items: readonly BarItemId[]
   /** True when only 2 items remain (e.g. Messenger only: Chats + Menu) on Bottom/Island, so the bar hides and Menu sits in the header (MY_LUNKO §60). */
   barHidden: boolean
-  /** True when the 3-line Menu button must appear in the top header (`top` placement, hidden 2-item bar, or Custom without Menu on bar). */
+  /** True when the 3-line Menu button must appear in the top header (`top` placement, hidden 2-item bar, or Menu hidden from bar). */
   menuInHeader: boolean
   /** True in "Wallet only" mode (C-119): Chats move to Menu with an unread badge and 1-tap return. */
   chatsInMenu: boolean
@@ -109,6 +191,7 @@ export interface ResolvedBarState {
 export function resolveBarState(features: Features, choice: LayoutChoice): ResolvedBarState {
   const placement: BarPlacement = choice.preset === 'custom' ? choice.placement : choice.preset
   const walletOnly = chatsInMenuWithCounter(features)
+  const hiddenBar = new Set<BarItemId>(normalizeHiddenBarItems(choice.hiddenBarItems))
 
   const menuSections = SECONDARY_SECTIONS.filter(
     (section) => choice.sectionPlaces[section] === 'menu' && isBarItemAvailable(section, features),
@@ -121,11 +204,12 @@ export function resolveBarState(features: Features, choice: LayoutChoice): Resol
 
   let candidateItems: BarItemId[]
   if (choice.preset !== 'custom') {
-    candidateItems = [...effectiveBarTabs(features)]
+    candidateItems = [...effectiveBarTabs(features)].filter((item) => item === 'chats' || !hiddenBar.has(item))
     // Honour secondary sections explicitly promoted to the bar even on a ready placement, up to maxBarItems.
     for (const section of SECONDARY_SECTIONS) {
       if (
         choice.sectionPlaces[section] === 'bar' &&
+        !hiddenBar.has(section) &&
         isBarItemAvailable(section, features) &&
         !candidateItems.includes(section) &&
         candidateItems.length < TOKENS.layout.maxBarItems
@@ -139,6 +223,7 @@ export function resolveBarState(features: Features, choice: LayoutChoice): Resol
     const filtered = choice.barOrder.filter((item) => {
       if (!isBarItemAvailable(item, features)) return false
       if (item === 'chats' && walletOnly) return false
+      if (item !== 'chats' && hiddenBar.has(item)) return false
       if (isSecondarySection(item) && choice.sectionPlaces[item] === 'menu') return false
       return true
     })
@@ -147,7 +232,7 @@ export function resolveBarState(features: Features, choice: LayoutChoice): Resol
     if (!walletOnly && !deduped.includes('chats')) {
       deduped.unshift('chats')
     }
-    if (deduped.length < TOKENS.layout.minBarItems && !deduped.includes('menu')) {
+    if (deduped.length < TOKENS.layout.minBarItems && !deduped.includes('menu') && !hiddenBar.has('menu')) {
       deduped.push('menu')
     }
     candidateItems = deduped.slice(0, TOKENS.layout.maxBarItems)
@@ -158,8 +243,8 @@ export function resolveBarState(features: Features, choice: LayoutChoice): Resol
   }
 
   // In `top`, Menu is always the 3-line icon in the top header (MY_LUNKO §48).
-  // In `side`, Menu is always pinned at the bottom of the side rail (MY_LUNKO §49).
-  if (placement === 'side' && !candidateItems.includes('menu')) {
+  // In `side`, Menu is pinned at the bottom of the side rail unless explicitly hidden to the header (MY_LUNKO §49, §71).
+  if (placement === 'side' && !candidateItems.includes('menu') && !hiddenBar.has('menu')) {
     if (candidateItems.length >= TOKENS.layout.maxBarItems) {
       candidateItems = [...candidateItems.slice(0, TOKENS.layout.maxBarItems - 1), 'menu']
     } else {
@@ -205,6 +290,182 @@ export function resolveBarState(features: Features, choice: LayoutChoice): Resol
   }
 }
 
+// ---------------------------------------------------------------- pure Rearrange mutations (T-176)
+
+function moveArrayItem<T>(list: readonly T[], item: T, direction: -1 | 1): readonly T[] {
+  const idx = list.indexOf(item)
+  if (idx < 0) return list
+  const target = idx + direction
+  if (target < 0 || target >= list.length) return list
+  const next = [...list]
+  const [picked] = next.splice(idx, 1)
+  next.splice(target, 0, picked)
+  return next
+}
+
+export function moveBlockInChoice(
+  choice: LayoutChoice,
+  screen: RearrangeScreenId,
+  blockId: ChatsBlockId | MoneyBlockId | LunkoBlockId,
+  direction: -1 | 1,
+): LayoutChoice {
+  const blocks = normalizeScreenBlocks(choice.blocks)
+  if (screen === 'chats') {
+    const visible = blocks.chatsOrder.filter((id) => !blocks.chatsHidden.includes(id))
+    const movedVisible = moveArrayItem(visible, blockId as ChatsBlockId, direction)
+    if (movedVisible === visible) return choice
+    const nextOrder = [...movedVisible, ...blocks.chatsOrder.filter((id) => blocks.chatsHidden.includes(id))]
+    return { ...choice, blocks: { ...blocks, chatsOrder: nextOrder } }
+  }
+  if (screen === 'money') {
+    const visible = blocks.moneyOrder.filter((id) => !blocks.moneyHidden.includes(id))
+    const movedVisible = moveArrayItem(visible, blockId as MoneyBlockId, direction)
+    if (movedVisible === visible) return choice
+    const nextOrder = [...movedVisible, ...blocks.moneyOrder.filter((id) => blocks.moneyHidden.includes(id))]
+    return { ...choice, blocks: { ...blocks, moneyOrder: nextOrder } }
+  }
+  const visible = blocks.lunkoOrder.filter((id) => !blocks.lunkoHidden.includes(id))
+  const movedVisible = moveArrayItem(visible, blockId as LunkoBlockId, direction)
+  if (movedVisible === visible) return choice
+  const nextOrder = [...movedVisible, ...blocks.lunkoOrder.filter((id) => blocks.lunkoHidden.includes(id))]
+  return { ...choice, blocks: { ...blocks, lunkoOrder: nextOrder } }
+}
+
+export function setBlockHiddenInChoice(
+  choice: LayoutChoice,
+  screen: RearrangeScreenId,
+  blockId: ChatsBlockId | MoneyBlockId | LunkoBlockId,
+  hidden: boolean,
+): LayoutChoice {
+  if (hidden && !canHideScreenBlock(screen, blockId)) return choice
+  const blocks = normalizeScreenBlocks(choice.blocks)
+  if (screen === 'chats') {
+    const id = blockId as ChatsBlockId
+    const nextHidden = hidden
+      ? [...new Set([...blocks.chatsHidden, id])]
+      : blocks.chatsHidden.filter((item) => item !== id)
+    if (nextHidden.length === blocks.chatsHidden.length) return choice
+    return { ...choice, blocks: { ...blocks, chatsHidden: nextHidden } }
+  }
+  if (screen === 'money') {
+    const id = blockId as MoneyBlockId
+    const nextHidden = hidden
+      ? [...new Set([...blocks.moneyHidden, id])]
+      : blocks.moneyHidden.filter((item) => item !== id)
+    if (nextHidden.length === blocks.moneyHidden.length) return choice
+    return { ...choice, blocks: { ...blocks, moneyHidden: nextHidden } }
+  }
+  const id = blockId as LunkoBlockId
+  const nextHidden = hidden
+    ? [...new Set([...blocks.lunkoHidden, id])]
+    : blocks.lunkoHidden.filter((item) => item !== id)
+  if (nextHidden.length === blocks.lunkoHidden.length) return choice
+  return { ...choice, blocks: { ...blocks, lunkoHidden: nextHidden } }
+}
+
+export function moveBarItemInChoice(
+  choice: LayoutChoice,
+  features: Features,
+  item: BarItemId,
+  direction: -1 | 1,
+): LayoutChoice {
+  const resolved = resolveBarState(features, choice)
+  const visible = [...resolved.items]
+  const movedVisible = moveArrayItem(visible, item, direction)
+  if (movedVisible === visible) return choice
+  const rest = choice.barOrder.filter((id) => !movedVisible.includes(id))
+  return {
+    ...choice,
+    barOrder: [...movedVisible, ...rest],
+    placement: resolved.placement,
+    preset: 'custom',
+    showLabels: resolved.showLabels,
+    swipeTabs: resolved.swipeTabs,
+  }
+}
+
+export function setBarItemHiddenInChoice(choice: LayoutChoice, item: BarItemId, hidden: boolean): LayoutChoice {
+  if (item === 'chats') return choice
+  const id = item as HideableBarItemId
+  const currentHidden = normalizeHiddenBarItems(choice.hiddenBarItems)
+  const nextHidden = hidden ? [...new Set([...currentHidden, id])] : currentHidden.filter((entry) => entry !== id)
+  if (nextHidden.length === currentHidden.length) return choice
+  return {
+    ...choice,
+    hiddenBarItems: nextHidden,
+  }
+}
+
+export function moveBarPlacementInChoice(choice: LayoutChoice, placement: BarPlacement): LayoutChoice {
+  if (choice.preset === 'custom') {
+    if (choice.placement === placement) return choice
+    return { ...choice, placement }
+  }
+  if (choice.preset === placement && choice.placement === placement) return choice
+  return {
+    ...choice,
+    placement,
+    preset: placement,
+    showLabels: placement === 'bottom' || placement === 'top',
+    swipeTabs: placement === 'top',
+  }
+}
+
+/** One-tap "Reset" in Rearrange mode returns the ready layout and restores all hidden blocks/items (MY_LUNKO §78). */
+export function resetRearrangeInChoice(choice: LayoutChoice): LayoutChoice {
+  const targetPreset: BarPlacement = choice.placement
+  return {
+    barOrder: [...DEFAULT_BAR_ORDER],
+    blocks: {
+      chatsHidden: [],
+      chatsOrder: [...DEFAULT_CHATS_BLOCKS],
+      lunkoHidden: [],
+      lunkoOrder: [...DEFAULT_LUNKO_BLOCKS],
+      moneyHidden: [],
+      moneyOrder: [...DEFAULT_MONEY_BLOCKS],
+    },
+    hiddenBarItems: [],
+    placement: targetPreset,
+    preset: targetPreset,
+    sectionPlaces: { ...DEFAULT_SECTION_PLACES },
+    showLabels: targetPreset === 'bottom' || targetPreset === 'top',
+    swipeTabs: targetPreset === 'top',
+  }
+}
+
+export type HiddenLayoutEntry =
+  | { readonly kind: 'bar'; readonly item: HideableBarItemId }
+  | {
+      readonly kind: 'block'
+      readonly screen: RearrangeScreenId
+      readonly blockId: ChatsBlockId | MoneyBlockId | LunkoBlockId
+    }
+
+export function listHiddenEntries(choice: LayoutChoice): readonly HiddenLayoutEntry[] {
+  const entries: HiddenLayoutEntry[] = []
+  for (const item of normalizeHiddenBarItems(choice.hiddenBarItems)) {
+    entries.push({ item, kind: 'bar' })
+  }
+  const blocks = normalizeScreenBlocks(choice.blocks)
+  for (const blockId of blocks.chatsHidden) {
+    entries.push({ blockId, kind: 'block', screen: 'chats' })
+  }
+  for (const blockId of blocks.moneyHidden) {
+    entries.push({ blockId, kind: 'block', screen: 'money' })
+  }
+  for (const blockId of blocks.lunkoHidden) {
+    entries.push({ blockId, kind: 'block', screen: 'lunko' })
+  }
+  return entries
+}
+
+export function restoreHiddenEntryInChoice(choice: LayoutChoice, entry: HiddenLayoutEntry): LayoutChoice {
+  if (entry.kind === 'bar') {
+    return setBarItemHiddenInChoice(choice, entry.item, false)
+  }
+  return setBlockHiddenInChoice(choice, entry.screen, entry.blockId, false)
+}
+
 export function parseLayoutChoice(raw: string | undefined): LayoutChoice {
   if (!raw) return { ...DEFAULT_LAYOUT_CHOICE }
   try {
@@ -233,9 +494,15 @@ export function parseLayoutChoice(raw: string | undefined): LayoutChoice {
         SECTION_PLACES.includes(rawPlaces[sec] as SectionPlace) ? (rawPlaces[sec] as SectionPlace) : 'default',
       ]),
     ) as Record<SecondarySection, SectionPlace>
+    const hiddenBarItems = normalizeHiddenBarItems(saved.hiddenBarItems)
+    const blocks = normalizeScreenBlocks(
+      saved.blocks && typeof saved.blocks === 'object' ? (saved.blocks as Partial<ScreenBlocksState>) : undefined,
+    )
 
     return {
       barOrder,
+      blocks,
+      hiddenBarItems,
       placement,
       preset,
       sectionPlaces,
