@@ -13,7 +13,7 @@ import { InfoButton } from '@/ui/sheet'
 import { Card } from '@/ui/surface'
 import { Txt } from '@/ui/text'
 
-// The wallet address a person shares so the other side can send money (UX_FLOWS F-08 step 1).
+// The wallet address a person shares so the other side can send money.
 // Edge answers only "is this address @name's", never "what is @name's address", so an address
 // reaches a chat only on its owner's tap, with a line saying what the other side will see.
 
@@ -118,7 +118,7 @@ export function ChatUiWalletShared({
         <Txt numberOfLines={2} style={styles.flex} variant="callout" weight={700}>
           {copy.wallet.sharedTitle(peerName)}
         </Txt>
-        {/* The address waits under (i), ready to check and copy (B-09). */}
+        {/* The address waits under (i), ready to check and copy. */}
         <InfoButton
           accessibilityLabel={copy.wallet.address}
           rows={[{ label: copy.wallet.address, value: address }]}

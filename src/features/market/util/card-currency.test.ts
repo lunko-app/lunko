@@ -17,7 +17,7 @@ const UAH_RATE: UsdRate = {
   perUsd: 41.2,
 }
 
-describe('Living Card currency formatting (G-12, C-139, T-221)', () => {
+describe('Living Card currency formatting', () => {
   it('formats USD directly without ≈ when the person picked USD', () => {
     expect(formatCardPrice(0.0428, 'usd', null, 'en')).toBe('$0.0428')
     expect(formatCardPrice(141.65, 'usd', null, 'en')).toBe('$141.65')

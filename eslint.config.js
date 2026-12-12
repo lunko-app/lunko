@@ -4,7 +4,7 @@ const expoConfig = require('eslint-config-expo/flat')
 
 // Screens and features never import an engine or native module directly: they talk only to
 // src/adapters/*, so wallet providers, messaging protocols, native rings, invites and translators
-// can evolve without touching screens (DECISIONS A-02, A-06, W-08).
+// can evolve without touching screens.
 const messagingSdk = {
   group: ['@xmtp/*'],
   message: 'Use the messaging port from src/adapters/messaging.',

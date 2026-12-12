@@ -5,7 +5,7 @@ import { receiptNotFound, receiptPolling, restartReceiptWatch } from '@/features
 import { RECEIPT_LOOK_LIMIT_MS } from '@/features/pay/util/receipt-polling'
 
 // A receipt whose payment the network never shows (it did not go through, or a test network dropped it)
-// must stop asking the network (T-209). The receipt in a chat and the one in Money take their query
+// must stop asking the network. The receipt in a chat and the one in Money take their query
 // options from receiptPolling; this runs those very options in a real query observer on a fake clock.
 
 type Receipt = { status: 'pending' } | { status: 'confirmed' }

@@ -1,8 +1,8 @@
 import type { SourceLanguage } from '@/i18n/language'
 import { plural } from '@/i18n/plural'
 
-// The words of the Money tab (P-03, P-15). Money and network lines come from the claims register:
-// non-custody (CLAIMS §6) and "Solana network only" for an address (CLAIMS §7).
+// The words of the Money tab. Money and network lines come from the claims register:
+// non-custody and "Solana network only" for an address.
 
 export interface MoneyCopy {
   title: string
@@ -44,14 +44,14 @@ export interface MoneyCopy {
   practice: string
   practiceInfo: string
   practiceNote: string
-  /** The Practice money switch in Money and the Menu (S-15): its line when off and when on. */
+  /** The Practice money switch in Money and the Menu: its line when off and when on. */
   practiceHint: string
   practiceOnHint: string
-  /** The one place the wallet's network name may stand (C-132): the person picks it in their wallet. */
+  /** The one place the wallet's network name may stand: the person picks it in their wallet. */
   practiceSteps: string
   /** The one-tap switch under a request or receipt in practice money while the app runs on real money. */
   practiceTurnOn: string
-  /** Turning practice money off first says what changes (F-10 (4)). */
+  /** Turning practice money off first says what changes. */
   realTitle: string
   realBody: string
   realConfirm: string

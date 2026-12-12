@@ -1,7 +1,7 @@
 import { type BaseChoice, setBase, useLook, useSystemBackground } from '@/ui/look'
 import { fontFamily } from '@/ui/text'
 
-// The older screens read their colours here. They now come from the LUNKO palette (B-02, B-08),
+// The older screens read their colours here. They now come from the LUNKO palette,
 // so every screen shares one base and the person's theme colour.
 
 export type Theme = 'dark' | 'light' | 'system'

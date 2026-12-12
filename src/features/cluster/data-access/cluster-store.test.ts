@@ -37,7 +37,7 @@ jest.mock('nanostores', () => {
   return { atom, computed }
 })
 
-// H-04: payments run on real money (mainnet) by default; practice money (devnet) is the exception
+// Payments run on real money (mainnet) by default; practice money (devnet) is the exception
 // a person or developer mode chooses. A build for people resets to the default at every start.
 
 function memoryCache(initial?: unknown): SyncCache<unknown> & { saved(): unknown } {

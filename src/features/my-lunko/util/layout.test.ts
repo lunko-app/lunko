@@ -1,9 +1,12 @@
-import { describe, expect, it } from '@jest/globals'
+import { describe, expect, it, jest } from '@jest/globals'
 
 import { ALL_ON, MODES } from '@/features/my-lunko/util/features'
 import {
   BAR_PLACEMENTS,
   canHideScreenBlock,
+  chatFilterIds,
+  isBarItemAvailable,
+  isCommunityChatView,
   DEFAULT_LAYOUT_CHOICE,
   type LayoutChoice,
   listHiddenEntries,
@@ -18,7 +21,14 @@ import {
   setBlockHiddenInChoice,
 } from '@/features/my-lunko/util/layout'
 
-describe('My LUNKO Unified Bar, 4 Placements, Custom Layout & Wallet-only Mode (T-175, C-119)', () => {
+// The community preview is on for these tests; the build without it has its own tests.
+jest.mock('@/core/build-flags', () => ({
+  ...jest.requireActual<typeof import('@/core/build-flags')>('@/core/build-flags'),
+  BUILD_FLAGS: { community: true },
+}))
+const mockFlags = jest.requireMock<{ BUILD_FLAGS: { community: boolean } }>('@/core/build-flags').BUILD_FLAGS
+
+describe('My LUNKO Unified Bar, 4 Placements, Custom Layout & Wallet-only Mode', () => {
   it('defaults to Bottom bar with Chats · Money · Lunko · Menu and horizontal chat filters', () => {
     const choice = parseLayoutChoice(undefined)
     expect(choice).toEqual(DEFAULT_LAYOUT_CHOICE)
@@ -56,7 +66,7 @@ describe('My LUNKO Unified Bar, 4 Placements, Custom Layout & Wallet-only Mode (
     }
   })
 
-  it('hides a 2-item bar in Messenger only mode on Bottom/Island and exposes Menu in the header (MY_LUNKO §60)', () => {
+  it('hides a 2-item bar in Messenger only mode on Bottom/Island and exposes Menu in the header', () => {
     const bottom = resolveBarState(MODES.messenger, { ...DEFAULT_LAYOUT_CHOICE, placement: 'bottom', preset: 'bottom' })
     expect(bottom.barHidden).toBe(true)
     expect(bottom.menuInHeader).toBe(true)
@@ -66,7 +76,7 @@ describe('My LUNKO Unified Bar, 4 Placements, Custom Layout & Wallet-only Mode (
     expect(island.menuInHeader).toBe(true)
   })
 
-  it('moves Chats to Menu with counter in Wallet only mode (C-119) across all 4 placements', () => {
+  it('moves Chats to Menu with counter in Wallet only mode across all 4 placements', () => {
     for (const placement of BAR_PLACEMENTS) {
       const resolved = resolveBarState(MODES.wallet, { ...DEFAULT_LAYOUT_CHOICE, placement, preset: placement })
       expect(resolved.chatsInMenu).toBe(true)
@@ -126,7 +136,7 @@ describe('My LUNKO Unified Bar, 4 Placements, Custom Layout & Wallet-only Mode (
     expect(resolved.defaultSections.has('moments')).toBe(true)
   })
 
-  it('rearranges and hides screen blocks & bar items while protecting core blocks ("My funds", "Saved", "Lens", "Chats") (T-176)', () => {
+  it('rearranges and hides screen blocks & bar items while protecting core blocks ("My funds", "Saved", "Lens", "Chats")', () => {
     let choice: LayoutChoice = { ...DEFAULT_LAYOUT_CHOICE }
 
     // Core non-hideable blocks cannot be hidden even if requested or loaded from corrupted JSON
@@ -148,7 +158,7 @@ describe('My LUNKO Unified Bar, 4 Placements, Custom Layout & Wallet-only Mode (
     choice = setBlockHiddenInChoice(choice, 'lunko', 'hints', true)
     choice = setBarItemHiddenInChoice(choice, 'menu', true)
 
-    // Hiding Menu from the bar moves Menu to the 3-line header button automatically (MY_LUNKO §59)
+    // Hiding Menu from the bar moves Menu to the 3-line header button automatically
     const barAfterHide = resolveBarState(ALL_ON, choice)
     expect(barAfterHide.items).toEqual(['chats', 'money', 'lunko'])
     expect(barAfterHide.menuInHeader).toBe(true)
@@ -193,5 +203,55 @@ describe('My LUNKO Unified Bar, 4 Placements, Custom Layout & Wallet-only Mode (
     expect(reset.preset).toBe('island')
     expect(listHiddenEntries(reset)).toHaveLength(0)
     expect(reset.blocks?.moneyOrder).toEqual(['funds', 'quick', 'market', 'activity'])
+  })
+})
+
+describe('a build without the community preview', () => {
+  function withoutCommunity(check: () => void) {
+    mockFlags.community = false
+    try {
+      check()
+    } finally {
+      mockFlags.community = true
+    }
+  }
+
+  it('offers no Moments, channels or rooms anywhere in the bar or the menu', () => {
+    withoutCommunity(() => {
+      for (const item of ['moments', 'channels', 'rooms'] as const) {
+        expect(isBarItemAvailable(item, ALL_ON)).toBe(false)
+      }
+      expect(isBarItemAvailable('saved', ALL_ON)).toBe(true)
+      const resolved = resolveBarState(ALL_ON, DEFAULT_LAYOUT_CHOICE)
+      for (const section of ['moments', 'channels', 'rooms'] as const) {
+        expect(resolved.menuSections).not.toContain(section)
+        expect(resolved.defaultSections.has(section)).toBe(false)
+      }
+    })
+  })
+
+  it('keeps only the All and Personal chat filters', () => {
+    expect(chatFilterIds()).toEqual(['all', 'personal', 'groups', 'channels', 'rooms'])
+    withoutCommunity(() => {
+      expect(chatFilterIds()).toEqual(['all', 'personal'])
+    })
+    expect(isCommunityChatView('groups')).toBe(true)
+    expect(isCommunityChatView('moments')).toBe(true)
+    expect(isCommunityChatView('saved')).toBe(false)
+    expect(isCommunityChatView('personal')).toBe(false)
+  })
+
+  it('offers nothing of the community preview to restore', () => {
+    const hidden = setBlockHiddenInChoice(
+      setBarItemHiddenInChoice(DEFAULT_LAYOUT_CHOICE, 'moments', true),
+      'chats',
+      'moments',
+      true,
+    )
+    expect(listHiddenEntries(hidden).length).toBeGreaterThan(0)
+    withoutCommunity(() => {
+      const entries = listHiddenEntries(hidden)
+      expect(entries.some((entry) => (entry.kind === 'bar' ? entry.item : entry.blockId) === 'moments')).toBe(false)
+    })
   })
 })

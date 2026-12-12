@@ -3,19 +3,22 @@ import { useState } from 'react'
 import { Platform, Pressable, StyleSheet, Switch, TextInput, View } from 'react-native'
 
 import type { SpaceAccessPolicy, SpaceConversationKind } from '@/adapters/messaging/port'
-import { useMobileWallet } from '@/adapters/wallet'
 import { CHATS_COPY } from '@/features/chats/chats-copy'
-import { createCommunitySpace } from '@/features/spaces/data-access/spaces-directory'
+import { PAY_COPY } from '@/features/pay/pay-copy'
+import { createCommunitySpace, PaidChannelNeedsWallet } from '@/features/spaces/data-access/spaces-directory'
 import { SPACES_COPY } from '@/features/spaces/spaces-copy'
 import { SpaceTopBar } from '@/features/spaces/ui/space-pills'
 import {
+  channelPriceDecimals,
   isTokenizedStockPayMint,
+  readChannelPrice,
   SPACE_PAY_ASSET_CODES,
   SPACE_PAY_ASSETS,
   spacePayAssetByMint,
   type SpacePayAssetCode,
 } from '@/features/spaces/util/channel-pay'
 import { cleanAmountInput } from '@/features/swap/util/swap-amount'
+import { useWalletLink } from '@/features/wallet/data-access/use-wallet-link'
 import { useCopy, useUiLanguage } from '@/i18n/language'
 import { Button } from '@/ui/button'
 import { Segmented } from '@/ui/controls'
@@ -25,10 +28,10 @@ import { InfoButton } from '@/ui/sheet'
 import { Card, Screen, Well } from '@/ui/surface'
 import { textStyle, Txt } from '@/ui/text'
 
-// Screen 3.1: New Space Creator Flow (T-227, T-183, T-207; DECISIONS P-16, P-22, C-144; CLAIMS.md §2, §9).
-// Creates a closed chat (`group`), `channel` (Seeker / paid Solana Pay / public / invite-only), or
-// voice `room` (Seeker / invite-only / open public), supporting SKR · USDC · SOL · NVDAx pricing
-// and the P-22 "Nothing leaves" screen protection switch.
+// Creates a closed chat (`group`), a `channel` (Seeker / paid Solana Pay / public / invite-only), or a
+// voice `room` (Seeker / invite-only / open public), with SKR · USDC · SOL · NVDAx pricing and the
+// "Nothing leaves" screen protection switch. Paid entry goes to the creator's own linked wallet only:
+// without one, the paid option is unavailable and says why.
 
 export function NewSpaceScreen() {
   const params = useLocalSearchParams<{
@@ -39,10 +42,12 @@ export function NewSpaceScreen() {
   }>()
   const copy = useCopy(SPACES_COPY)
   const chatsCopy = useCopy(CHATS_COPY)
+  const payCopy = useCopy(PAY_COPY)
   const lang = useUiLanguage()
   const palette = usePalette()
   const router = useRouter()
-  const wallet = useMobileWallet()
+  // The wallet this phone linked to the account: the only place paid entry can go.
+  const payee = useWalletLink().linked?.address ?? null
 
   const initialPreset = params.assetMint ? spacePayAssetByMint(params.assetMint) : null
   const initialCustomStock =
@@ -55,7 +60,7 @@ export function NewSpaceScreen() {
   )
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
-  const [access, setAccess] = useState<SpaceAccessPolicy>(
+  const [chosenAccess, setAccess] = useState<SpaceAccessPolicy>(
     params.access === 'seeker_sgt_or_skr' ||
       params.access === 'invite_only' ||
       params.access === 'public' ||
@@ -74,6 +79,8 @@ export function NewSpaceScreen() {
         ? '0.03'
         : SPACE_PAY_ASSETS.SKR.defaultHumanAmount,
   )
+  // Paid entry needs the creator's own wallet; until one is linked, the Seeker rule stands in.
+  const access: SpaceAccessPolicy = chosenAccess === 'paid_solana_pay' && !payee ? 'seeker_sgt_or_skr' : chosenAccess
   const [nothingLeaves, setNothingLeaves] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -173,25 +180,35 @@ export function NewSpaceScreen() {
   async function handleCreate() {
     if (busy) return
     const cleanTitle = title.trim() || placeholder
+    const priceInput = priceText.trim() || SPACE_PAY_ASSETS[assetCode].defaultHumanAmount
+    const paidDecimals = customStock ? 8 : undefined
+    // The price as typed, in either decimal mark; refused before anything is created when it is not an amount.
+    if (
+      access === 'paid_solana_pay' &&
+      !readChannelPrice(priceInput, channelPriceDecimals(assetCode, customStock?.mint ?? null, paidDecimals))
+    ) {
+      setError(payCopy.send.amountInvalid)
+      return
+    }
     setBusy(true)
     setError(null)
     try {
       const created = await createCommunitySpace({
         access,
-        creatorWallet: wallet.account?.address ?? null,
+        creatorWallet: payee,
         description,
         kind,
         nothingLeaves: access === 'public' ? false : nothingLeaves,
         paidAssetCode: assetCode,
-        paidCustomDecimals: customStock ? 8 : undefined,
+        paidCustomDecimals: paidDecimals,
         paidCustomMint: customStock?.mint ?? null,
-        paidHumanAmount: priceText.trim() || SPACE_PAY_ASSETS[assetCode].defaultHumanAmount,
+        paidHumanAmount: priceInput,
         paidPeriodDays: 30,
         title: cleanTitle,
       })
       router.replace({ params: { id: created.conversationId }, pathname: '/chats/space' })
-    } catch {
-      setError(copy.newSpace.nameRequired)
+    } catch (problem) {
+      setError(problem instanceof PaidChannelNeedsWallet ? copy.newSpace.paidNeedsWallet : copy.newSpace.nameRequired)
     } finally {
       setBusy(false)
     }
@@ -246,10 +263,12 @@ export function NewSpaceScreen() {
           </Txt>
           {rules.map((rule) => {
             const selected = access === rule.id
+            const unavailable = rule.id === 'paid_solana_pay' && !payee
             return (
               <Pressable
                 accessibilityRole="radio"
-                accessibilityState={{ checked: selected }}
+                accessibilityState={{ checked: selected, disabled: unavailable }}
+                disabled={unavailable}
                 key={rule.id}
                 onPress={() => handleSelectAccess(rule.id)}
                 style={[
@@ -257,6 +276,7 @@ export function NewSpaceScreen() {
                   {
                     backgroundColor: selected ? palette.accentTint : palette.surface,
                     borderColor: selected ? palette.accent : palette.border,
+                    opacity: unavailable ? 0.6 : 1,
                   },
                 ]}
               >
@@ -265,7 +285,7 @@ export function NewSpaceScreen() {
                     {rule.title}
                   </Txt>
                   <Txt tone="secondary" variant="footnote">
-                    {rule.subtitle}
+                    {unavailable ? copy.newSpace.paidNeedsWallet : rule.subtitle}
                   </Txt>
                 </View>
                 {selected ? <Icon color={palette.accentText} name="check" size={18} /> : null}

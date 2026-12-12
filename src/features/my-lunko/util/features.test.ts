@@ -56,7 +56,7 @@ describe('My LUNKO features & declarative ready modes (Seam 8)', () => {
     }
   })
 
-  it('drives Wallet only (P-14 (8), C-119) and all modes from MODE_DEFINITIONS without per-mode branching', () => {
+  it('drives Wallet only and all modes from MODE_DEFINITIONS without per-mode branching', () => {
     expect(MODE_DEFINITIONS.wallet).toMatchObject({
       barTabs: ['money', 'lunko', 'menu'],
       chatsInMenuWithCounter: true,

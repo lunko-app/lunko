@@ -7,7 +7,7 @@ const { bridgeRoot, SOURCE, WAIT_MS, withWait } = require('./with-wallet-wait')
 const BRIDGE = path.join(bridgeRoot(process.cwd()), SOURCE)
 
 describe('with-wallet-wait', () => {
-  it('waits at least two minutes for the person in the wallet (A-06)', () => {
+  it('waits at least two minutes for the person in the wallet', () => {
     expect(WAIT_MS).toBeGreaterThanOrEqual(120_000)
   })
 

@@ -1,8 +1,8 @@
 import type { Catalog } from '@/i18n/catalog'
 import { plural } from '@/i18n/plural'
 
-// Brazilian Portuguese interface of LUNKO (DECISIONS G-12): translated 1:1 from the English and Ukrainian dictionaries
-// next to the screens; terms from the product glossary (docs/i18n/pt.json). The person is addressed as «você».
+// Brazilian Portuguese interface of LUNKO: translated 1:1 from the English and Ukrainian dictionaries
+// next to the screens; terms from the product glossary. The person is addressed as «você».
 
 const lower = (text: string) => `${text.charAt(0).toLowerCase()}${text.slice(1)}`
 const upper = (text: string) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`
@@ -764,7 +764,7 @@ export const pt: Catalog = {
         quick: 'Ações rápidas',
       },
       changed: 'Disposição atualizada',
-      hiddenCount: (count) => `${count} ocultos`,
+      hiddenCount: (count) => `${count} ${plural('pt', count, { one: 'oculto', other: 'ocultos' })}`,
       hiddenEmpty: 'Nada está oculto no momento',
       hiddenTitle: 'Ocultos',
       hide: 'Ocultar',
@@ -812,13 +812,13 @@ export const pt: Catalog = {
       titlePlaceholder: 'Título (opcional)',
     },
     empty: {
-      body: 'Guarde notas, links, fotos e cartões de ativos criptografados neste celular — mesmo offline.',
+      body: 'Guarde notas, links, fotos e cartões de ativos neste celular — mesmo offline.',
       noMatches: 'Nada em Salvos corresponde à sua busca.',
       title: 'Seu caderno privado',
     },
     encryptedBadge: 'Neste celular',
     encryptedInfoBody:
-      'Notas, pastas, fotos e anotações privadas nos cartões de ativos são criptografadas neste celular e não são enviadas para os nossos servidores. Limpar o cache não mexe nelas; excluir sua conta apaga tudo.',
+      'Notas, pastas e anotações privadas nos cartões de ativos são criptografadas neste celular; as fotos ficam neste celular. Nada disso é enviado para os nossos servidores. Limpar o cache não mexe neles; excluir sua conta apaga tudo.',
     encryptedInfoTitle: 'Criptografado neste celular',
     exportSheet: {
       confirm: 'Exportar Markdown',
@@ -826,6 +826,7 @@ export const pt: Catalog = {
         'No arquivo .md exportado, suas notas e pastas ficam em texto simples, sem criptografia, para que o Obsidian ou outro editor possa abri-las. Chaves e tokens de serviço nunca são incluídos.',
       title: 'Exportar para o Obsidian',
     },
+    failed: 'Salvos não abriu neste celular. Reinicie o LUNKO e tente de novo.',
     filters: {
       all: 'Tudo',
       assets: 'Ativos',
@@ -837,6 +838,7 @@ export const pt: Catalog = {
       placeholder: 'Nome da pasta',
       title: 'Nova pasta',
     },
+    photoNotSaved: 'Esta foto não foi salva. Tente outra.',
     pinnedCount: (count) => `${count} ${plural('pt', count, { one: 'item', other: 'itens' })} neste celular`,
     pinnedSubtitle: 'Uma conversa com você mesmo para notas, fotos e cartões',
     searchPlaceholder: 'Buscar em Salvos',
@@ -908,6 +910,7 @@ export const pt: Catalog = {
       liveNow: (count) => `${count} ao vivo`,
       membersCount: (count) => `${count} ${plural('pt', count, { one: 'membro', other: 'membros' })}`,
       newSpace: 'Novo espaço',
+      sample: 'Exemplo',
       seekerBadge: 'Seeker',
       voiceRoomLine: (speaker) => `Sala de voz · ${speaker} está falando`,
     },
@@ -927,6 +930,7 @@ export const pt: Catalog = {
       namePlaceholderGroup: 'Construtores Seeker',
       namePlaceholderRoom: 'Encontro Semanal Seeker',
       nameRequired: 'Digite um nome para este espaço.',
+      paidNeedsWallet: 'Primeiro vincule a sua própria carteira: a entrada paga vai direto para ela.',
       price30dLabel: 'Preço por 30 dias',
       ruleInviteSubtitle: 'Só quem você convidar pode entrar',
       ruleInviteTitle: 'Só por convite',
@@ -979,6 +983,7 @@ export const pt: Catalog = {
       honestyUnlocksOneTime: 'Libera publicações criptografadas neste canal.',
       networkFeeLabel: 'Taxa da rede',
       noCommentsYet: 'Nenhum comentário ainda.',
+      noPayee: 'Este canal ainda não aceita pagamentos.',
       paidActiveBadge: 'Acesso pago',
       paidUntilBadge: (dayMonth) => `Pago até ${dayMonth}`,
       postComment: 'Responder',

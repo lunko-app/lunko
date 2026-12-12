@@ -558,8 +558,6 @@ export const TOKENS = {
       fallback: ['Rubik', 'Nunito', 'system-ui'],
       numerals: 'tabular-nums for amounts, prices and addresses; no second typeface',
     },
-    status:
-      'Onest selected as primary typeface: clean grotesk with full Ukrainian Cyrillic & Vietnamese (B-04, C-74, C-117)',
     weight: {
       messageLight: 400,
       body: 500,

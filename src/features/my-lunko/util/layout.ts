@@ -1,3 +1,4 @@
+import { BUILD_FLAGS } from '@/core/build-flags'
 import {
   chatsInMenuWithCounter,
   effectiveBarTabs,
@@ -6,10 +7,10 @@ import {
 } from '@/features/my-lunko/util/features'
 import { TOKENS } from '@/ui/tokens.generated'
 
-// Unified navigation bar, screen blocks & rearrange model for "My LUNKO" (MY_LUNKO §§41–80; DECISIONS
-// P-03, P-14, P-21, C-97, C-98, C-119; T-175, T-176). One deterministic pure model resolves what sits
+// Unified navigation bar, screen blocks & rearrange model for "My LUNKO". One deterministic pure model resolves what
+// sits
 // on the bar, where the bar sits, whether Menu moves to the 3-line header button, whether Chats move to
-// Menu with an unread badge ("Wallet only", C-119), where secondary sections appear, and the order &
+// Menu with an unread badge ("Wallet only"), where secondary sections appear, and the order &
 // hidden state of blocks on Chats, Money and Lunko.
 
 export type BarPlacement = 'bottom' | 'island' | 'top' | 'side'
@@ -30,7 +31,30 @@ export const BAR_PLACEMENTS: readonly BarPlacement[] = ['bottom', 'island', 'top
 export const LAYOUT_PRESETS: readonly LayoutPreset[] = ['bottom', 'island', 'top', 'side', 'custom']
 export const SECONDARY_SECTIONS: readonly SecondarySection[] = ['market', 'moments', 'channels', 'rooms', 'saved']
 export const SECTION_PLACES: readonly SectionPlace[] = ['default', 'bar', 'menu']
-export const CHAT_FILTERS: readonly ChatFilterId[] = ['all', 'personal', 'groups', 'channels', 'rooms']
+const ALL_CHAT_FILTERS: readonly ChatFilterId[] = ['all', 'personal', 'groups', 'channels', 'rooms']
+
+/** Moments, channels and rooms belong to the community preview: a build without it shows none of them. */
+const COMMUNITY_ITEMS: ReadonlySet<string> = new Set(['moments', 'channels', 'rooms'])
+/** Chat filters that list community spaces only. */
+const COMMUNITY_FILTERS: ReadonlySet<string> = new Set(['groups', 'channels', 'rooms'])
+
+/** Whether this build carries the community preview (spaces, channels, rooms, Moments). */
+export function communityInBuild(): boolean {
+  return BUILD_FLAGS.community === true
+}
+
+/** Whether a chats view (a filter, Moments) shows only community spaces. */
+export function isCommunityChatView(view: string): boolean {
+  return COMMUNITY_FILTERS.has(view) || view === 'moments'
+}
+
+/** The chat filters this build offers: without the community preview only All and Personal stay. */
+export function chatFilterIds(): readonly ChatFilterId[] {
+  return communityInBuild() ? ALL_CHAT_FILTERS : ALL_CHAT_FILTERS.filter((id) => !COMMUNITY_FILTERS.has(id))
+}
+
+/** The chat filters of this build. The flag is fixed per build, so it is read once here. */
+export const CHAT_FILTERS: readonly ChatFilterId[] = chatFilterIds()
 
 export const DEFAULT_CHATS_BLOCKS: readonly ChatsBlockId[] = Object.freeze(['moments', 'filters', 'saved'])
 export const HIDEABLE_CHATS_BLOCKS: readonly ChatsBlockId[] = Object.freeze(['moments', 'filters'])
@@ -76,9 +100,9 @@ export interface LayoutChoice {
   showLabels: boolean
   swipeTabs: boolean
   sectionPlaces: Readonly<Record<SecondarySection, SectionPlace>>
-  /** Bar items hidden via on-screen Rearrange (`chats` can never be hidden here, MY_LUNKO §71). */
+  /** Bar items hidden via on-screen Rearrange (`chats` can never be hidden here). */
   hiddenBarItems?: readonly HideableBarItemId[]
-  /** Screen block order & hidden blocks on Chats, Money and Lunko (MY_LUNKO §§72–74). */
+  /** Screen block order & hidden blocks on Chats, Money and Lunko. */
   blocks?: ScreenBlocksState
 }
 
@@ -116,6 +140,7 @@ const ITEM_REQUIREMENTS: Readonly<Record<BarItemId, readonly FeatureKey[]>> = {
 }
 
 export function isBarItemAvailable(item: BarItemId, features: Features): boolean {
+  if (COMMUNITY_ITEMS.has(item) && !communityInBuild()) return false
   return ITEM_REQUIREMENTS[item].every((key) => features[key])
 }
 
@@ -144,7 +169,7 @@ function normalizeHidden<T extends string>(raw: unknown, allowed: readonly T[]):
   return [...seen]
 }
 
-/** Normalizes screen block order and structurally prevents hiding `funds`, `saved` or `lens` (P-21 (4), MY_LUNKO §§72–74). */
+/** Normalizes screen block order and structurally prevents hiding `funds`, `saved` or `lens`. */
 export function normalizeScreenBlocks(raw?: Partial<ScreenBlocksState> | null): ScreenBlocksState {
   return {
     chatsHidden: normalizeHidden(raw?.chatsHidden, HIDEABLE_CHATS_BLOCKS),
@@ -172,15 +197,15 @@ export interface ResolvedBarState {
   placement: BarPlacement
   /** Items drawn on the navigation bar itself (`top` puts Menu in the header, so `items` excludes `menu`). */
   items: readonly BarItemId[]
-  /** True when only 2 items remain (e.g. Messenger only: Chats + Menu) on Bottom/Island, so the bar hides and Menu sits in the header (MY_LUNKO §60). */
+  /** True when only 2 items remain (e.g. Messenger only: Chats + Menu) on Bottom/Island, so the bar hides and Menu sits in the header. */
   barHidden: boolean
   /** True when the 3-line Menu button must appear in the top header (`top` placement, hidden 2-item bar, or Menu hidden from bar). */
   menuInHeader: boolean
-  /** True in "Wallet only" mode (C-119): Chats move to Menu with an unread badge and 1-tap return. */
+  /** True in "Wallet only" mode: Chats move to Menu with an unread badge and 1-tap return. */
   chatsInMenu: boolean
   showLabels: boolean
   swipeTabs: boolean
-  /** Chat filter chips sit inside the left side rail in `side`, or in a horizontal row above Chats otherwise (MY_LUNKO §57). */
+  /** Chat filter chips sit inside the left side rail in `side`, or in a horizontal row above Chats otherwise. */
   filtersInSideRail: boolean
   /** Enabled secondary sections assigned to Menu (`sectionPlaces[s] === 'menu'`). */
   menuSections: readonly SecondarySection[]
@@ -228,7 +253,7 @@ export function resolveBarState(features: Features, choice: LayoutChoice): Resol
       return true
     })
     const deduped = [...new Set(filtered)]
-    // Chats never leave the bar except in "Wallet only" (MY_LUNKO §59).
+    // Chats never leave the bar except in "Wallet only".
     if (!walletOnly && !deduped.includes('chats')) {
       deduped.unshift('chats')
     }
@@ -242,8 +267,8 @@ export function resolveBarState(features: Features, choice: LayoutChoice): Resol
     }
   }
 
-  // In `top`, Menu is always the 3-line icon in the top header (MY_LUNKO §48).
-  // In `side`, Menu is pinned at the bottom of the side rail unless explicitly hidden to the header (MY_LUNKO §49, §71).
+  // In `top`, Menu is always the 3-line icon in the top header.
+  // In `side`, Menu is pinned at the bottom of the side rail unless explicitly hidden to the header.
   if (placement === 'side' && !candidateItems.includes('menu') && !hiddenBar.has('menu')) {
     if (candidateItems.length >= TOKENS.layout.maxBarItems) {
       candidateItems = [...candidateItems.slice(0, TOKENS.layout.maxBarItems - 1), 'menu']
@@ -290,7 +315,7 @@ export function resolveBarState(features: Features, choice: LayoutChoice): Resol
   }
 }
 
-// ---------------------------------------------------------------- pure Rearrange mutations (T-176)
+// ---------------------------------------------------------------- pure Rearrange mutations
 
 function moveArrayItem<T>(list: readonly T[], item: T, direction: -1 | 1): readonly T[] {
   const idx = list.indexOf(item)
@@ -411,7 +436,7 @@ export function moveBarPlacementInChoice(choice: LayoutChoice, placement: BarPla
   }
 }
 
-/** One-tap "Reset" in Rearrange mode returns the ready layout and restores all hidden blocks/items (MY_LUNKO §78). */
+/** One-tap "Reset" in Rearrange mode returns the ready layout and restores all hidden blocks/items. */
 export function resetRearrangeInChoice(choice: LayoutChoice): LayoutChoice {
   const targetPreset: BarPlacement = choice.placement
   return {
@@ -443,11 +468,15 @@ export type HiddenLayoutEntry =
 
 export function listHiddenEntries(choice: LayoutChoice): readonly HiddenLayoutEntry[] {
   const entries: HiddenLayoutEntry[] = []
+  // A build without the community preview offers nothing to restore for it.
+  const community = communityInBuild()
   for (const item of normalizeHiddenBarItems(choice.hiddenBarItems)) {
+    if (!community && COMMUNITY_ITEMS.has(item)) continue
     entries.push({ item, kind: 'bar' })
   }
   const blocks = normalizeScreenBlocks(choice.blocks)
   for (const blockId of blocks.chatsHidden) {
+    if (!community && COMMUNITY_ITEMS.has(blockId)) continue
     entries.push({ blockId, kind: 'block', screen: 'chats' })
   }
   for (const blockId of blocks.moneyHidden) {

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, jest } from '@jest/globals'
 import { existsSync, readdirSync, readFileSync, statSync } from 'fs'
 import { join, relative } from 'path'
 
-// Menu › Currency (G-12, C-139): the phone's country picks the currency until the person does, the pick stays after a
+// Menu › Currency: the phone's country picks the currency until the person does, the pick stays after a
 // restart, and every «≈» — the request and the receipt, the payment check, My money, the chart and the swap — is
 // written in it. Modules load inside each test, so each says on its own what is missing.
 

@@ -80,12 +80,12 @@ import { InfoButton } from '@/ui/sheet'
 import { Card, Screen } from '@/ui/surface'
 import { Txt, textStyle } from '@/ui/text'
 
-// One swap screen for buying, selling and swapping any Solana token or tokenized stock (P-15 (1)(2)):
+// One swap screen for buying, selling and swapping any Solana token or tokenized stock:
 // the amount given and got in the cards, then every other fact before the wallet once — the least you
-// get, the network fee, the fee for a new token account, the network and the risk (M-07) — and one main action
+// get, the network fee, the fee for a new token account, the network and the risk — and one main action
 // that opens the wallet. The provider builds the transaction, so LUNKO simulates it before the facts
 // are shown and again right before the wallet, and keeps the wallet closed when it does anything the
-// screen did not show (M-07, A-06). The swap is public on Solana and the screen says so (CLAIMS §8).
+// screen did not show. The swap is public on Solana and the screen says so.
 // LUNKO never signs: the wallet does.
 
 type Stage =
@@ -182,7 +182,7 @@ export function SwapFeatureScreen() {
   const from = useSwapToken(fromMint).data ?? null
   const to = useSwapToken(toMint).data ?? null
   const balance = useSwapBalance(account?.address, fromMint)
-  // The «≈» lines are in the person's currency (C-139). In dollars a stablecoin's line would repeat its
+  // The «≈» lines are in the person's currency. In dollars a stablecoin's line would repeat its
   // amount, so it has none, not even from a price kept since the person counted in another currency.
   const currency = useCurrency()
   const rate = useUsdRate(currency)
@@ -192,7 +192,7 @@ export function SwapFeatureScreen() {
   const toPrice = useSwapUsdPrice(toMint, toPriced).data ?? null
   const fromUsd = fromPriced ? fromPrice : null
   const toUsd = toPriced ? toPrice : null
-  // Derived initial `You pay` amount for chat buy commands (`buy 0.1 SOL`, `buy 0.05 NVDAx`, T-149) until the person edits manually.
+  // Derived initial `You pay` amount for chat buy commands (`buy 0.1 SOL`, `buy 0.05 NVDAx`) until the person edits manually.
   const derivedTargetInput =
     !userTypedAmount && params.targetAmount && from && to
       ? targetToPayInput({
@@ -261,7 +261,7 @@ export function SwapFeatureScreen() {
   const card = useTokenCard(toMint, watchRisk)
   const risk = riskView(watchRisk, card, lang)
   const needsTick = risk === 'danger' || risk === 'unknown'
-  // The tick belongs to the risk line it was given under: any change of the line takes it away (A-11).
+  // The tick belongs to the risk line it was given under: any change of the line takes it away.
   const riskTick = tickFor(tick, risk)
   if (riskTick !== tick) setTick(riskTick)
   const ack = riskTick.given
@@ -656,8 +656,8 @@ export function SwapFeatureScreen() {
       {tooMuch ? <PayUiLine text={copy.notEnough} tone="caution" /> : null}
       {quote.isError && units !== null ? <PayUiLine text={quoteProblem(quote.error, copy)} tone="caution" /> : null}
 
-      {/* An empty swap says nothing: the empty field and the dash already ask for an amount (B-09, C-135).
-          "Not private" (P-15) stands with the order's facts, one short line, the full sentence under (i). */}
+      {/* An empty swap says nothing: the empty field and the dash already ask for an amount.
+          "Not private" stands with the order's facts, one short line, the full sentence under (i). */}
       {order && from && to ? (
         <>
           <Facts check={check.data} connected={Boolean(account)} order={order} to={to} />
@@ -935,7 +935,7 @@ function Facts({
 }
 
 /**
- * The bought token's Living Card state in one line. A danger needs the person's own tick (A-11), and
+ * The bought token's Living Card state in one line. A danger needs the person's own tick, and
  * so do signals that could not be read: the button never unlocks on a check that did not happen.
  */
 function Risk({

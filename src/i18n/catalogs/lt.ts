@@ -1,8 +1,8 @@
 import type { Catalog } from '@/i18n/catalog'
 import { plural } from '@/i18n/plural'
 
-// Lithuanian interface of LUNKO (DECISIONS G-12): translated 1:1 from the English and Ukrainian dictionaries
-// next to the screens; terms from the product glossary (docs/i18n/lt.json) and the Lithuanian site. Address form: «tu».
+// Lithuanian interface of LUNKO: translated 1:1 from the English and Ukrainian dictionaries
+// next to the screens; terms from the product glossary and the Lithuanian site. Address form: «tu».
 // Names and @handles do not decline here: a sentence puts them after a colon or next to a noun that carries the case
 // («naudotojui @mark»).
 
@@ -824,13 +824,13 @@ export const lt: Catalog = {
       titlePlaceholder: 'Antraštė (nebūtina)',
     },
     empty: {
-      body: 'Laikyk užrašus, nuorodas, nuotraukas ir aktyvų korteles užšifruotas šiame telefone – net ir be ryšio.',
+      body: 'Laikyk užrašus, nuorodas, nuotraukas ir aktyvų korteles šiame telefone – net ir be ryšio.',
       noMatches: 'Skiltyje „Išsaugota“ pagal šią užklausą nieko nerasta.',
       title: 'Tavo privati užrašinė',
     },
     encryptedBadge: 'Šiame telefone',
     encryptedInfoBody:
-      'Užrašai, aplankai, nuotraukos ir privačios pastabos ant aktyvų kortelių užšifruojami šiame telefone ir nėra keliami į mūsų serverius. Podėlio išvalymas jų neliečia; paskyros ištrynimas juos pašalina.',
+      'Užrašai, aplankai ir privačios pastabos ant aktyvų kortelių užšifruojami šiame telefone; nuotraukos lieka šiame telefone. Niekas iš to nėra keliama į mūsų serverius. Podėlio išvalymas jų neliečia; paskyros ištrynimas juos pašalina.',
     encryptedInfoTitle: 'Užšifruota šiame telefone',
     exportSheet: {
       confirm: 'Eksportuoti Markdown',
@@ -838,6 +838,7 @@ export const lt: Catalog = {
         'Eksportuotame .md faile tavo užrašai ir aplankai pateikiami paprastu tekstu be šifravimo, kad juos galėtų atidaryti Obsidian ar kitas redaktorius. Raktai ir tarnybiniai žetonai niekada neįtraukiami.',
       title: 'Eksportas į Obsidian',
     },
+    failed: '„Išsaugota“ neatsidarė šiame telefone. Iš naujo paleisk LUNKO ir bandyk dar kartą.',
     filters: {
       all: 'Viskas',
       assets: 'Aktyvai',
@@ -849,6 +850,7 @@ export const lt: Catalog = {
       placeholder: 'Aplanko pavadinimas',
       title: 'Naujas aplankas',
     },
+    photoNotSaved: 'Ši nuotrauka neišsaugota. Pabandyk kitą.',
     pinnedCount: (count) =>
       `${count} ${plural('lt', count, { few: 'įrašai', many: 'įrašo', one: 'įrašas', other: 'įrašų' })} šiame telefone`,
     pinnedSubtitle: 'Pokalbis su savimi užrašams, nuotraukoms ir kortelėms',
@@ -922,6 +924,7 @@ export const lt: Catalog = {
       membersCount: (count) =>
         `${count} ${plural('lt', count, { few: 'nariai', many: 'narių', one: 'narys', other: 'narių' })}`,
       newSpace: 'Nauja erdvė',
+      sample: 'Pavyzdys',
       seekerBadge: 'Seeker',
       voiceRoomLine: (speaker) => `Balso kambarys · kalba ${speaker}`,
     },
@@ -941,6 +944,7 @@ export const lt: Catalog = {
       namePlaceholderGroup: 'Seeker kūrėjai',
       namePlaceholderRoom: 'Seeker savaitės pokalbis',
       nameRequired: 'Įvesk šios erdvės pavadinimą.',
+      paidNeedsWallet: 'Pirma susiek savo piniginę: mokestis už įėjimą eina tiesiai į ją.',
       price30dLabel: '30 dienų kaina',
       ruleInviteSubtitle: 'Prisijungti gali tik tavo pakviesti žmonės',
       ruleInviteTitle: 'Tik su kvietimu',
@@ -993,6 +997,7 @@ export const lt: Catalog = {
       honestyUnlocksOneTime: 'Atveria užšifruotus įrašus šiame kanale.',
       networkFeeLabel: 'Tinklo mokestis',
       noCommentsYet: 'Komentarų dar nėra.',
+      noPayee: 'Šis kanalas dar nepriima mokėjimų.',
       paidActiveBadge: 'Mokama prieiga',
       paidUntilBadge: (dayMonth) => `Apmokėta iki ${dayMonth}`,
       postComment: 'Atsakyti',

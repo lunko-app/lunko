@@ -1,8 +1,9 @@
 import type { SourceLanguage } from '@/i18n/language'
+import { plural } from '@/i18n/plural'
 
-// Words for «Збережене» / "Saved" (DECISIONS P-09, C-53, C-61, C-64, C-80; T-137; CLAIMS §12)
-// and «Акція як гроші» / "Stock as money" (DECISIONS P-15 (10), C-125; T-206; CLAIMS §6, §9, §11).
-// Zero forbidden words from CLAIMS.md (no "dividends", "own shares", "yield", "interest", etc.).
+// Words for «Збережене» / "Saved"
+// and «Акція як гроші» / "Stock as money".
+// Zero forbidden words (no "dividends", "own shares", "yield", "interest", etc.).
 
 export interface SavedCopy {
   title: string
@@ -11,6 +12,10 @@ export interface SavedCopy {
   encryptedBadge: string
   encryptedInfoTitle: string
   encryptedInfoBody: string
+  /** Saved cannot open because the phone's key store did not answer: nothing is shown or written. */
+  failed: string
+  /** A photo whose details could not be removed, or that could not be resized, is not kept at all. */
+  photoNotSaved: string
   searchPlaceholder: string
   clearSearch: string
   filters: {
@@ -124,13 +129,13 @@ const EN: SavedCopy = {
     titlePlaceholder: 'Title (optional)',
   },
   empty: {
-    body: 'Keep notes, links, photos, and asset cards encrypted on this phone — even offline.',
+    body: 'Keep notes, links, photos, and asset cards on this phone — even offline.',
     noMatches: 'Nothing in Saved matches your search.',
     title: 'Your private notebook',
   },
   encryptedBadge: 'On this phone',
   encryptedInfoBody:
-    'Notes, folders, photos, and private remarks on asset cards are encrypted on this phone and are not uploaded to our servers. Clearing the cache leaves them intact; deleting your account wipes them.',
+    'Notes, folders, and private remarks on asset cards are encrypted on this phone; photos stay on this phone. None of it is uploaded to our servers. Clearing the cache leaves them intact; deleting your account wipes them.',
   encryptedInfoTitle: 'Encrypted on this phone',
   exportSheet: {
     confirm: 'Export Markdown',
@@ -138,6 +143,7 @@ const EN: SavedCopy = {
       'In the exported .md file, your notes and folders are plain text without encryption so Obsidian or another editor can open them. Keys and service tokens are never included.',
     title: 'Export for Obsidian',
   },
+  failed: 'Saved did not open on this phone. Restart LUNKO and try again.',
   filters: {
     all: 'All',
     assets: 'Assets',
@@ -149,7 +155,8 @@ const EN: SavedCopy = {
     placeholder: 'Folder name',
     title: 'New folder',
   },
-  pinnedCount: (count) => (count === 1 ? '1 item on this phone' : `${count} items on this phone`),
+  photoNotSaved: 'This photo was not saved. Try another one.',
+  pinnedCount: (count) => `${count} ${plural('en', count, { one: 'item', other: 'items' })} on this phone`,
   pinnedSubtitle: 'A chat with yourself for notes, photos and cards',
   searchPlaceholder: 'Search Saved',
   stockMoney: {
@@ -217,13 +224,13 @@ const UK: SavedCopy = {
     titlePlaceholder: 'Заголовок (необов’язково)',
   },
   empty: {
-    body: 'Тримай нотатки, посилання, фото й картки активів зашифрованими на цьому телефоні — навіть без мережі.',
+    body: 'Тримай нотатки, посилання, фото й картки активів на цьому телефоні — навіть без мережі.',
     noMatches: 'У «Збереженому» нічого не знайдено за цим запитом.',
     title: 'Твій особистий записник',
   },
   encryptedBadge: 'На телефоні',
   encryptedInfoBody:
-    'Нотатки, теки, фото й приватні помітки на картках активів зашифровані на цьому телефоні й не вивантажуються на наші сервери. Очищення кешу їх не чіпає; видалення облікового запису стирає їх.',
+    'Нотатки, теки й приватні помітки на картках активів зашифровані на цьому телефоні; фото лишаються на цьому телефоні. Ніщо з цього не вивантажується на наші сервери. Очищення кешу їх не чіпає; видалення облікового запису стирає їх.',
   encryptedInfoTitle: 'Зашифровано на цьому телефоні',
   exportSheet: {
     confirm: 'Експортувати Markdown',
@@ -231,6 +238,7 @@ const UK: SavedCopy = {
       'У файлі .md вибрані нотатки й теки зберігаються звичайним текстом без шифрування, щоб їх відкрив Obsidian або інший редактор. Ключі та службові токени в експорт ніколи не входять.',
     title: 'Експорт для Obsidian',
   },
+  failed: 'Збережене не відкрилося на цьому телефоні. Перезапусти LUNKO й спробуй ще раз.',
   filters: {
     all: 'Усе',
     assets: 'Активи',
@@ -242,7 +250,9 @@ const UK: SavedCopy = {
     placeholder: 'Назва теки',
     title: 'Нова тека',
   },
-  pinnedCount: (count) => (count === 1 ? '1 запис на цьому телефоні' : `${count} записів на цьому телефоні`),
+  photoNotSaved: 'Це фото не збережено. Спробуй інше.',
+  pinnedCount: (count) =>
+    `${count} ${plural('uk', count, { few: 'записи', many: 'записів', one: 'запис', other: 'запису' })} на цьому телефоні`,
   pinnedSubtitle: 'Чат із собою для нотаток, фото й карток',
   searchPlaceholder: 'Пошук у Збереженому',
   stockMoney: {

@@ -26,7 +26,7 @@ import {
 
 // The last look before the wallet. The provider builds the swap transaction, so LUNKO simulates the
 // very bytes the wallet will be asked to sign through its own RPC and holds them to the screen: the
-// wallet never signs what the screen did not show (M-07, A-06). A mismatch, or anything the check
+// wallet never signs what the screen did not show. A mismatch, or anything the check
 // cannot read, keeps the wallet closed.
 
 export type SwapCheckProblem = 'mismatch' | 'notEnough' | 'wouldFail' | 'unverifiable'

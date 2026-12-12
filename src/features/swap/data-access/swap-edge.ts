@@ -3,7 +3,7 @@ import { arrayOf, numberOf, objectOf, textOf } from '@/features/market/data-acce
 
 // Swaps through Lunko Edge (contract: server/edge/README.md, "Swap"). Edge adds the key and returns
 // the transaction for the person's wallet to sign; it never signs and never holds funds. A swap is
-// an ordinary public Solana transaction: nothing here calls it private (CLAIMS §8).
+// an ordinary public Solana transaction: nothing here calls it private.
 
 export type SwapExecution = 'sync' | 'async'
 export type SwapSubmit = 'edge' | 'rpc'
@@ -33,7 +33,7 @@ export interface SwapOrder {
 
 export type SwapProblemCode = 'no_route' | 'rejected' | 'expired' | 'invalid' | 'unavailable'
 
-/** A swap that cannot go on, with a short code for the screen's plain sentence (B-09). */
+/** A swap that cannot go on, with a short code for the screen's plain sentence. */
 export class SwapProblem extends Error {
   readonly code: SwapProblemCode
   readonly reason: string | null

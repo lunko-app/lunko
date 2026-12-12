@@ -5,7 +5,7 @@ import { SettingsFeatureCluster } from '@/features/settings/settings-feature-clu
 
 export default function SettingsCluster() {
   const developerMode = useDeveloperMode()
-  // A device check tool: it opens only in developer mode, and a build for people has no such route (B-09).
+  // A device check tool: it opens only in developer mode, and a build for people has no such route.
   if (!developerMode) return <Redirect href="/settings" />
   return <SettingsFeatureCluster />
 }

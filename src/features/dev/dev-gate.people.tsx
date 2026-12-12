@@ -2,7 +2,7 @@ import type { ComponentProps, PropsWithChildren, ReactElement } from 'react'
 
 import type { ClusterUiSelect } from '@/features/cluster/ui/cluster-ui-select'
 
-// The build for people: no device check tools (owner rule B-09). Metro picks this file over
+// The build for people: no device check tools. Metro picks this file over
 // dev-gate.tsx when LUNKO_DEVICE_TOOLS=0 (metro.config.js); type imports leave no code behind.
 
 export function DevNetworkSelect(_props: ComponentProps<typeof ClusterUiSelect>) {

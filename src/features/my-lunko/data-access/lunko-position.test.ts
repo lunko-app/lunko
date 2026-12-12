@@ -24,7 +24,7 @@ jest.mock('react-native-mmkv', () => {
   }
 })
 
-describe('Lunko 3 positions — Around · Quiet · Without Lunko (T-177, C-99)', () => {
+describe('Lunko 3 positions — Around · Quiet · Without Lunko', () => {
   beforeEach(() => {
     resetFeatures()
   })

@@ -2,10 +2,10 @@ import type { PayUiFact } from '@/features/pay/ui/pay-ui-parts'
 import type { SwapCopy } from '@/features/swap/swap-copy'
 
 /**
- * The facts under the swap cards before the wallet (M-07). The amount given and the amount got stand
+ * The facts under the swap cards before the wallet. The amount given and the amount got stand
  * large in the cards, so the facts say only the rest, once: the least you get, the network fee, the fee
  * for a new token account when the simulation found one, and the network with the route under its
- * info (CLAIMS section 8). Figures come in as words, already formatted.
+ * info. Figures come in as words, already formatted.
  */
 export function swapFacts({
   atLeast,

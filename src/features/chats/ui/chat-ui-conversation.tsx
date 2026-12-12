@@ -41,10 +41,10 @@ import { Card } from '@/ui/surface'
 import { Txt } from '@/ui/text'
 
 // One one-to-one chat: Mia's or a person's. Texts are end-to-end encrypted on the phone; incoming
-// ones are translated on this phone (A-05). A message carries only an identifier: a Living Card,
-// a payment request or a receipt is drawn from it (A-10).
+// ones are translated on this phone. A message carries only an identifier: a Living Card,
+// a payment request or a receipt is drawn from it.
 //
-// A request (SOCIAL «Запити на листування») shows texts only: no cards, no payment requests, no
+// A request shows texts only: no cards, no payment requests, no
 // links until the person accepts, and "Accept" / "Delete" in place of the composer.
 
 interface SentReceipt {
@@ -60,7 +60,7 @@ const FOLLOW_NEW_MESSAGE_MS = 4000
 export interface ChatRequest {
   onAccept: () => void
   onDelete: () => void
-  /** "Block and report": a stranger's request is where spam comes from (SOCIAL). */
+  /** "Block and report": a stranger's request is where spam comes from. */
   onReport?: { label: string; onPress: () => void }
 }
 
@@ -100,7 +100,7 @@ export function ChatUiConversation({
   const [sending, setSending] = useState(false)
   const [sendError, setSendError] = useState<string | null>(null)
   const [askClear, setAskClear] = useState(false)
-  // A transfer that was in the wallet when the app closed comes back first (A-06 rule 5).
+  // A transfer that was in the wallet when the app closed comes back first.
   const [sendOpen, setSendOpen] = useState(() => sendDrafts.waiting(peer) !== undefined)
   const [preferredSendMint, setPreferredSendMint] = useState<string | null>(null)
   const [initialSendAmount, setInitialSendAmount] = useState<string | null>(null)
@@ -125,8 +125,8 @@ export function ChatUiConversation({
     if (state.status === 'ready') markChatSeen(peer)
   }, [peer, state.status, texts.length])
 
-  // A waiting card goes out once, as soon as the chat is open (UX_FLOWS F-06). The message carries
-  // only the asset's address (A-10).
+  // A waiting card goes out once, as soon as the chat is open. The message carries
+  // only the asset's address.
   useEffect(() => {
     if (state.status !== 'ready' || !cardOutbox) return
     return cardOutbox.subscribe((mint) => {
@@ -161,7 +161,7 @@ export function ChatUiConversation({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.status])
 
-  // The technical reason of a failure goes to the device log only (B-09).
+  // The technical reason of a failure goes to the device log only.
   useEffect(() => {
     if (sendError) console.warn('Message not sent:', sendError)
   }, [sendError])
@@ -176,9 +176,9 @@ export function ChatUiConversation({
       : []
   })
 
-  // Sending money needs a person with a confirmed @name, an accepted chat and Money on (F-08).
+  // Sending money needs a person with a confirmed @name, an accepted chat and Money on.
   const canSendMoney = features.money && !fromBot && Boolean(peerHandle) && !request && state.status === 'ready'
-  // A person with a name besides the @name: payments say "To <name>" with the @name beside it (C-135).
+  // A person with a name besides the @name: payments say "To <name>" with the @name beside it.
   const recipientName = peerHandle && peerName !== `@${peerHandle}` ? { handle: peerHandle, name: peerName } : undefined
   const links = texts.map((text) => ({ link: parseChatLink(text.text), text }))
   /** The newest address the other person shared here. */
@@ -187,7 +187,7 @@ export function ChatUiConversation({
   /** When this person last shared an address here: an ask before it counts as answered. */
   const lastShareAt = links.findLast((item) => item.text.fromMe && item.link?.kind === 'wallet')?.text.sentAt.getTime()
 
-  // Consume a one-shot transfer handoff (`send 5 USDC @friend` typed in another chat, T-149).
+  // Consume a one-shot transfer handoff (`send 5 USDC @friend` typed in another chat).
   useEffect(() => {
     if (!canSendMoney) return
     return $pendingChatSend.subscribe((current) => {
@@ -569,7 +569,7 @@ function ChatMessage({
 }: {
   fromBot: boolean
   lastShareAt: number | undefined
-  /** The @name money cards put inside their sentences (`moneyName`, T-216). */
+  /** The @name money cards put inside their sentences (`moneyName`). */
   moneyName: string
   /** Unset where this chat cannot send money: the shared address is then only shown. */
   onOpenSend: ((mint?: string) => void) | undefined
@@ -578,22 +578,22 @@ function ChatMessage({
   onPaidRequest: (signature: string, request: PayRequest) => Promise<void>
   peerName: string
   receipts: SentReceipt[]
-  /** The person's own name with the @name it belongs to, for a payment card that names them (T-216). */
+  /** The person's own name with the @name it belongs to, for a payment card that names them. */
   recipientName: { handle: string; name: string } | undefined
   request: boolean
   text: MessagingText
 }) {
   const features = useFeatures()
-  // A name message says nothing to a person: the chat keeps it as the name (T-216).
+  // A name message says nothing to a person: the chat keeps it as the name.
   if (readName(text.text) !== null) return null
   if (readHello(text.text)) return <SystemLine text={text} />
   // "Say hi" to Mia carries the app's network; the person sees the wave they tapped.
   if (fromBot && isBotHello(text.text)) return <ChatUiTextBubble text={{ ...text, text: '👋' }} />
   const link = parseChatLink(text.text)
-  // Before a request is accepted, nothing but text: no cards, no payment requests (SOCIAL).
+  // Before a request is accepted, nothing but text: no cards, no payment requests.
   if (request && (link || /lunko:\/\/|https?:\/\//i.test(text.text))) return <HiddenLine />
   // A card or a transfer of a feature switched off in My LUNKO is not lost: one line says how to
-  // see it (P-14 (5)).
+  // see it.
   if (link?.kind === 'asset') {
     return features.lens ? <ChatUiLivingCard mint={link.mint} onSend={onOpenSend} /> : <TurnOnLine feature="lens" />
   }

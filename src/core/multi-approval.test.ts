@@ -68,7 +68,7 @@ describe('Seam (4) — Multi-confirmation request state machine', () => {
     family = recordMultiApprovalVote(family, 'parent-b', t0 + 2000)
     expect(family.stage).toBe('ready')
 
-    // Stretching delay via fixed brake pushes a ready request back into timelock (research/18 §1)
+    // Stretching delay via fixed brake pushes a ready request back into timelock
     family = stretchMultiApprovalDelay(family, 604_800, t0 + 3000)
     expect(family.stage).toBe('timelock')
     expect(selectMultiApprovalView(family, t0 + 3000).remainingDelaySeconds).toBe(604_799)

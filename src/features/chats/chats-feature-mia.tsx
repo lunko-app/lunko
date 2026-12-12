@@ -21,7 +21,7 @@ import { Card } from '@/ui/surface'
 import { Txt } from '@/ui/text'
 
 // The chat with Mia, the demo contact: a scripted bot on our server. Her header says so on every
-// screen of the chat: "Demo bot" and "This is a conversation with the LUNKO server" (H-03).
+// screen of the chat: "Demo bot" and "This is a conversation with the LUNKO server".
 
 export function ChatsFeatureMia() {
   const copy = useCopy(CHATS_COPY)
@@ -76,7 +76,7 @@ export function MiaAvatar({ size = 40 }: { size?: number }) {
   return <Avatar accent="iris" label="M" ring seed="mia" size={size} />
 }
 
-/** Mia's header: her name, the "Demo bot" tag and the server line on every screen of her chat (H-03). */
+/** Mia's header: her name, the "Demo bot" tag and the server line on every screen of her chat. */
 export function MiaHeader({ onClear }: { onClear?: () => void }) {
   const copy = useCopy(CHATS_COPY)
   const router = useRouter()
@@ -91,7 +91,7 @@ export function MiaHeader({ onClear }: { onClear?: () => void }) {
           </Txt>
           <BotPill />
         </View>
-        {/* The server line is a required honesty line (H-03): never cut, so two lines where a language is long. */}
+        {/* The server line is a required honesty line: never cut, so two lines where a language is long. */}
         <Txt numberOfLines={2} tone="secondary" variant="footnote">
           {copy.botServerLine}
         </Txt>

@@ -19,6 +19,12 @@ import {
 } from '@/features/my-lunko/data-access/layout-store'
 import { listHiddenEntries } from '@/features/my-lunko/util/layout'
 
+// The community preview is on for these tests; the build without it has its own tests.
+jest.mock('@/core/build-flags', () => ({
+  ...jest.requireActual<typeof import('@/core/build-flags')>('@/core/build-flags'),
+  BUILD_FLAGS: { community: true },
+}))
+
 jest.mock('react-native-mmkv', () => {
   const memory = new Map<string, Map<string, string | boolean>>()
   return {
@@ -35,7 +41,7 @@ jest.mock('react-native-mmkv', () => {
   }
 })
 
-describe('On-screen Rearrange mode store — Undo, Hidden restore & Reset (T-176, MY_LUNKO §§66–80)', () => {
+describe('On-screen Rearrange mode store — Undo, Hidden restore & Reset', () => {
   beforeEach(() => {
     resetFeatures()
     resetLayout()

@@ -19,7 +19,7 @@ import {
   type VaultProgramCompatibility,
 } from './port'
 
-// Squads Smart Account implementation of VaultPort (DECISIONS W-13, research/18 §0.3, §1, §2.5).
+// Squads Smart Account implementation of VaultPort.
 // Primary program: Squads Smart Account Program (upgradeable, per-policy thresholds and timelocks).
 // Legacy compatibility descriptor: Squads v4 (immutable, read/import only so existing accounts can connect).
 
@@ -205,7 +205,7 @@ function compileVaultInnerMessage(
         ix.data,
       ),
     ),
-    u8(0), // zero address lookup tables (hardware-clean rule A-06 / W-08)
+    u8(0), // zero address lookup tables (hardware-clean rule)
   )
 
   const trailingAccounts = [
@@ -234,7 +234,7 @@ function requireMemberWithPermission(
 
 export function validateVaultConfiguration(config: VaultAccountConfiguration): void {
   if (config.settingsAuthority !== null) {
-    throw new Error('Vault settingsAuthority must be null: LUNKO never holds authority over a user Vault (W-02).')
+    throw new Error('Vault settingsAuthority must be null: LUNKO never holds authority over a user Vault.')
   }
   if (config.members.length === 0) {
     throw new Error('Vault requires at least one member.')
@@ -294,7 +294,7 @@ export function validateVaultConfiguration(config: VaultAccountConfiguration): v
         target <= payoutPolicy.timeLockSeconds
       ) {
         throw new Error(
-          `SettingsChangePolicy "${policy.id}" brake must pin a single fixed timelock above payout timelock and at most ${MAX_VAULT_TIMELOCK_SECONDS}s (research/18 §2.5).`,
+          `SettingsChangePolicy "${policy.id}" brake must pin a single fixed timelock above payout timelock and at most ${MAX_VAULT_TIMELOCK_SECONDS}s.`,
         )
       }
     }
@@ -340,7 +340,7 @@ export function createSquadsSmartAccountVaultAdapter(): VaultPort {
           u8(0), // transaction_bump placeholder
           u8(0), // ephemeral_signers
           lengthPrefixedBytes(messageBytes),
-          u8(0), // Option::None memo (no Memo on chain, W-08)
+          u8(0), // Option::None memo (no Memo on chain)
         ),
         programAddress: SQUADS_SMART_ACCOUNT_PROGRAM_ID,
       }
@@ -429,7 +429,7 @@ export function createSquadsSmartAccountVaultAdapter(): VaultPort {
       }
       const fixedTarget = policy.fixedNewTimeLockSeconds ?? DEFAULT_BRAKE_TIMELOCK_SECONDS
       if (fixedTarget <= input.currentTimeLockSeconds) {
-        throw new Error('Fixed brake timelock must strictly stretch the current Vault delay (research/18 §1, §2.5).')
+        throw new Error('Fixed brake timelock must strictly stretch the current Vault delay.')
       }
 
       const vaultAddress = await deriveVaultPda(input.settingsAddress)
@@ -500,7 +500,7 @@ export function createSquadsSmartAccountVaultAdapter(): VaultPort {
     async cancelProposal(input: CancelVaultProposalInput): Promise<PreparedVaultTransactionPlan> {
       validateVaultConfiguration(input.config)
       requireMemberWithPermission(input.config.members, input.voter, 'vote')
-      // Squads Smart Account rule (research/18 §1): Cancel works only on an Approved proposal before execution.
+      // Squads Smart Account rule: Cancel works only on an Approved proposal before execution.
       if (input.currentStatus !== 'approved') {
         throw new Error(
           `Squads Smart Account allows cancel votes only on an "approved" proposal (got "${input.currentStatus}").`,
@@ -547,7 +547,7 @@ export function createSquadsSmartAccountVaultAdapter(): VaultPort {
         throw new Error(`Signer "${String(input.signer)}" is not permitted on SpendingLimitPolicy "${policy.id}".`)
       }
       if (!policy.allowedDestinations.includes(input.destinationEverydayAddress)) {
-        throw new Error('Destination is not in the SpendingLimitPolicy allowlist (Everyday wallet only, W-13 (2)).')
+        throw new Error('Destination is not in the SpendingLimitPolicy allowlist (Everyday wallet only).')
       }
       if (input.amountBaseUnits <= 0n || input.amountBaseUnits > policy.maxAmountBaseUnits) {
         throw new Error(
@@ -572,7 +572,7 @@ export function createSquadsSmartAccountVaultAdapter(): VaultPort {
           SMART_ACCOUNT_DISCRIMINATORS.useSpendingLimit,
           u64(input.amountBaseUnits),
           u8(0), // decimals for native SOL; SPL mint transfer uses token decimals
-          u8(0), // Option::None memo (W-08)
+          u8(0), // Option::None memo
         ),
         programAddress: SQUADS_SMART_ACCOUNT_PROGRAM_ID,
       }

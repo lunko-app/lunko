@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, jest } from '@jest/globals'
 
 import type { Invite } from '@/features/chats/util/invite'
 
-// An invite tapped before sign-in waits on the phone for seven days, then goes (T-212).
+// An invite tapped before sign-in waits on the phone for seven days, then goes.
 
 const mockStore = new Map<string, string>()
 jest.mock('expo-secure-store', () => ({

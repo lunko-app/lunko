@@ -1,4 +1,4 @@
-// An invite to a one-to-one chat (SOCIAL «Як знайти людину без номера»): a QR code or a link. It
+// An invite to a one-to-one chat: a QR code or a link. It
 // carries the inviter's @name, their messaging inbox and a code their phone made. The name in it is
 // only a claim: the app shows a name after Lunko Edge confirms that this inbox belongs to it, never
 // because a QR code or a link says so.
@@ -84,7 +84,7 @@ export function readInvite(raw: string): Invite | null {
 export const INVITE_ORIGIN = 'https://lunko.app'
 
 /**
- * The languages the invite page speaks (G-12): the inviter's language when it is one of them,
+ * The languages the invite page speaks: the inviter's language when it is one of them,
  * English otherwise.
  */
 export const INVITE_PAGE_LANGUAGES = [
@@ -236,7 +236,7 @@ export function newInviteCode(random: (bytes: Uint8Array) => Uint8Array): string
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000
-/** How long a code of mine opens a chat at once (SOCIAL: an invite has a term). */
+/** How long a code of mine opens a chat at once (an invite has a term). */
 export const INVITE_LIFETIME_MS = 7 * DAY_MS
 /** A QR code shown today keeps working for the whole term: the code changes once a day at most. */
 const NEW_CODE_AFTER_MS = DAY_MS

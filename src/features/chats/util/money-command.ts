@@ -5,7 +5,7 @@ import { STOCK_SYMBOL_BY_MINT } from '@/features/spaces/util/channel-pay'
 import { cleanAmountInput, toUnits } from '@/features/swap/util/swap-amount'
 import type { UiLanguage } from '@/i18n/language'
 
-// Local on-device recognition of money commands in the chat composer (T-149, DECISIONS P-15 (7), C-65, C-144):
+// Local on-device recognition of money commands in the chat composer:
 // - Runs strictly on this phone over the person's own composer draft; incoming peer messages never call this.
 // - Never executes a transaction: tapping the above-keyboard chip only opens the pre-filled Buy / Sell / Send
 //   review card with price & fees, where the person signs in their wallet.

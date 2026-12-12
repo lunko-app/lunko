@@ -29,7 +29,7 @@ import { LunkoMark } from '@/ui/mark'
 import { Txt } from '@/ui/text'
 
 // Unified navigation bar in 4 placements — Bottom, Island, Top, Side — plus Custom order, labels
-// and horizontal section swipe (MY_LUNKO §§41–65; DECISIONS P-03, P-14, P-21, C-97, C-98, C-119).
+// and horizontal section swipe.
 // Every interactive target is >= 48 × 48 dp and carries an accessibilityLabel even without visible
 // labels (`Island`, `Side`).
 
@@ -104,7 +104,7 @@ function islandLook(palette: Palette) {
   }
 }
 
-/** 3-line 48 × 48 dp Menu entry shown in a screen's header when the bar is hidden or Menu is off-bar (MY_LUNKO §59, §60). */
+/** 3-line 48 × 48 dp Menu entry shown in a screen's header when the bar is hidden or Menu is off-bar. */
 export function HeaderMenuButton() {
   const router = useRouter()
   const palette = usePalette()
@@ -161,7 +161,7 @@ export function TabBar({ descriptors, emitter, insets, navigateToTab, state }: B
   const focusedRoute = state.routes[state.index]
   const focusedOptions = descriptors[focusedRoute.key].options
   const hiddenByScreen = StyleSheet.flatten(focusedOptions.tabBarStyle)?.display === 'none'
-  // A screen opened inside a tab (a chat, an asset, a swap, My LUNKO) takes the whole height & width (MY_LUNKO §49).
+  // A screen opened inside a tab (a chat, an asset, a swap, My LUNKO) takes the whole height & width.
   const nested = segments.length > 1
   const keyboardOpen = keyboardShown && (Keyboard.isVisible?.() ?? true)
   const hidden = hiddenByScreen || keyboardOpen || nested || resolved.barHidden
@@ -652,8 +652,8 @@ function SideRailButton({
 }
 
 /**
- * Horizontal swipe switcher between top-level sections when enabled (`Top` preset or `Custom` swipe,
- * MY_LUNKO §62). Never captures touches starting within `swipeEdgeGuard` (28 dp) of screen edges so
+ * Horizontal swipe switcher between top-level sections when enabled (`Top` preset or `Custom` swipe). Never captures
+ * touches starting within `swipeEdgeGuard` (28 dp) of screen edges so
  * Android's system back gesture always wins.
  */
 export function TabSwipeFrame({ children, signedIn }: { children: ReactNode; signedIn: boolean }) {

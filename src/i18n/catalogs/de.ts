@@ -1,8 +1,8 @@
 import type { Catalog } from '@/i18n/catalog'
 import { plural } from '@/i18n/plural'
 
-// German interface of LUNKO (DECISIONS G-12): translated 1:1 from the English and Ukrainian dictionaries
-// next to the screens; terms from the product glossary (docs/i18n/de.json). Address form: «du».
+// German interface of LUNKO: translated 1:1 from the English and Ukrainian dictionaries
+// next to the screens; terms from the product glossary. Address form: «du».
 
 const lower = (text: string) => `${text.charAt(0).toLowerCase()}${text.slice(1)}`
 const upper = (text: string) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`
@@ -827,13 +827,13 @@ export const de: Catalog = {
       titlePlaceholder: 'Titel (optional)',
     },
     empty: {
-      body: 'Behalte Notizen, Links, Fotos und Asset-Karten verschlüsselt auf diesem Handy — auch offline.',
+      body: 'Behalte Notizen, Links, Fotos und Asset-Karten auf diesem Handy — auch offline.',
       noMatches: 'Nichts in „Gespeichert“ passt zu deiner Suche.',
       title: 'Dein privates Notizbuch',
     },
     encryptedBadge: 'Auf diesem Handy',
     encryptedInfoBody:
-      'Notizen, Ordner, Fotos und private Vermerke auf Asset-Karten werden auf diesem Handy verschlüsselt und nicht auf unsere Server hochgeladen. Das Leeren des Zwischenspeichers lässt sie unberührt; das Löschen deines Kontos entfernt sie.',
+      'Notizen, Ordner und private Vermerke auf Asset-Karten werden auf diesem Handy verschlüsselt; Fotos bleiben auf diesem Handy. Nichts davon wird auf unsere Server hochgeladen. Das Leeren des Zwischenspeichers lässt sie unberührt; das Löschen deines Kontos entfernt sie.',
     encryptedInfoTitle: 'Auf diesem Handy verschlüsselt',
     exportSheet: {
       confirm: 'Markdown exportieren',
@@ -841,6 +841,7 @@ export const de: Catalog = {
         'In der exportierten .md-Datei stehen deine Notizen und Ordner als Klartext ohne Verschlüsselung, damit Obsidian oder ein anderer Editor sie öffnen kann. Schlüssel und Dienst-Token sind nie enthalten.',
       title: 'Für Obsidian exportieren',
     },
+    failed: '„Gespeichert“ ließ sich auf diesem Handy nicht öffnen. Starte LUNKO neu und versuch es noch mal.',
     filters: {
       all: 'Alle',
       assets: 'Werte',
@@ -852,6 +853,7 @@ export const de: Catalog = {
       placeholder: 'Ordnername',
       title: 'Neuer Ordner',
     },
+    photoNotSaved: 'Dieses Foto wurde nicht gespeichert. Versuch ein anderes.',
     pinnedCount: (count) => `${count} ${plural('de', count, { one: 'Eintrag', other: 'Einträge' })} auf diesem Handy`,
     pinnedSubtitle: 'Ein Chat mit dir selbst für Notizen, Fotos und Karten',
     searchPlaceholder: 'In Gespeichert suchen',
@@ -919,10 +921,11 @@ export const de: Catalog = {
     },
     list: {
       encryptedShort: 'Verschlüsselt',
-      listenersCount: (count) => `${count} hören zu`,
+      listenersCount: (count) => `${count} ${plural('de', count, { one: 'hört zu', other: 'hören zu' })}`,
       liveNow: (count) => `${count} jetzt aktiv`,
       membersCount: (count) => `${count} ${plural('de', count, { one: 'Mitglied', other: 'Mitglieder' })}`,
       newSpace: 'Neuer Bereich',
+      sample: 'Beispiel',
       seekerBadge: 'Seeker',
       voiceRoomLine: (speaker) => `Sprachraum · ${speaker} spricht`,
     },
@@ -942,6 +945,7 @@ export const de: Catalog = {
       namePlaceholderGroup: 'Seeker-Entwickler',
       namePlaceholderRoom: 'Seeker-Wochentreff',
       nameRequired: 'Gib einen Namen für diesen Bereich ein.',
+      paidNeedsWallet: 'Verknüpfe zuerst deine eigene Wallet: Bezahlter Eintritt geht direkt dorthin.',
       price30dLabel: 'Preis für 30 Tage',
       ruleInviteSubtitle: 'Nur Personen, die du einlädst, können beitreten',
       ruleInviteTitle: 'Nur mit Einladung',
@@ -993,6 +997,7 @@ export const de: Catalog = {
       honestyUnlocksOneTime: 'Schaltet verschlüsselte Beiträge in diesem Kanal frei.',
       networkFeeLabel: 'Netzwerkgebühr',
       noCommentsYet: 'Noch keine Kommentare.',
+      noPayee: 'Dieser Kanal nimmt noch keine Zahlungen an.',
       paidActiveBadge: 'Bezahlter Zugang',
       paidUntilBadge: (dayMonth) => `Bezahlt bis ${dayMonth}`,
       postComment: 'Antworten',

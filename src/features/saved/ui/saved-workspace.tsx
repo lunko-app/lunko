@@ -1,7 +1,8 @@
 import { useRouter } from 'expo-router'
 import { useState } from 'react'
-import { Image, Linking, Pressable, Share, StyleSheet, TextInput, View } from 'react-native'
+import { Image, Pressable, Share, StyleSheet, TextInput, View } from 'react-native'
 
+import { openExternal } from '@/core/open-external'
 import { useCoinPage } from '@/features/market/data-access/market-screen'
 import { useTokenCard } from '@/features/market/data-access/token-card'
 import { useUsdRate } from '@/features/market/data-access/use-usd-rate'
@@ -21,6 +22,7 @@ import {
   type SavedFolderFilter,
   type SavedItem,
   saveTextEntry,
+  SavedUnavailable,
   useSavedVault,
 } from '@/features/saved/data-access/saved-store'
 import { SAVED_COPY } from '@/features/saved/saved-copy'
@@ -35,10 +37,10 @@ import { InfoButton, Sheet } from '@/ui/sheet'
 import { Card, Well } from '@/ui/surface'
 import { textStyle, Txt } from '@/ui/text'
 
-// «Збережене» / "Saved" workspace (DECISIONS P-09, C-53, C-61, C-64, C-80; T-137):
-// Renders inside `/chats/saved` and inline when `deckView === 'saved'` in Chats.
-// Notes, links, local EXIF-stripped photos, custom folders, instant search, Obsidian `.md` export,
-// and Saved Living Cards showing % change since saved.
+// "Saved" workspace. Renders inside `/chats/saved` and inline when `deckView === 'saved'` in Chats.
+// Notes, links, local photos re-encoded without their metadata, custom folders, instant search,
+// Obsidian `.md` export, and Saved Living Cards showing % change since saved. When the vault does not
+// open on this phone, the workspace shows one plain line instead and offers no way to write.
 
 export function SavedWorkspace() {
   const copy = useCopy(SAVED_COPY)
@@ -56,6 +58,7 @@ export function SavedWorkspace() {
   const [newFolderName, setNewFolderName] = useState('')
   const [exportSheetOpen, setExportSheetOpen] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [problem, setProblem] = useState<string | null>(null)
 
   const folderById = new Map<string, SavedFolder>(vault.folders.map((f) => [f.id, f]))
   const filtered = filterSavedItems(vault.items, filter, search)
@@ -98,6 +101,7 @@ export function SavedWorkspace() {
   async function handleSaveEditor() {
     if (saving) return
     setSaving(true)
+    setProblem(null)
     try {
       await saveTextEntry({
         body: editBody,
@@ -106,6 +110,9 @@ export function SavedWorkspace() {
         title: editTitle,
       })
       setEditorOpen(false)
+    } catch {
+      setEditorOpen(false)
+      setProblem(copy.failed)
     } finally {
       setSaving(false)
     }
@@ -113,15 +120,26 @@ export function SavedWorkspace() {
 
   async function handleAddPhoto() {
     const activeFolder = filter.startsWith('folder:') ? filter.slice('folder:'.length) : null
-    await pickAndSavePhoto({ folderId: activeFolder })
+    setProblem(null)
+    try {
+      await pickAndSavePhoto({ folderId: activeFolder })
+    } catch (error) {
+      setProblem(error instanceof SavedUnavailable ? copy.failed : copy.photoNotSaved)
+    }
   }
 
   async function handleCreateFolder() {
-    const created = await addSavedFolder(newFolderName)
-    if (created) {
-      setNewFolderName('')
+    setProblem(null)
+    try {
+      const created = await addSavedFolder(newFolderName)
+      if (created) {
+        setNewFolderName('')
+        setFolderSheetOpen(false)
+        setFilter(`folder:${created.id}`)
+      }
+    } catch {
       setFolderSheetOpen(false)
-      setFilter(`folder:${created.id}`)
+      setProblem(copy.failed)
     }
   }
 
@@ -136,6 +154,21 @@ export function SavedWorkspace() {
       message: markdown,
       title: 'lunko-saved.md',
     })
+  }
+
+  if (vault.failed) {
+    return (
+      <View style={styles.root}>
+        <Card style={styles.emptyCard}>
+          <View style={[styles.emptyIcon, { backgroundColor: palette.mood.caution.tint }]}>
+            <Icon color={palette.mood.caution.text} name="warning-circle" size={24} />
+          </View>
+          <Txt align="center" variant="subhead">
+            {copy.failed}
+          </Txt>
+        </Card>
+      </View>
+    )
   }
 
   return (
@@ -194,6 +227,12 @@ export function SavedWorkspace() {
           {copy.actions.newFolder}
         </Button>
       </View>
+
+      {problem ? (
+        <Txt color={palette.danger} variant="footnote">
+          {problem}
+        </Txt>
+      ) : null}
 
       {filtered.length === 0 ? (
         <Card style={styles.emptyCard}>
@@ -362,7 +401,7 @@ function SavedEntryCardRow({
         accessibilityRole="button"
         onPress={() => {
           if (item.kind === 'link') {
-            void Linking.openURL(item.url)
+            void openExternal(item.url)
           } else {
             onEdit()
           }

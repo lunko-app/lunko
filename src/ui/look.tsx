@@ -6,10 +6,10 @@ import { createMMKV } from 'react-native-mmkv'
 
 import { TOKENS } from '@/ui/tokens.generated'
 
-// The look of the app (B-02, B-08, B-09, MY_LUNKO): a base — light Daylight or plum Twilight — a
+// The look of the app: a base — light Daylight or plum Twilight — a
 // theme colour, a chat wallpaper, message text size & weight, and the icon style. Theme, wallpaper,
-// text and icon choices stay strictly on this phone (P-14 (4)). Money buttons, amounts, payment
-// review cards, receipts, states, risk and market colours never change with the look (B-09 (4), M-07).
+// text and icon choices stay strictly on this phone. Money buttons, amounts, payment
+// review cards, receipts, states, risk and market colours never change with the look.
 
 export type BaseName = 'daylight' | 'twilight'
 export type BaseChoice = BaseName | 'system'
@@ -223,7 +223,7 @@ export interface Palette {
   accentTint: string
   accentFill: string
   glow: string
-  /** Money buttons: the same in every theme (B-09 (4)). */
+  /** Money buttons: the same in every theme. */
   money: string
   onMoney: string
   send: string
@@ -289,7 +289,7 @@ export interface Look {
   palette: Palette
 }
 
-// Inside a payment review card or receipt (B-09 (4), M-07, MY_LUNKO §95), neither the theme colour
+// Inside a payment review card or receipt, neither the theme colour
 // nor the chosen icon style applies: every payment check and receipt stays pixel-identical.
 const MoneyLookNeutral = createContext(false)
 

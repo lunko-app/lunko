@@ -9,7 +9,7 @@ import {
 import { SPACES_COPY } from '@/features/spaces/spaces-copy'
 import { CATALOGS } from '@/i18n/catalogs'
 
-describe('screen shield ("Nothing leaves", P-22 / T-183)', () => {
+describe('screen shield ("Nothing leaves")', () => {
   it('describes honest per-OS capabilities and never claims external camera protection', () => {
     const androidOn = describeScreenShield('android', true)
     expect(androidOn).toEqual({
@@ -58,7 +58,7 @@ describe('screen shield ("Nothing leaves", P-22 / T-183)', () => {
     expect(setFlagSecure).toHaveBeenLastCalledWith(false)
   })
 
-  it('rejects forbidden screenshot-blocking over-claims from CLAIMS.md §2', () => {
+  it('rejects forbidden screenshot-blocking over-claims', () => {
     expect(hasForbiddenScreenShieldClaim('Ми блокуємо скріншоти у чаті')).toBe(true)
     expect(hasForbiddenScreenShieldClaim('Скріншот неможливий')).toBe(true)
     expect(hasForbiddenScreenShieldClaim('Screenshots are blocked on every phone')).toBe(true)

@@ -13,9 +13,9 @@ import { radius, space, usePalette } from '@/ui/look'
 import { Well } from '@/ui/surface'
 import { Txt } from '@/ui/text'
 
-// Compact OHLCV price mini-chart for a Living Card in chat (T-223, C-143).
+// Compact OHLCV price mini-chart for a Living Card in chat.
 // Uses Lunko Edge `/market/token/solana/:mint/chart?range=1h|1d|7d` (upgraded in Edge 0.3.7).
-// Market direction uses calm green vs rainy blue, never coral (L-02). When a brand-new token has
+// Market direction uses calm green vs rainy blue, never coral. When a brand-new token has
 // fewer than 2 candles, the block omits itself cleanly rather than drawing an empty frame.
 
 const MINI_RANGES: readonly ('1h' | '1d' | '7d')[] = ['1h', '1d', '7d']

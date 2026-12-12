@@ -25,7 +25,7 @@ import { forgetTranslations } from '@/features/chats/util/translation-cache'
 import { openSharedMessaging } from '@/features/messaging/data-access/shared-messaging'
 import { formatError } from '@/features/wallet/util/format-error'
 
-// The chats with people (SOCIAL «Як знайти людину без номера», «Запити на листування»): the
+// The chats with people: the
 // one-to-one chats of the messaging session, the names Lunko Edge confirmed for them and this
 // phone's own invite codes. Everything here stays on the phone, in its secure store.
 
@@ -98,7 +98,7 @@ export async function confirmName(inboxId: string, claimed?: string): Promise<Co
 }
 
 /**
- * Keeps the name a person sent in a chat (T-216). It is shown only beside the @name Edge confirmed;
+ * Keeps the name a person sent in a chat. It is shown only beside the @name Edge confirmed;
  * an older name message than the one kept changes nothing.
  */
 export async function noteName(inboxId: string, name: string, at: number): Promise<void> {
@@ -114,7 +114,7 @@ export async function noteName(inboxId: string, name: string, at: number): Promi
 const namesRead = new Set<string>()
 
 /**
- * My new name for friends: kept on this phone, then sent at once to every chat I accepted (T-216).
+ * My new name for friends: kept on this phone, then sent at once to every chat I accepted.
  * Saving never waits on the network: a chat the name could not reach now gets it at the next refresh.
  */
 export async function saveMyName(name: string): Promise<void> {
@@ -187,13 +187,13 @@ export type ChatListState =
 
 export const $chatList = atom<ChatListState>({ status: 'loading' })
 
-/** Bot chats have their own rows: Mia says she is a demo bot on our server (H-03). */
+/** Bot chats have their own rows: Mia says she is a demo bot on our server. */
 const BOTS = new Set([MIA_INBOX, XMTP_TEST_BOT].filter((inbox): inbox is string => Boolean(inbox)))
 
 /** The inboxes a chat names "Mia" with the "Demo bot" tag, whatever a contact says. */
 export const MIA_CHATS: ReadonlySet<string> = MIA_INBOXES
 
-/** A bot is our server: it never gets my name (T-216). */
+/** A bot is our server: it never gets my name. */
 function isBot(inboxId: string): boolean {
   return BOTS.has(inboxId) || MIA_CHATS.has(inboxId)
 }
@@ -203,7 +203,7 @@ const looked = new Set<string>()
 
 /**
  * A request whose hello carries one of my codes came from my own QR code or link: the scan was the
- * acceptance (SOCIAL «QR при зустрічі»). Any hello's name goes to Edge for a check.
+ * acceptance. Any hello's name goes to Edge for a check.
  */
 async function acceptInvited(session: MessagingSession, chat: ChatSummary, local: boolean): Promise<ChatSummary> {
   if (looked.has(chat.peerInboxId)) return chat
@@ -266,7 +266,7 @@ export function refreshChats(): Promise<void> {
       const chats = await showChats(session, false)
       // Names are checked after the list shows, one after another, so a pause stops the rest; a
       // confirmed name appears in place. Then my name goes to the chats I accepted, and theirs is
-      // read from each chat once (T-216).
+      // read from each chat once.
       void (async () => {
         for (const chat of chats) await confirmName(chat.peerInboxId)
         const account = $account.get()
@@ -314,7 +314,7 @@ export async function refreshBlocked(): Promise<void> {
 }
 
 /**
- * Blocks a person (SOCIAL «Блок»): their chat leaves the list, their texts and any new chat from
+ * Blocks a person: their chat leaves the list, their texts and any new chat from
  * them stay hidden on this account and its other phones. They are not told.
  */
 export async function blockPerson(peerInboxId: string): Promise<void> {

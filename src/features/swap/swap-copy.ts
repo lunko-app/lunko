@@ -1,7 +1,7 @@
 import type { SourceLanguage } from '@/i18n/language'
 
-// The words of the swap screen (P-15 (1)(2), T-144). Public-swap wording comes from CLAIMS §8: an
-// ordinary swap is never called private. Each money line says what happened and what to do (B-09).
+// The words of the swap screen. Public-swap wording is fixed: an
+// ordinary swap is never called private. Each money line says what happened and what to do.
 
 export interface SwapCopy {
   title: string
@@ -29,7 +29,7 @@ export interface SwapCopy {
   factNetwork: string
   factRoute: string
   publicLine: string
-  /** The short line with the order's facts; the full sentence waits under (i) (P-15). */
+  /** The short line with the order's facts; the full sentence waits under (i). */
   publicShort: string
   publicInfoTitle: string
   connect: string

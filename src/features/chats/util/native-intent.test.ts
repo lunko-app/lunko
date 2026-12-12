@@ -2,14 +2,23 @@ import { beforeEach, describe, expect, it, jest } from '@jest/globals'
 
 import { type Invite, inviteUrl } from '@/features/chats/util/invite'
 
-// Where a link from another app lands (src/app/+native-intent.tsx, T-212): the invite screen when the person has an
-// account, the start screen with the invite kept for after sign-in when not, and never a page we do not have.
+// Where a link from another app lands (src/app/+native-intent.tsx): the invite screen when the person has an
+// account, the start screen with the invite kept for after sign-in when not, the app's own launch address as it is,
+// and the start screen for every other link.
 
 let mockStatus = 'ready'
 const mockRemembered: Invite[] = []
 jest.mock('@/features/account/data-access/account-store', () => ({
   $account: { get: () => ({ status: mockStatus }) },
   loadAccount: async () => undefined,
+}))
+// The launch address the router builds when nothing opened the app: `lunko:///` in a release build, the
+// development server's address in a development build.
+let mockLaunchUrl = 'lunko:///'
+jest.mock('expo-linking', () => ({ createURL: () => mockLaunchUrl }))
+let mockDeveloperMode = false
+jest.mock('@/features/dev/dev-mode', () => ({
+  $developerMode: { get: () => mockDeveloperMode },
 }))
 jest.mock('@/features/chats/data-access/pending-invite', () => ({
   rememberInvite: (invite: Invite) => void mockRemembered.push(invite),
@@ -29,6 +38,8 @@ function land(path: string, initial = true): Promise<string> {
 describe('a link from another app', () => {
   beforeEach(() => {
     mockStatus = 'ready'
+    mockDeveloperMode = false
+    mockLaunchUrl = 'lunko:///'
     mockRemembered.length = 0
   })
 
@@ -50,7 +61,23 @@ describe('a link from another app', () => {
     expect(mockRemembered).toHaveLength(0)
   })
 
-  it('leaves every other link of the app as it is', async () => {
-    expect(await land('lunko://chats/qr')).toBe('lunko://chats/qr')
+  it('opens the start screen for every other link of the app', async () => {
+    expect(await land('lunko://chats/qr')).toBe('/')
+    expect(await land('lunko://swap?amount=1000', false)).toBe('/')
+    expect(await land('lunko://tools/name?n=Olena')).toBe('/')
+    expect(await land('lunko://tools/language?code=de')).toBe('/')
+  })
+
+  it('opens a language tool from a link only with developer mode on', async () => {
+    mockDeveloperMode = true
+    expect(await land('lunko://tools/language?code=de&n=Olena')).toBe('/tools/language?code=de')
+    expect(await land('lunko://tools/name?n=Olena')).toBe('/')
+  })
+
+  it("keeps the app's own launch address, so a normal start lands where it always did", async () => {
+    expect(await land('lunko:///')).toBe('lunko:///')
+    mockLaunchUrl = 'lunko://10.0.2.2:8081/'
+    expect(await land('lunko://10.0.2.2:8081/')).toBe('lunko://10.0.2.2:8081/')
+    expect(await land('lunko://10.0.2.2:8082/')).toBe('/')
   })
 })

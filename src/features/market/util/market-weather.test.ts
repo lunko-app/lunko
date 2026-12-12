@@ -3,7 +3,7 @@ import { describe, expect, it } from '@jest/globals'
 import { marketWeather, weatherFreshness } from './market-weather'
 
 describe('market colour', () => {
-  it('reads the LIVING_COLORS examples', () => {
+  it('reads the reference examples', () => {
     expect(marketWeather(4.1)).toBe('sunny')
     expect(marketWeather(0.8)).toBe('calm')
     expect(marketWeather(-2.7)).toBe('cloudy')

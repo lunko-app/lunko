@@ -8,7 +8,7 @@ import { ShellUiHeaderTitle } from '@/features/shell/ui/shell-ui-page-header'
 // Layout children for the device check screens. Arrays, never null: expo-router warns about every
 // layout child that is not a screen.
 
-/** The Tools tab: shown only after sign-in and only in developer mode (B-09). */
+/** The Tools tab: shown only after sign-in and only in developer mode. */
 export function devTabScreens(visible: boolean): ReactElement[] {
   return [
     <Tabs.Protected guard={visible} key="tools">

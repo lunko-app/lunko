@@ -2,7 +2,7 @@ import type { ChartRange, PricePoint } from '@/features/market/data-access/marke
 import { dayAndMonth, fullDate, monthAndYear } from '@/i18n/format'
 import type { UiLanguage } from '@/i18n/language'
 
-// The chart of an asset page (T-219): pure geometry and labels, drawn by the UI with SVG. A line
+// The chart of an asset page: pure geometry and labels, drawn by the UI with SVG. A line
 // for price, market cap or volume, candles for price, bars for volume; the highest and the lowest
 // point of the range are found here so the UI can mark them with their figures.
 

@@ -18,7 +18,7 @@ import { textStyle, Txt } from '@/ui/text'
 
 // Reusable sheet to save an asset / Living Card (or tokenized stock goal) to «Збережене» / "Saved"
 // with a private encrypted note, folder choice, current USD price baseline, and optional Token-2022
-// multiplier baseline (DECISIONS P-09, P-15 (10), C-53, C-125; T-137, T-206).
+// multiplier baseline.
 
 export function SaveAssetSheet({
   assetKind,
@@ -39,7 +39,7 @@ export function SaveAssetSheet({
   existing?: SavedAssetCardItem | null
   image?: string | null
   mint: string
-  /** `'savings'` adds the tokenized-stock Savings goal copy & non-custodial disclosure (T-206). */
+  /** `'savings'` adds the tokenized-stock Savings goal copy & non-custodial disclosure. */
   mode?: 'saved' | 'savings'
   multiplierAtSave?: number | null
   name: string
@@ -57,6 +57,7 @@ export function SaveAssetSheet({
   const [newFolderName, setNewFolderName] = useState('')
   const [addingFolder, setAddingFolder] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [problem, setProblem] = useState<string | null>(null)
 
   const sheetTitle =
     mode === 'savings'
@@ -64,17 +65,23 @@ export function SaveAssetSheet({
       : `${copy.actions.saveCard} · ${symbol || name}`
 
   async function handleCreateFolder() {
-    const created = await addSavedFolder(newFolderName)
-    if (created) {
-      setFolderId(created.id)
-      setNewFolderName('')
-      setAddingFolder(false)
+    setProblem(null)
+    try {
+      const created = await addSavedFolder(newFolderName)
+      if (created) {
+        setFolderId(created.id)
+        setNewFolderName('')
+        setAddingFolder(false)
+      }
+    } catch {
+      setProblem(copy.failed)
     }
   }
 
   async function handleSave() {
     if (saving) return
     setSaving(true)
+    setProblem(null)
     try {
       await saveAssetCard({
         assetKind,
@@ -89,6 +96,8 @@ export function SaveAssetSheet({
         symbol: symbol || name,
       })
       onClose()
+    } catch {
+      setProblem(copy.failed)
     } finally {
       setSaving(false)
     }
@@ -178,6 +187,12 @@ export function SaveAssetSheet({
             </View>
           ) : null}
         </View>
+
+        {problem ? (
+          <Txt color={palette.danger} variant="footnote">
+            {problem}
+          </Txt>
+        ) : null}
 
         <Button
           icon={mode === 'savings' ? 'piggy-bank' : 'bookmark-simple'}

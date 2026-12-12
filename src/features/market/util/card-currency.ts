@@ -6,8 +6,8 @@ import { approxFiat, FIAT_SYMBOL, type FiatCurrency } from '@/i18n/currency'
 import { numberMarks } from '@/i18n/format'
 import type { UiLanguage } from '@/i18n/languages'
 
-// Currency-aware price and compact pool/volume formatting for Living Cards and composer hints
-// (DECISIONS G-12, C-139, T-221; CLAIMS §6). In USD, exact provider dollar figures are shown
+// Currency-aware price and compact pool/volume formatting for Living Cards and composer hints.
+// In USD, exact provider dollar figures are shown
 // without `≈`. In any other currency picked in Menu, estimates carry `≈`, merge CoinGecko's
 // rate attribution, and use the older `asOf` timestamp.
 

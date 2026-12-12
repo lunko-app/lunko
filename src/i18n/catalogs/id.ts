@@ -1,6 +1,6 @@
 import type { Catalog } from '@/i18n/catalog'
 
-// Indonesian interface of LUNKO (DECISIONS G-12): translated 1:1 from the English and Ukrainian dictionaries
+// Indonesian interface of LUNKO: translated 1:1 from the English and Ukrainian dictionaries
 // next to the screens; terms from the product glossary. Address form: Anda. Indonesian nouns do not change
 // with a count, so no plural forms are needed.
 
@@ -806,13 +806,13 @@ export const id: Catalog = {
       titlePlaceholder: 'Judul (opsional)',
     },
     empty: {
-      body: 'Simpan catatan, tautan, foto, dan kartu aset secara terenkripsi di ponsel ini — bahkan saat luring.',
+      body: 'Simpan catatan, tautan, foto, dan kartu aset di ponsel ini — bahkan saat luring.',
       noMatches: 'Tidak ada isi Tersimpan yang cocok dengan pencarian Anda.',
       title: 'Buku catatan privat Anda',
     },
     encryptedBadge: 'Di ponsel ini',
     encryptedInfoBody:
-      'Catatan, folder, foto, dan catatan privat pada kartu aset dienkripsi di ponsel ini dan tidak diunggah ke server kami. Menghapus penyimpanan sementara tidak mengusiknya; menghapus akun Anda akan menghapus semuanya.',
+      'Catatan, folder, dan catatan privat pada kartu aset dienkripsi di ponsel ini; foto tetap di ponsel ini. Tidak ada yang diunggah ke server kami. Menghapus penyimpanan sementara tidak mengusiknya; menghapus akun Anda akan menghapus semuanya.',
     encryptedInfoTitle: 'Terenkripsi di ponsel ini',
     exportSheet: {
       confirm: 'Ekspor Markdown',
@@ -820,6 +820,7 @@ export const id: Catalog = {
         'Dalam file .md hasil ekspor, catatan dan folder Anda berupa teks biasa tanpa enkripsi agar Obsidian atau editor lain dapat membukanya. Kunci dan token layanan tidak pernah disertakan.',
       title: 'Ekspor untuk Obsidian',
     },
+    failed: 'Tersimpan tidak terbuka di ponsel ini. Mulai ulang LUNKO, lalu coba lagi.',
     filters: {
       all: 'Semua',
       assets: 'Aset',
@@ -831,6 +832,7 @@ export const id: Catalog = {
       placeholder: 'Nama folder',
       title: 'Buat folder baru',
     },
+    photoNotSaved: 'Foto ini tidak tersimpan. Coba foto lain.',
     pinnedCount: (count) => `${count} item di ponsel ini`,
     pinnedSubtitle: 'Chat dengan diri sendiri untuk catatan, foto, dan kartu',
     searchPlaceholder: 'Cari di Tersimpan',
@@ -903,6 +905,7 @@ export const id: Catalog = {
       liveNow: (count) => `${count} berlangsung`,
       membersCount: (count) => `${count} anggota`,
       newSpace: 'Ruang baru',
+      sample: 'Contoh',
       seekerBadge: 'Seeker',
       voiceRoomLine: (speaker) => `Ruang suara · ${speaker} sedang berbicara`,
     },
@@ -922,6 +925,7 @@ export const id: Catalog = {
       namePlaceholderGroup: 'Pembangun Seeker',
       namePlaceholderRoom: 'Temu Mingguan Seeker',
       nameRequired: 'Masukkan nama untuk ruang ini.',
+      paidNeedsWallet: 'Tautkan dompet Anda sendiri terlebih dahulu: biaya masuk dibayar langsung ke dompet itu.',
       price30dLabel: 'Harga 30 hari',
       ruleInviteSubtitle: 'Hanya orang yang Anda undang yang dapat bergabung',
       ruleInviteTitle: 'Khusus undangan',
@@ -974,6 +978,7 @@ export const id: Catalog = {
       honestyUnlocksOneTime: 'Membuka kiriman terenkripsi di kanal ini.',
       networkFeeLabel: 'Biaya jaringan',
       noCommentsYet: 'Belum ada komentar.',
+      noPayee: 'Kanal ini belum menerima pembayaran.',
       paidActiveBadge: 'Akses berbayar',
       paidUntilBadge: (dayMonth) => `Dibayar hingga ${dayMonth}`,
       postComment: 'Balas',

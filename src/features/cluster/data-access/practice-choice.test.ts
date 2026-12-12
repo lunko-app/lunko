@@ -23,7 +23,7 @@ jest.mock('react-native-mmkv', () => {
   }
 })
 
-// S-15 (H-04): real money unless the person turned Practice money on in the Menu; the choice is
+// Real money unless the person turned Practice money on in the Menu; the choice is
 // kept on this phone and the app starts on it.
 
 describe('practice choice', () => {

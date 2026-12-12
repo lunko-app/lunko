@@ -2,7 +2,7 @@ import { describe, expect, it } from '@jest/globals'
 
 import { formatCommandAmount, parseMoneyCommand } from './money-command'
 
-describe('parseMoneyCommand (T-149, P-15 (7), C-65)', () => {
+describe('parseMoneyCommand', () => {
   it('recognizes buy commands across all 14 UI languages with dot and comma decimals', () => {
     const cases: readonly [string, string, string][] = [
       ['buy 0.1 SOL', '0.1', 'SOL'], // en

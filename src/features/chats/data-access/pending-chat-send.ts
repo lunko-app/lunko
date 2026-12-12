@@ -1,7 +1,7 @@
 import { atom } from 'nanostores'
 
 // One-shot local handoff when a money command in chat names another accepted contact
-// (`надішли 5 USDC @ім'я` / `send 5 USDC @handle`, T-149, P-15 (7)): opens `/chats/person?inbox=…`
+// (`надішли 5 USDC @ім'я` / `send 5 USDC @handle`): opens `/chats/person?inbox=…`
 // and pre-fills `PayUiSendSheet` without executing anything until the person reviews and signs.
 
 export interface PendingChatSendDraft {

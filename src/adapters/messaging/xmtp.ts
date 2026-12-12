@@ -5,7 +5,7 @@
 // in the secure store, and the SDK keeps its database encrypted (SQLCipher) with that key.
 // The server stores and delivers encrypted envelopes only.
 //
-// Blocking (SOCIAL «Блок, скарга, видалення облікового запису») is XMTP consent: the person's inbox
+// Blocking is XMTP consent: the person's inbox
 // and the chat with them are denied on this account, synced to its other phones. Consent does not stop
 // anyone from sending, so this module hides a blocked person's chat, texts and new chats itself.
 
@@ -248,14 +248,18 @@ export async function connectMessaging(options: MessagingOptions): Promise<Messa
         .sort((a, b) => newestFirst(b) - newestFirst(a))
     },
     async spaces(local = false) {
-      if (!local) await quietly(() => client.conversations.syncAll(['allowed', 'unknown']))
-      const groups = await client.conversations.listGroups({ consentStates: ['allowed', 'unknown'] })
+      // Only groups the person accepted. A group a stranger added them to has consent "unknown" and
+      // waits: the requests step lists one-to-one chats only, so such a group is not shown at all.
+      if (!local) await quietly(() => client.conversations.syncAll(['allowed']))
+      const groups = await client.conversations.listGroups({ consentStates: ['allowed'] })
       const summaries = await Promise.all(
         groups.map(async (group): Promise<SpaceSummary | null> => {
-          const [state, newest] = await Promise.all([
+          const [state, newest, members] = await Promise.all([
             group.state(),
             group.messages({ direction: 'descending', limit: 5 }),
+            group.members().catch(() => null),
           ])
+          if (state.common.consentState !== 'allowed') return null
           let metadata: GroupSpaceMetadata
           try {
             metadata = state.appData
@@ -283,6 +287,7 @@ export async function connectMessaging(options: MessagingOptions): Promise<Messa
             createdAt: new Date(Number(group.createdAt.ns / 1_000_000n)),
             kind: metadata.kind,
             last,
+            ...(members && members.length > 0 ? { memberCount: members.length } : {}),
             metadata,
           }
         }),
@@ -302,7 +307,7 @@ export async function connectMessaging(options: MessagingOptions): Promise<Messa
       return group.id
     },
     async spaceHistory(conversationId, limit = 40, local = false) {
-      const groups = await client.conversations.listGroups({ consentStates: ['allowed', 'unknown'] })
+      const groups = await client.conversations.listGroups({ consentStates: ['allowed'] })
       const group = groups.find((item) => item.id === conversationId)
       if (!group) return []
       if (!local) await quietly(() => group.sync())
@@ -322,7 +327,8 @@ export async function connectMessaging(options: MessagingOptions): Promise<Messa
       return allowed.reverse()
     },
     async sendSpaceText(conversationId, text, fallbackRole: GroupMemberRole = 'member') {
-      const groups = await client.conversations.listGroups({ consentStates: ['allowed', 'unknown'] })
+      // Writing into a group nobody accepted would accept it silently: only accepted groups take posts.
+      const groups = await client.conversations.listGroups({ consentStates: ['allowed'] })
       const group = groups.find((item) => item.id === conversationId)
       if (!group) throw new Error('Space conversation not found.')
       const state = await group.state()

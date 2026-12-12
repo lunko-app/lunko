@@ -4,7 +4,7 @@ import type { PendingPayment, PendingPayments } from '@/features/pay/util/execut
 import type { PayRequest } from '@/features/pay/util/pay-request'
 
 // "Signature pending" records live on the phone only, one per request, until the payment is
-// confirmed or can no longer arrive (A-06 rule 5).
+// confirmed or can no longer arrive.
 const storage = createMMKV({ id: 'lunko-pay' })
 const key = (requestId: string) => `pending.${requestId}`
 
@@ -28,7 +28,7 @@ export const pendingPayments: PendingPayments = {
 
 const paidKey = (recipient: string) => `paid-to.${recipient}`
 
-/** Whether this phone has paid the address before: the first payment gets a caution (FINANCE check 4). */
+/** Whether this phone has paid the address before: the first payment gets a caution. */
 export function hasPaidBefore(recipient: string): boolean {
   return storage.getBoolean(paidKey(recipient)) === true
 }
@@ -39,7 +39,7 @@ export function rememberPaid(recipient: string): void {
 
 const knownKey = 'known-recipients'
 
-/** Addresses this phone has paid, for the look-alike check (FINANCE check 5). */
+/** Addresses this phone has paid, for the look-alike check. */
 export function knownRecipients(): string[] {
   const raw = storage.getString(knownKey)
   try {
@@ -66,7 +66,7 @@ export interface SendDraft {
 /**
  * The transfer this phone is sending to a person, kept from "Next" until its receipt is in the chat.
  * After a restart during the wallet visit the same fields come back, so the pending record finds
- * the payment on the chain instead of a second transfer going out (A-06 rule 5); a confirmed
+ * the payment on the chain instead of a second transfer going out; a confirmed
  * transfer whose receipt did not go out keeps its signature, so the receipt goes out later.
  */
 export const sendDrafts = {

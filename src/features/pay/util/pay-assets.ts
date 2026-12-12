@@ -1,7 +1,7 @@
 import type { PayCluster, PayCurrency } from './pay-request'
 
-// The assets a LUNKO payment moves, named by contract address, never by ticker (FINANCE «Жива
-// картка»). A request whose currency and mint disagree is not a request: "5 USDC" with the mint
+// The assets a LUNKO payment moves, named by contract address, never by ticker. A request whose currency and mint
+// disagree is not a request: "5 USDC" with the mint
 // of another token would make the payer send something else.
 const MINTS: Record<PayCluster, Partial<Record<PayCurrency, string>>> = {
   devnet: { USDC: '4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU' },

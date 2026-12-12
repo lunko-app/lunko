@@ -1,6 +1,6 @@
 import { BUILD_FLAGS, type BuildFlags } from '@/core/build-flags'
 
-// Device role seam (DECISIONS A-20 (2), C-127, C-140):
+// Device role seam:
 // - A phone ('phone_signer') holds messaging keys and connects directly to Seed Vault / MWA to sign
 //   money transactions.
 // - A computer or browser extension ('companion_no_money_keys') holds its own messaging keys for the
@@ -77,7 +77,7 @@ export interface CompanionSignSummary {
 
 /**
  * Versioned envelope sent over the user's encrypted self-device channel from a desktop/extension
- * companion (`companion_no_money_keys`) to their phone (`phone_signer`) for wallet confirmation (A-20 (2)).
+ * companion (`companion_no_money_keys`) to their phone (`phone_signer`) for wallet confirmation.
  */
 export interface CompanionSignRequest {
   readonly v: 1

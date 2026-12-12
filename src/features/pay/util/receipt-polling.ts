@@ -1,6 +1,6 @@
 // How long a receipt keeps looking for its payment on the network. A payment that did not go through,
 // or that a test network has dropped from its history, is never found: without a limit the screen would
-// ask the network every two seconds for as long as it stays open (T-209). The pauses grow from two to
+// ask the network every two seconds for as long as it stays open. The pauses grow from two to
 // fifteen seconds, and after a minute and a half the receipt says it did not find the payment and waits
 // for the person to check again.
 

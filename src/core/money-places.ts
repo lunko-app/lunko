@@ -2,7 +2,7 @@ import type { Address } from '@solana/kit'
 
 import type { KeyResidence, SignerAlgorithm, SolanaClusterId } from '@/adapters/wallet/port'
 
-// "Money Places" domain model (DECISIONS W-01, W-02, W-03, W-07, W-11, W-12, W-13):
+// "Money Places" domain model:
 // Replaces the single-wallet assumption with typed non-custodial places where a person's Solana
 // funds live: Everyday ("Щоденний"), Vault ("Сейф"), Savings ("Скарбничка") and External wallet.
 
@@ -14,7 +14,7 @@ export type SavingsGoalVariant = 'personal_goal' | 'shared_goal' | 'family_vault
 
 export interface EverydayPlaceMeta {
   readonly kind: 'everyday'
-  /** Optional daily one-tap limit in base units (W-03, T-188). */
+  /** Optional daily one-tap limit in base units. */
   readonly dailyOneTapLimitBaseUnits?: bigint
   readonly limitMint?: Address | 'SOL'
 }
@@ -52,7 +52,7 @@ export interface MoneyPlace {
   readonly cluster: SolanaClusterId
   readonly active: boolean
   readonly isDefaultSpend: boolean
-  /** Hard constraint (CLAUDE.md, W-02): LUNKO never custodies user keys or funds. */
+  /** Hard constraint: LUNKO never custodies user keys or funds. */
   readonly custody: 'self_non_custodial'
   readonly signerAlgorithm: SignerAlgorithm
   readonly keyResidence: KeyResidence
@@ -63,7 +63,7 @@ export class CustodialPlaceForbiddenError extends Error {
   readonly code = 'CUSTODIAL_PLACE_FORBIDDEN' as const
 
   constructor(placeId: string) {
-    super(`MoneyPlace "${placeId}" violates LUNKO non-custodial invariant (W-02).`)
+    super(`MoneyPlace "${placeId}" violates LUNKO non-custodial invariant.`)
     this.name = 'CustodialPlaceForbiddenError'
   }
 }
@@ -105,9 +105,9 @@ export type MoneyExecutionRoute =
     }
 
 /**
- * Determines how a money action executes from a given `MoneyPlace` (DECISIONS W-03, W-12, W-13):
+ * Determines how a money action executes from a given `MoneyPlace`:
  * - `'everyday'` and `'external'` pay in-chat requests and swaps directly via `SignerPort`.
- * - `'vault'` never trades/swaps directly inside the vault in v1 (`W-13 (6)`), tops up `'everyday'`
+ * - `'vault'` never trades/swaps directly inside the vault in v1, tops up `'everyday'`
  *   synchronously within a `SpendingLimitPolicy`, and routes external payouts/requests into a
  *   multi-confirmation proposal card (`n` of `m` + delay).
  * - `'savings'` routes withdrawals according to whether it is a multi-approval family/shared vault
@@ -195,7 +195,7 @@ export function resolveActiveMoneyPlaces(registry: MoneyPlacesRegistry, cluster:
  * 1. An active direct-spend place (`'everyday'` or `'external'`) explicitly marked `isDefaultSpend`.
  * 2. Otherwise the first active `'everyday'` place on `cluster`.
  * 3. Otherwise the first active `'external'` wallet on `cluster`.
- * Never silently selects a `'vault'` as a direct 1-tap spending source (W-13).
+ * Never silently selects a `'vault'` as a direct 1-tap spending source.
  */
 export function resolveDefaultSpendingPlace(
   registry: MoneyPlacesRegistry,

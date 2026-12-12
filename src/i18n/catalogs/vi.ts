@@ -1,6 +1,6 @@
 import type { Catalog } from '@/i18n/catalog'
 
-// Vietnamese interface of LUNKO (DECISIONS G-12): translated 1:1 from the English and Ukrainian dictionaries
+// Vietnamese interface of LUNKO: translated 1:1 from the English and Ukrainian dictionaries
 // next to the screens; terms from the product glossary. Address form: bạn. Vietnamese nouns do not change
 // with a count, so no plural forms are needed. Text is in precomposed Unicode (NFC).
 
@@ -803,13 +803,13 @@ export const vi: Catalog = {
       titlePlaceholder: 'Tiêu đề (tùy chọn)',
     },
     empty: {
-      body: 'Giữ ghi chú, liên kết, ảnh và thẻ tài sản được mã hóa trên điện thoại này — ngay cả khi ngoại tuyến.',
+      body: 'Giữ ghi chú, liên kết, ảnh và thẻ tài sản trên điện thoại này — ngay cả khi ngoại tuyến.',
       noMatches: 'Không có mục nào trong Đã lưu khớp với tìm kiếm của bạn.',
       title: 'Sổ tay riêng tư của bạn',
     },
     encryptedBadge: 'Trên điện thoại này',
     encryptedInfoBody:
-      'Ghi chú, thư mục, ảnh và ghi chú riêng trên thẻ tài sản được mã hóa trên điện thoại này và không gửi lên máy chủ của chúng tôi. Xóa bộ nhớ đệm không làm mất chúng; xóa tài khoản sẽ xóa toàn bộ.',
+      'Ghi chú, thư mục và ghi chú riêng trên thẻ tài sản được mã hóa trên điện thoại này; ảnh được giữ trên điện thoại này. Không có gì được gửi lên máy chủ của chúng tôi. Xóa bộ nhớ đệm không làm mất chúng; xóa tài khoản sẽ xóa toàn bộ.',
     encryptedInfoTitle: 'Được mã hóa trên điện thoại này',
     exportSheet: {
       confirm: 'Xuất Markdown',
@@ -817,6 +817,7 @@ export const vi: Catalog = {
         'Trong tệp .md đã xuất, ghi chú và thư mục của bạn ở dạng văn bản thuần không mã hóa để Obsidian hoặc trình soạn thảo khác có thể mở. Khóa và token dịch vụ không bao giờ được đưa vào.',
       title: 'Xuất cho Obsidian',
     },
+    failed: 'Không mở được Đã lưu trên điện thoại này. Hãy khởi động lại LUNKO rồi thử lại.',
     filters: {
       all: 'Tất cả',
       assets: 'Tài sản',
@@ -828,6 +829,7 @@ export const vi: Catalog = {
       placeholder: 'Tên thư mục',
       title: 'Thư mục mới',
     },
+    photoNotSaved: 'Ảnh này chưa được lưu. Hãy thử ảnh khác.',
     pinnedCount: (count) => `${count} mục trên điện thoại này`,
     pinnedSubtitle: 'Cuộc trò chuyện với chính bạn cho ghi chú, ảnh và thẻ',
     searchPlaceholder: 'Tìm trong Đã lưu',
@@ -899,6 +901,7 @@ export const vi: Catalog = {
       liveNow: (count) => `${count} trực tiếp`,
       membersCount: (count) => `${count} thành viên`,
       newSpace: 'Không gian mới',
+      sample: 'Mẫu',
       seekerBadge: 'Seeker',
       voiceRoomLine: (speaker) => `Phòng thoại · ${speaker} đang nói`,
     },
@@ -918,6 +921,7 @@ export const vi: Catalog = {
       namePlaceholderGroup: 'Cộng đồng Seeker',
       namePlaceholderRoom: 'Gặp mặt hằng tuần Seeker',
       nameRequired: 'Hãy nhập tên cho không gian này.',
+      paidNeedsWallet: 'Hãy liên kết ví của chính bạn trước: phí vào được trả thẳng vào ví đó.',
       price30dLabel: 'Giá 30 ngày',
       ruleInviteSubtitle: 'Chỉ những người bạn mời mới có thể tham gia',
       ruleInviteTitle: 'Chỉ qua lời mời',
@@ -969,6 +973,7 @@ export const vi: Catalog = {
       honestyUnlocksOneTime: 'Mở các bài đăng mã hóa trong kênh này.',
       networkFeeLabel: 'Phí mạng',
       noCommentsYet: 'Chưa có bình luận nào.',
+      noPayee: 'Kênh này chưa nhận thanh toán.',
       paidActiveBadge: 'Quyền truy cập trả phí',
       paidUntilBadge: (dayMonth) => `Đã trả đến ${dayMonth}`,
       postComment: 'Trả lời',

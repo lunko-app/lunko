@@ -3,7 +3,7 @@ import { describe, expect, it } from '@jest/globals'
 import { decimalMark } from '@/i18n/format'
 import { UI_LANGUAGES } from '@/i18n/languages'
 
-import { cleanAmountInput, formatUnits, toUnits, unitsToInput } from './swap-amount'
+import { cleanAmountInput, formatUnits, parseAmountText, toUnits, unitsToInput } from './swap-amount'
 
 describe('swap amounts', () => {
   it('turns typed text into exact smallest units', () => {
@@ -21,13 +21,38 @@ describe('swap amounts', () => {
   })
 
   it('keeps typing clean', () => {
-    expect(cleanAmountInput('0.12a3', 9, 'uk')).toBe('0,123')
     expect(cleanAmountInput(',5', 9, 'uk')).toBe('0,5')
-    expect(cleanAmountInput('1,2,3', 9, 'uk')).toBe('1,23')
     expect(cleanAmountInput('1,23456789', 6, 'uk')).toBe('1,234567')
     expect(cleanAmountInput('5,', 0, 'uk')).toBe('5')
-    expect(cleanAmountInput('1.2.3', 9, 'en')).toBe('1.23')
     expect(cleanAmountInput('5.', 0, 'en')).toBe('5')
+    // A second mark or a letter typed at the end is ignored.
+    expect(cleanAmountInput('1,2,', 9, 'uk')).toBe('1,2')
+    expect(cleanAmountInput('1.2.', 9, 'en')).toBe('1.2')
+    expect(cleanAmountInput('0.12a', 9, 'uk')).toBe('0,12')
+    expect(cleanAmountInput('1,5.', 9, 'en')).toBe('1.5')
+  })
+
+  it('leaves what is not an amount as it is, so the person sees it and it never sends', () => {
+    for (const text of ['0.12a3', '1,2,3', '1.2.3', '1,23.45', '12,34,567.8', '1e3', '-5', '$12', '1.5.']) {
+      const shown = cleanAmountInput(text, 9, 'en')
+      if (text === '1.5.') expect(shown).toBe('1.5')
+      else expect(shown).toBe(text)
+      if (text !== '1.5.') expect(toUnits(shown, 9)).toBeNull()
+    }
+  })
+
+  it('reads a pasted amount with group marks as the number it says', () => {
+    expect(cleanAmountInput('1,234.56', 9, 'en')).toBe('1234.56')
+    expect(cleanAmountInput('1,234.56', 9, 'uk')).toBe('1234,56')
+    expect(cleanAmountInput('1.234,56', 9, 'en')).toBe('1234.56')
+    expect(cleanAmountInput('1 234,56', 9, 'uk')).toBe('1234,56')
+    expect(cleanAmountInput('1\u00a0234\u00a0567,5', 9, 'uk')).toBe('1234567,5')
+    expect(cleanAmountInput("1'234.5", 6, 'en')).toBe('1234.5')
+    expect(cleanAmountInput('1,234,567', 9, 'en')).toBe('1234567')
+    expect(cleanAmountInput('  1,234.56  ', 9, 'en')).toBe('1234.56')
+    expect(toUnits('1,234.56', 6)).toBe(1_234_560_000n)
+    expect(toUnits('1.234,56', 6)).toBe(1_234_560_000n)
+    expect(toUnits('1,234,567.891', 3)).toBe(1_234_567_891n)
   })
 
   it('writes the decimal mark of the language, whichever mark the keyboard gives', () => {
@@ -53,6 +78,54 @@ describe('swap amounts', () => {
     for (const lang of UI_LANGUAGES) {
       expect(toUnits(cleanAmountInput('0.1', 9, lang), 9)).toBe(100_000_000n)
       expect(toUnits(unitsToInput(1_500_000n, 6, lang), 6)).toBe(1_500_000n)
+    }
+  })
+
+  it('reads amounts by the paste rules, and never as a different number', () => {
+    const read = (text: string) => {
+      const amount = parseAmountText(text)
+      return amount ? `${amount.whole}|${amount.fraction}|${amount.mark ? 'mark' : ''}` : null
+    }
+    // Both marks: the last is the decimal mark, the other groups thousands.
+    expect(read('1,234.56')).toBe('1234|56|mark')
+    expect(read('1.234,56')).toBe('1234|56|mark')
+    expect(read('12,345,678.9')).toBe('12345678|9|mark')
+    expect(read('12.345.678,9')).toBe('12345678|9|mark')
+    expect(read('1,23.45')).toBeNull()
+    expect(read('1,2345.6')).toBeNull()
+    expect(read('1.234,5,6')).toBeNull()
+    expect(read('1,234.5.6')).toBeNull()
+    expect(read('1.234,56.7')).toBeNull()
+    expect(read(',234.5')).toBeNull()
+    // One mark, once: the decimal mark, as before.
+    expect(read('1,234')).toBe('1|234|mark')
+    expect(read('1.5')).toBe('1|5|mark')
+    expect(read('0,1')).toBe('0|1|mark')
+    expect(read('.5')).toBe('|5|mark')
+    expect(read('5.')).toBe('5||mark')
+    // The same mark several times: group marks, three digits per group, no decimals.
+    expect(read('1,234,567')).toBe('1234567||')
+    expect(read('1.234.567')).toBe('1234567||')
+    expect(read('1,2,3')).toBeNull()
+    expect(read('1.23.456')).toBeNull()
+    expect(read('1,,234')).toBeNull()
+    expect(read('1,234,')).toBeNull()
+    expect(read(',234,567')).toBeNull()
+    // Spaces of every width and apostrophes group thousands.
+    expect(read('1 234 567')).toBe('1234567||')
+    expect(read('1\u00a0234,5')).toBe('1234|5|mark')
+    expect(read('1\u2009234.5')).toBe('1234|5|mark')
+    expect(read('1\u202f234,5')).toBe('1234|5|mark')
+    expect(read("1'234'567.5")).toBe('1234567|5|mark')
+    expect(read('1\u2019234.5')).toBe('1234|5|mark')
+    expect(read('1 234.567,5')).toBe('1234567|5|mark')
+    expect(read('1 23')).toBeNull()
+    expect(read('1  234')).toBeNull()
+    expect(read('1,5 000')).toBeNull()
+    expect(read('1 234,5 6')).toBeNull()
+    // Anything else is not an amount.
+    for (const text of ['', ' ', 'abc', '1e3', '-1', '+1', '1_000', '١٢٣', '1/2', '0x10', '∞', '1\t234', '1\n234']) {
+      expect(read(text)).toBeNull()
     }
   })
 

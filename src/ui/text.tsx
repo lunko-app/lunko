@@ -11,9 +11,9 @@ import {
   usePalette,
 } from '@/ui/look'
 
-// One typeface, Onest (B-04, MY_LUNKO §30): standard UI uses 500–800; chat message text may also use
+// One typeface, Onest: standard UI uses 500–800; chat message text may also use
 // 400 ("Light") when chosen in My LUNKO. Amounts, buttons, headings and payment review cards never
-// change size or weight with message customization (MY_LUNKO §37, §95). Android loads one static TTF
+// change size or weight with message customization. Android loads one static TTF
 // file per weight, so `fontFamily` selects the weight and `fontWeight` stays unset.
 
 export type TextVariant = keyof typeof typeScale
@@ -45,7 +45,7 @@ export function textStyle(variant: TextVariant, weight?: number): TextStyle {
   }
 }
 
-/** Typography for chat message bubbles and chat list previews only (MY_LUNKO §30, §37). */
+/** Typography for chat message bubbles and chat list previews only. */
 export function messageTextStyle(variant: 'body' | 'subhead', step: TextStep, weight: TextWeight): TextStyle {
   const scale = typeScale[variant]
   const factor = customization.textSteps[step]

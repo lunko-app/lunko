@@ -1,9 +1,9 @@
 import type { SpaceAccessPolicy } from '@/adapters/messaging/port'
 import type { SeekerIdentity } from '@/features/account/data-access/edge-account'
 
-// Seeker Gate Eligibility (DECISIONS P-11, P-16 (2), H-07; T-227 Gate 4):
+// Seeker Gate Eligibility:
 // Evaluates whether a person's Edge-verified wallet identity satisfies a Seeker space gate.
-// Strict honesty invariant (AGENTS.md / H-07): never fabricates a Seeker badge or `.skr` name.
+// Strict honesty invariant: never fabricates a Seeker badge or `.skr` name.
 
 export type SeekerGateDenialReason = 'wallet_not_linked' | 'missing_sgt' | 'missing_sgt_or_skr'
 

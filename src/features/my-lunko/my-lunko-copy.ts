@@ -1,13 +1,11 @@
 import type { LunkoPosition } from '@/features/my-lunko/util/features'
 import type { ChatFilterId, LayoutPreset, SecondarySection, SectionPlace } from '@/features/my-lunko/util/layout'
 import type { SourceLanguage } from '@/i18n/language'
+import { plural } from '@/i18n/plural'
 import type { IconStyle, TextWeight, WallpaperName } from '@/ui/look'
 
-// Source dictionary for "My LUNKO" (docs/MY_LUNKO.md, docs/GLOSSARY.md; DECISIONS P-14, P-21,
-// B-09, C-98, C-99, C-119). Every term follows the fixed product glossary:
-// UK: Вигляд · Тема · Тло · Розкладка · Панель · Знизу · Острівець · Вгорі · Збоку · Своя ·
-//     Поруч · Тихо · Без Lunko · Збережене · Моменти · Канали · Кімнати · Ринок.
-// EN: Look · Theme · Wallpaper · Layout · Bar · Bottom · Island · Top · Side · Custom ·
+// Source dictionary for "My LUNKO". Every term follows the fixed product glossary:
+// Look · Theme · Wallpaper · Layout · Bar · Bottom · Island · Top · Side · Custom ·
 //     Around · Quiet · Without Lunko · Saved · Moments · Channels · Rooms · Market.
 
 export interface MyLunkoCopy {
@@ -85,7 +83,7 @@ export interface MyLunkoCopy {
   resetConfirmBody: string
   resetConfirmAction: string
   cancel: string
-  /** On-screen Rearrange mode & Hidden items restore (T-176, MY_LUNKO §§66–80). */
+  /** On-screen Rearrange mode & Hidden items restore. */
   rearrange: {
     title: string
     openOnScreen: string
@@ -388,7 +386,8 @@ const UK: MyLunkoCopy = {
     wallpaper: 'Тло',
   },
   walletOnly: {
-    newMessages: (count) => `${count} нових`,
+    newMessages: (count) =>
+      `${count} ${plural('uk', count, { few: 'нові', many: 'нових', one: 'нове', other: 'нового' })}`,
     openChats: 'Зашифровані чати працюють тут',
     returnToBar: 'Повернути на панель',
   },

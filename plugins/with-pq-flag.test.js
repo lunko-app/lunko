@@ -52,6 +52,37 @@ describe('with-pq-flag', () => {
     expect(out.match(/expoAutolinking\.exclude/g)).toHaveLength(1)
   })
 
+  it("stops a store project's Gradle run unless its environment is a store build's", () => {
+    const out = addExclusion(SETTINGS, true)
+    const lines = [
+      "if (System.getenv('LUNKO_ANDROID_PACKAGE')?.trim() != 'app.lunko') throw new GradleException(",
+      "if (System.getenv('LUNKO_DEVICE_TOOLS')?.trim() == '1') throw new GradleException(",
+      "if (System.getenv('LUNKO_LOCAL_CLEARTEXT')?.trim() == '1') throw new GradleException(",
+    ]
+    for (const line of lines) {
+      expect(out).toContain(line)
+      expect(out.indexOf(line)).toBeLessThan(out.indexOf('autolinkLibrariesFromCommand'))
+      expect(out.indexOf(line)).toBeLessThan(out.indexOf('expoAutolinking.exclude'))
+    }
+    expect(addExclusion(SETTINGS, true, 'app.example')).toContain("?.trim() != 'app.example') throw")
+    // A development project has none of these stops.
+    for (const line of lines) expect(addExclusion(SETTINGS)).not.toContain(line)
+  })
+
+  it('replaces the shorter store lines of an earlier version in place', () => {
+    const earlier = SETTINGS.replace(
+      'plugins {\n  id("com.facebook.react.settings")\n  id("expo-autolinking-settings")\n}\n',
+      'plugins {\n  id("com.facebook.react.settings")\n  id("expo-autolinking-settings")\n}\n\n' +
+        '// lunko: LUNKO_PQ flag\n' +
+        "if (System.getenv('LUNKO_PQ')?.trim() == '1') throw new GradleException('LUNKO_PQ=1 cannot go into a store build')\n" +
+        "expoAutolinking.exclude = ['practice-vault', 'private-rings']\n",
+    )
+    expect(earlier).not.toBe(SETTINGS)
+    expect(addExclusion(earlier, true)).toBe(addExclusion(SETTINGS, true))
+    expect(addExclusion(earlier)).toBe(addExclusion(SETTINGS))
+    expect(addExclusion(addExclusion(earlier, true), true).match(/GradleException/g)).toHaveLength(4)
+  })
+
   it('keeps the private-rings wallet in a development project, for the spike', () => {
     expect(addExclusion(SETTINGS)).not.toContain('private-rings')
   })

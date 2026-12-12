@@ -1,8 +1,8 @@
 import { isAddress } from '@solana/kit'
 
-// The Lens (GLOSSARY «Лінза»): whatever arrives — a shared text or link, a pasted text, a scanned
-// QR code — is read the same way, on the phone, into a contract address (UX_FLOWS F-04). An asset
-// is named by its address, never by its ticker (FINANCE «Жива картка»).
+// The Lens: whatever arrives — a shared text or link, a pasted text, a scanned
+// QR code — is read the same way, on the phone, into a contract address. An asset
+// is named by its address, never by its ticker.
 
 export type LensInput =
   /** Addresses found in the input, most likely first; the chain later tells a token from a wallet. */

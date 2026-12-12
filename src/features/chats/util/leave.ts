@@ -6,7 +6,7 @@ export interface BackRouter {
 }
 
 /**
- * The way out of a screen a link may have opened on its own (T-212): back where the person came from,
+ * The way out of a screen a link may have opened on its own: back where the person came from,
  * or Chats when nothing is behind, as after an invite that waited for sign-in or opened LUNKO itself.
  */
 export function leaveToChats(router: BackRouter): void {

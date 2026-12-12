@@ -16,9 +16,9 @@ import { radius, space, usePalette } from '@/ui/look'
 import { InfoButton } from '@/ui/sheet'
 import { MessageTxt, Txt } from '@/ui/text'
 
-// A text message. Incoming texts are translated on this phone into the reader's language (A-05):
+// A text message. Incoming texts are translated on this phone into the reader's language:
 // the text never leaves the phone. Under a translation one line: Google's mark, which opens what the
-// translation on this phone is, and "Original", which shows the original (owner, 10.12: less text).
+// translation on this phone is, and "Original", which shows the original.
 
 function time(date: Date) {
   return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
@@ -86,7 +86,7 @@ function IncomingBubble({ text }: { text: MessagingText }) {
 
       {features.translate && (translation.status === 'needs-model' || translation.status === 'downloading') ? (
         <View style={styles.translated}>
-          {/* The language pair stays on the bubble; how the download works waits under (i) (B-09). */}
+          {/* The language pair stays on the bubble; how the download works waits under (i). */}
           {/* One line: Android otherwise moved the last word of some pairs ("japonais → français") onto a second line
               the view never showed, while the view kept its width. A pair too long for the bubble ends in an ellipsis. */}
           <View style={styles.route}>

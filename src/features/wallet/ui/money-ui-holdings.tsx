@@ -1,6 +1,7 @@
 import { useRouter } from 'expo-router'
-import { Linking, Pressable, StyleSheet, View } from 'react-native'
+import { Pressable, StyleSheet, View } from 'react-native'
 
+import { openExternal } from '@/core/open-external'
 import type { Attribution } from '@/features/market/data-access/market-edge'
 import { MarketUiLogo } from '@/features/market/ui/market-ui-parts'
 import { formatClock } from '@/features/market/util/format'
@@ -16,9 +17,9 @@ import { radius, space, usePalette } from '@/ui/look'
 import { InfoButton } from '@/ui/sheet'
 import { Txt } from '@/ui/text'
 
-// The tokens beside SOL in "My money" (P-03, P-15): USDC, SKR, a bought stock. They show with the
+// The tokens beside SOL in "My money": USDC, SKR, a bought stock. They show with the
 // rest of the card when its Veil clears, one row each with the amount and «≈», the largest first;
-// a tap opens the token's Living Card, where its risk signals stand (P-17). "As of" and the data
+// a tap opens the token's Living Card, where its risk signals stand. "As of" and the data
 // sources stand once, under the whole card. A token Edge does not price is never named here: anyone
 // can send one, often with a link for a name, so it is only counted in one quiet line.
 
@@ -106,7 +107,7 @@ export function MoneyUiSources({ estimates }: { estimates: readonly (TokenEstima
         {`${word.charAt(0).toUpperCase()}${word.slice(1)} ${formatClock(asOf)}`}
       </Txt>
       {lines.map((line) => (
-        <Pressable accessibilityRole="link" hitSlop={6} key={line.url} onPress={() => void Linking.openURL(line.url)}>
+        <Pressable accessibilityRole="link" hitSlop={6} key={line.url} onPress={() => void openExternal(line.url)}>
           <Txt style={styles.link} tone="tertiary" variant="footnote">
             {line.text}
           </Txt>

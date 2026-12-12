@@ -1,7 +1,7 @@
 import type { IconName } from '@/ui/icon'
 
-// The market colour (L-02, LIVING_COLORS «Колір ринку»): the change of the world's market cap over
-// 24 hours as weather. Thresholds are the starting hypothesis of LIVING_COLORS until they are
+// The market colour: the change of the world's market cap over
+// 24 hours as weather. Thresholds are a starting hypothesis until they are
 // calibrated on 90 days of history. A fall is weather, never an alarm: there is no coral here.
 
 export type MarketWeather = 'sunny' | 'calm' | 'cloudy' | 'rainy'
@@ -36,7 +36,7 @@ export function marketWeather(change: number, previous: MarketWeather | null = n
   return plainWeather(up ? change - HYSTERESIS : change + HYSTERESIS) === previous ? previous : plain
 }
 
-/** How fresh the numbers are: older than an hour reads quiet, older than a day is not shown (A-10). */
+/** How fresh the numbers are: older than an hour reads quiet, older than a day is not shown. */
 export function weatherFreshness(asOf: string, now: number = Date.now()): 'fresh' | 'quiet' | 'expired' {
   const age = now - Date.parse(asOf)
   if (!Number.isFinite(age) || age > 24 * HOUR) return 'expired'

@@ -37,8 +37,8 @@ import {
 } from '@/features/my-lunko/util/layout'
 import { TOKENS } from '@/ui/tokens.generated'
 
-// Local-only layout, section placement & on-screen Rearrange persistence for "My LUNKO"
-// (P-14 (4), P-21, T-175, T-176). Never sent to Lunko Edge or peers.
+// Local-only layout, section placement & on-screen Rearrange persistence for "My LUNKO".
+// Never sent to Lunko Edge or peers.
 
 const storage = createMMKV({ id: 'lunko-layout' })
 const STORE_KEY = 'layout'

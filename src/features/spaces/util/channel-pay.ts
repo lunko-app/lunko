@@ -2,7 +2,8 @@ import { address, type Address, type TransactionSigner } from '@solana/kit'
 
 import type { PaidSolanaPayConfig } from '@/adapters/messaging/port'
 import { TOKENIZED_STOCKS } from '@/features/market/util/regulated-issuers'
-import { fromBaseUnits, toBaseUnits } from '@/features/pay/util/pay-request'
+import { fromBaseUnits } from '@/features/pay/util/pay-request'
+import { toUnits } from '@/features/swap/util/swap-amount'
 import {
   COMPUTE_BUDGET_PROGRAM,
   ASSOCIATED_TOKEN_PROGRAM,
@@ -14,13 +15,12 @@ import {
   TOKEN_PROGRAM,
 } from '@/features/pay/util/payment-instructions'
 
-// Paid Closed Channels via Solana Pay (DECISIONS P-16 (7), W-02, W-08, A-06, C-125, C-126, C-144, M-07;
-// T-207; CLAIMS.md §6, §9):
+// Paid Closed Channels via Solana Pay:
 // - Direct non-custodial payment from subscriber's wallet to `creatorWallet` (zero intermediary vault).
 // - Hardware-wallet-readable `TransferChecked` (or System transfer for SOL) carrying a Solana Pay
 //   `reference` public key; zero Address Lookup Tables and zero `Memo` instructions.
 // - Supports `SKR`, `USDC`, `SOL`, and tokenized stock `NVDAx` (matched by canonical mint, triggering
-//   the mandatory `CLAIMS.md` §9 claim-on-issuer disclosure).
+//   the mandatory claim-on-issuer disclosure).
 
 export const SPACE_PAY_ASSET_CODES = ['SKR', 'USDC', 'SOL', 'NVDAx'] as const
 export type SpacePayAssetCode = (typeof SPACE_PAY_ASSET_CODES)[number]
@@ -127,6 +127,29 @@ export function formatPaidConfigHumanAmount(config: PaidSolanaPayConfig): {
   }
 }
 
+/**
+ * A channel price as the creator typed it, in the token's smallest units, and the same price written
+ * plainly ("0.1"). Reads a comma or a point as the decimal mark and group marks the way the shared
+ * amount reader does, with no floating point. Null for anything that is not a positive amount the
+ * token can carry (for example more decimals than the token has).
+ */
+export function readChannelPrice(text: string, decimals: number): { units: bigint; humanAmount: string } | null {
+  const units = toUnits(text, decimals)
+  if (units === null || units <= 0n) return null
+  return { humanAmount: fromBaseUnits(units, decimals), units }
+}
+
+/** The decimals of a channel price in this asset, or in the custom stock mint when there is one. */
+export function channelPriceDecimals(
+  assetCode: SpacePayAssetCode,
+  customMint?: string | null,
+  customDecimals?: number,
+): number {
+  const spec = SPACE_PAY_ASSETS[assetCode]
+  const mint = customMint?.trim() || spec.mint
+  return customMint?.trim() ? (customDecimals ?? (isTokenizedStockPayMint(mint) ? 8 : spec.decimals)) : spec.decimals
+}
+
 export function makePaidSolanaPayConfig(params: {
   readonly assetCode: SpacePayAssetCode
   readonly customMint?: string | null
@@ -137,15 +160,13 @@ export function makePaidSolanaPayConfig(params: {
 }): PaidSolanaPayConfig {
   const spec = SPACE_PAY_ASSETS[params.assetCode]
   const mint = params.customMint?.trim() || spec.mint
-  const decimals = params.customMint?.trim()
-    ? (params.customDecimals ?? (isTokenizedStockPayMint(mint) ? 8 : spec.decimals))
-    : spec.decimals
-  const baseUnits = toBaseUnits(params.humanAmount, decimals)
-  if (baseUnits === null || baseUnits <= 0n) {
+  const decimals = channelPriceDecimals(params.assetCode, params.customMint, params.customDecimals)
+  const price = readChannelPrice(params.humanAmount, decimals)
+  if (price === null) {
     throw new Error(`Invalid subscription price "${params.humanAmount}" for ${mint}.`)
   }
   return Object.freeze({
-    amount: baseUnits.toString(),
+    amount: price.units.toString(),
     creatorWallet: params.creatorWallet,
     graceHours: 48,
     mint,
@@ -166,7 +187,7 @@ export function toChannelPaymentAsset(spec: SpacePayAssetSpec, resolvedProgram?:
 }
 
 /**
- * Builds hardware-wallet-safe instructions (`W-08`, `A-06`, `W-02`) for a paid channel subscription:
+ * Builds hardware-wallet-safe instructions for a paid channel subscription:
  * - Pays `config.creatorWallet` directly (non-custodial).
  * - Uses `TransferChecked` for SPL / Token-2022 tokens or `SystemProgram.Transfer` for SOL.
  * - Attaches the Solana Pay `reference` key as a read-only account on the transfer instruction.
@@ -218,7 +239,7 @@ const ALLOWED_PAYMENT_PROGRAMS = new Set<string>([
 export function assertHardwareWalletSafeChannelPayment(instructions: readonly PaymentInstruction[]): void {
   for (const ix of instructions) {
     if (ix.programAddress === MEMO_V1_PROGRAM || ix.programAddress === MEMO_V2_PROGRAM) {
-      throw new Error('Channel Solana Pay transactions must never include Memo instructions (W-08).')
+      throw new Error('Channel Solana Pay transactions must never include Memo instructions.')
     }
     if (!ALLOWED_PAYMENT_PROGRAMS.has(ix.programAddress)) {
       throw new Error(`Unexpected program "${ix.programAddress}" in hardware-wallet-safe payment.`)
@@ -286,7 +307,7 @@ export function evaluateSubscriptionState(
   }
   const remainingMs = record.expiresAtMs - nowMs
   if (remainingMs <= 0) {
-    // Expired (`P-16 (7)`): new encrypted posts stop arriving, everything already read stays on the phone.
+    // Expired: new encrypted posts stop arriving, everything already read stays on the phone.
     return Object.freeze({
       canReadCachedHistory: true,
       canReceiveNewPosts: false,
@@ -316,8 +337,8 @@ export type ChannelConfirmationWaitVerdict = 'confirmed' | 'failed' | 'timeout'
 export type ChannelPaymentFinalVerdict = 'confirmed' | 'failed' | 'expired' | 'waiting'
 
 /**
- * Ensures a channel subscription is recorded ONLY after on-chain confirmation (`A-06` rule 5,
- * `lunko-finance`). When the initial poll times out, the caller settles the signature against
+ * Ensures a channel subscription is recorded ONLY after on-chain confirmation. When the initial poll times out, the
+ * caller settles the signature against
  * `lastValidBlockHeight` and never treats `'timeout'` or `'waiting'` as `'confirmed'`.
  */
 export async function resolveChannelPaymentVerdict(

@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, jest } from '@jest/globals'
 import type { ChatSummary, MessagingText } from '@/adapters/messaging/xmtp'
 import { nameLink } from '@/features/chats/util/display-name'
 
-// My name goes to the chats I accepted, once per change; theirs is read from each chat (T-216).
+// My name goes to the chats I accepted, once per change; theirs is read from each chat.
 
 const mockStore = new Map<string, string>()
 jest.mock('expo-secure-store', () => ({

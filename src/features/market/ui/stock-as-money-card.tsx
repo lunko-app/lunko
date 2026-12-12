@@ -19,6 +19,7 @@ import {
 } from '@/features/market/util/stock-multiplier'
 import { useFeatures } from '@/features/my-lunko/data-access/features-store'
 import { swapVisible } from '@/features/my-lunko/util/features'
+import { communityInBuild } from '@/features/my-lunko/util/layout'
 import { saveAssetCard, type SavedAssetCardItem, useSavedVault } from '@/features/saved/data-access/saved-store'
 import { SAVED_COPY } from '@/features/saved/saved-copy'
 import { SaveAssetSheet } from '@/features/saved/ui/save-asset-sheet'
@@ -33,13 +34,13 @@ import { InfoButton, Sheet } from '@/ui/sheet'
 import { Card, Well } from '@/ui/surface'
 import { Txt } from '@/ui/text'
 
-// «Акція як гроші» / "Stock as money" (DECISIONS P-15 (10), C-125; T-206; CLAIMS §6, §9, §11):
+// «Акція як гроші» / "Stock as money":
 // One tokenized stock card with 5 actions:
 // 1. Buy (`Купити`)
 // 2. Sell (`Продати`)
 // 3. To Savings (`У Скарбничку`, recording price + Token-2022 `scaledUiAmount` multiplier on phone)
 // 4. Send in chat (`Надіслати`, checking Token-2022 transfer rules & recipient wallet verification)
-// 5. Set as price (`Призначити ціною` for a paid Solana Pay closed channel, T-207)
+// 5. Set as price (`Призначити ціною` for a paid Solana Pay closed channel)
 
 export function StockAsMoneyCard({
   image,
@@ -73,6 +74,7 @@ export function StockAsMoneyCard({
 
   const [saveMode, setSaveMode] = useState<'saved' | 'savings' | null>(null)
   const [sendOpen, setSendOpen] = useState(false)
+  const [saveProblem, setSaveProblem] = useState<string | null>(null)
 
   const existingSaved =
     savedVault.items.find((item): item is SavedAssetCardItem => item.kind === 'asset' && item.mint === mint) ?? null
@@ -101,15 +103,21 @@ export function StockAsMoneyCard({
   }
 
   async function handleRecordBaseline() {
-    await saveAssetCard({
-      assetKind: 'stock',
-      image,
-      mint,
-      multiplierAtSave: effectiveMultiplier,
-      name,
-      priceAtSaveUsd: priceUsd,
-      symbol,
-    })
+    setSaveProblem(null)
+    try {
+      await saveAssetCard({
+        assetKind: 'stock',
+        image,
+        mint,
+        multiplierAtSave: effectiveMultiplier,
+        name,
+        priceAtSaveUsd: priceUsd,
+        symbol,
+      })
+    } catch {
+      // Saved is closed on this phone: say so here instead of leaving the tap without an answer.
+      setSaveProblem(savedCopy.failed)
+    }
   }
 
   const ruleTone =
@@ -172,7 +180,9 @@ export function StockAsMoneyCard({
               onPress={() => setSendOpen(true)}
             />
           ) : null}
-          <StockActionTile icon="megaphone" label={savedCopy.stockMoney.setAsPrice} onPress={handleSetAsPrice} />
+          {communityInBuild() ? (
+            <StockActionTile icon="megaphone" label={savedCopy.stockMoney.setAsPrice} onPress={handleSetAsPrice} />
+          ) : null}
         </View>
 
         <Well style={styles.multiplierWell}>
@@ -219,6 +229,12 @@ export function StockAsMoneyCard({
               </Pressable>
             )}
           </View>
+
+          {saveProblem ? (
+            <Txt color={palette.mood.caution.text} variant="caption">
+              {saveProblem}
+            </Txt>
+          ) : null}
 
           {mintInfo?.issuerReason ? (
             <Txt tone="tertiary" variant="caption">

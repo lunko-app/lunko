@@ -1,8 +1,8 @@
 import type { Catalog } from '@/i18n/catalog'
 import { plural } from '@/i18n/plural'
 
-// Russian interface of LUNKO (DECISIONS G-12): translated 1:1 from the English and Ukrainian dictionaries
-// next to the screens; terms from the product glossary (docs/i18n/ru.json). Address form: «ты».
+// Russian interface of LUNKO: translated 1:1 from the English and Ukrainian dictionaries
+// next to the screens; terms from the product glossary. Address form: «ты».
 
 /** A label inside a sentence starts lower-case. */
 const lower = (text: string) => `${text.charAt(0).toLowerCase()}${text.slice(1)}`
@@ -814,13 +814,13 @@ export const ru: Catalog = {
       titlePlaceholder: 'Заголовок (необязательно)',
     },
     empty: {
-      body: 'Храни заметки, ссылки, фото и карточки активов зашифрованными на этом телефоне — даже без сети.',
+      body: 'Храни заметки, ссылки, фото и карточки активов на этом телефоне — даже без сети.',
       noMatches: 'В «Сохранённом» ничего не найдено по этому запросу.',
       title: 'Твой личный блокнот',
     },
     encryptedBadge: 'На этом телефоне',
     encryptedInfoBody:
-      'Заметки, папки, фото и личные пометки на карточках активов зашифрованы на этом телефоне и не загружаются на наши серверы. Очистка кеша их не затрагивает; удаление аккаунта стирает их.',
+      'Заметки, папки и личные пометки на карточках активов зашифрованы на этом телефоне; фото остаются на этом телефоне. Ничего из этого не загружается на наши серверы. Очистка кеша их не затрагивает; удаление аккаунта стирает их.',
     encryptedInfoTitle: 'Зашифровано на этом телефоне',
     exportSheet: {
       confirm: 'Экспортировать Markdown',
@@ -828,6 +828,7 @@ export const ru: Catalog = {
         'В экспортированном файле .md твои заметки и папки сохраняются обычным текстом без шифрования, чтобы их открыл Obsidian или другой редактор. Ключи и служебные токены в экспорт никогда не входят.',
       title: 'Экспорт для Obsidian',
     },
+    failed: '«Сохранённое» не открылось на этом телефоне. Перезапусти LUNKO и попробуй ещё раз.',
     filters: {
       all: 'Все',
       assets: 'Активы',
@@ -839,6 +840,7 @@ export const ru: Catalog = {
       placeholder: 'Название папки',
       title: 'Новая папка',
     },
+    photoNotSaved: 'Это фото не сохранено. Попробуй другое.',
     pinnedCount: (count) =>
       `${count} ${plural('ru', count, { one: 'запись', few: 'записи', many: 'записей', other: 'записи' })} на этом телефоне`,
     pinnedSubtitle: 'Чат с собой для заметок, фото и карточек',
@@ -913,6 +915,7 @@ export const ru: Catalog = {
       membersCount: (count) =>
         `${count} ${plural('ru', count, { one: 'участник', few: 'участника', many: 'участников', other: 'участника' })}`,
       newSpace: 'Новое пространство',
+      sample: 'Пример',
       seekerBadge: 'Seeker',
       voiceRoomLine: (speaker) => `Голосовая комната · говорит ${speaker}`,
     },
@@ -932,6 +935,7 @@ export const ru: Catalog = {
       namePlaceholderGroup: 'Сообщество Seeker',
       namePlaceholderRoom: 'Еженедельная встреча Seeker',
       nameRequired: 'Введи название пространства.',
+      paidNeedsWallet: 'Сначала привяжи свой кошелёк: плата за вход идёт прямо на него.',
       price30dLabel: 'Цена за 30 дней',
       ruleInviteSubtitle: 'Войти смогут только те, кого ты пригласишь',
       ruleInviteTitle: 'Только по приглашению',
@@ -983,6 +987,7 @@ export const ru: Catalog = {
       honestyUnlocksOneTime: 'Открывает зашифрованные посты в этом канале.',
       networkFeeLabel: 'Комиссия сети',
       noCommentsYet: 'Комментариев пока нет.',
+      noPayee: 'Этот канал пока не принимает оплату.',
       paidActiveBadge: 'Оплаченный доступ',
       paidUntilBadge: (dayMonth) => `Оплачено до ${dayMonth}`,
       postComment: 'Ответить',

@@ -252,7 +252,7 @@ export interface WalletBinding {
 
 /**
  * Binds the wallet that signed `challenge` to this account. The device key signs over the same
- * nonce, so Edge knows that the wallet and the account both agreed (IDENTITY «Прив'язка гаманця»).
+ * nonce, so Edge knows that the wallet and the account both agreed.
  */
 export async function bindWallet(
   challenge: WalletChallenge,
@@ -286,7 +286,7 @@ export async function unbindWallet(): Promise<void> {
 export type SeekerBadgeResult =
   { status: 'shown'; skr: string | null } | { status: 'hidden' } | { status: 'no_token' } | { status: 'token_in_use' }
 
-/** The person's own tap: Edge checks the Genesis Token on mainnet and shows or hides the badge (H-07). */
+/** The person's own tap: Edge checks the Genesis Token on mainnet and shows or hides the badge. */
 export async function setSeekerBadge(show: boolean): Promise<SeekerBadgeResult> {
   const proof = await signedProof((nonce) => SIGNED_MESSAGE.seekerBadge(show, nonce))
   const answer = await callEdge('/wallet/seeker-badge', { body: { ...proof, show }, method: 'POST' })
@@ -311,8 +311,8 @@ function routeMissing(answer: EdgeAnswer): boolean {
 export type InboxBinding = { status: 'bound'; boundAt: string } | { status: 'unsupported' }
 
 /**
- * Links this account's @name to its messaging inbox on Lunko Edge (IDENTITY «Модель облікового
- * запису»). The device key and the messaging identity key sign the same text, so Edge links a name
+ * Links this account's @name to its messaging inbox on Lunko Edge. The device key and the messaging identity key sign
+ * the same text, so Edge links a name
  * only to an inbox whose key this phone holds. `unsupported`: this Edge has no such route yet.
  */
 export async function bindInbox(
@@ -359,7 +359,7 @@ async function checkNonce(): Promise<string> {
 /**
  * Whether `inboxId` is the messaging inbox of @handle. Edge answers only yes or no, only to an
  * account (the device key signs each question), and never says whose an inbox is, so nobody can
- * search names this way (SOCIAL «Як знайти людину без номера»). The name and the inbox travel in the
+ * search names this way. The name and the inbox travel in the
  * body: hosting logs keep a request's path and its address, so a path would tell who looks for whom.
  */
 export async function checkInboxOf(handle: string, inboxId: string, signal?: AbortSignal): Promise<InboxCheck> {
@@ -392,7 +392,7 @@ export interface SeekerIdentity {
   checkedAt: string | null
 }
 
-/** The badge and `.skr` name of @handle as Edge sees them now, checked again on mainnet (H-07). */
+/** The badge and `.skr` name of @handle as Edge sees them now, checked again on mainnet. */
 export async function fetchSeekerIdentity(handle: string, signal?: AbortSignal): Promise<SeekerIdentity> {
   const answer = await callEdge('/names/seeker', { body: { handle }, method: 'POST', signal })
   if (answer.status !== 200) throw refused(answer)
@@ -403,7 +403,7 @@ export async function fetchSeekerIdentity(handle: string, signal?: AbortSignal):
   }
 }
 
-/** Whether `address` is the wallet @handle bound with a SIWS signature (FINANCE «Перевірений запит», check 1). */
+/** Whether `address` is the wallet @handle bound with a SIWS signature. */
 export async function isWalletBoundTo(handle: string, address: string, signal?: AbortSignal): Promise<boolean> {
   const answer = await callEdge('/names/wallet', { body: { address, handle }, method: 'POST', signal })
   if (answer.status !== 200 || typeof answer.body.bound !== 'boolean') throw refused(answer)
@@ -411,9 +411,9 @@ export async function isWalletBoundTo(handle: string, address: string, signal?: 
 }
 
 /**
- * Deletes this account on Lunko Edge (SOCIAL «Видалення облікового запису»): the @name, the link to
- * the messaging inbox and the bound wallet go at once. The name stays held from others for the term
- * of docs/PRIVACY.md, so nobody can take it to pass for the person. Asking again is harmless.
+ * Deletes this account on Lunko Edge: the @name, the link to
+ * the messaging inbox and the bound wallet go at once. The name stays held from others for a fixed term,
+ * so nobody can take it to pass for the person. Asking again is harmless.
  */
 export async function deleteAccountOnEdge(handle: string): Promise<void> {
   const proof = await signedProof((nonce) => SIGNED_MESSAGE.accountDelete(handle, nonce))
@@ -432,7 +432,7 @@ async function sha256Hex(text: string): Promise<string> {
 export type ReportSent = 'received' | 'already_reported'
 
 /**
- * Sends a report the person built and saw (MESSAGING «Скарга»): only the messages they marked, as
+ * Sends a report the person built and saw: only the messages they marked, as
  * they read them. The device key signs the report's digest, so Edge keeps the very text shown.
  * A refusal for "too many reports today" comes back as `EdgeBusyError`.
  */
@@ -449,7 +449,7 @@ export async function sendReport(report: string, reportedInboxId: string): Promi
 const FEEDBACK_TIMEOUT_MS = 45_000
 
 /**
- * Sends feedback the person built and saw (DECISIONS P-24) to the LUNKO team through Edge, which
+ * Sends feedback the person built and saw to the LUNKO team through Edge, which
  * forwards it and keeps none of it. The device key signs the digest of the very text shown. "Too much
  * today" and "the team's chat cannot be reached now" come back as `EdgeBusyError`.
  */

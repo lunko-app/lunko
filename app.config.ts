@@ -1,5 +1,7 @@
 import type { ConfigContext, ExpoConfig } from 'expo/config'
 
+import { assertStoreBuild, isPeopleBuild, STORE_PACKAGE } from './plugins/store-build'
+
 // Build-time settings. None of these values is a secret: provider keys live only on the
 // Lunko Edge server and never enter the app (see .env.example).
 //
@@ -18,31 +20,41 @@ import type { ConfigContext, ExpoConfig } from 'expo/config'
 //                       too. From an emulator or a phone on USB: adb reverse tcp:5050 tcp:5050.
 // LUNKO_XMTP_TEST_BOT   inbox id of the development test bot (server/xmtp: npm run bot).
 //                       Optional; the messaging screen offers it as the default peer.
+//                       Refused with the store's id.
 // LUNKO_MIA_INBOX       inbox id of Mia, the demo contact. Defaults to Mia on our hosted
 //                       server; a local Mia (server/xmtp: npm run mia) prints her own.
+//                       Refused with the store's id: a store build knows only the hosted Mia.
 // LUNKO_ANDROID_PACKAGE application id. Development builds use the `.dev` id so that they
 //                       can sit next to a release build on the same phone. `app.lunko` is the id
-//                       of a build for a store: every store build carries it.
+//                       of a build for a store: every store build carries it, and it alone makes
+//                       a build for people (no device tools, see below). With it this file stops
+//                       on LUNKO_DEVICE_TOOLS=1, LUNKO_LOCAL_CLEARTEXT=1, LUNKO_PQ=1,
+//                       LUNKO_MARKET_EDGE_URL, LUNKO_XMTP_TEST_BOT, LUNKO_MIA_INBOX or a server
+//                       address that is not https, also when the value comes from a .env file
+//                       (plugins/store-build.js), and the native project made for it stops a
+//                       Gradle run whose environment says otherwise (plugins/with-pq-flag.js).
 // LUNKO_DEVICE_TOOLS    `0` makes a build for people: its bundle carries no device check screens
 //                       (Tools tab, network settings) and no developer mode (metro.config.js).
-//                       By default a build carries them behind developer mode, off until seven
-//                       quick taps on the version line in Settings.
-// LUNKO_FLAVOR          target build flavor (A-15, A-20): `seeker` (default), `play`, `ios` or `desktop`.
-// LUNKO_SAFE            `1` enables the Vault ("Safe" / Squads Smart Account) module gate (W-13).
+//                       By default a build with another id carries them behind developer mode,
+//                       off until seven quick taps on the version line in Settings.
+// LUNKO_FLAVOR          target build flavor: `seeker` (default), `play`, `ios` or `desktop`.
+// LUNKO_SAFE            `1` enables the Vault ("Safe" / Squads Smart Account) module gate.
 // LUNKO_PQ              `1` adds the optional module in modules/practice-vault: its screens, words
 //                       and native signer. Off by default: a build without it carries none of them
 //                       (metro.config.js, plugins/with-pq-flag.js). Never in a store build: this
 //                       file refuses it with the store's id, and the native project made for that
 //                       id stops a Gradle run that has it.
-// LUNKO_DESKTOP         `1` builds the desktop / extension companion surface (A-20, C-118, C-127),
+// LUNKO_DESKTOP         `1` builds the desktop / extension companion surface,
 //                       forcing the device role to `companion_no_money_keys`.
+// LUNKO_COMMUNITY       `1` shows the community preview: sample spaces and channels, the voice room
+//                       and the Moments strip. Off by default: a build without it shows none of
+//                       them, because they are samples and not yet a working feature.
 // LUNKO_LOCAL_CLEARTEXT `1` lets a release build reach Edge and the messaging server on a
 //                       computer over `adb reverse` (plain HTTP to localhost only; see
-//                       plugins/with-local-cleartext.js). Never for a build that leaves our hands.
+//                       plugins/with-local-cleartext.js). Never for a build that leaves our hands:
+//                       refused with the store's id.
 const DEFAULT_IDENTITY_URI = 'https://lunko.app'
 const DEVELOPMENT_PACKAGE = 'app.lunko.dev'
-/** The application id of a build for a store (dApp Store, Google Play), the same for good. */
-const STORE_PACKAGE = 'app.lunko'
 const BUILD_FLAVORS = ['seeker', 'play', 'ios', 'desktop'] as const
 type BuildFlavor = (typeof BUILD_FLAVORS)[number]
 
@@ -61,14 +73,9 @@ function readIdentityUri(): string {
 }
 
 function readAndroidPackage(): string {
-  const value = process.env.LUNKO_ANDROID_PACKAGE?.trim() || DEVELOPMENT_PACKAGE
-  if (value === STORE_PACKAGE && process.env.LUNKO_PQ?.trim() === '1') {
-    throw new Error(
-      `LUNKO_PQ=1 cannot go into a store build: ${STORE_PACKAGE} is the store's application id. ` +
-        `Build the optional module with ${DEVELOPMENT_PACKAGE}.`,
-    )
-  }
-  return value
+  // A store build stops here when the environment carries anything a store build must not have.
+  assertStoreBuild(process.env)
+  return process.env.LUNKO_ANDROID_PACKAGE?.trim() || DEVELOPMENT_PACKAGE
 }
 
 function readEdgeUrl(): string {
@@ -96,9 +103,11 @@ function readInboxId(name: 'LUNKO_XMTP_TEST_BOT' | 'LUNKO_MIA_INBOX'): string | 
 }
 
 function readBuildFlags(androidPackage: string) {
-  const deviceTools = process.env.LUNKO_DEVICE_TOOLS?.trim() !== '0'
+  // The store's id is a build for people without any variable; metro.config.js reads it the same way.
+  const deviceTools = !isPeopleBuild({ ...process.env, LUNKO_ANDROID_PACKAGE: androidPackage })
   const safe = process.env.LUNKO_SAFE?.trim() === '1'
   const pq = process.env.LUNKO_PQ?.trim() === '1'
+  const community = process.env.LUNKO_COMMUNITY?.trim() === '1'
   const desktopEnv = process.env.LUNKO_DESKTOP?.trim() === '1'
   const rawFlavor = process.env.LUNKO_FLAVOR?.trim().toLowerCase()
 
@@ -120,6 +129,7 @@ function readBuildFlags(androidPackage: string) {
   }
 
   return {
+    community,
     desktop: desktopEnv || flavor === 'desktop',
     deviceTools,
     flavor,
@@ -138,7 +148,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     name: 'LUNKO',
     slug: 'lunko',
     scheme: 'lunko',
-    // Store release 1.0.3 (coordinator, 11.12): versionCode 4 — 14-language pre-use Terms of Use & Privacy Policy links.
+    // Release 1.0.3, versionCode 4: Terms of Use and Privacy Policy links before first use, in 14 languages.
     version: '1.0.3',
     android: {
       ...config.android,
@@ -179,7 +189,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       marketEdgeUrl: readMarketEdgeUrl(),
       identityUri: readIdentityUri(),
       miaInbox: readInboxId('LUNKO_MIA_INBOX') ?? HOSTED_MIA_INBOX,
-      // Mia on our hosted server is Mia in every build, also one that talks to a local Mia (T-216).
+      // Mia on our hosted server is Mia in every build, also one that talks to a local Mia.
       hostedMiaInbox: HOSTED_MIA_INBOX,
       xmtpTestBot: readInboxId('LUNKO_XMTP_TEST_BOT'),
       xmtpUrl: readXmtpUrl(),
@@ -191,8 +201,8 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       './plugins/with-no-backup.js',
       // Google ML Kit's usage metrics never leave the phone: see plugins/with-no-telemetry.js.
       './plugins/with-no-telemetry.js',
-      // "Share" from other apps opens the Lens: texts and links only. Reading a screenshot is P1 (UX_FLOWS
-      // F-04), so LUNKO does not offer itself for pictures yet.
+      // "Share" from other apps opens the Lens: texts and links only. Reading a screenshot comes later,
+      // so LUNKO does not offer itself for pictures yet.
       ['expo-share-intent', { androidIntentFilters: ['text/*'], disableIOS: true }],
       // The Lens camera reads QR codes in the app's own window; it never records sound.
       [
@@ -227,8 +237,9 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       ['./plugins/with-store-abi.js', { storePackage: STORE_PACKAGE }],
       // R8 in release builds, with keep rules for Mobile Wallet Adapter and the messaging bridge.
       './plugins/with-release-rules.js',
-      // The wallet may take three minutes, not the adapter's 90 seconds (A-06).
+      // The wallet may take three minutes, not the adapter's 90 seconds.
       './plugins/with-wallet-wait.js',
+      // Never with the store's id: readAndroidPackage stops such a config first.
       ...(process.env.LUNKO_LOCAL_CLEARTEXT?.trim() === '1' ? ['./plugins/with-local-cleartext.js'] : []),
     ],
   }

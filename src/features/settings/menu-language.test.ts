@@ -5,7 +5,7 @@ import { join } from 'path'
 import { SETTINGS_COPY } from '@/features/settings/settings-copy'
 import { copyIn, toUiLanguage } from '@/i18n/language'
 
-// Menu › Language (G-12): the language chats are translated into and the language the app speaks, changed without a
+// Menu › Language: the language chats are translated into and the language the app speaks, changed without a
 // new sign-in. The account keeps it in the secure store, so a restart — a new start of the account store reading the
 // same secure store — comes back in the chosen language.
 

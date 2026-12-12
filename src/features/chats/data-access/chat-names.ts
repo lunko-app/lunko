@@ -4,7 +4,7 @@ import type { ChatSummary, MessagingSession, MessagingText } from '@/adapters/me
 import { nameLink, readName } from '@/features/chats/util/display-name'
 import { formatError } from '@/features/wallet/util/format-error'
 
-// Names between friends (C-135, T-216). My phone tells every chat I accepted the name I chose, as a
+// Names between friends. My phone tells every chat I accepted the name I chose, as a
 // hidden message inside the chat itself: end-to-end encrypted, so no server learns or keeps it. It
 // goes once, and again only when the name changes. Requests from strangers and bots never get it.
 // The other side reads the newest such message from the person, never one of its own.

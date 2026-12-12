@@ -1,4 +1,4 @@
-// The tick under a risk line confirms that very line: a person confirms a danger themselves (A-11). When
+// The tick under a risk line confirms that very line: a person confirms a danger themselves. When
 // the line changes — the signals load, fail to load or change — the tick goes away and the person
 // decides again for what is now on screen, even if the line later turns back.
 

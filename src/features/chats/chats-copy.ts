@@ -1,7 +1,7 @@
 import { CATALOGS } from '@/i18n/catalogs'
 import type { SourceLanguage, UiLanguage } from '@/i18n/language'
 
-// The words of Chats. The bot lines are required on every bot chat, word for word (H-03, CLAIMS):
+// The words of Chats. The bot lines are required on every bot chat, word for word:
 // "Demo bot" and "This is a conversation with the LUNKO server".
 
 export interface ChatsCopy {
@@ -59,7 +59,7 @@ export interface ChatsCopy {
   previewReceipt: string
   previewWalletAsk: string
   previewWallet: string
-  /** A wallet address shared in a chat so the other person can send money (UX_FLOWS F-08). */
+  /** A wallet address shared in a chat so the other person can send money. */
   wallet: {
     sendMoney: string
     askedByMe: string
@@ -98,7 +98,7 @@ export interface ChatsCopy {
   /** An invite link from another app asks before it tells the inviter who opened it. */
   startChat: string
   close: string
-  /** Local on-device "Lunko, check …" composer bar (T-223, C-143). */
+  /** Local on-device "Lunko, check …" composer bar. */
   check: {
     title: string
     hint: string
@@ -108,7 +108,7 @@ export interface ChatsCopy {
     noMatch: string
     tokenizedStock: string
   }
-  /** Local on-device money command chip above the chat composer (T-149, P-15 (7), C-65). */
+  /** Local on-device money command chip above the chat composer. */
   moneyCommand: {
     title: string
     buyAction: (asset: string) => string

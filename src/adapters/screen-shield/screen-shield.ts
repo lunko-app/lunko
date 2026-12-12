@@ -82,7 +82,7 @@ export function createScreenShield(
 
 export const screenShield = createScreenShield()
 
-/** Activates «Nothing leaves» (`P-22`) while a protected chat, channel or voice room is mounted. */
+/** Activates «Nothing leaves» while a protected chat, channel or voice room is mounted. */
 export function useScreenShield(active: boolean, scopeId: string): ScreenShieldCapabilities {
   useEffect(() => {
     if (!active) return

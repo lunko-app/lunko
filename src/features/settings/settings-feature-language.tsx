@@ -12,7 +12,7 @@ import { InfoButton } from '@/ui/sheet'
 import { Screen } from '@/ui/surface'
 import { Txt } from '@/ui/text'
 
-// Menu › Language (G-12): the same list as at sign-in. A tap changes at once the language chats are translated into
+// Menu › Language: the same list as at sign-in. A tap changes at once the language chats are translated into
 // and the language the app speaks; the account keeps it, so it stays after a restart. No new sign-in.
 
 export function SettingsFeatureLanguage() {

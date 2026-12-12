@@ -45,14 +45,14 @@ const CHECK_TONE: Record<CheckState, 'quiet' | 'caution' | 'danger'> = {
 }
 
 /**
- * A Verified Request in a chat (FINANCE «Перевірений запит»): the recipient's wallet signed every
+ * A Verified Request in a chat: the recipient's wallet signed every
  * field, Edge confirms that the address belongs to the name, and the checks run before the wallet
  * opens. The person approves in the wallet; the app never signs. The receipt goes back to the chat
- * only after the network confirms the payment (A-06).
+ * only after the network confirms the payment.
  */
 export function PayUiVerifiedRequest(props: {
   /**
-   * `send`: this person sends money on their own (UX_FLOWS F-08 step 1). The fields were made on
+   * `send`: this person sends money on their own. The fields were made on
    * this phone from the address the recipient shared in the chat, so there is no request signature
    * to check and no expiry; Edge still confirms that the address belongs to the name (check 1).
    */
@@ -61,7 +61,7 @@ export function PayUiVerifiedRequest(props: {
   paidSignature: string | undefined
   /**
    * The name the recipient chose for friends, when the chat's confirmed @name is this request's: the
-   * card then says "To <name>" with the @name beside it, quieter (C-135, T-216).
+   * card then says "To <name>" with the @name beside it, quieter.
    */
   recipientName?: string
   request: PayRequest
@@ -167,7 +167,7 @@ function PayUiVerifiedRequestInner({
     if (quote.error) console.warn('Payment quote failed:', formatError(quote.error))
   }, [quote.data?.simulationError, quote.error])
 
-  /** The chain's verdict on a signature the usual wait did not settle: still possible, or never (A-06). */
+  /** The chain's verdict on a signature the usual wait did not settle: still possible, or never. */
   async function settle(sent: string) {
     const lastValid = pendingPayments.get(request.requestId)?.lastValidBlockHeight
     return settleSignature(client, sent, lastValid === undefined ? null : BigInt(lastValid))
@@ -203,7 +203,7 @@ function PayUiVerifiedRequestInner({
     await onPaid(sent, request)
   }
 
-  // After a restart: a payment that waited for the wallet is found on the chain before anything else (A-06).
+  // After a restart: a payment that waited for the wallet is found on the chain before anything else.
   async function reconcile() {
     setProblem(null)
     setStage('checking')
@@ -293,7 +293,7 @@ function PayUiVerifiedRequestInner({
     'sending-receipt': copy.stage.sendingReceipt,
     signing: copy.stage.signing,
   }
-  // Addresses wait under (i), ready to check and copy; the card names the person (B-09).
+  // Addresses wait under (i), ready to check and copy; the card names the person.
   const details: InfoRow[] = [
     { label: copy.to, value: name },
     { label: copy.addressOf(name), value: request.recipient },
@@ -317,7 +317,7 @@ function PayUiVerifiedRequestInner({
     <Card style={[styles.card, sending ? styles.whole : null]}>
       <View style={styles.header}>
         <Icon color={palette.accentText} filled name={sending ? 'paper-plane-tilt' : 'shield-check'} size={20} />
-        {/* Two lines: the term is long in some languages ("Pārbaudīts pieprasījums"), and it is never cut (G-12). */}
+        {/* Two lines: the term is long in some languages ("Pārbaudīts pieprasījums"), and it is never cut. */}
         <Txt numberOfLines={2} style={styles.flex} variant="callout" weight={700}>
           {sending ? copy.send.title : copy.verifiedRequest}
         </Txt>
@@ -340,8 +340,8 @@ function PayUiVerifiedRequestInner({
         ) : (
           <PayUiFiatLine amount={request.amount} currency={request.currency} />
         )}
-        {/* The recipient is a name, never a raw address (B-09); the address waits under (i). With a
-            name, the @name Edge confirmed stays beside it, quieter: who gets the money matters (C-135). */}
+        {/* The recipient is a name, never a raw address; the address waits under (i). With a
+            name, the @name Edge confirmed stays beside it, quieter: who gets the money matters. */}
         <Txt variant="subhead" weight={600}>
           {copy.toName(recipientName ?? name)}
           {recipientName ? <Txt color={palette.text3} variant="subhead">{` ${name}`}</Txt> : null}

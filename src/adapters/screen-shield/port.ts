@@ -1,4 +1,4 @@
-// Screen Shield Port ("Нічого не виходить", DECISIONS P-22, C-108; T-183; CLAIMS.md §2 line 38):
+// Screen Shield Port:
 // Controls in-app export/copy/forward suppression and OS screen-capture protection where supported,
 // while strictly enforcing LUNKO's honesty rule: never claim screenshots are impossible or blocked
 // against another camera.
@@ -12,12 +12,12 @@ export interface ScreenShieldCapabilities {
   readonly inAppCopyAndForwardDisabled: boolean
   /** System screenshots/screen recording receive an empty frame on Android (`FLAG_SECURE`). */
   readonly systemCaptureProtected: boolean
-  /** Another camera pointed at the screen can never be prevented (`CLAIMS.md` §2). */
+  /** Another camera pointed at the screen can never be prevented. */
   readonly externalCameraProtected: false
 }
 
 /**
- * Banned over-claims (`CLAIMS.md` §2 line 38):
+ * Banned over-claims:
  * Never tell people that screenshots are impossible, blocked everywhere, or camera-proof.
  */
 const FORBIDDEN_SHIELD_CLAIM_PATTERNS: readonly RegExp[] = [
@@ -38,7 +38,7 @@ export function hasForbiddenScreenShieldClaim(text: string): boolean {
 
 export function assertHonestScreenShieldClaim(text: string): void {
   if (hasForbiddenScreenShieldClaim(text)) {
-    throw new Error(`Forbidden over-claim in Screen Shield copy (CLAIMS.md §2): "${text}"`)
+    throw new Error(`Forbidden over-claim in Screen Shield copy: "${text}"`)
   }
 }
 

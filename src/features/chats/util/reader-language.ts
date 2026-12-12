@@ -1,5 +1,5 @@
 /**
- * The language a reader reads chats in. Sign-in asks for it (P-02) and offers the language of the
+ * The language a reader reads chats in. Sign-in asks for it and offers the language of the
  * phone first, when the on-device translator supports it, otherwise English. The account keeps the
  * choice (`useReaderLanguage`); this file only knows which languages there are.
  */

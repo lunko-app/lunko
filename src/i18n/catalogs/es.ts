@@ -1,8 +1,8 @@
 import type { Catalog } from '@/i18n/catalog'
 import { plural } from '@/i18n/plural'
 
-// Spanish interface of LUNKO (DECISIONS G-12): translated 1:1 from the English and Ukrainian dictionaries
-// next to the screens; terms from the product glossary (docs/i18n/es.json). Address form: «tú».
+// Spanish interface of LUNKO: translated 1:1 from the English and Ukrainian dictionaries
+// next to the screens; terms from the product glossary. Address form: «tú».
 
 const lower = (text: string) => `${text.charAt(0).toLowerCase()}${text.slice(1)}`
 const upper = (text: string) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`
@@ -770,7 +770,7 @@ export const es: Catalog = {
         quick: 'Acciones rápidas',
       },
       changed: 'Disposición actualizada',
-      hiddenCount: (count) => `${count} ocultos`,
+      hiddenCount: (count) => `${count} ${plural('es', count, { one: 'oculto', other: 'ocultos' })}`,
       hiddenEmpty: 'No hay nada oculto ahora mismo',
       hiddenTitle: 'Oculto',
       hide: 'Ocultar',
@@ -818,13 +818,13 @@ export const es: Catalog = {
       titlePlaceholder: 'Título (opcional)',
     },
     empty: {
-      body: 'Guarda notas, enlaces, fotos y tarjetas de activos cifrados en este teléfono, incluso sin conexión.',
+      body: 'Guarda notas, enlaces, fotos y tarjetas de activos en este teléfono, incluso sin conexión.',
       noMatches: 'Nada en Guardados coincide con tu búsqueda.',
       title: 'Tu cuaderno privado',
     },
     encryptedBadge: 'En este teléfono',
     encryptedInfoBody:
-      'Las notas, carpetas, fotos y apuntes privados en tarjetas de activos se cifran en este teléfono y no se suben a nuestros servidores. Borrar la memoria temporal no los toca; eliminar tu cuenta los borra.',
+      'Las notas, carpetas y apuntes privados en tarjetas de activos se cifran en este teléfono; las fotos se quedan en este teléfono. Nada de esto se sube a nuestros servidores. Borrar la memoria temporal no los toca; eliminar tu cuenta los borra.',
     encryptedInfoTitle: 'Cifrado en este teléfono',
     exportSheet: {
       confirm: 'Exportar Markdown',
@@ -832,6 +832,7 @@ export const es: Catalog = {
         'En el archivo .md exportado, tus notas y carpetas quedan en texto sin cifrar para que Obsidian u otro editor pueda abrirlas. Las claves y los tokens de servicio nunca se incluyen.',
       title: 'Exportar para Obsidian',
     },
+    failed: 'Guardados no se abrió en este teléfono. Reinicia LUNKO y vuelve a intentarlo.',
     filters: {
       all: 'Todo',
       assets: 'Activos',
@@ -843,6 +844,7 @@ export const es: Catalog = {
       placeholder: 'Nombre de la carpeta',
       title: 'Nueva carpeta',
     },
+    photoNotSaved: 'Esta foto no se guardó. Prueba con otra.',
     pinnedCount: (count) => `${count} ${plural('es', count, { one: 'elemento', other: 'elementos' })} en este teléfono`,
     pinnedSubtitle: 'Un chat contigo mismo para notas, fotos y tarjetas',
     searchPlaceholder: 'Buscar en Guardados',
@@ -914,6 +916,7 @@ export const es: Catalog = {
       liveNow: (count) => `${count} en directo`,
       membersCount: (count) => `${count} ${plural('es', count, { one: 'miembro', other: 'miembros' })}`,
       newSpace: 'Nuevo espacio',
+      sample: 'Ejemplo',
       seekerBadge: 'Seeker',
       voiceRoomLine: (speaker) => `Sala de voz · ${speaker} está hablando`,
     },
@@ -933,6 +936,7 @@ export const es: Catalog = {
       namePlaceholderGroup: 'Creadores de Seeker',
       namePlaceholderRoom: 'Encuentro semanal de Seeker',
       nameRequired: 'Escribe un nombre para este espacio.',
+      paidNeedsWallet: 'Primero vincula tu propia billetera: la entrada de pago va directo a ella.',
       price30dLabel: 'Precio por 30 días',
       ruleInviteSubtitle: 'Solo pueden unirse las personas que invites',
       ruleInviteTitle: 'Solo por invitación',
@@ -984,6 +988,7 @@ export const es: Catalog = {
       honestyUnlocksOneTime: 'Desbloquea las publicaciones cifradas de este canal.',
       networkFeeLabel: 'Comisión de red',
       noCommentsYet: 'Aún no hay comentarios.',
+      noPayee: 'Este canal todavía no acepta pagos.',
       paidActiveBadge: 'Acceso de pago',
       paidUntilBadge: (dayMonth) => `Pagado hasta el ${dayMonth}`,
       postComment: 'Responder',
@@ -1040,7 +1045,8 @@ export const es: Catalog = {
       listenerMutedHint:
         'Los oyentes entran silenciados. Toca «Pedir la palabra» para que el anfitrión abra tu micrófono.',
       listeningCount: (count) => `Escuchando · ${count}`,
-      listeningSeekerCount: (count) => `Escuchando · ${count} propietarios de Seeker`,
+      listeningSeekerCount: (count) =>
+        `Escuchando · ${count} ${plural('es', count, { one: 'propietario', other: 'propietarios' })} de Seeker`,
       muteMic: 'Silenciar micrófono',
       roleHost: 'Anfitrión',
       roleListener: 'Oyente',

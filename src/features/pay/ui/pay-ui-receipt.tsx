@@ -33,9 +33,9 @@ function readerFor(cluster: PayCluster): SolanaClient {
 }
 
 /**
- * A Receipt in a chat (GLOSSARY «Квитанція»): only facts from the chain, read by every reader, never
+ * A Receipt in a chat: only facts from the chain, read by every reader, never
  * from the message. The estimate in the reader's currency is computed when it is looked at, never
- * stored (A-10).
+ * stored.
  */
 export function PayUiReceipt(props: { cluster: PayCluster; fromMe: boolean; peerName: string; signature: string }) {
   return (
@@ -81,11 +81,11 @@ function PayUiReceiptInner({
         ? `${peerName} → ${copy.you}`
         : null
     : null
-  // The payer's Seeker badge, only when Edge has checked it for the wallet that paid (H-07).
+  // The payer's Seeker badge, only when Edge has checked it for the wallet that paid.
   const payerBadge = fromMe && confirmed && linked?.address === confirmed.from && identity.data?.seeker === true
   const time = confirmed?.blockTime ? formatClock(new Date(confirmed.blockTime * 1000).toISOString()) : null
   const networkText = practice ? `Solana · ${copy.practiceShort}` : 'Solana'
-  // The addresses and the network's record wait under (i); the receipt itself speaks in names (B-09).
+  // The addresses and the network's record wait under (i); the receipt itself speaks in names.
   const details: InfoRow[] = confirmed
     ? [
         { label: copy.from, value: confirmed.from },
@@ -121,7 +121,7 @@ function PayUiReceiptInner({
           </Button>
         </View>
       ) : notFound ? (
-        // The network has not shown the payment for the whole limit: it stops asking until the person checks again (T-209).
+        // The network has not shown the payment for the whole limit: it stops asking until the person checks again.
         <View style={styles.body}>
           <PayUiLine text={copy.receiptNotFound} tone="caution" />
           <Button icon="arrow-clockwise" kind="secondary" onPress={checkAgain} size="small">

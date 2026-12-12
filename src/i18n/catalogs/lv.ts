@@ -1,7 +1,7 @@
 import type { Catalog } from '@/i18n/catalog'
 import { plural } from '@/i18n/plural'
 
-// Latvian interface of LUNKO (DECISIONS G-12): translated 1:1 from the English and Ukrainian dictionaries
+// Latvian interface of LUNKO: translated 1:1 from the English and Ukrainian dictionaries
 // next to the screens; terms from the product glossary. The person is addressed as «tu».
 
 const lower = (text: string) => `${text.charAt(0).toLowerCase()}${text.slice(1)}`
@@ -809,13 +809,13 @@ export const lv: Catalog = {
       titlePlaceholder: 'Virsraksts (nav obligāts)',
     },
     empty: {
-      body: 'Glabā piezīmes, saites, fotoattēlus un aktīvu kartītes šifrēti šajā tālrunī — pat bezsaistē.',
+      body: 'Glabā piezīmes, saites, fotoattēlus un aktīvu kartītes šajā tālrunī — pat bezsaistē.',
       noMatches: 'Sadaļā „Saglabātie” nekas neatbilst meklējumam.',
       title: 'Tava privātā piezīmju grāmata',
     },
     encryptedBadge: 'Šajā tālrunī',
     encryptedInfoBody:
-      'Piezīmes, mapes, fotoattēli un privātās piebildes aktīvu kartītēs tiek šifrētas šajā tālrunī un netiek sūtītas uz mūsu serveriem. Kešatmiņas tīrīšana tās neskar; konta dzēšana tās izdzēš.',
+      'Piezīmes, mapes un privātās piebildes aktīvu kartītēs tiek šifrētas šajā tālrunī; fotoattēli paliek šajā tālrunī. Nekas no tā netiek sūtīts uz mūsu serveriem. Kešatmiņas tīrīšana tos neskar; konta dzēšana tos izdzēš.',
     encryptedInfoTitle: 'Šifrēts šajā tālrunī',
     exportSheet: {
       confirm: 'Eksportēt Markdown',
@@ -823,6 +823,7 @@ export const lv: Catalog = {
         'Eksportētajā .md failā tavas piezīmes un mapes ir vienkāršs teksts bez šifrēšanas, lai tās varētu atvērt Obsidian vai cits redaktors. Atslēgas un dienesta tokeni eksportā nekad netiek iekļauti.',
       title: 'Eksports priekš Obsidian',
     },
+    failed: '„Saglabātie” šajā tālrunī neatvērās. Restartē LUNKO un mēģini vēlreiz.',
     filters: {
       all: 'Viss',
       assets: 'Aktīvi',
@@ -834,6 +835,7 @@ export const lv: Catalog = {
       placeholder: 'Mapes nosaukums',
       title: 'Jauna mape',
     },
+    photoNotSaved: 'Šis fotoattēls netika saglabāts. Izmēģini citu.',
     pinnedCount: (count) =>
       `${count} ${plural('lv', count, { one: 'vienums', other: 'vienumi', zero: 'vienumu' })} šajā tālrunī`,
     pinnedSubtitle: 'Tērzēšana ar sevi piezīmēm, fotoattēliem un kartītēm',
@@ -907,6 +909,7 @@ export const lv: Catalog = {
       membersCount: (count) =>
         `${count} ${plural('lv', count, { one: 'dalībnieks', other: 'dalībnieki', zero: 'dalībnieku' })}`,
       newSpace: 'Jauna telpa',
+      sample: 'Paraugs',
       seekerBadge: 'Seeker',
       voiceRoomLine: (speaker) => `Balss istaba · ${speaker} runā`,
     },
@@ -926,6 +929,7 @@ export const lv: Catalog = {
       namePlaceholderGroup: 'Seeker veidotāji',
       namePlaceholderRoom: 'Seeker iknedēļas saruna',
       nameRequired: 'Ievadi šīs telpas nosaukumu.',
+      paidNeedsWallet: 'Vispirms piesaisti savu maku: maksa par ieeju nonāk tieši tajā.',
       price30dLabel: 'Cena par 30 dienām',
       ruleInviteSubtitle: 'Pievienoties var tikai tie, kurus uzaicini',
       ruleInviteTitle: 'Tikai ar ielūgumu',
@@ -977,6 +981,7 @@ export const lv: Catalog = {
       honestyUnlocksOneTime: 'Atver šifrētus ierakstus šajā kanālā.',
       networkFeeLabel: 'Tīkla maksa',
       noCommentsYet: 'Komentāru vēl nav.',
+      noPayee: 'Šis kanāls vēl nepieņem maksājumus.',
       paidActiveBadge: 'Apmaksāta piekļuve',
       paidUntilBadge: (dayMonth) => `Apmaksāts līdz ${dayMonth}`,
       postComment: 'Atbildēt',

@@ -1,5 +1,4 @@
-// Messaging Port & Group Space Metadata Schema (DECISIONS A-02, A-03, A-08, P-11, P-16, P-22, H-07,
-// C-126, C-141; T-227 Gates 1, 3, 4):
+// Messaging Port & Group Space Metadata Schema:
 // Defines conversation kinds (1:1 chat, closed group, channel, voice room), member roles (including
 // the strictly scoped `admission_worker` for 24/7 Solana Pay admission), and versioned space metadata.
 
@@ -21,7 +20,7 @@ export interface GroupRolePermissions {
 }
 
 /**
- * Role capability matrix (`T-227` Gate 3):
+ * Role capability matrix:
  * `admission_worker` is strictly `add_remove_only` so an attested TEE worker (or creator companion)
  * can admit paid Solana Pay subscribers and evict expired ones 24/7 while NEVER authoring content or
  * altering group metadata/roles.
@@ -123,11 +122,11 @@ export interface PaidSolanaPayConfig {
   readonly mint: string
   /** Positive integer amount in base units (lamports or token minor units). */
   readonly amount: string
-  /** Billing period in days (e.g. 30), or `null` for one-time entry (`P-16 (7)`). */
+  /** Billing period in days (e.g. 30), or `null` for one-time entry. */
   readonly periodDays: number | null
-  /** Creator's own Solana wallet base58 address — direct non-custodial payout (`W-02`). */
+  /** Creator's own Solana wallet base58 address — direct non-custodial payout. */
   readonly creatorWallet: string
-  /** Optional renewal grace window in hours (default 48h, `T-227` Gate 3). */
+  /** Optional renewal grace window in hours (default 48h). */
   readonly graceHours?: number
 }
 
@@ -149,7 +148,7 @@ export interface GroupSpaceMetadata {
   readonly title: string
   readonly description?: string
   readonly access: SpaceAccessPolicy
-  /** "Нічого не виходить" (`P-22`): disables export/forwarding and activates OS capture protection. */
+  /** "Нічого не виходить": disables export/forwarding and activates OS capture protection. */
   readonly nothingLeaves: boolean
   readonly maxMembers?: number
   readonly paid?: PaidSolanaPayConfig
@@ -193,10 +192,10 @@ export function validateGroupSpaceMetadata(metadata: GroupSpaceMetadata): void {
   }
   if (metadata.access === 'public') {
     if (metadata.kind === 'group') {
-      throw new Error('Interactive groups cannot use "public" access; groups are invite/gate protected (P-16 (2)).')
+      throw new Error('Interactive groups cannot use "public" access; groups are invite/gate protected.')
     }
     if (metadata.nothingLeaves) {
-      throw new Error('Public channels and open rooms cannot enable nothingLeaves protection (P-16, P-22).')
+      throw new Error('Public channels and open rooms cannot enable nothingLeaves protection.')
     }
   }
 
@@ -241,7 +240,7 @@ export function validateGroupSpaceMetadata(metadata: GroupSpaceMetadata): void {
       throw new Error('seekerGate configuration is only valid for Seeker-gated spaces.')
     }
     if (metadata.seekerGate.requireUniqueSgtMint !== true) {
-      throw new Error('Seeker gate requires unique SGT mint anti-Sybil enforcement (H-07, T-227 Gate 4).')
+      throw new Error('Seeker gate requires unique SGT mint anti-Sybil enforcement.')
     }
     if (
       !Number.isInteger(metadata.seekerGate.refreshIntervalHours) ||
@@ -364,6 +363,8 @@ export interface SpaceSummary {
   metadata: GroupSpaceMetadata
   last: MessagingText | null
   createdAt: Date
+  /** How many members the group has, when the network said so; never guessed. */
+  memberCount?: number
 }
 
 export interface MessagingToken {
@@ -391,17 +392,20 @@ export interface MessagingSession {
   history(peerInboxId: string, limit?: number, local?: boolean): Promise<MessagingText[]>
   /** One-to-one chats with their newest text, newest first, after a sync; with `local`, from the phone's copy. */
   chats(local?: boolean): Promise<ChatSummary[]>
-  /** Group, channel and room spaces stored on this account (`P-16`, `C-141`). */
+  /**
+   * Group, channel and room spaces the person accepted on this account. A group someone else added
+   * them to is left out until it is accepted, as a first message from a stranger is.
+   */
   spaces?(local?: boolean): Promise<SpaceSummary[]>
-  /** Creates a new group, channel or room space with validated `GroupSpaceMetadata` (`P-16`). */
+  /** Creates a new group, channel or room space with validated `GroupSpaceMetadata`. */
   createSpace?(memberInboxIds: readonly string[], metadata: GroupSpaceMetadata): Promise<string>
-  /** Reads the latest texts of a group, channel or room space, oldest first (`P-16`). */
+  /** Reads the latest texts of a group, channel or room space, oldest first. */
   spaceHistory?(conversationId: string, limit?: number, local?: boolean): Promise<MessagingText[]>
-  /** Sends a text into a group, channel or room space after verifying member role authoring rights (`T-227` Gate 3). */
+  /** Sends a text into a group, channel or room space after verifying member role authoring rights. */
   sendSpaceText?(conversationId: string, text: string, fallbackRole?: GroupMemberRole): Promise<string>
   /** The consent of the chat with `peerInboxId`; `unknown` when there is no chat yet. */
   consentOf(peerInboxId: string): Promise<ChatConsent>
-  /** Accepts (`allowed`) or hides (`denied`) the chat with `peerInboxId` (SOCIAL «Запити на листування»). */
+  /** Accepts (`allowed`) or hides (`denied`) the chat with `peerInboxId`. */
   setConsent(peerInboxId: string, consent: Exclude<ChatConsent, 'unknown'>): Promise<void>
   /** Signs `text` with the messaging identity key (EIP-191), so Lunko Edge can link the @name to this inbox. */
   signWithIdentity(text: string): Promise<Uint8Array>

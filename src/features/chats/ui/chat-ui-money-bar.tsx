@@ -26,11 +26,11 @@ import { LunkoMark } from '@/ui/mark'
 import { panelStyle } from '@/ui/surface'
 import { Txt } from '@/ui/text'
 
-// Above-keyboard money command bar in the chat composer (T-149, DECISIONS P-15 (7), P-14, C-65, B-09):
+// Above-keyboard money command bar in the chat composer:
 // - Pure local recognition (`parseMoneyCommand`) triggers this chip only on the person's own draft.
 // - Tapping the chip opens the pre-filled Swap (`buy` / `sell`) or Transfer (`send`) review card;
 //   nothing executes without reviewing price & fees and signing in the wallet.
-// - When Swap or Money is switched off in My LUNKO, zero network calls are made (P-14 (6)) and the bar
+// - When Swap or Money is switched off in My LUNKO, zero network calls are made and the bar
 //   offers a 1-tap "Switch on" action.
 
 export interface SwapCommandOpenParams {
@@ -84,7 +84,7 @@ export function ChatUiMoneyBar({
   const isTrade = command.kind === 'buy' || command.kind === 'sell'
   const featureOn = isTrade ? swapVisible(features) : features.money
 
-  // Query Edge for live token price / ticker search ONLY when the required feature is enabled (P-14 (6)).
+  // Query Edge for live token price / ticker search ONLY when the required feature is enabled.
   const rawQuery = featureOn && isTrade ? command.assetQuery.trim() : ''
   const [settled, setSettled] = useState(rawQuery)
   useEffect(() => {
@@ -140,7 +140,7 @@ export function ChatUiMoneyBar({
               : (exact.stock?.ticker ?? exact.symbol),
         }
       } else if (command.mint && !search.isPending && settled === rawQuery) {
-        // Direct base58 mint pasted with no CoinGecko entry: never display raw base58 text on screen (B-09).
+        // Direct base58 mint pasted with no CoinGecko entry: never display raw base58 text on screen.
         resolvedTrade = {
           image: null,
           kind: 'token',

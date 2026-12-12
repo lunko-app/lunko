@@ -8,7 +8,7 @@ import {
   localizedSpaceDescription,
 } from '@/features/spaces/data-access/spaces-directory'
 import { SPACES_COPY } from '@/features/spaces/spaces-copy'
-import { SeekerPill, SpaceTopBar } from '@/features/spaces/ui/space-pills'
+import { SamplePill, SeekerPill, SpaceTopBar } from '@/features/spaces/ui/space-pills'
 import { evaluateSeekerGate } from '@/features/spaces/util/seeker-gate'
 import { useWalletLink } from '@/features/wallet/data-access/use-wallet-link'
 import { isWalletConnectionCanceled } from '@/features/wallet/ui/wallet-ui-connect-button'
@@ -20,10 +20,10 @@ import { InfoButton } from '@/ui/sheet'
 import { Card, Screen, Well } from '@/ui/surface'
 import { Txt } from '@/ui/text'
 
-// Screen 1.2: Seeker Entry Gate (T-227 Gate 4, DECISIONS P-11, P-16 (2), H-07, B-09).
+// Screen 1.2: Seeker Entry Gate.
 // Verifies Genesis Token or primary `.skr` ownership on `solana:mainnet` through Lunko Edge via a
 // standard wallet signature (never a transfer), hides wallet address & balance from members, and
-// shows a calm state when no Seeker asset is in the wallet (never fabricates a badge, H-07).
+// shows a calm state when no Seeker asset is in the wallet (never fabricates a badge).
 
 export function SpaceSeekerGateView({
   onAdmitted,
@@ -91,10 +91,13 @@ export function SpaceSeekerGateView({
               <View style={styles.metaRow}>
                 <Icon color={palette.text3} name="lock" size={13} />
                 <Txt tone="secondary" variant="footnote">
-                  {`${copy.list.membersCount(item.memberCount)} · ${copy.list.encryptedShort}`}
+                  {item.memberCount !== undefined
+                    ? `${copy.list.membersCount(item.memberCount)} · ${copy.list.encryptedShort}`
+                    : copy.list.encryptedShort}
                 </Txt>
               </View>
             </View>
+            {item.isSample ? <SamplePill /> : null}
           </View>
 
           <View style={styles.badgeWrap}>

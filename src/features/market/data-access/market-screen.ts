@@ -180,7 +180,7 @@ export function parseCoinPage(answer: EdgeAnswer): Sourced<CoinPage> | null {
   })
 }
 
-/** The change of the world's market cap over 24 hours, the input of the market colour (L-02). */
+/** The change of the world's market cap over 24 hours, the input of the market colour. */
 export function parseGlobalChange(answer: EdgeAnswer): Sourced<number | null> {
   const outer = objectOf(answer.data)
   const data = objectOf(outer.data ?? outer)
@@ -227,7 +227,7 @@ export function useCoinPage(id: string | null) {
   })
 }
 
-/** The chart's ranges (T-219): an hour is the tail of the day's series. */
+/** The chart's ranges: an hour is the tail of the day's series. */
 export type ChartRange = '1h' | '1d' | '7d' | '30d' | '1y' | 'max'
 export const CHART_RANGES: readonly ChartRange[] = ['1h', '1d', '7d', '30d', '1y', 'max']
 /** What the chart draws: the price, the market cap (coins only) or the trading volume. */
@@ -418,10 +418,10 @@ export interface MarketMood {
   weather: MarketWeather
 }
 
-/** The weather shown last: a boundary is crossed only with the margin (LIVING_COLORS, hysteresis). */
+/** The weather shown last: a boundary is crossed only with the margin (hysteresis). */
 let shownWeather: MarketWeather | null = null
 
-/** The market colour (L-02): the 24 h change of the world market cap and its weather. */
+/** The market colour: the 24 h change of the world market cap and its weather. */
 export function useMarketWeather() {
   return useQuery({
     queryFn: async ({ signal }): Promise<Sourced<MarketMood | null>> => {

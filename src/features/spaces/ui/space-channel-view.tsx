@@ -10,6 +10,7 @@ import { formatTokenAmount } from '@/features/pay/pay-copy'
 import {
   $channelSubscriptions,
   addEntryComment,
+  channelPayee,
   type CommunitySpaceItem,
   localizedSpaceDescription,
   type PaidPriceOption,
@@ -21,7 +22,13 @@ import {
 import { useSpaceFiatEstimate } from '@/features/spaces/data-access/use-space-fiat-estimate'
 import { SPACES_COPY } from '@/features/spaces/spaces-copy'
 import { SpaceChannelPayReview } from '@/features/spaces/ui/space-channel-pay-review'
-import { NothingLeavesInfoButton, SeekerPill, SpaceStatusPill, SpaceTopBar } from '@/features/spaces/ui/space-pills'
+import {
+  NothingLeavesInfoButton,
+  SamplePill,
+  SeekerPill,
+  SpaceStatusPill,
+  SpaceTopBar,
+} from '@/features/spaces/ui/space-pills'
 import {
   computeSubscriptionExpiryMs,
   evaluateSubscriptionState,
@@ -32,6 +39,7 @@ import {
   SKR_MAINNET_MINT,
   type SpacePayAssetCode,
 } from '@/features/spaces/util/channel-pay'
+import { sampleTranslation } from '@/features/spaces/util/sample-translation'
 import { approxFiat } from '@/i18n/currency'
 import { useCopy, useUiLanguage } from '@/i18n/language'
 import { Button, IconButton } from '@/ui/button'
@@ -42,8 +50,9 @@ import { InfoButton, Sheet } from '@/ui/sheet'
 import { Card, Screen, Well } from '@/ui/surface'
 import { MessageTxt, textStyle, Txt } from '@/ui/text'
 
-// Screens 2.1 & 2.3: Paid Closed Channel Price Card & Subscribed / Public Channel Feed
-// (T-207, T-227, T-183; DECISIONS P-05, P-15 (10), P-16 (4, 7), P-22, B-09 (4); CLAIMS.md §2, §6, §9).
+// A paid closed channel's price card, and the feed of a subscribed or public channel. A channel
+// whose data names no payee cannot be paid: its pay and renew buttons stay off, with one plain line.
+// Sample channels, their posts and comments carry a "Sample" label.
 
 export function SpaceChannelView({ onBack, space: item }: { onBack: () => void; space: CommunitySpaceItem }) {
   const subscriptions = useStore($channelSubscriptions)
@@ -131,9 +140,8 @@ function ChannelPriceShowcase({
   const lang = useUiLanguage()
   const palette = usePalette()
 
-  const creatorLabel = item.creatorSkr
-    ? `${item.creatorDisplayName} · ${item.creatorSkr}`
-    : `${item.creatorDisplayName} · @${item.creatorHandle}`
+  const creatorLabel = creatorLine(item)
+  const payee = channelPayee(item)
 
   const periodDays = item.metadata.paid?.periodDays
   const selected = options[selectedIndex]
@@ -163,10 +171,11 @@ function ChannelPriceShowcase({
               <View style={styles.metaRow}>
                 <Icon color={palette.text3} name="lock" size={13} />
                 <Txt tone="secondary" variant="footnote">
-                  {copy.paidChannel.creatorLine(creatorLabel)}
+                  {creatorLabel ? copy.paidChannel.creatorLine(creatorLabel) : copy.list.encryptedShort}
                 </Txt>
               </View>
             </View>
+            {item.isSample ? <SamplePill /> : null}
           </View>
 
           {localizedSpaceDescription(item, lang) ? (
@@ -207,7 +216,12 @@ function ChannelPriceShowcase({
           <TrustLine text={copy.paidChannel.trustInstantAccess} />
         </View>
 
-        <Button disabled={!selected} kind="money" onPress={onReviewPayment}>
+        {!payee ? (
+          <Txt tone="secondary" variant="footnote">
+            {copy.paidChannel.noPayee}
+          </Txt>
+        ) : null}
+        <Button disabled={!selected || !payee} kind="money" onPress={onReviewPayment}>
           {copy.paidChannel.reviewPayment}
         </Button>
       </Screen>
@@ -297,6 +311,8 @@ function SubscribedOrPublicChannelFeed({
 
   const [creatorPreviewMode, setCreatorPreviewMode] = useState<'active' | 'expired'>('active')
   const [postDraft, setPostDraft] = useState('')
+  const [postFailed, setPostFailed] = useState(false)
+  const payee = channelPayee(item)
   const [openCommentsEntryId, setOpenCommentsEntryId] = useState<string | null>(null)
   const [mountedAtMs] = useState(() => Date.now())
 
@@ -310,11 +326,12 @@ function SubscribedOrPublicChannelFeed({
 
   const effectiveExpired = subPhase === 'expired' || (isCreator && isPaidChannel && creatorPreviewMode === 'expired')
 
+  // The price comes from the channel or from the person's own payment, never a guess.
   const priceSummary = primaryOption
     ? `${formatTokenAmount(primaryOption.humanAmount, lang)} ${primaryOption.assetCode}`
     : subRecord
       ? `${formatTokenAmount(subRecord.humanAmount, lang)} ${subRecord.assetCode}`
-      : '100 SKR'
+      : null
 
   const selfName =
     account.status === 'ready' ? account.profile.displayName?.trim() || `@${account.profile.handle}` : 'Me'
@@ -323,11 +340,18 @@ function SubscribedOrPublicChannelFeed({
     const trimmed = postDraft.trim()
     if (!trimmed || !canPost) return
     setPostDraft('')
-    await sendSpaceEntry({
-      authorName: selfName,
-      space: item,
-      text: trimmed,
-    })
+    setPostFailed(false)
+    try {
+      await sendSpaceEntry({
+        authorName: selfName,
+        space: item,
+        text: trimmed,
+      })
+    } catch {
+      // Not sent: the draft comes back, and the screen says so.
+      setPostDraft((current) => current || trimmed)
+      setPostFailed(true)
+    }
   }
 
   return (
@@ -338,6 +362,7 @@ function SubscribedOrPublicChannelFeed({
         title={item.metadata.title}
         trailing={
           <>
+            {item.isSample ? <SamplePill /> : null}
             {isPaidChannel && !effectiveExpired ? (
               <SeekerPill label={copy.paidChannel.paidUntilBadge(dayMonth)} />
             ) : isPublicChannel ? (
@@ -388,6 +413,7 @@ function SubscribedOrPublicChannelFeed({
             entry={entry}
             isPublicChannel={isPublicChannel}
             key={entry.id}
+            lang={lang}
             nothingLeaves={item.metadata.nothingLeaves}
             onOpenComments={() => setOpenCommentsEntryId(entry.id)}
             onOpenTicker={(ticker) =>
@@ -402,12 +428,12 @@ function SubscribedOrPublicChannelFeed({
           />
         ))}
 
-        {isPaidChannel && !effectiveExpired ? (
+        {isPaidChannel && !effectiveExpired && priceSummary ? (
           <Card style={styles.renewCard}>
             <Txt style={styles.flex} tabular variant="subhead" weight={600}>
               {copy.paidChannel.renewBanner(dayMonth, priceSummary)}
             </Txt>
-            <Button kind="money" onPress={onRenew} size="small">
+            <Button disabled={!payee} kind="money" onPress={onRenew} size="small">
               {copy.paidChannel.renewButton}
             </Button>
           </Card>
@@ -422,8 +448,13 @@ function SubscribedOrPublicChannelFeed({
             <Txt tone="secondary" variant="subhead">
               {copy.paidChannel.expiredBody}
             </Txt>
+            {!isCreator && !payee ? (
+              <Txt tone="secondary" variant="footnote">
+                {copy.paidChannel.noPayee}
+              </Txt>
+            ) : null}
             {!isCreator ? (
-              <Button kind="money" onPress={onRenew}>
+              <Button disabled={!payee} kind="money" onPress={onRenew}>
                 {copy.paidChannel.renewButton}
               </Button>
             ) : null}
@@ -446,6 +477,11 @@ function SubscribedOrPublicChannelFeed({
               ]}
               value={postDraft}
             />
+            {postFailed ? (
+              <Txt color={palette.danger} variant="footnote">
+                {chatsCopy.notSent}
+              </Txt>
+            ) : null}
             <Button disabled={!postDraft.trim()} icon="paper-plane-tilt" onPress={() => void handlePublishPost()}>
               {copy.paidChannel.publishPost}
             </Button>
@@ -467,6 +503,7 @@ function ChannelPostCard({
   copy,
   entry,
   isPublicChannel,
+  lang,
   nothingLeaves,
   onOpenComments,
   onOpenTicker,
@@ -474,6 +511,7 @@ function ChannelPostCard({
   copy: (typeof SPACES_COPY)['en']
   entry: SpaceFeedEntry
   isPublicChannel: boolean
+  lang: string
   nothingLeaves: boolean
   onOpenComments: () => void
   onOpenTicker: (ticker: 'SKR' | 'NVDAx') => void
@@ -484,17 +522,19 @@ function ChannelPostCard({
 
   const date = new Date(entry.sentAtMs)
   const clock = `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
+  const translation = sampleTranslation(entry.id, entry.sourceLanguage, lang)
 
   return (
     <Card style={styles.postCard}>
       <View style={styles.metaRow}>
         <Icon color={palette.text3} name={isPublicChannel ? 'globe' : 'lock'} size={13} />
-        <Txt tabular tone="tertiary" variant="caption">
-          {`${copy.groupChat.today} · ${clock} · ${isPublicChannel ? copy.kinds.publicChannel : copy.list.encryptedShort}`}
+        <Txt style={styles.flex} tabular tone="tertiary" variant="caption">
+          {`${copy.groupChat.today} · ${clock} · ${isPublicChannel ? copy.kinds.publicChannel : copy.list.encryptedShort}${translation ? ` · ${copy.groupChat.translated}` : ''}`}
         </Txt>
+        {entry.isSample ? <SamplePill /> : null}
       </View>
 
-      <MessageTxt selectable={!nothingLeaves}>{entry.text}</MessageTxt>
+      <MessageTxt selectable={!nothingLeaves}>{translation ?? entry.text}</MessageTxt>
 
       {mentionsNvdax ? (
         <Well style={styles.stockClaimBox}>
@@ -549,6 +589,7 @@ function ChannelCommentsSheet({
   onClose: () => void
 }) {
   const copy = useCopy(SPACES_COPY)
+  const lang = useUiLanguage()
   const palette = usePalette()
   const comments = useEntryComments(entryId ?? '')
   const [reply, setReply] = useState('')
@@ -569,10 +610,16 @@ function ChannelCommentsSheet({
         ) : (
           comments.map((comment) => (
             <Well key={comment.id} style={styles.commentItem}>
-              <Txt color={palette.accentText} variant="caption" weight={700}>
-                {comment.authorName}
-              </Txt>
-              <MessageTxt selectable={!nothingLeaves}>{comment.text}</MessageTxt>
+              <View style={styles.metaRow}>
+                <Txt color={palette.accentText} variant="caption" weight={700}>
+                  {comment.authorName}
+                </Txt>
+                {comment.isSample ? <SamplePill /> : null}
+              </View>
+              <MessageTxt selectable={!nothingLeaves}>
+                {(comment.sourceLanguage ? sampleTranslation(comment.id, comment.sourceLanguage, lang) : null) ??
+                  comment.text}
+              </MessageTxt>
             </Well>
           ))
         )}
@@ -604,6 +651,14 @@ function ChannelCommentsSheet({
       </View>
     </Sheet>
   )
+}
+
+/** "Name · .skr" or "Name · @handle", only from what is known about the creator. */
+function creatorLine(item: CommunitySpaceItem): string | null {
+  const name = item.creatorDisplayName
+  const tag = item.creatorSkr ?? (item.creatorHandle ? `@${item.creatorHandle}` : null)
+  if (name && tag) return `${name} · ${tag}`
+  return name ?? tag
 }
 
 const styles = StyleSheet.create({

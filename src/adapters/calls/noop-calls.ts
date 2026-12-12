@@ -13,7 +13,7 @@ import {
 } from './port'
 
 // Deterministic in-memory / no-network implementation of CallsPort before R3/R5 WebRTC native transport
-// is linked (`MOBILE_ARCHITECTURE.md` line 46). Enforces all privacy, SFrame MLS key rotation, role
+// is linked. Enforces all privacy, SFrame MLS key rotation, role
 // and explicit cloud-consent invariants so call/room flows can be built and unit-tested cleanly.
 
 function idleSnapshot(): CallSessionSnapshot {
@@ -72,7 +72,7 @@ export function createNoopCallsAdapter(): NoopCallsAdapter {
 
     async join(options: JoinCallOptions): Promise<CallSessionSnapshot> {
       if (options.topology === 'p2p_turn_relay' && options.encryptionMode !== 'sframe-mls') {
-        throw new Error('1:1 calls must always be end-to-end encrypted with sframe-mls (P-16 (3)).')
+        throw new Error('1:1 calls must always be end-to-end encrypted with sframe-mls.')
       }
       if (options.encryptionMode === 'public-webrtc') {
         if (options.publicRoomAcknowledged !== true) {

@@ -1,6 +1,6 @@
 // "Say hi" to Mia in the money the app is in: Mia answers this hello with a payment request on
 // the same network, real money on mainnet and Practice money on devnet. The hello also names the
-// language the person reads, and Mia picks the language of her script from it (C-113), so that the
+// language the person reads, and Mia picks the language of her script from it, so that the
 // phone has something to translate. A plain 👋 or a typed "hi" still works; Mia then answers in
 // real money when she can return it.
 

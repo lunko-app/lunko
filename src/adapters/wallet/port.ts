@@ -11,9 +11,9 @@ import {
   type DeviceRole,
 } from '@/core/device-role'
 
-// Single Signing & Wallet Port (DECISIONS A-02, A-06, A-14, A-20, W-08):
+// Single Signing & Wallet Port:
 // Screens and features never import wallet SDKs directly. Every signer advertises its algorithm,
-// format version (crypto-agility, A-14), where the key lives, and its runtime capabilities.
+// format version (crypto-agility), where the key lives, and its runtime capabilities.
 
 export type SignerAlgorithm = 'ed25519' | 'ml-dsa-44' | 'secp256k1-passkey' | 'hybrid-ed25519-mldsa44'
 
@@ -37,7 +37,7 @@ export interface SignerCapabilities {
 export interface SignerDescriptor {
   readonly id: string
   readonly algorithm: SignerAlgorithm
-  /** Versioned signer descriptor format for crypto-agility (A-14). */
+  /** Versioned signer descriptor format for crypto-agility. */
   readonly version: number
   readonly residence: KeyResidence
   readonly capabilities: SignerCapabilities
@@ -127,7 +127,7 @@ export interface InspectedWalletCapabilities {
   readonly transactionVersions: string[]
 }
 
-/** Derives a clean `SignerDescriptor` from runtime wallet capabilities (A-06 rule 2). */
+/** Derives a clean `SignerDescriptor` from runtime wallet capabilities. */
 export function deriveMwaSignerDescriptor(
   snapshot: RawMwaCapabilitiesSnapshot,
   options: { readonly id?: string; readonly residence?: KeyResidence } = {},
@@ -225,7 +225,7 @@ export interface RoleEnforcedSignerOptions {
 }
 
 /**
- * Builds a `SignerPort` enforcing Device Role invariants (DECISIONS A-20 (2), C-127, C-140):
+ * Builds a `SignerPort` enforcing Device Role invariants:
  * - On `'companion_no_money_keys'`, storing/importing spend keys or invoking local MWA spend throws
  *   `CompanionMoneyKeyForbiddenError`, while `executeTransactionPlan` automatically packages and routes
  *   a `CompanionSignRequest` envelope to the user's phone channel.
@@ -250,14 +250,14 @@ export function createRoleEnforcedSignerPort(options: RoleEnforcedSignerOptions 
     async storeSpendKey(secretBytes: Uint8Array) {
       assertCanHoldMoneyKeys(deviceRole, 'store_spend_key')
       if (!options.onStoreSpendKey) {
-        throw new Error('Local spend key storage is not enabled in this build (W-01).')
+        throw new Error('Local spend key storage is not enabled in this build.')
       }
       await options.onStoreSpendKey(secretBytes)
     },
     async importSpendKey(secretBytes: Uint8Array) {
       assertCanHoldMoneyKeys(deviceRole, 'import_spend_key')
       if (!options.onImportSpendKey) {
-        throw new Error('Local spend key import is not enabled in this build (W-01).')
+        throw new Error('Local spend key import is not enabled in this build.')
       }
       await options.onImportSpendKey(secretBytes)
     },

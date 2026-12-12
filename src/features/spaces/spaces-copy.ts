@@ -1,10 +1,13 @@
-// Copy for Seeker Community Spaces, Screen Shield ("Nothing leaves"), and Paid Channels via Solana Pay
-// (T-227, T-183, T-207; DECISIONS P-03, P-10, P-11, P-16, P-22, M-07, B-09, H-07; CLAIMS.md §2, §6, §9;
-// GLOSSARY.md).
+import { plural } from '@/i18n/plural'
+
+// Copy for community spaces, screen protection ("Nothing leaves"), and paid channels via Solana Pay.
+// Counts take the language's own plural forms.
 
 export interface SpacesCopy {
   list: {
     newSpace: string
+    /** One small word on everything the community preview made up: spaces, people, counts, posts. */
+    sample: string
     seekerBadge: string
     liveNow: (count: number) => string
     voiceRoomLine: (speaker: string) => string
@@ -26,7 +29,7 @@ export interface SpacesCopy {
     title: string
     shortOn: string
     shortOff: string
-    /** Honest OS-specific explanation under (i) — never claims screenshots are impossible (CLAIMS.md §2). */
+    /** Honest OS-specific explanation under (i) — never claims screenshots are impossible. */
     androidBody: string
     otherOsBody: string
     copyDisabledNotice: string
@@ -92,6 +95,8 @@ export interface SpacesCopy {
     commentPlaceholder: string
     postComment: string
     noCommentsYet: string
+    /** A channel whose data names no payee: nothing can be paid. */
+    noPayee: string
     renewBanner: (dayMonth: string, price: string) => string
     renewButton: string
     expiredTitle: (dayMonth: string) => string
@@ -101,13 +106,13 @@ export interface SpacesCopy {
     creatorPreviewLabel: string
     creatorPreviewActive: string
     creatorPreviewExpired: string
-    /** Verbatim CLAIMS.md §9 disclosure for tokenized stocks (e.g. NVDAx). */
+    /** Verbatim disclosure for tokenized stocks (e.g. NVDAx). */
     tokenizedStockClaim: string
   }
   disclosures: {
-    /** Verbatim CLAIMS.md §2 line 34 open channel disclosure. */
+    /** Verbatim open channel disclosure. */
     openChannelPublic: string
-    /** Verbatim CLAIMS.md §2 line 35 open room disclosure. */
+    /** Verbatim open room disclosure. */
     openRoomPublic: string
     recordingOff: string
     acknowledgeAndJoinRoom: string
@@ -128,7 +133,7 @@ export interface SpacesCopy {
     aiVoiceConsentBody: string
     aiVoiceConsentApprove: string
     aiVoiceTurnOff: string
-    /** GLOSSARY.md canonical button label («Попросити слово» / «Ask to speak»). */
+    /** Canonical button label («Попросити слово» / «Ask to speak»). */
     askToSpeak: string
     handRaised: string
     muteMic: string
@@ -166,6 +171,8 @@ export interface SpacesCopy {
     createChannel: string
     createRoom: string
     nameRequired: string
+    /** Under "Paid entry" when the creator has no linked wallet to be paid into. */
+    paidNeedsWallet: string
   }
 }
 
@@ -203,8 +210,9 @@ export const SPACES_COPY: Record<'en' | 'uk', SpacesCopy> = {
       encryptedShort: 'Encrypted',
       listenersCount: (count) => `${count} listening`,
       liveNow: (count) => `${count} live`,
-      membersCount: (count) => `${count} members`,
+      membersCount: (count) => `${count} ${plural('en', count, { one: 'member', other: 'members' })}`,
       newSpace: 'New space',
+      sample: 'Sample',
       seekerBadge: 'Seeker',
       voiceRoomLine: (speaker) => `Voice room · ${speaker} is speaking`,
     },
@@ -224,6 +232,7 @@ export const SPACES_COPY: Record<'en' | 'uk', SpacesCopy> = {
       namePlaceholderGroup: 'Seeker Builders',
       namePlaceholderRoom: 'Seeker Weekly Sync',
       nameRequired: 'Enter a name for this space.',
+      paidNeedsWallet: 'Link your own wallet first: paid entry goes straight to it.',
       price30dLabel: '30-day price',
       ruleInviteSubtitle: 'Only people you invite can join',
       ruleInviteTitle: 'Invite only',
@@ -275,6 +284,7 @@ export const SPACES_COPY: Record<'en' | 'uk', SpacesCopy> = {
       honestyUnlocksOneTime: 'Unlocks encrypted posts in this channel.',
       networkFeeLabel: 'Network fee',
       noCommentsYet: 'No comments yet.',
+      noPayee: 'This channel does not take payments yet.',
       paidActiveBadge: 'Paid access',
       paidUntilBadge: (dayMonth) => `Paid until ${dayMonth}`,
       postComment: 'Reply',
@@ -328,7 +338,8 @@ export const SPACES_COPY: Record<'en' | 'uk', SpacesCopy> = {
       leaveRoom: 'Leave room',
       listenerMutedHint: 'Listeners enter muted. Tap “Ask to speak” so the host can open your microphone.',
       listeningCount: (count) => `Listening · ${count}`,
-      listeningSeekerCount: (count) => `Listening · ${count} Seeker owners`,
+      listeningSeekerCount: (count) =>
+        `Listening · ${count} ${plural('en', count, { one: 'Seeker owner', other: 'Seeker owners' })}`,
       muteMic: 'Mute microphone',
       roleHost: 'Host',
       roleListener: 'Listener',
@@ -371,10 +382,13 @@ export const SPACES_COPY: Record<'en' | 'uk', SpacesCopy> = {
     },
     list: {
       encryptedShort: 'Зашифровано',
-      listenersCount: (count) => `${count} слухають`,
+      listenersCount: (count) =>
+        `${count} ${plural('uk', count, { few: 'слухають', many: 'слухають', one: 'слухає', other: 'слухають' })}`,
       liveNow: (count) => `${count} зараз`,
-      membersCount: (count) => `${count} учасників`,
+      membersCount: (count) =>
+        `${count} ${plural('uk', count, { few: 'учасники', many: 'учасників', one: 'учасник', other: 'учасника' })}`,
       newSpace: 'Новий простір',
+      sample: 'Приклад',
       seekerBadge: 'Seeker',
       voiceRoomLine: (speaker) => `Голосова кімната · ${speaker} говорить`,
     },
@@ -394,6 +408,7 @@ export const SPACES_COPY: Record<'en' | 'uk', SpacesCopy> = {
       namePlaceholderGroup: 'Спільнота Seeker',
       namePlaceholderRoom: 'Щотижнева зустріч Seeker',
       nameRequired: 'Введи назву простору.',
+      paidNeedsWallet: 'Спершу прив’яжи власний гаманець: оплата за вхід іде просто на нього.',
       price30dLabel: 'Ціна за 30 днів',
       ruleInviteSubtitle: 'Лише ті, кому ти надішлеш запрошення',
       ruleInviteTitle: 'Лише за запрошенням',
@@ -445,6 +460,7 @@ export const SPACES_COPY: Record<'en' | 'uk', SpacesCopy> = {
       honestyUnlocksOneTime: 'Відкриває зашифровані дописи в цьому каналі.',
       networkFeeLabel: 'Комісія мережі',
       noCommentsYet: 'Коментарів ще немає.',
+      noPayee: 'Цей канал поки не приймає оплату.',
       paidActiveBadge: 'Оплачений доступ',
       paidUntilBadge: (dayMonth) => `Оплачено до ${dayMonth}`,
       postComment: 'Відповісти',
@@ -499,7 +515,8 @@ export const SPACES_COPY: Record<'en' | 'uk', SpacesCopy> = {
       listenerMutedHint:
         'Слухачі заходять із вимкненим мікрофоном. Натисни «Попросити слово», щоб ведучий надав голос.',
       listeningCount: (count) => `Слухають · ${count}`,
-      listeningSeekerCount: (count) => `Слухають · ${count} власників Seeker`,
+      listeningSeekerCount: (count) =>
+        `Слухають · ${count} ${plural('uk', count, { few: 'власники', many: 'власників', one: 'власник', other: 'власника' })} Seeker`,
       muteMic: 'Вимкнути мікрофон',
       roleHost: 'Ведучий',
       roleListener: 'Слухач',

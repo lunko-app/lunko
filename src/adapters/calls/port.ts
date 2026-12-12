@@ -1,11 +1,10 @@
-// Calls & Voice Rooms Port (DECISIONS A-02, A-05, A-12, P-10, P-16 (3)/(5)/(6), C-141, C-146;
-// T-227 Gate 2; CLAIMS.md §2):
+// Calls & Voice Rooms Port:
 // Abstracts signaling and audio/video transport behind one adapter:
 // - 1:1 end-to-end encrypted calls over Cloudflare TURN relay (`p2p_turn_relay`),
 // - Closed & open voice rooms over self-hosted LiveKit OSS SFU (`sfu_room`),
 // - RFC 9605 (SFrame) §5.2 media frame encryption keyed from `MLS-Exporter("SFrame 1.0 Base Key", ...)`
 //   for closed calls/rooms so the media server hears zero plaintext, vs `'public-webrtc'` for open
-//   rooms (gated on explicit public-room acknowledgment, CLAIMS.md §2).
+//   rooms (gated on explicit public-room acknowledgment).
 
 export const MLS_EXPORTER_SFRAME_LABEL = 'SFrame 1.0 Base Key' as const
 export const SFRAME_DEFAULT_KEY_BYTES = 16
@@ -17,12 +16,12 @@ export type CallMediaEncryptionMode = 'sframe-mls' | 'public-webrtc'
 export type CallParticipantRole = 'host' | 'speaker' | 'listener'
 
 /**
- * Two-tier live captions & voice translation (`DECISIONS C-146`, `A-05`, `A-12`, `P-10`):
+ * Two-tier live captions & voice translation:
  * - `'off'`: disabled
  * - `'on_device_captions'`: offline subtitles on the listener's device
  * - `'private_hibiki_stream'`: streaming translation inside a private attested contour
  * - `'cloud_consented_voice'`: Whisper + Haiku + ElevenLabs Flash, allowed ONLY after explicit
- *   user consent marked «leaves your device» (`A-12`) and labelled as AI voice.
+ *   user consent marked «leaves your device» and labelled as AI voice.
  */
 export type VoiceTranslationMode = 'off' | 'on_device_captions' | 'private_hibiki_stream' | 'cloud_consented_voice'
 
@@ -61,7 +60,7 @@ export interface JoinCallOptions {
   readonly videoEnabled?: boolean
   /** Required when `encryptionMode === 'sframe-mls'`. */
   readonly initialMlsKey?: SFrameMlsKeyMaterial
-  /** Required (`true`) when `encryptionMode === 'public-webrtc'` (`CLAIMS.md` §2 open room line). */
+  /** Required (`true`) when `encryptionMode === 'public-webrtc'`. */
   readonly publicRoomAcknowledged?: boolean
 }
 
@@ -85,7 +84,7 @@ export class PublicRoomDisclosureRequiredError extends Error {
   readonly code = 'PUBLIC_ROOM_DISCLOSURE_REQUIRED' as const
 
   constructor() {
-    super('Joining an open room with public-webrtc requires explicit publicRoomAcknowledged consent (CLAIMS.md §2).')
+    super('Joining an open room with public-webrtc requires explicit publicRoomAcknowledged consent.')
     this.name = 'PublicRoomDisclosureRequiredError'
   }
 }
@@ -103,7 +102,7 @@ export class ListenerCannotUnmuteError extends Error {
   readonly code = 'LISTENER_CANNOT_UNMUTE' as const
 
   constructor() {
-    super('A room listener cannot unmute before the host grants speaker permission ("Ask to speak", P-16 (6)).')
+    super('A room listener cannot unmute before the host grants speaker permission ("Ask to speak").')
     this.name = 'ListenerCannotUnmuteError'
   }
 }
@@ -112,7 +111,7 @@ export class CloudVoiceConsentRequiredError extends Error {
   readonly code = 'CLOUD_VOICE_CONSENT_REQUIRED' as const
 
   constructor() {
-    super('Cloud voice translation requires explicit "leaves your device" consent (DECISIONS A-12, C-146).')
+    super('Cloud voice translation requires explicit "leaves your device" consent.')
     this.name = 'CloudVoiceConsentRequiredError'
   }
 }
@@ -134,7 +133,7 @@ export interface CallsPort {
   join(options: JoinCallOptions): Promise<CallSessionSnapshot>
   leave(): Promise<void>
   setMuted(muted: boolean): Promise<CallSessionSnapshot>
-  /** Listener requests speaker permission («Попросити слово», `GLOSSARY.md`, `P-16 (6)`). */
+  /** Listener requests speaker permission. */
   askToSpeak(): Promise<CallSessionSnapshot>
   /** Host grants speaker permission to a participant. */
   grantSpeaker(targetInboxId: string): Promise<CallSessionSnapshot>
@@ -142,12 +141,12 @@ export interface CallsPort {
   moveToListeners(targetInboxId: string): Promise<CallSessionSnapshot>
   /**
    * Host removes a participant from a room; in `'sframe-mls'` rooms this MUST rotate the MLS epoch
-   * SFrame media key so the evicted participant hears zero subsequent frames (`T-227` Gate 2).
+   * SFrame media key so the evicted participant hears zero subsequent frames.
    */
   removeParticipant(targetInboxId: string, rotatedMlsKey?: SFrameMlsKeyMaterial): Promise<CallSessionSnapshot>
   /** Explicit MLS epoch key rotation hook invoked whenever the underlying MLS group advances epoch. */
   rotateEpochMediaKey(nextMlsKey: SFrameMlsKeyMaterial): Promise<CallSessionSnapshot>
-  /** Configures live captions or synchronous voice translation (`C-146`). */
+  /** Configures live captions or synchronous voice translation. */
   setVoiceTranslation(
     mode: VoiceTranslationMode,
     options?: { readonly leavesDeviceConsent?: boolean },

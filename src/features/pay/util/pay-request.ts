@@ -2,7 +2,7 @@ import { type Address, getAddressDecoder, isAddress } from '@solana/kit'
 
 import { mintOf } from './pay-assets'
 
-// A Verified request (MESSAGING `lunko.pay.request`, FINANCE «Перевірений запит»). The chat carries
+// A Verified request (message type `lunko.pay.request`). The chat carries
 // it as a `lunko://request/...` link whose fields are the schema's; the Solana Pay transfer request
 // is derived from them. `proof` is the recipient wallet's Ed25519 signature over `proofText`, so a
 // reader can tell that whoever holds the recipient address asked for exactly this payment.
@@ -14,7 +14,7 @@ export interface PayRequestFields {
   requestId: string
   cluster: PayCluster
   recipient: Address
-  /** Token units as typed, e.g. "5" or "0.001"; never a fiat amount (A-10). */
+  /** Token units as typed, e.g. "5" or "0.001"; never a fiat amount. */
   amount: string
   currency: PayCurrency
   /** The token's mint; null for SOL. */
@@ -88,7 +88,7 @@ export function newRequestId(): string {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
 }
 
-/** The Solana Pay transfer request for these fields (A-06). No `memo`: LUNKO never sends one. */
+/** The Solana Pay transfer request for these fields. No `memo`: LUNKO never sends one. */
 export function solanaPayUrl(request: PayRequestFields): string {
   const query = [`amount=${request.amount}`]
   if (request.mint) query.push(`spl-token=${request.mint}`)
@@ -150,7 +150,7 @@ export function parsePayRequest(
   if (skr !== undefined && !SKR.test(skr)) return null
   if (expiresAt !== undefined && Number.isNaN(Date.parse(expiresAt))) return null
   const cluster: PayCluster = network === 'solana' ? 'mainnet-beta' : 'devnet'
-  // The currency is named by its mint on that network: SKR exists only in real money (H-07), and
+  // The currency is named by its mint on that network: SKR exists only in real money, and
   // "5 USDC" with another token's mint is refused, so a payer never sends something else.
   if ((mint ?? null) !== mintOf(cluster, currency)) return null
   return {

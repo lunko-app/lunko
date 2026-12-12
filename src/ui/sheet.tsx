@@ -1,8 +1,9 @@
 import { type ComponentRef, createContext, type ReactNode, useContext, useEffect, useRef, useState } from 'react'
-import { Keyboard, Linking, Modal, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native'
+import { Keyboard, Modal, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native'
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
+import { openExternal } from '@/core/open-external'
 import { useCopy } from '@/i18n/language'
 import { Button } from '@/ui/button'
 import { Icon } from '@/ui/icon'
@@ -11,7 +12,7 @@ import { type Palette, motion, paletteFor, radius, space, usePalette } from '@/u
 import { panelStyle } from '@/ui/surface'
 import { Txt } from '@/ui/text'
 
-// A sheet from the bottom (DESIGN_SYSTEM "Лист"): a handle, a title, the content and one main
+// A sheet from the bottom: a handle, a title, the content and one main
 // action. It slides up on a gentle spring and closes on a tap outside or the system back.
 
 const SheetPalette = createContext<Palette | null>(null)
@@ -30,7 +31,7 @@ export function Sheet({
   title,
 }: {
   children: ReactNode
-  /** The dark room of Twilight, whatever the base: the check before signing (B-08 (5)). */
+  /** The dark room of Twilight, whatever the base: the check before signing. */
   dark?: boolean
   onClose: () => void
   open: boolean
@@ -157,7 +158,7 @@ export interface InfoRow {
 }
 
 /**
- * The (i) next to a line (B-09 (2)): one tap, one short human answer. Technical details — an
+ * The (i) next to a line: one tap, one short human answer. Technical details — an
  * address, a signature — live here, never on the screen itself.
  */
 export function InfoButton({
@@ -235,7 +236,7 @@ export function InfoBody({
         <Pressable
           accessibilityRole="link"
           hitSlop={8}
-          onPress={() => void Linking.openURL(link.url)}
+          onPress={() => void openExternal(link.url)}
           style={styles.linkRow}
         >
           <Txt color={palette.accentText} variant="subhead">

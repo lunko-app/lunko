@@ -1,4 +1,4 @@
-// How the Menu's card of the person fits a long name (T-216): beside the picture while the name is
+// How the Menu's card of the person fits a long name: beside the picture while the name is
 // short and the text is the normal size; under the picture, across the whole card, when the name or
 // the @name is long or the text is large. Either way the name takes up to two lines and shrinks a
 // little before it would end in "…", and the pencil beside it stays in its place.

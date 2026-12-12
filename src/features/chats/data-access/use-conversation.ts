@@ -27,10 +27,12 @@ export async function forgetClearedChats(peerInboxIds: string[]): Promise<void> 
 }
 
 /**
- * Delivery timings for the device log (T-151): a message's short id and clock times, never its text.
- * Message ids are the same on both phones, so the sender's and the reader's lines pair up.
+ * Delivery timings for the device log of a development build: a message's short id and clock times,
+ * never its text. Message ids are the same on both phones, so the sender's and the reader's lines pair
+ * up. A release build logs nothing about messages.
  */
 function logReceived(text: MessagingText, at: number) {
+  if (!__DEV__) return
   const sentAt = text.sentAt.getTime()
   console.log(`[delivery] received ${text.id.slice(0, 12)} at ${at}; sent at ${sentAt}; ${at - sentAt} ms`)
 }
@@ -61,7 +63,7 @@ export function useConversation(peerInboxId: string) {
     (text: MessagingText) => {
       // The stream carries every conversation; this screen shows the one with the peer.
       if (text.peerInboxId !== peerInboxId) return
-      // A name message is kept as the person's name and never shown (T-216).
+      // A name message is kept as the person's name and never shown.
       const name = text.fromMe ? null : readName(text.text)
       if (name !== null) void noteName(peerInboxId, name, text.sentAt.getTime())
       setTexts((current) =>
@@ -141,7 +143,7 @@ export function useConversation(peerInboxId: string) {
       const startedAt = Date.now()
       const id = await session.current.sendText(peerInboxId, text)
       const at = Date.now()
-      console.log(`[delivery] sent ${id.slice(0, 12)} at ${at}; published in ${at - startedAt} ms`)
+      if (__DEV__) console.log(`[delivery] sent ${id.slice(0, 12)} at ${at}; published in ${at - startedAt} ms`)
     },
     [peerInboxId],
   )

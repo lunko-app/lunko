@@ -1,5 +1,5 @@
 // Tokens whose issuer can freeze holders' tokens by design: regulated stablecoins and tokenized
-// stocks. For them the freeze right is a caution, not a danger (A-11); for any other token it stays
+// stocks. For them the freeze right is a caution, not a danger; for any other token it stays
 // a danger. Matched by mint, never by symbol: a fake token can take any symbol.
 
 /**

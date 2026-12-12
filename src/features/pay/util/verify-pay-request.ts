@@ -2,7 +2,7 @@ import { getBase58Encoder, getPublicKeyFromAddress, type SignatureBytes, verifyS
 
 import { type PayRequest, proofText } from './pay-request'
 
-/** True when `proof` is the recipient wallet's signature over the request's fields (FINANCE check 1, H-02). */
+/** True when `proof` is the recipient wallet's signature over the request's fields. */
 export async function verifyRequestProof(request: PayRequest): Promise<boolean> {
   try {
     const signature = getBase58Encoder().encode(request.proof)

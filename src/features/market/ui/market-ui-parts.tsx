@@ -1,6 +1,7 @@
 import { useState } from 'react'
-import { Image, Linking, Pressable, StyleSheet, View } from 'react-native'
+import { Image, Pressable, StyleSheet, View } from 'react-native'
 
+import { openExternal } from '@/core/open-external'
 import type { MarketItem } from '@/features/market/data-access/market-screen'
 import type { Attribution } from '@/features/market/data-access/market-edge'
 import { MARKET_SCREEN_COPY } from '@/features/market/market-screen-copy'
@@ -41,7 +42,7 @@ export function MarketUiLogo({
   )
 }
 
-/** A price change with its arrow: up is calm green, down is rainy blue, never coral (L-02). */
+/** A price change with its arrow: up is calm green, down is rainy blue, never coral. */
 /** `compact` drops the arrow for narrow cells: the sign still says up or down, never the colour alone. */
 export function MarketUiChange({
   compact = false,
@@ -119,7 +120,7 @@ export function MarketUiRow({ item, onPress }: { item: MarketItem; onPress: () =
   )
 }
 
-/** "As of 14:02" and the source lines with their links, next to the data (A-10, CLAIMS §10). */
+/** "As of 14:02" and the source lines with their links, next to the data. */
 export function MarketUiSource({
   asOf,
   attribution,
@@ -136,7 +137,7 @@ export function MarketUiSource({
         {stale ? `${copy.asOf(formatClock(asOf))} · ${copy.stale}` : copy.asOf(formatClock(asOf))}
       </Txt>
       {attribution.map((line) => (
-        <Pressable accessibilityRole="link" hitSlop={6} key={line.url} onPress={() => void Linking.openURL(line.url)}>
+        <Pressable accessibilityRole="link" hitSlop={6} key={line.url} onPress={() => void openExternal(line.url)}>
           <Txt style={styles.link} tone="tertiary" variant="footnote">
             {line.text}
           </Txt>

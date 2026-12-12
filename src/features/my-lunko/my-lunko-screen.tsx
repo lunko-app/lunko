@@ -90,7 +90,7 @@ import { InfoButton, Sheet, useSheetPalette } from '@/ui/sheet'
 import { Card, SectionTitle, VeilLight } from '@/ui/surface'
 import { fontFamily, Txt, useLargeText } from '@/ui/text'
 
-// Dedicated "My LUNKO" screen (docs/MY_LUNKO.md; DECISIONS P-14, P-21, B-09, C-98, C-99, C-119):
+// Dedicated "My LUNKO" screen:
 // One home for Look (Theme · Wallpaper · Text · Icons), Layout (Bottom · Island · Top · Side · Custom)
 // and Features (4 ready modes, 3 Lunko positions, individual switches). A pinned live preview at the
 // top reflects every change immediately without a Save button.
@@ -192,7 +192,7 @@ export function MyLunkoScreen() {
     <View style={[styles.screen, { backgroundColor: palette.canvas, paddingTop: insets.top }]}>
       <VeilLight />
 
-      {/* Header + base switcher button (MY_LUNKO §15, §28) */}
+      {/* Header + base switcher button */}
       <View style={styles.header}>
         <IconButton accessibilityLabel={myCopy.cancel} icon="caret-left" onPress={() => router.back()} />
         <Txt accessibilityRole="header" numberOfLines={1} style={styles.flex} variant="title2">
@@ -234,7 +234,7 @@ export function MyLunkoScreen() {
         </View>
       ) : null}
 
-      {/* Pinned non-scrolling live preview sample (MY_LUNKO §15) */}
+      {/* Pinned non-scrolling live preview sample */}
       <View style={styles.pinnedSample}>
         <MyLunkoLiveSample />
       </View>
@@ -244,7 +244,7 @@ export function MyLunkoScreen() {
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
-        {/* 1. LOOK (Вигляд) */}
+        {/* 1. LOOK */}
         <SectionTitle>{settingsCopy.look}</SectionTitle>
         <Card style={styles.sectionCard}>
           <View accessibilityRole="tablist" style={[styles.toolTabs, { backgroundColor: palette.sunken }]}>
@@ -634,7 +634,7 @@ export function MyLunkoScreen() {
           ) : null}
         </Card>
 
-        {/* 2. LAYOUT (Розкладка) */}
+        {/* 2. LAYOUT */}
         <SectionTitle>{myCopy.layoutSection}</SectionTitle>
         <View style={[styles.grid2, largeText ? styles.stackCol : null]}>
           {BAR_PLACEMENTS.map((place) => {
@@ -762,7 +762,7 @@ export function MyLunkoScreen() {
           />
         </Card>
 
-        {/* 3. FEATURES (Функції) */}
+        {/* 3. FEATURES */}
         <SectionTitle>{myCopy.featuresSection}</SectionTitle>
         <View style={[styles.grid2, largeText ? styles.stackCol : null]}>
           {MODE_NAMES.map((name) => {
@@ -812,7 +812,7 @@ export function MyLunkoScreen() {
           })}
         </View>
 
-        {/* 3 Lunko Positions (MY_LUNKO §§81–93, C-99) */}
+        {/* 3 Lunko Positions */}
         <Card style={styles.sectionCard}>
           <Txt variant="bodyStrong">{myCopy.lunkoTitle}</Txt>
           <View accessibilityRole="radiogroup" style={[styles.lunkoRow, largeText ? styles.stackCol : null]}>
@@ -878,7 +878,7 @@ export function MyLunkoScreen() {
           </View>
         </Card>
 
-        {/* All features switches (P-14) */}
+        {/* All features switches */}
         <Card>
           <Pressable
             accessibilityRole="button"
@@ -936,21 +936,21 @@ export function MyLunkoScreen() {
           ) : null}
         </Card>
 
-        {/* Reset Look & Layout (MY_LUNKO §23: leaves feature switches untouched) */}
+        {/* Reset Look & Layout (leaves feature switches untouched) */}
         <Button icon="arrow-clockwise" kind="ghost" onPress={() => setAskReset(true)}>
           {myCopy.resetAll}
         </Button>
       </ScrollView>
 
-      {/* Custom Layout Editor Sheet (MY_LUNKO §§51–55) */}
+      {/* Custom Layout Editor Sheet */}
       <Sheet onClose={() => setCustomOpen(false)} open={customOpen} title={myCopy.custom.title}>
         <CustomLayoutSheet onClose={() => setCustomOpen(false)} resolvedCount={resolvedBar.items.length} />
       </Sheet>
 
-      {/* Hidden Items Sheet (MY_LUNKO §20, §77; T-176) */}
+      {/* Hidden Items Sheet */}
       <HiddenItemsSheet onClose={() => setHiddenOpen(false)} open={hiddenOpen} />
 
-      {/* Money Off Confirmation Sheet (P-14 (3)) */}
+      {/* Money Off Confirmation Sheet */}
       <Sheet onClose={() => setAskMoneyOff(false)} open={askMoneyOff} title={settingsCopy.moneyOffTitle}>
         <MoneyOffBody
           onConfirm={() => {

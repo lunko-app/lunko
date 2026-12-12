@@ -2,8 +2,8 @@ import type { CardState, SignalLevel } from '@/features/market/util/risk-signals
 import type { IconName } from '@/ui/icon'
 import type { Palette } from '@/ui/look'
 
-// Living Colors on market screens (L-01, A-11): a level takes the mood colour, always with an icon
-// and words. A price that falls is "rainy", not coral: coral means danger only (L-02). A check
+// Living Colors on market screens: a level takes the mood colour, always with an icon
+// and words. A price that falls is "rainy", not coral: coral means danger only. A check
 // without a result is quiet: it does not count, so it takes no state colour.
 
 export function levelTone(palette: Palette, level: SignalLevel) {

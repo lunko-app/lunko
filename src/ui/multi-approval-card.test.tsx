@@ -75,7 +75,7 @@ afterAll(() => {
   jest.restoreAllMocks()
 })
 
-describe('Seam (4) — MultiApprovalCard UI & B-09 compliance', () => {
+describe('Seam (4) — MultiApprovalCard UI with no technical text', () => {
   const t0 = 1_797_000_000_000
 
   it('renders plain human copy across Vault, Family and Team lifecycles with tabular numerals', () => {

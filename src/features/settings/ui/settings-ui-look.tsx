@@ -8,7 +8,7 @@ import { type BaseChoice, paletteFor, setBase, setThemeColor, space, THEME_NAMES
 import { Card, SectionTitle } from '@/ui/surface'
 import { Txt } from '@/ui/text'
 
-// The look in the Me tab (B-09 (4), L-05): light or dark base and the theme colour, which paints
+// The look in the Me tab: light or dark base and the theme colour, which paints
 // only the accent and the light — never amounts, money buttons, states or risk.
 
 const BASES: BaseChoice[] = ['system', 'daylight', 'twilight']

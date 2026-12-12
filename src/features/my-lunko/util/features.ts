@@ -1,7 +1,7 @@
-// The switches and ready modes of "My LUNKO" (DECISIONS P-14, P-21, C-81, C-99, C-119):
+// The switches and ready modes of "My LUNKO":
 // The core — chats, calls, security — has no off switch. Ready modes are pure data (`MODE_DEFINITIONS`),
 // never per-mode branching in functions. In "Wallet only" (`wallet`), Chats remain active in Menu with an
-// unread counter while the bar shows Money · Lunko · Menu and Lunko starts in Quiet (`P-14 (8)`).
+// unread counter while the bar shows Money · Lunko · Menu and Lunko starts in Quiet.
 
 export type FeatureKey = 'money' | 'swap' | 'lens' | 'translate' | 'helper'
 export type StartTab = 'chats' | 'money' | 'lunko'
@@ -20,7 +20,7 @@ export interface Features {
   translate: boolean
   /** Lunko the helper: the character's stills and hints. */
   helper: boolean
-  /** The tab the app opens on (P-14 (9)). */
+  /** The tab the app opens on. */
   startTab: StartTab
 }
 
@@ -36,7 +36,7 @@ export const FEATURE_KEYS: readonly FeatureKey[] = ['money', 'swap', 'lens', 'tr
 
 export const MODE_NAMES: readonly ModeName[] = ['messenger', 'friends', 'market', 'wallet']
 
-/** Declarative table of the four ready modes (DECISIONS P-14 (8), C-81, C-119). */
+/** Declarative table of the four ready modes. */
 export const MODE_DEFINITIONS: Readonly<Record<ModeName, ModeDefinition>> = Object.freeze({
   friends: Object.freeze({
     barTabs: Object.freeze(['chats', 'money', 'menu'] as const),
@@ -128,7 +128,7 @@ const BAR_TAB_REQUIREMENT: Readonly<Record<BarTab, FeatureKey | null>> = {
   money: 'money',
 }
 
-/** The ready mode whose switches match; the start tab is a choice of its own (P-14 (9)). */
+/** The ready mode whose switches match; the start tab is a choice of its own. */
 export function currentMode(features: Features): ModeName | null {
   return (
     MODE_NAMES.find((mode) => FEATURE_KEYS.every((key) => MODE_DEFINITIONS[mode].switches[key] === features[key])) ??
@@ -150,12 +150,12 @@ export function effectiveBarTabs(features: Features): readonly BarTab[] {
   })
 }
 
-/** Whether Chats move into Menu with an unread badge instead of sitting on the primary bar (`P-14 (8)`). */
+/** Whether Chats move into Menu with an unread badge instead of sitting on the primary bar. */
 export function chatsInMenuWithCounter(features: Features): boolean {
   return modeDefinition(features)?.chatsInMenuWithCounter ?? false
 }
 
-/** Default Lunko character presence for the active mode or custom switch set (`P-14 (10)`). */
+/** Default Lunko character presence for the active mode or custom switch set. */
 export function defaultLunkoPosition(features: Features): LunkoPosition {
   return modeDefinition(features)?.defaultLunkoPosition ?? (features.helper ? 'around' : 'off')
 }

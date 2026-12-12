@@ -114,7 +114,7 @@ describe('a token nobody asked for in My money', () => {
     expect(markup).not.toContain('без ціни')
   })
 
-  it("writes each estimate in the person's currency (C-139)", () => {
+  it("writes each estimate in the person's currency", () => {
     const markup = drawn([priced(5678, 'eur'), { kind: 'none' }, priced(2343.4, 'usd')])
     expect(markup).toContain('≈ 5\u202f678\u00a0€')
     expect(markup).toContain('≈ 2\u202f343\u00a0$')

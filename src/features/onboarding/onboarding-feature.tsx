@@ -32,10 +32,10 @@ import { InfoButton } from '@/ui/sheet'
 import { Card, Screen } from '@/ui/surface'
 import { textStyle, Txt } from '@/ui/text'
 
-// Sign-in in two screens (F-01): the language, then the handle and the display name. No wallet,
+// Sign-in in two screens: the language, then the handle and the display name. No wallet,
 // no e-mail, no phone number. The device key is created when the handle is claimed. Both screens are the Veil's, like
-// every other screen (B-08): the canvas and its light, cards, the theme's accent on the main button and the chosen
-// language. An explanation waits under (i) (B-09 (2)).
+// every other screen: the canvas and its light, cards, the theme's accent on the main button and the chosen
+// language. An explanation waits under (i).
 
 /** Status colours with 4.5:1 contrast in Daylight and Twilight: calm (green) and caution (amber). */
 function useStatusColors() {
@@ -140,7 +140,7 @@ export type Submit =
   | { status: 'later' }
   | { status: 'failed' }
 
-/** A friend's invite opened LUNKO before sign-in: it waits, and the chat opens after the handle (T-212). */
+/** A friend's invite opened LUNKO before sign-in: it waits, and the chat opens after the handle. */
 function InviteWaiting({ language }: { language: string }) {
   const pending = useStore($pendingInvite)
   const palette = usePalette()

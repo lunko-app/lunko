@@ -19,7 +19,7 @@ export function formatSol(lamports: bigint, lang: UiLanguage = 'en'): string {
   return `${negative ? '−' : ''}${grouped}${fraction ? `${point}${fraction}` : ''} SOL`
 }
 
-/** A cost in SOL to the last lamport: a network fee is shown exactly, never cut (M-07). */
+/** A cost in SOL to the last lamport: a network fee is shown exactly, never cut. */
 export function formatSolExact(lamports: bigint, lang: UiLanguage = 'en'): string {
   const whole = lamports / LAMPORTS_PER_SOL
   const fraction = (lamports % LAMPORTS_PER_SOL).toString().padStart(9, '0').replace(/0+$/, '')

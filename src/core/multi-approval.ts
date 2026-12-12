@@ -1,4 +1,4 @@
-// Shared Multi-Confirmation Request state machine (DECISIONS W-03, W-12, W-13, T-199 seam 4):
+// Shared Multi-Confirmation Request state machine (seam 4):
 // One deterministic lifecycle for Vault ("Сейф"), Family ("Сімейний сейф") and Team ("Команда"):
 //   'requested' -> 'collecting' (n of m) -> 'timelock' (delay countdown) -> 'ready' -> 'executed' | 'cancelled'
 
@@ -179,7 +179,7 @@ export function recordMultiApprovalVote(
 }
 
 /**
- * Single-key emergency brake (`research/18` §1, §2.5): stretches the delay to a fixed higher duration.
+ * Single-key emergency brake: stretches the delay to a fixed higher duration.
  * Raising the delay also pushes back a request that already reached quorum so the owner has time to
  * gather a cancel quorum.
  */

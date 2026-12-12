@@ -71,7 +71,7 @@ function AppTabs() {
   const ready = account.status !== 'loading' && (fontsLoaded || Boolean(fontError))
   const signedIn = account.status === 'ready'
 
-  // The app opens on the start tab the person chose in My LUNKO (P-14 (9)), once per launch. The
+  // The app opens on the start tab the person chose in My LUNKO, once per launch. The
   // bare root "/" is Money's own address (its group adds no segment), so the root goes to the start
   // tab; a link that opened the app on another screen keeps that screen, and so does an invite that
   // waited for sign-in (below).
@@ -143,8 +143,8 @@ function AppTabs() {
         }}
         tabBar={(props) => <TabBar {...props} />}
       >
-        {/* Four equal tabs, no button in the middle (P-03). A feature switched off in My LUNKO takes
-            its tab with it (P-14 (1)); Chats and Me always stay. */}
+        {/* Four equal tabs, no button in the middle. A feature switched off in My LUNKO takes
+            its tab with it; Chats and Me always stay. */}
         <Tabs.Protected guard={signedIn}>
           <Tabs.Screen
             name="chats"
@@ -167,8 +167,8 @@ function AppTabs() {
           <Tabs.Screen
             name="lunko"
             options={{
-              // In "Without Lunko" (`off`), the tab stays as "Lens" with a neutral icon (MY_LUNKO §88).
-              // Otherwise the Chat-Coil mark keeps the text colour, never the theme accent (B-01).
+              // In "Without Lunko" (`off`), the tab stays as "Lens" with a neutral icon.
+              // Otherwise the Chat-Coil mark keeps the text colour, never the theme accent.
               tabBarIcon: ({ color, focused }) =>
                 lunkoPosition === 'off' ? (
                   <Icon color={String(color)} filled={focused} name="scan" />
@@ -183,14 +183,14 @@ function AppTabs() {
           <Tabs.Screen
             name="settings"
             options={{
-              // Three lines and the word "Menu": the owner's own words, "what is 'me'?" (P-03, C-97). The
+              // Three lines and the word "Menu", since "Me" alone left people asking what it meant. The
               // selected tab keeps the three lines in its pill: Phosphor's filled list is a tile, not lines.
               tabBarIcon: ({ color }) => <Icon color={String(color)} name="list" />,
               title: copy.tabs.menu,
             }}
           />
         </Tabs.Protected>
-        {/* Device check screens: only in builds for our own testing, only in developer mode (B-09). */}
+        {/* Device check screens: only in builds for our own testing, only in developer mode. */}
         {devTabScreens(signedIn && developerMode)}
         <Tabs.Protected guard={!signedIn}>
           {/* The only screen before sign-in, so it must stay a visible tab: expo-router never shows a

@@ -23,7 +23,7 @@ import { InfoButton } from '@/ui/sheet'
 import { Card, Screen } from '@/ui/surface'
 import { Txt } from '@/ui/text'
 
-// An invite from a QR code or a link (SOCIAL «QR при зустрічі»): the phone asks Lunko Edge whether
+// An invite from a QR code or a link: the phone asks Lunko Edge whether
 // the inbox is the claimed @name's, says hello with its own @name and the invite's code, and opens
 // the chat. An invite whose name Edge refuses opens nothing. A link from another app asks first:
 // whoever spreads links would otherwise collect the @names of everyone who opens one. A scan with
@@ -85,7 +85,7 @@ export function ChatsFeatureInvite({ invite }: { invite: Invite | null }) {
       setStep('opening')
       await openChat(invite, router)
     })().catch((error: unknown) => {
-      // The technical reason goes to the device log only (B-09).
+      // The technical reason goes to the device log only.
       console.warn('[invite] chat not opened:', formatError(error))
       if (!cancelled) setStep('failed')
     })

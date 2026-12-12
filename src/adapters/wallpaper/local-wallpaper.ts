@@ -1,4 +1,4 @@
-// Local-only chat wallpaper photo (MY_LUNKO §35, §137, DECISIONS P-14 (4)):
+// Local-only chat wallpaper photo:
 // Picked through the system photo picker (zero storage permission), resized locally on the phone
 // and stored inside the app's private document folder. Never uploaded, never sent to a peer, and
 // wiped whenever replaced, reset or when the account is deleted. Native modules are loaded lazily

@@ -2,7 +2,7 @@ import type { InboxCheck } from '@/features/account/data-access/edge-account'
 
 // The people this phone chats with, kept on the phone only. A name is shown only once Lunko Edge
 // confirmed that the inbox is that name's; the name an invite or a first message claims is kept
-// only to ask Edge, never shown (SOCIAL «Запити на листування», IDENTITY).
+// only to ask Edge, never shown.
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
@@ -22,7 +22,7 @@ export interface Contact {
   /** Edge said the claimed name is not this inbox's: the invite or the hello did not tell the truth. */
   refused?: boolean
   /**
-   * The name the person chose for friends, from their newest name message in the chat (T-216). Shown
+   * The name the person chose for friends, from their newest name message in the chat. Shown
    * only beside a confirmed `handle`; never sent anywhere.
    */
   name?: string

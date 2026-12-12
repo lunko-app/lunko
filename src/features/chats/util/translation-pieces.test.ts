@@ -3,7 +3,7 @@ import { describe, expect, it } from '@jest/globals'
 import { splitPieces, translateKeeping } from './translation-pieces'
 
 /**
- * A stand-in for the translator that does what ML Kit did to the owner's message («1 соль»): it
+ * A stand-in for the translator that does what ML Kit once did to a message («1 SOL» became «1 соль»): it
  * translates the words it knows and bends tickers, amounts, names, links and emoji whenever it sees them.
  */
 const WORDS: Record<string, string> = {

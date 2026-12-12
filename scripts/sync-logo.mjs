@@ -1,6 +1,6 @@
 // Copies the logo images the app ships from the brand's logo masters into assets/images/logo/,
 // byte for byte: the launcher icon layers, the square icon, the splash marks and the web tab icon.
-// The app never redraws or edits the logo (B-01); the mark in the interface comes from
+// The app never redraws or edits the logo; the mark in the interface comes from
 // scripts/sync-mark.mjs. Run from the app folder:
 //
 //   node scripts/sync-logo.mjs <path to the logo masters folder>           copy

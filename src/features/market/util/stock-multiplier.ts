@@ -1,11 +1,11 @@
-// SPL Token-2022 tokenized stock inspection (DECISIONS P-15 (10), C-125; T-206 (2)(3); CLAIMS §9):
+// SPL Token-2022 tokenized stock inspection:
 // - Reads `scaledUiAmountConfig` (`multiplier`, `newMultiplier`, `newMultiplierEffectiveTimestamp`)
 //   from `getAccountInfo(..., { encoding: 'jsonParsed' })` so the phone can compare today's on-chain
 //   multiplier against the multiplier recorded at purchase/save time.
 // - Never guesses whether a multiplier change came from a corporate payout reinvestment or a stock
-//   split unless an explicit `issuerReason` is provided by the issuer/provider (`T-206 (2)`).
+//   split unless an explicit `issuerReason` is provided by the issuer/provider.
 // - Checks Token-2022 transfer rules (`pausableConfig`, `defaultAccountState`, `transferHook`)
-//   before offering a direct person-to-person transfer in chat (`T-206 (3)`).
+//   before offering a direct person-to-person transfer in chat.
 
 const SYSTEM_ZERO_PUBKEY = '11111111111111111111111111111111'
 
@@ -136,7 +136,7 @@ export function parseStockMintAccountInfo(
 
 /**
  * Percentage change of a holder's effective token balance caused by an on-chain Token-2022
- * multiplier update since `savedMultiplier` was recorded on the phone (`T-206 (2)`).
+ * multiplier update since `savedMultiplier` was recorded on the phone.
  */
 export function stockMultiplierDeltaPercent(
   savedMultiplier: number | null | undefined,

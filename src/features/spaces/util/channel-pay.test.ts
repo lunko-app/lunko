@@ -17,6 +17,7 @@ import {
   isTokenizedStockPayMint,
   makePaidSolanaPayConfig,
   MEMO_V1_PROGRAM,
+  readChannelPrice,
   NVDAX_MAINNET_MINT,
   RENEWAL_REMINDER_WINDOW_MS,
   resolveChannelPaymentVerdict,
@@ -24,11 +25,12 @@ import {
   SPACE_PAY_ASSETS,
 } from '@/features/spaces/util/channel-pay'
 
-const CREATOR_WALLET = '7pt9tkctJPK7PPNQJ77GKg8ZffSF6QxoMiCFYHxrtaCj'
-const PAYER_WALLET = address('BJE5MMbqXjVwjAF7oxwPYXnTXDyspzZyt4vwenNw5ruG')
-const REFERENCE_KEY = address('DRXA1H9SjZPyPCEeuAWpfwk8GqVW6dZsKFAtdfpFwApX')
+// Made-up addresses: no real person, issuer or mint.
+const CREATOR_WALLET = 'GNkvSiDmUbehZ1kF2GNn7PPQgzhRm96mz4oowWpHvnxT'
+const PAYER_WALLET = address('EqUvF5wGCK7x6yBAH4hxQTPUDQtvVu5zE1a4G7zY3QL1')
+const REFERENCE_KEY = address('3D2EqpjseD7chQx5Q7z1Vx4RMgVtPo9mtK22tLCJp8Nx')
 
-describe('paid closed channel Solana Pay builder & lifecycle (T-207)', () => {
+describe('paid closed channel Solana Pay builder & lifecycle', () => {
   it('builds direct non-custodial TransferChecked + Solana Pay reference for SKR without Memo', async () => {
     const config = makePaidSolanaPayConfig({
       assetCode: 'SKR',
@@ -157,12 +159,53 @@ describe('paid closed channel Solana Pay builder & lifecycle (T-207)', () => {
     expect(renewedExpiry).toBe(expiresAt! + 30 * 24 * 60 * 60 * 1_000)
   })
 
-  it('never unlocks paid channel access on confirmation timeout unless chain settlement confirms (A-06)', async () => {
+  it('never unlocks paid channel access on confirmation timeout unless chain settlement confirms', async () => {
     await expect(resolveChannelPaymentVerdict('confirmed', async () => 'waiting')).resolves.toBe('confirmed')
     await expect(resolveChannelPaymentVerdict('failed', async () => 'confirmed')).resolves.toBe('failed')
     await expect(resolveChannelPaymentVerdict('timeout', async () => 'waiting')).resolves.toBe('waiting')
     await expect(resolveChannelPaymentVerdict('timeout', async () => 'expired')).resolves.toBe('expired')
     await expect(resolveChannelPaymentVerdict('timeout', async () => 'failed')).resolves.toBe('failed')
     await expect(resolveChannelPaymentVerdict('timeout', async () => 'confirmed')).resolves.toBe('confirmed')
+  })
+})
+
+describe('the channel price as the creator types it', () => {
+  it('reads a comma and a point as the decimal mark', () => {
+    expect(readChannelPrice('0,1', 6)).toEqual({ humanAmount: '0.1', units: 100_000n })
+    expect(readChannelPrice('0.1', 6)).toEqual({ humanAmount: '0.1', units: 100_000n })
+  })
+
+  it('reads group marks the way people write them', () => {
+    expect(readChannelPrice('1 234,5', 6)).toEqual({ humanAmount: '1234.5', units: 1_234_500_000n })
+    expect(readChannelPrice('1,234.56', 6)).toEqual({ humanAmount: '1234.56', units: 1_234_560_000n })
+  })
+
+  it('refuses garbage, zero and more decimals than the token has', () => {
+    for (const text of ['', 'abc', '1,2,3.4.5', '0', '0,0', '-1', '1e3', '12 34']) {
+      expect(readChannelPrice(text, 6)).toBeNull()
+    }
+    expect(readChannelPrice('0,0000001', 6)).toBeNull()
+    expect(readChannelPrice('0,000001', 6)).toEqual({ humanAmount: '0.000001', units: 1n })
+    expect(readChannelPrice('0,5', 0)).toBeNull()
+  })
+
+  it('builds the same paid config from a Ukrainian and an English price', () => {
+    const uk = makePaidSolanaPayConfig({
+      assetCode: 'USDC',
+      creatorWallet: CREATOR_WALLET,
+      humanAmount: '0,1',
+      periodDays: 30,
+    })
+    const en = makePaidSolanaPayConfig({
+      assetCode: 'USDC',
+      creatorWallet: CREATOR_WALLET,
+      humanAmount: '0.1',
+      periodDays: 30,
+    })
+    expect(uk.amount).toBe('100000')
+    expect(uk).toEqual(en)
+    expect(() =>
+      makePaidSolanaPayConfig({ assetCode: 'USDC', creatorWallet: CREATOR_WALLET, humanAmount: 'ten', periodDays: 30 }),
+    ).toThrow()
   })
 })

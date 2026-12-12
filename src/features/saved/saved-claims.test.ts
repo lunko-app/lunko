@@ -5,9 +5,9 @@ import { copyIn, UI_LANGUAGES } from '@/i18n/language'
 
 jest.mock('@/features/account/data-access/account-store', () => ({ useReaderLanguage: () => 'en' }))
 
-// Enforces CLAIMS.md red lines across all 14 interface languages for «Збережене» (T-137)
-// and «Акція як гроші» (T-206): zero promises of share ownership, dividends, yield, interest,
-// APY, safe tokens, private swaps, or anonymity.
+// Wording rules across all 14 interface languages for "Saved" and "stock as money": no promise of
+// share ownership, dividends, yield, interest, APY, safe tokens, private swaps or anonymity, and no
+// line that calls photos encrypted (photos stay on the phone; only notes and cards are encrypted).
 
 const FORBIDDEN_CLAIMS_PATTERN =
   /\b(?:dividends?|own shares|yield|passive income|APY|safe token|private swap|anonymous|unbreakable|military-grade|quantum)\b|дивіденд|володій акціями|відсотк|дохідніст|пасивний дохід|безпечний токен|приватний обмін|анонімн|незламн|військового рівня|квантов/iu
@@ -25,7 +25,7 @@ function collectStrings(node: unknown): string[] {
   return []
 }
 
-describe('T-137 & T-206 CLAIMS.md compliance across all 14 languages', () => {
+describe('Saved wording across all 14 languages', () => {
   it('contains zero forbidden financial or privacy claims in any of the 14 UI languages', () => {
     const violations: string[] = []
     for (const lang of UI_LANGUAGES) {
@@ -37,5 +37,15 @@ describe('T-137 & T-206 CLAIMS.md compliance across all 14 languages', () => {
       }
     }
     expect(violations).toEqual([])
+  })
+
+  it('never says photos are encrypted, in English or Ukrainian', () => {
+    const en = copyIn(SAVED_COPY, 'en')
+    const uk = copyIn(SAVED_COPY, 'uk')
+    expect(en.empty.body).not.toMatch(/encrypt/i)
+    expect(uk.empty.body).not.toMatch(/шифр/i)
+    expect(en.encryptedInfoBody).toMatch(/photos stay on this phone/i)
+    expect(en.encryptedInfoBody).not.toMatch(/photos[^.;]*encrypted/i)
+    expect(uk.encryptedInfoBody).not.toMatch(/фото[^.;]*зашифр/i)
   })
 })

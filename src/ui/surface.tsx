@@ -15,7 +15,7 @@ import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg'
 import { alpha, type Palette, radius, shadow, space, useChromeInsets, usePalette, veil } from '@/ui/look'
 import { Txt } from '@/ui/text'
 
-// Surfaces of the Veil (B-08): calm panels whose edges glow instead of hairlines, one soft light
+// Surfaces of the Veil: calm panels whose edges glow instead of hairlines, one soft light
 // from a top corner of the screen in the theme's colour, and nothing black or bare white.
 
 /** The panel look: a white card with a soft violet shadow in Daylight, a lit edge in Twilight. */
@@ -82,7 +82,7 @@ export function Well({ children, style }: { children: ReactNode; style?: StylePr
   )
 }
 
-/** The one soft light of a screen: the theme's tint as a radial glow from the top corner (B-08 (2)). */
+/** The one soft light of a screen: the theme's tint as a radial glow from the top corner. */
 export function VeilLight({ corner = 'right' }: { corner?: 'left' | 'right' }) {
   const palette = usePalette()
   const { width, height } = useWindowDimensions()
@@ -129,7 +129,7 @@ export function Screen({
   refreshing?: boolean
   scroll?: boolean
   title?: string
-  /** Money and Swap sit on a clean surface without theme light (MY_LUNKO §36). */
+  /** Money and Swap sit on a clean surface without theme light. */
   veilLight?: boolean
 }) {
   const palette = usePalette()

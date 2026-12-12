@@ -7,7 +7,7 @@ import {
   stockMultiplierDeltaPercent,
 } from './stock-multiplier'
 
-describe('T-206 Stock as Money — Token-2022 multiplier & transfer rules', () => {
+describe('Stock as Money — Token-2022 multiplier & transfer rules', () => {
   it('reads current and scheduled scaledUiAmountConfig multipliers on Solana Token-2022 mints', () => {
     const rpcPayload = {
       value: {

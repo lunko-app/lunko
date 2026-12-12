@@ -3,7 +3,7 @@ import { translatedCopy } from '@/i18n/copy-registry'
 import { type SourceLanguage, toUiLanguage, type UiLanguage } from '@/i18n/languages'
 
 // The app speaks the language the person reads chats in, when it is one of the interface
-// languages (DECISIONS G-12); any other reader language gets English. Each feature keeps its
+// languages; any other reader language gets English. Each feature keeps its
 // English and Ukrainian dictionary next to its screens (`*-copy.ts`, the source); every other
 // language is one catalog file in src/i18n/catalogs, typed so that a missing line fails the build.
 // Terms follow the product glossary.

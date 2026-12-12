@@ -11,8 +11,8 @@ import { alpha, radius, space, usePalette } from '@/ui/look'
 import { InfoButton } from '@/ui/sheet'
 import { Txt } from '@/ui/text'
 
-// Shared pills and header chrome for Seeker Community Spaces (T-227, T-183, T-207; P-07, P-22, B-09).
-// Every badge combines an icon and words so colour never carries meaning on its own (P-07).
+// Shared pills and header chrome for community spaces. Every badge combines an icon and words, so
+// colour never carries meaning on its own.
 
 export function SeekerPill({ label }: { label: string }) {
   const palette = usePalette()
@@ -59,6 +59,12 @@ export function SpaceStatusPill({
       </Txt>
     </View>
   )
+}
+
+/** The one small word on everything the community preview made up: a space, a person, a count, a post. */
+export function SamplePill() {
+  const copy = useCopy(SPACES_COPY)
+  return <SpaceStatusPill icon="info" label={copy.list.sample} />
 }
 
 export function NothingLeavesInfoButton({ active, scopeId }: { active: boolean; scopeId: string }) {

@@ -28,11 +28,11 @@ import { InfoButton, Sheet } from '@/ui/sheet'
 import { Card, Screen } from '@/ui/surface'
 import { Txt } from '@/ui/text'
 
-// A report about a person (SOCIAL «Блок, скарга, видалення облікового запису»). The person picks the
+// A report about a person. The person picks the
 // reason and marks the messages; before anything is sent, a sheet shows exactly what goes. Nothing
 // from the chat leaves the phone unless it was marked here, and no AI reads it. A message with a link
 // (a card, a payment request, a receipt, a wallet piece) is named as the chat names it, never shown as
-// its raw link (B-09); the report still carries the message as it was received.
+// its raw link; the report still carries the message as it was received.
 
 const NO_CONVERSATION = '0'.repeat(32)
 

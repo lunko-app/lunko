@@ -3,8 +3,8 @@ import { isAddress as isSolanaAddress } from '@solana/kit'
 import { type PayCluster, parsePayRequest, type PayRequest } from '@/features/pay/util/pay-request'
 
 // Links inside chat texts that the app shows as cards. A message carries only an identifier:
-// a Living Card names the asset by its contract address and every reader fetches fresh data
-// (A-10); a payment request names the recipient and the amount; a payment notice names the
+// a Living Card names the asset by its contract address and every reader fetches fresh data;
+// a payment request names the recipient and the amount; a payment notice names the
 // transaction. Other messengers show the plain link.
 
 const LAMPORTS_PER_SOL = 1_000_000_000n
@@ -14,10 +14,10 @@ export type ChatLink =
   | { kind: 'asset'; network: 'solana'; mint: string }
   /** The older practice request without a signature: SOL on the practice network only. */
   | { kind: 'request'; cluster: 'devnet'; recipient: string; amountSol: string; lamports: bigint }
-  /** A Verified Request: the recipient's wallet signed every field (FINANCE «Перевірений запит»). */
+  /** A Verified Request: the recipient's wallet signed every field. */
   | { kind: 'verified-request'; request: PayRequest }
   | { kind: 'paid'; cluster: PayCluster; signature: string; requestId?: string }
-  /** The other person asks for this person's wallet address, to send money (UX_FLOWS F-08). */
+  /** The other person asks for this person's wallet address, to send money. */
   | { kind: 'wallet-ask' }
   /** A person shared their wallet address with this chat; the reader checks it against @name on Edge. */
   | { kind: 'wallet'; address: string }
@@ -87,7 +87,7 @@ export function parseChatLink(text: string): ChatLink | null {
   return null
 }
 
-/** A Living Card in a message: only the asset's contract address; every reader fetches fresh data (A-10). */
+/** A Living Card in a message: only the asset's contract address; every reader fetches fresh data. */
 export function assetLink(mint: string): string {
   return `lunko://asset/solana/${mint}`
 }

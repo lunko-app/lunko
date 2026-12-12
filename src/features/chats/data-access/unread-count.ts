@@ -4,7 +4,7 @@ import { createMMKV } from 'react-native-mmkv'
 
 import { $chatList } from '@/features/chats/data-access/chat-directory'
 
-// Honest local unread counter for Chats (MY_LUNKO §59, C-119):
+// Honest local unread counter for Chats:
 // Counts pending chat requests plus incoming messages that arrived after this phone last opened
 // that conversation. Never fabricates a number.
 

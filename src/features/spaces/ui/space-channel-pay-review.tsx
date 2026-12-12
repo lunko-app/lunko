@@ -9,23 +9,28 @@ import {
   setTransactionMessageLifetimeUsingBlockhash,
   signAndSendTransactionMessageWithSigners,
 } from '@solana/kit'
-import { useState } from 'react'
-import { Linking, Pressable, StyleSheet, View } from 'react-native'
+import { useRef, useState } from 'react'
+import { Pressable, StyleSheet, View } from 'react-native'
 
 import { useMobileWallet } from '@/adapters/wallet'
+import { openExternal } from '@/core/open-external'
 import { CHATS_COPY } from '@/features/chats/chats-copy'
 import { waitForConfirmation } from '@/features/chats/util/practice-receipt'
 import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
 import { formatClock } from '@/features/market/util/format'
 import { PAY_COPY, formatTokenAmount } from '@/features/pay/pay-copy'
 import { PayUiFacts, PayUiLine, useWalletConnect } from '@/features/pay/ui/pay-ui-parts'
-import { settleSignature } from '@/features/pay/util/execute-payment'
-import { newReference } from '@/features/pay/util/pay-request'
+import { findPaymentByReference, settleSignature } from '@/features/pay/util/execute-payment'
+import { newReference, type PayRequest } from '@/features/pay/util/pay-request'
 import { paymentProblem } from '@/features/pay/util/payment-problem'
 import {
+  $pendingChannelPayments,
+  channelPayee,
   type CommunitySpaceItem,
+  forgetPendingChannelPayment,
   type PaidPriceOption,
   recordChannelSubscription,
+  rememberPendingChannelPayment,
 } from '@/features/spaces/data-access/spaces-directory'
 import { useSpaceFiatEstimate } from '@/features/spaces/data-access/use-space-fiat-estimate'
 import { SPACES_COPY } from '@/features/spaces/spaces-copy'
@@ -37,7 +42,14 @@ import {
   isTokenizedStockPayMint,
   makePaidSolanaPayConfig,
   resolveChannelPaymentVerdict,
+  type SpacePayAssetCode,
 } from '@/features/spaces/util/channel-pay'
+import {
+  type ChannelPayPhase,
+  checkEarlierChannelPayment,
+  payButtonFor,
+  walletSentNothing,
+} from '@/features/spaces/util/channel-pay-attempt'
 import { approxFiat } from '@/i18n/currency'
 import { formatWords } from '@/i18n/format'
 import { useCopy, useUiLanguage } from '@/i18n/language'
@@ -49,12 +61,11 @@ import { type InfoRow, InfoButton } from '@/ui/sheet'
 import { Card, Screen } from '@/ui/surface'
 import { Txt } from '@/ui/text'
 
-// Screen 2.2: Payment Review Before Signing — M-07 Surface (T-207; DECISIONS M-07, P-16 (7), W-02, W-08, B-01, B-09;
-// CLAIMS.md §6, §9):
-// Wrapped in `<MoneyLookScope>` on a clean M-07 surface with zero chat wallpaper and zero theme recolouring.
-// Displays the Chat-Coil mark with its Lime eye, token amount + fiat estimate with timestamp & CoinGecko
-// attribution, recipient, access expiry date, Solana network fee, and the 3 mandatory honesty lines + (i)
-// offline 24/7 admission disclosure.
+// Payment review before signing a channel subscription, on a clean money surface (`<MoneyLookScope>`)
+// with no chat wallpaper and no theme recolouring. Shows the mark, the token amount and its fiat
+// estimate with time and source, the recipient, the access end date, the network fee and the honesty
+// lines. One payment reference per screen, made once; the button is off from the first tap until the
+// outcome is known, and an unknown outcome is looked up on the chain before another payment.
 
 export function SpaceChannelPayReview({
   onBack,
@@ -94,12 +105,26 @@ function SpaceChannelPayReviewInner({
   const connection = useWalletConnect(wallet.connect)
   const { client } = useAppCluster()
 
-  const [busy, setBusy] = useState(false)
-  const [problem, setProblem] = useState<string | null>(null)
+  // A payment of this channel whose outcome is still unknown, from an earlier visit: its reference is reused.
+  const [earlier] = useState(() => $pendingChannelPayments.get()[item.conversationId] ?? null)
+  const [reference] = useState(() => earlier?.reference ?? newReference())
+  const [phase, setPhase] = useState<ChannelPayPhase>(() =>
+    earlier
+      ? {
+          lastValidBlockHeight: earlier.lastValidBlockHeight ? BigInt(earlier.lastValidBlockHeight) : null,
+          payer: earlier.payer,
+          step: 'unknown',
+        }
+      : { step: 'ready' },
+  )
+  // Blocks a second tap before React draws the disabled button.
+  const inFlight = useRef(false)
+  const [problem, setProblem] = useState<string | null>(earlier ? payCopy.earlierUnchecked : null)
   const [openedAtMs] = useState(() => Date.now())
 
   const periodDays = item.metadata.paid?.periodDays === undefined ? 30 : item.metadata.paid.periodDays
-  const creatorWallet = item.metadata.paid?.creatorWallet?.trim() ?? ''
+  // The creator's own wallet, read from the channel; a sample or a channel without one has none.
+  const creatorWallet = channelPayee(item) ?? ''
   const config = creatorWallet
     ? makePaidSolanaPayConfig({
         assetCode: option.assetCode,
@@ -110,6 +135,8 @@ function SpaceChannelPayReviewInner({
       })
     : null
   const isStockAsset = option.assetCode === 'NVDAx' || isTokenizedStockPayMint(option.mint)
+  const button = payButtonFor(phase)
+  const busy = phase.step === 'busy'
 
   const fiat = useSpaceFiatEstimate(option.assetCode, option.humanAmount)
   const asOfWord = lang === 'uk' ? 'станом на' : lang === 'en' ? 'as of' : formatWords(lang).asOf
@@ -120,36 +147,96 @@ function SpaceChannelPayReviewInner({
       ? copy.paidChannel.unlocksUntilValue(item.metadata.title, formatDayMonth(previewExpiresMs))
       : copy.paidChannel.unlocksForeverValue(item.metadata.title)
 
-  const recipientDisplay = item.creatorSkr
-    ? `${item.creatorDisplayName} (${item.creatorSkr})`
-    : `${item.creatorDisplayName} (@${item.creatorHandle})`
+  // Only what is known about the creator; without a name the channel itself stands for the recipient.
+  const creatorName = item.creatorDisplayName ?? item.metadata.title
+  const creatorTag = item.creatorSkr ?? (item.creatorHandle ? `@${item.creatorHandle}` : null)
+  const recipientDisplay = creatorTag ? `${creatorName} (${creatorTag})` : creatorName
 
-  // Raw base58 addresses sit under (i) only, never on the main screen (B-09).
+  // Raw base58 addresses sit under (i) only, never on the main screen.
   const infoRows: InfoRow[] = [
     { label: copy.paidChannel.recipientLabel, value: recipientDisplay },
-    { label: copy.paidChannel.recipientAddressLabel(item.creatorDisplayName), value: creatorWallet },
+    ...(creatorWallet ? [{ label: copy.paidChannel.recipientAddressLabel(creatorName), value: creatorWallet }] : []),
     ...(wallet.account ? [{ label: payCopy.yourAddress, value: wallet.account.address }] : []),
     { label: copy.paidChannel.networkFeeLabel, value: copy.paidChannel.feeEstimateDefault },
   ]
 
-  async function handleSignAndPay() {
-    if (busy) return
-    if (!wallet.account) {
-      await connection.connect()
+  function finishPaid(
+    signature: string,
+    paid: { assetCode: SpacePayAssetCode; humanAmount: string; periodDays: number | null },
+  ) {
+    recordChannelSubscription({
+      assetCode: paid.assetCode,
+      conversationId: item.conversationId,
+      humanAmount: paid.humanAmount,
+      periodDays: paid.periodDays,
+      reference,
+      signature,
+    })
+    forgetPendingChannelPayment(item.conversationId)
+    setPhase({ signature, step: 'paid' })
+    onPaid()
+  }
+
+  /** The outcome of an earlier try is not known: look the reference up before anything else. */
+  async function checkEarlier(unknown: Extract<ChannelPayPhase, { step: 'unknown' }>) {
+    const record = $pendingChannelPayments.get()[item.conversationId]
+    const target = record
+      ? { amount: record.amount, mint: record.mint, recipient: record.recipient }
+      : config
+        ? { amount: config.amount, mint: config.mint, recipient: creatorWallet }
+        : null
+    if (!target) {
+      setProblem(payCopy.earlierUnchecked)
       return
     }
-    if (!config || !creatorWallet) {
-      setProblem(payCopy.notAccepted)
-      return
-    }
-    setBusy(true)
+    setPhase({ step: 'busy' })
     setProblem(null)
+    // Only the reference, the token and the recipient are read by the look-up.
+    const lookup = {
+      mint: target.mint === 'SOL' ? null : address(target.mint),
+      recipient: address(target.recipient),
+      reference: address(reference),
+    } as Pick<PayRequest, 'mint' | 'recipient' | 'reference'> as PayRequest
+    const verdict = await checkEarlierChannelPayment({
+      blockHeight: () => client.rpc.getBlockHeight({ commitment: 'confirmed' }).send(),
+      findByReference: () => findPaymentByReference(client, lookup, BigInt(target.amount), unknown.payer),
+      lastValidBlockHeight: unknown.lastValidBlockHeight,
+    })
+    if (verdict.kind === 'paid') {
+      finishPaid(verdict.signature, {
+        assetCode: record?.assetCode ?? option.assetCode,
+        humanAmount: record?.humanAmount ?? option.humanAmount,
+        periodDays: record ? record.periodDays : periodDays,
+      })
+      return
+    }
+    if (verdict.kind === 'not-paid') {
+      forgetPendingChannelPayment(item.conversationId)
+      setPhase({ step: 'ready' })
+      setProblem(payCopy.notLanded)
+      return
+    }
+    setPhase(unknown)
+    setProblem(payCopy.earlierUnchecked)
+  }
+
+  async function pay(payer: string) {
+    if (!config || !creatorWallet) {
+      setProblem(copy.paidChannel.noPayee)
+      return
+    }
+    setPhase({ step: 'busy' })
+    setProblem(null)
+    let lastValidBlockHeight: bigint | null = null
+    // Set once the wallet may hold the payment: from then on an error leaves the outcome unknown.
+    let walletOpened = false
+    const unknownNow = (): ChannelPayPhase => ({ lastValidBlockHeight, payer, step: 'unknown' })
     try {
-      const reference = newReference()
       const {
         context: { slot: minContextSlot },
         value: latestBlockhash,
       } = await client.rpc.getLatestBlockhash({ commitment: 'confirmed' }).send()
+      lastValidBlockHeight = latestBlockhash.lastValidBlockHeight
 
       let resolvedDecimals: number | undefined
       let resolvedTokenProgram: ReturnType<typeof address> | undefined
@@ -167,11 +254,11 @@ function SpaceChannelPayReviewInner({
         }
       }
 
-      const signer = wallet.getTransactionSigner(wallet.account.address, minContextSlot)
+      const signer = wallet.getTransactionSigner(address(payer), minContextSlot)
       const instructions = await buildChannelSubscriptionInstructions({
         config,
         payer: signer,
-        reference,
+        reference: address(reference),
         resolvedDecimals,
         resolvedTokenProgram,
       })
@@ -184,39 +271,90 @@ function SpaceChannelPayReviewInner({
       )
       assertIsTransactionMessageWithSingleSendingSigner(message)
 
-      const sigBytes = await signAndSendTransactionMessageWithSigners(message)
+      // Kept before the wallet opens, so that leaving the screen or a restart never invites a second payment.
+      rememberPendingChannelPayment({
+        amount: config.amount,
+        assetCode: option.assetCode,
+        conversationId: item.conversationId,
+        humanAmount: option.humanAmount,
+        lastValidBlockHeight: latestBlockhash.lastValidBlockHeight.toString(),
+        mint: config.mint,
+        payer,
+        periodDays,
+        recipient: creatorWallet,
+        reference,
+      })
+      walletOpened = true
+      let sigBytes: Awaited<ReturnType<typeof signAndSendTransactionMessageWithSigners>>
+      try {
+        sigBytes = await signAndSendTransactionMessageWithSigners(message)
+      } catch (walletError) {
+        if (walletSentNothing(walletError)) {
+          forgetPendingChannelPayment(item.conversationId)
+          setPhase({ step: 'ready' })
+          setProblem(paymentProblem(walletError, payCopy.problems))
+          return
+        }
+        setPhase(unknownNow())
+        setProblem(payCopy.problems.unchecked)
+        return
+      }
       const signature = getBase58Decoder().decode(sigBytes)
       const waitVerdict = await waitForConfirmation(client, signature)
       const verdict = await resolveChannelPaymentVerdict(waitVerdict, () =>
         settleSignature(client, signature, latestBlockhash.lastValidBlockHeight),
       )
       if (verdict === 'failed') {
+        forgetPendingChannelPayment(item.conversationId)
+        setPhase({ step: 'ready' })
         setProblem(payCopy.notAccepted)
         return
       }
       if (verdict === 'expired') {
+        forgetPendingChannelPayment(item.conversationId)
+        setPhase({ step: 'ready' })
         setProblem(payCopy.notLanded)
         return
       }
       if (verdict === 'waiting') {
+        setPhase(unknownNow())
         setProblem(payCopy.notConfirmedYet)
         return
       }
-      recordChannelSubscription({
-        assetCode: option.assetCode,
-        conversationId: item.conversationId,
-        humanAmount: option.humanAmount,
-        periodDays,
-        reference,
-        signature,
-      })
-      onPaid()
+      finishPaid(signature, { assetCode: option.assetCode, humanAmount: option.humanAmount, periodDays })
     } catch (error) {
+      if (walletOpened) {
+        // The wallet may have sent it: the next tap looks on the chain instead of paying again.
+        setPhase(unknownNow())
+        setProblem(payCopy.problems.unchecked)
+        return
+      }
+      // Nothing reached the wallet, so nothing was paid.
+      setPhase({ step: 'ready' })
       setProblem(paymentProblem(error, payCopy.problems))
-    } finally {
-      setBusy(false)
     }
   }
+
+  async function handlePress() {
+    if (inFlight.current || button.disabled) return
+    if (!wallet.account) {
+      await connection.connect()
+      return
+    }
+    inFlight.current = true
+    try {
+      if (phase.step === 'unknown') await checkEarlier(phase)
+      else await pay(wallet.account.address)
+    } finally {
+      inFlight.current = false
+    }
+  }
+
+  const buttonLabel = !wallet.account
+    ? copy.paidChannel.connectWalletFirst
+    : phase.step === 'unknown'
+      ? payCopy.checkAgain
+      : copy.paidChannel.signInWallet
 
   return (
     <View style={[styles.root, { backgroundColor: palette.canvas }]}>
@@ -274,7 +412,7 @@ function SpaceChannelPayReviewInner({
                 accessibilityRole="link"
                 hitSlop={6}
                 key={line.url}
-                onPress={() => void Linking.openURL(line.url)}
+                onPress={() => void openExternal(line.url)}
               >
                 <Txt style={styles.underline} tone="tertiary" variant="footnote">
                   {line.text}
@@ -318,13 +456,15 @@ function SpaceChannelPayReviewInner({
         {connection.problem && !wallet.account ? <PayUiLine text={connection.problem} tone="caution" /> : null}
         {problem ? <PayUiLine text={problem} tone="danger" /> : null}
 
+        {!creatorWallet ? <PayUiLine text={copy.paidChannel.noPayee} tone="caution" /> : null}
+
         <Button
-          disabled={Boolean(wallet.account) && (!config || !creatorWallet)}
+          disabled={button.disabled || (Boolean(wallet.account) && !config && phase.step !== 'unknown')}
           kind="money"
           loading={busy || connection.connecting}
-          onPress={() => void handleSignAndPay()}
+          onPress={() => void handlePress()}
         >
-          {wallet.account ? copy.paidChannel.signInWallet : copy.paidChannel.connectWalletFirst}
+          {buttonLabel}
         </Button>
       </Screen>
     </View>

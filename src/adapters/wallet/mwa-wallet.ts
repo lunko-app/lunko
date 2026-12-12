@@ -1,5 +1,5 @@
 // The only module that imports @wallet-ui/react-native-kit and @solana-mobile/mobile-wallet-adapter-protocol.
-// Screens and features talk only to src/adapters/wallet (DECISIONS A-02, A-06).
+// Screens and features talk only to src/adapters/wallet.
 
 import { transact as rawMwaTransact } from '@solana-mobile/mobile-wallet-adapter-protocol'
 import {
@@ -54,7 +54,7 @@ export const transact = kitTransact
 
 /**
  * Reads runtime capabilities directly from the wallet on the phone without requiring prior
- * authorization (DECISIONS A-06 rule 2).
+ * authorization.
  */
 export async function inspectMobileWalletCapabilities(): Promise<InspectedWalletCapabilities> {
   const capabilities = await rawMwaTransact((wallet) => wallet.getCapabilities())

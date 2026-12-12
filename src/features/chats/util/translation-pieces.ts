@@ -1,4 +1,4 @@
-// Parts of a message the translator never changes (owner, 10.12: «надішліть мені 1 соль… так не має бути»):
+// Parts of a message the translator never changes (a translation once turned «1 SOL» into «1 соль»):
 // token names and tickers, amounts and numbers, @names and .skr names, links and emoji. No placeholder
 // ever goes through the translator: a model bends a placeholder as easily as a ticker. Instead:
 // - a text goes whole, as before, and its translation counts only when every protected part comes back

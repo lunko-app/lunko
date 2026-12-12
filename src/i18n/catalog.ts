@@ -75,7 +75,7 @@ export interface Catalog {
   lens: LensCopy
   market: MarketCopy
   marketScreen: MarketScreenCopy
-  /** The risk signals of a Living Card (A-11): signals, never a verdict. */
+  /** The risk signals of a Living Card: signals, never a verdict. */
   risk: RiskCopy
   onboarding: OnboardingCopy
   pay: PayCopy

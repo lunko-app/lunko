@@ -94,7 +94,7 @@ describe('Seam (6) — Calls & voice rooms adapter port', () => {
     expect(snap.keyRotationCount).toBe(1)
     expect(snap.participants.map((p) => p.inboxId)).toEqual([hostId])
 
-    // Live captions & voice translation (C-146)
+    // Live captions & voice translation
     snap = await calls.setVoiceTranslation('on_device_captions')
     expect(snap.translationMode).toBe('on_device_captions')
 

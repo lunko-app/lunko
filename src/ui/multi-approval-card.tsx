@@ -16,9 +16,9 @@ import { InfoButton } from '@/ui/sheet'
 import { Card, Well } from '@/ui/surface'
 import { Txt } from '@/ui/text'
 
-// Shared Multi-Confirmation Request Card (DECISIONS W-03, W-12, W-13, B-09, M-07, P-07):
+// Shared Multi-Confirmation Request Card:
 // One token-styled card for Vault ("Сейф"), Family ("Сімейний сейф") and Team ("Команда").
-// - Strict B-09: zero technical text, zero raw addresses on face, needed explanations behind (i).
+// - Strict: zero technical text, zero raw addresses on face, needed explanations behind (i).
 // - Fixed money & state semantics: user themes never recolour sums, money actions or state pills.
 // - Tabular numerals on sums, confirmation counts and delay countdowns.
 
@@ -106,7 +106,7 @@ interface StageVisual {
   readonly icon: IconName
 }
 
-/** State colours come strictly from fixed semantic/quiet tokens — never from the user's theme (B-09 (4)). */
+/** State colours come strictly from fixed semantic/quiet tokens — never from the user's theme. */
 export function multiApprovalStageVisual(palette: Palette, stage: MultiApprovalStage): StageVisual {
   switch (stage) {
     case 'requested':
@@ -127,15 +127,15 @@ export interface MultiApprovalCardProps {
   readonly state: MultiApprovalState
   /** Formatted token amount, e.g. "250 USDC" or "1,5 SOL". */
   readonly amountText: string
-  /** Optional fiat estimate with approximate sign and timestamp, e.g. "≈ $250 · as of 14:02" (A-10). */
+  /** Optional fiat estimate with approximate sign and timestamp, e.g. "≈ $250 · as of 14:02". */
   readonly fiatEstimateText?: string
-  /** Human display name of the recipient (C-135) — never a raw wallet address on the card face (B-09). */
+  /** Human display name of the recipient — never a raw wallet address on the card face. */
   readonly recipientName: string
-  /** Optional @handle shown quietly beneath the recipient's display name (C-135). */
+  /** Optional @handle shown quietly beneath the recipient's display name. */
   readonly recipientHandle?: string
-  /** Optional formatted Solana network fee shown before signing (M-07). */
+  /** Optional formatted Solana network fee shown before signing. */
   readonly networkFeeText?: string
-  /** Optional short human explanation tucked behind the (i) button (B-09). */
+  /** Optional short human explanation tucked behind the (i) button. */
   readonly info?: { readonly title: string; readonly body: string }
   readonly copy?: MultiApprovalCopy
   readonly nowMs?: number

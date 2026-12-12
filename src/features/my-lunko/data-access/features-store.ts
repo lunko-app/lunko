@@ -16,9 +16,9 @@ import {
 } from '@/features/my-lunko/util/features'
 import { TOKENS } from '@/ui/tokens.generated'
 
-// "My LUNKO" (P-14, C-99, C-119): which features beyond the core this phone shows and how much of
+// "My LUNKO": which features beyond the core this phone shows and how much of
 // Lunko appears (`around` · `quiet` · `off`). The choice lives only on this device and never leaves
-// it; everything is on at first launch, money too (C-76).
+// it; everything is on at first launch, money too.
 
 const storage = createMMKV({ id: 'lunko-features' })
 const STORE_KEY = 'features'
@@ -52,7 +52,7 @@ export function setFeature(key: FeatureKey, on: boolean) {
   }
 }
 
-/** One tap sets a whole mode and its default Lunko presence; every switch can change afterwards (P-14 (8)). */
+/** One tap sets a whole mode and its default Lunko presence; every switch can change afterwards. */
 export function applyMode(mode: ModeName) {
   save({ ...$features.get(), ...MODES[mode] })
   savePosition(MODE_DEFINITIONS[mode].defaultLunkoPosition)

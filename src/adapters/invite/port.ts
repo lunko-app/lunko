@@ -1,4 +1,4 @@
-// Adapter port for native invite targets, one-contact picker and explicit clipboard actions (T-212, A-02).
+// Adapter port for native invite targets, one-contact picker and explicit clipboard actions.
 
 export interface ShareTarget {
   readonly packageName: string

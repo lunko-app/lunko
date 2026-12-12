@@ -6,7 +6,7 @@ const SKR_MINT = 'SKRbvo6Gf7GondiT3BbTfuRDPqLWei4j2Qy2NPGZhW3'
 const NVDAX_MINT = 'Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh'
 const SOL_MINT = 'So11111111111111111111111111111111111111112'
 
-describe('parseCheckCommand (T-223 local composer parser)', () => {
+describe('parseCheckCommand (local composer parser)', () => {
   it('recognises English, Ukrainian, @lunko and multilingual check commands on device', () => {
     expect(parseCheckCommand('Lunko, check SKR')).toEqual({ mint: null, query: 'SKR' })
     expect(parseCheckCommand('lunko check $NVDAx')).toEqual({ mint: null, query: 'NVDAx' })

@@ -4,7 +4,7 @@ import { type FiatCurrency, fiatDigits, fiatMinimum } from '@/i18n/currency'
 import { decimalMark } from '@/i18n/format'
 import type { UiLanguage } from '@/i18n/language'
 
-// Shares of the balance and direct fiat-currency input under the pay amount (T-219, P-15 (9), C-137, C-139):
+// Shares of the balance and direct fiat-currency input under the pay amount:
 // a quarter, a half, three quarters or all of what can be spent, plus one-tap entry in the person's
 // currency (USD / UAH / EUR). Shares and fiat conversions are taken in the token's smallest units, cut and
 // never rounded up, so a share is never more than the person holds.
@@ -92,7 +92,7 @@ export function unitsToFiatInput(
 }
 
 /**
- * Estimates the `You pay` input string needed to buy `targetAmount` of `toMint` (`T-149`, e.g. `buy 0.1 SOL`
+ * Estimates the `You pay` input string needed to buy `targetAmount` of `toMint` (e.g. `buy 0.1 SOL`
  * or `buy 0.05 NVDAx`), formatted cleanly for the active UI language so the live quote simulates and shows
  * the exact received amount and every fee before signing.
  */

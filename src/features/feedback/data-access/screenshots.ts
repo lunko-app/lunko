@@ -1,6 +1,6 @@
 import { encodeWithin, type Screenshot } from '@/features/feedback/util/feedback'
 
-// Screenshots for feedback (DECISIONS P-24). The person picks them in the system photo picker, which
+// Screenshots for feedback. The person picks them in the system photo picker, which
 // needs no permission and shows LUNKO only the pictures picked. Each one is drawn again on the phone as
 // a smaller JPEG, so the original file, with its date, camera and place, never leaves the phone.
 

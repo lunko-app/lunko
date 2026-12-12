@@ -1,8 +1,8 @@
 import type { FeedbackKind } from '@/features/feedback/util/feedback'
 import type { SourceLanguage } from '@/i18n/language'
 
-// The words of feedback to the LUNKO team (DECISIONS P-24): the Menu row, the form, the sheet that
-// shows what goes, and the answers after sending. No technical text (B-09); one fact once, and every
+// The words of feedback to the LUNKO team: the Menu row, the form, the sheet that
+// shows what goes, and the answers after sending. No technical text; one fact once, and every
 // explanation under ⓘ: the face of each block keeps at most one small line.
 
 export interface FeedbackCopy {

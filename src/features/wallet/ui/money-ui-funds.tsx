@@ -23,9 +23,9 @@ import { Card } from '@/ui/surface'
 import { Txt } from '@/ui/text'
 import { VeilAmount } from '@/ui/veil-amount'
 
-// "My money" (P-03): every token the wallet holds — SOL, USDC, SKR, a bought stock (P-15) — under
-// one Veil until a tap (P-11 (12)): the tap shows every amount and its estimate in the person's
-// currency (C-139), with "as of" and the sources once; veiled, not even «≈» gives a sum away. Then the two ways to move
+// "My money": every token the wallet holds — SOL, USDC, SKR, a bought stock — under
+// one Veil until a tap: the tap shows every amount and its estimate in the person's
+// currency, with "as of" and the sources once; veiled, not even «≈» gives a sum away. Then the two ways to move
 // money — receive and swap. Practice money shows its SOL only. A token Edge does not price is
 // counted under the list, never named: anyone can send one.
 
@@ -35,7 +35,7 @@ export function MoneyUiFunds({
   practice,
 }: {
   account: Account
-  /** Null when Swap is switched off in My LUNKO (P-14 (7)). */
+  /** Null when Swap is switched off in My LUNKO. */
   onSwap: (() => void) | null
   practice: boolean
 }) {

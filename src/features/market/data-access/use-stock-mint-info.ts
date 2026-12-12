@@ -5,7 +5,7 @@ import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
 import { parseStockMintAccountInfo, type StockMintInspection } from '@/features/market/util/stock-multiplier'
 
 // Reads a tokenized stock's SPL Token-2022 mint account (`scaledUiAmountConfig`, `pausableConfig`,
-// `transferHook`, `defaultAccountState`) through LUNKO's existing RPC proxy (`A-10`, `H-06`).
+// `transferHook`, `defaultAccountState`) through LUNKO's existing RPC proxy.
 
 export function useStockMintInfo(mint: string | null, enabled = true) {
   const { client } = useAppCluster()

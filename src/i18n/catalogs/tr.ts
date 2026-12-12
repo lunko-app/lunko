@@ -1,7 +1,7 @@
 import type { Catalog } from '@/i18n/catalog'
 
-// Turkish interface of LUNKO (DECISIONS G-12): translated 1:1 from the English and Ukrainian dictionaries next to the
-// screens; terms from the product glossary (docs/i18n/tr.json). The person is addressed with the polite «siz».
+// Turkish interface of LUNKO: translated 1:1 from the English and Ukrainian dictionaries next to the
+// screens; terms from the product glossary. The person is addressed with the polite «siz».
 // Turkish nouns stay singular after a number, so no count word needs plural forms here. Names and handles are put
 // after a colon or before a postposition so that no case suffix is glued to a value the screen passes in.
 
@@ -805,13 +805,13 @@ export const tr: Catalog = {
       titlePlaceholder: 'Başlık (isteğe bağlı)',
     },
     empty: {
-      body: 'Notları, bağlantıları, fotoğrafları ve varlık kartlarını çevrimdışıyken bile bu telefonda şifreli tutun.',
+      body: 'Notları, bağlantıları, fotoğrafları ve varlık kartlarını çevrimdışıyken bile bu telefonda tutun.',
       noMatches: 'Kaydedilenler içinde aramanızla eşleşen bir şey yok.',
       title: 'Özel not defteriniz',
     },
     encryptedBadge: 'Bu telefonda',
     encryptedInfoBody:
-      'Notlar, klasörler, fotoğraflar ve varlık kartlarındaki özel notlar bu telefonda şifrelenir ve sunucularımıza gönderilmez. Önbelleği temizlemek bunlara dokunmaz; hesabınızı silmek ise hepsini siler.',
+      'Notlar, klasörler ve varlık kartlarındaki özel notlar bu telefonda şifrelenir; fotoğraflar bu telefonda kalır. Hiçbiri sunucularımıza gönderilmez. Önbelleği temizlemek bunlara dokunmaz; hesabınızı silmek ise hepsini siler.',
     encryptedInfoTitle: 'Bu telefonda şifrelendi',
     exportSheet: {
       confirm: 'Markdown dışa aktar',
@@ -819,6 +819,7 @@ export const tr: Catalog = {
         'Dışa aktarılan .md dosyasında notlarınız ve klasörleriniz, Obsidian veya başka bir düzenleyicinin açabilmesi için şifresiz düz metin olarak yer alır. Anahtarlar ve hizmet tokenleri hiçbir zaman dahil edilmez.',
       title: 'Obsidian için dışa aktar',
     },
+    failed: 'Kaydedilenler bu telefonda açılamadı. LUNKO’yu yeniden başlatıp tekrar deneyin.',
     filters: {
       all: 'Tümü',
       assets: 'Varlıklar',
@@ -830,6 +831,7 @@ export const tr: Catalog = {
       placeholder: 'Klasör adı',
       title: 'Yeni klasör',
     },
+    photoNotSaved: 'Bu fotoğraf kaydedilmedi. Başka bir fotoğraf deneyin.',
     pinnedCount: (count) => `Bu telefonda ${count} öğe`,
     pinnedSubtitle: 'Notlar, fotoğraflar ve kartlar için kendinizle sohbet',
     searchPlaceholder: 'Kaydedilenler içinde ara',
@@ -903,6 +905,7 @@ export const tr: Catalog = {
       liveNow: (count) => `${count} canlı`,
       membersCount: (count) => `${count} üye`,
       newSpace: 'Yeni alan',
+      sample: 'Örnek',
       seekerBadge: 'Seeker',
       voiceRoomLine: (speaker) => `Sesli oda · ${speaker} konuşuyor`,
     },
@@ -922,6 +925,7 @@ export const tr: Catalog = {
       namePlaceholderGroup: 'Seeker Geliştiricileri',
       namePlaceholderRoom: 'Seeker Haftalık Buluşma',
       nameRequired: 'Bu alan için bir ad girin.',
+      paidNeedsWallet: 'Önce kendi cüzdanınızı bağlayın: ücretli giriş doğrudan ona ödenir.',
       price30dLabel: '30 günlük fiyat',
       ruleInviteSubtitle: 'Yalnızca davet ettiğiniz kişiler katılabilir',
       ruleInviteTitle: 'Yalnızca davetle',
@@ -974,6 +978,7 @@ export const tr: Catalog = {
       honestyUnlocksOneTime: 'Bu kanaldaki şifreli gönderileri açar.',
       networkFeeLabel: 'Ağ ücreti',
       noCommentsYet: 'Henüz yorum yok.',
+      noPayee: 'Bu kanal henüz ödeme kabul etmiyor.',
       paidActiveBadge: 'Ücretli erişim',
       paidUntilBadge: (dayMonth) => `${dayMonth} tarihine kadar ödendi`,
       postComment: 'Yanıtla',

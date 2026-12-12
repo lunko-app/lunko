@@ -22,6 +22,8 @@ const CHALLENGE: WalletChallenge = {
   version: '1',
 }
 
+const NOW = Date.parse('2026-12-11T16:01:00.000Z')
+
 describe('runSignWalletChallenge', () => {
   it('uses native authorize sign_in_payload when the wallet advertises solana:signInWithSolana', async () => {
     const text = signInMessageText(CHALLENGE, SAMPLE_ADDRESS)
@@ -50,7 +52,7 @@ describe('runSignWalletChallenge', () => {
       },
     }
 
-    const signed = await runSignWalletChallenge(session, IDENTITY, CHALLENGE)
+    const signed = await runSignWalletChallenge(session, IDENTITY, CHALLENGE, { now: NOW })
 
     expect(calls).toEqual(['authorize:siws'])
     expect(signed.address).toBe(SAMPLE_ADDRESS)
@@ -84,7 +86,7 @@ describe('runSignWalletChallenge', () => {
       },
     }
 
-    const signed = await runSignWalletChallenge(session, IDENTITY, CHALLENGE)
+    const signed = await runSignWalletChallenge(session, IDENTITY, CHALLENGE, { now: NOW })
 
     expect(authorizedWithPayload).toBe(false)
     expect(new TextDecoder().decode(signedMessagePayload)).toBe(signInMessageText(CHALLENGE, SAMPLE_ADDRESS))

@@ -6,10 +6,10 @@ import { customization, type IconStyle, useIconStyle, usePalette } from '@/ui/lo
 export type { IconName } from '@/ui/icons.generated'
 
 /**
- * A Phosphor icon (B-04, MY_LUNKO §31): Outline (`bold`), Filled (`fill`), or Duotone (`fill` at
+ * A Phosphor icon: Outline (`bold`), Filled (`fill`), or Duotone (`fill` at
  * `duotoneAlpha` under `bold`). Selected tabs and semantic badges pass `filled`, keeping their solid
- * silhouette; the 3-line Menu icon (`list`) always keeps its three strokes (MY_LUNKO §13). Inside
- * `<MoneyLookScope>`, icons always stay in their canonical default style (M-07).
+ * silhouette; the 3-line Menu icon (`list`) always keeps its three strokes. Inside
+ * `<MoneyLookScope>`, icons always stay in their canonical default style.
  */
 export function Icon({
   accessibilityLabel,
@@ -29,7 +29,7 @@ export function Icon({
   const palette = usePalette()
   const chosenStyle = useIconStyle()
   const paint = color ?? palette.text
-  // Phosphor's filled `list` is a solid block rather than three lines (MY_LUNKO §13).
+  // Phosphor's filled `list` is a solid block rather than three lines.
   const mode: IconStyle = name === 'list' ? 'outline' : filled ? 'filled' : (styleMode ?? chosenStyle)
   const entry = ICON_PATHS[name]
 

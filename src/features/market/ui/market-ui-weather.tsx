@@ -12,9 +12,9 @@ import { InfoButton } from '@/ui/sheet'
 import { Card } from '@/ui/surface'
 import { Txt } from '@/ui/text'
 
-// The market colour on the Money tab (L-02, T-045): the weather, its figure and icon, "as of" and
-// the source — always together. Lunko stands beside it in the weather's colour: one accepted still
-// per weather, made from the approved sheet (M-04).
+// The market colour on the Money tab: the weather, its figure and icon, "as of" and
+// the source — always together. Lunko stands beside it in the weather's colour: one still
+// per weather, made from the mascot's reference sheet.
 
 const LUNKO: Record<MarketWeather, ImageSourcePropType> = {
   calm: require('../../../../assets/images/lunko/lunko_still_market_calm_1024_v0.2.png'),

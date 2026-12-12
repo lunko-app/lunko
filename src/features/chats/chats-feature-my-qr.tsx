@@ -17,7 +17,7 @@ import { Card, Screen } from '@/ui/surface'
 import { Txt } from '@/ui/text'
 import { TOKENS } from '@/ui/tokens.generated'
 
-// My QR code and invite link (SOCIAL «Як знайти людину без номера»): my @name, my messaging inbox
+// My QR code and invite link: my @name, my messaging inbox
 // and a code my phone made. A friend who scans it opens a chat with me at once; their phone checks
 // the name with Lunko Edge before it shows it. The code holds the same web link as the invite sheet,
 // so a phone camera without LUNKO opens our page and the way to install it.
@@ -44,7 +44,7 @@ export function ChatsFeatureMyQr() {
           setLoaded({ link: inviteUrl({ code, handle, inboxId: session.inboxId }, language), status: 'ready' })
       })
       .catch((error: unknown) => {
-        // The technical reason goes to the device log only (B-09).
+        // The technical reason goes to the device log only.
         console.warn('[invite] my QR code not made:', formatError(error))
         if (!cancelled) setLoaded({ status: 'failed' })
       })

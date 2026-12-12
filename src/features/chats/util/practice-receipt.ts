@@ -2,7 +2,7 @@ import { signature as toSignature } from '@solana/kit'
 
 import type { SolanaClient } from '@/features/cluster/data-access/create-solana-client'
 
-// A Receipt keeps only facts from the chain (A-10): who paid whom, how much and when. The app
+// A Receipt keeps only facts from the chain: who paid whom, how much and when. The app
 // sends it after the network confirms the payment, and every reader reads the facts again.
 
 export type PracticeReceipt =

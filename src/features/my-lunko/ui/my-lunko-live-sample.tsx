@@ -14,8 +14,8 @@ import { LunkoMark } from '@/ui/mark'
 import { panelStyle } from '@/ui/surface'
 import { MessageTxt, Txt } from '@/ui/text'
 
-// Non-scrolling live preview sample at the top of "My LUNKO" (MY_LUNKO §15, §123) and its compact
-// cousin inside the Menu entry card (MY_LUNKO §13). Built from the same ChatBackground, MessageTxt,
+// Non-scrolling live preview sample at the top of "My LUNKO" and its compact
+// cousin inside the Menu entry card. Built from the same ChatBackground, MessageTxt,
 // Icon and palette tokens as real screens so what the sample shows matches the app pixel-for-pixel.
 
 const MINI_ICON: Record<Exclude<BarItemId, 'lunko'>, IconName> = {

@@ -25,7 +25,7 @@ import { Card, Screen, SectionTitle } from '@/ui/surface'
 import { Txt } from '@/ui/text'
 
 // The wallet's latest operations, by day. The network's record stays one tap away under (i),
-// never as a code on the screen (B-09).
+// never as a code on the screen.
 
 type Operation = NonNullable<ReturnType<typeof useGetTransactionSignatures>['data']>[number]
 type OperationState = 'done' | 'failed' | 'waiting'
@@ -61,7 +61,7 @@ function dayKey(date: Date | null): string {
 
 function stateOf(operation: Operation): OperationState {
   if (operation.err) return 'failed'
-  // Plain words for the network's confirmation levels (B-09).
+  // Plain words for the network's confirmation levels.
   return operation.confirmationStatus === 'finalized' || operation.confirmationStatus === 'confirmed'
     ? 'done'
     : 'waiting'

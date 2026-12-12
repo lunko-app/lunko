@@ -53,7 +53,7 @@ const { renderToStaticMarkup } = require('react-dom/server') as {
   renderToStaticMarkup: (element: ReactElement) => string
 }
 
-describe('My LUNKO Look, Wallpaper Clamping, Typography & Money Invariance (T-174)', () => {
+describe('My LUNKO Look, Wallpaper Clamping, Typography & Money Invariance', () => {
   beforeEach(() => {
     resetLook()
   })

@@ -85,7 +85,7 @@ describe('a chat shows the name only beside a confirmed @name', () => {
       'LUNK0',
       'L U N K O',
       'lunko.app',
-      'Lunkо', // Cyrillic о
+      'Lunkо', // Cyrillic "о"
       'ＬＵＮＫＯ',
       'Lúnko',
       'Mia 🤖',

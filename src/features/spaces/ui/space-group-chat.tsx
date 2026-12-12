@@ -17,8 +17,9 @@ import {
   useSpaceEntries,
 } from '@/features/spaces/data-access/spaces-directory'
 import { SPACES_COPY } from '@/features/spaces/spaces-copy'
-import { NothingLeavesInfoButton, SeekerPill, SpaceTopBar } from '@/features/spaces/ui/space-pills'
+import { NothingLeavesInfoButton, SamplePill, SeekerPill, SpaceTopBar } from '@/features/spaces/ui/space-pills'
 import { NVDAX_MAINNET_MINT, SKR_MAINNET_MINT } from '@/features/spaces/util/channel-pay'
+import { sampleTranslation } from '@/features/spaces/util/sample-translation'
 import { evaluateSeekerGate } from '@/features/spaces/util/seeker-gate'
 import { useWalletLink } from '@/features/wallet/data-access/use-wallet-link'
 import { useCopy, useUiLanguage } from '@/i18n/language'
@@ -30,21 +31,11 @@ import { alpha, MoneyLookScope, radius, space, usePalette } from '@/ui/look'
 import { Card } from '@/ui/surface'
 import { MessageTxt, textStyle, Txt } from '@/ui/text'
 
-// Screen 1.3: Closed Encrypted Group Chat (T-227 Gate 1, T-183 / P-22; DECISIONS P-16, C-135, C-143, C-144).
-// Displays verified member display names / `.skr` badges without exposing wallet addresses, supports
-// per-reader on-device translation preserving tickers (`SKR`, `NVDAx`) + `Original` toggle, renders
-// in-chat tip receipts under `<MoneyLookScope>`, offers `Lunko, check SKR`, and enforces `nothingLeaves`.
-
-const SAMPLE_TRANSLATIONS: Readonly<Record<string, Readonly<Record<'uk' | 'en', string>>>> = {
-  'entry-lb-1': {
-    en: 'Anyone checked SKR pool depth today? Volume is holding steady.',
-    uk: 'Хто дивився ліквідність SKR сьогодні? Обсяг тримається рівно.',
-  },
-  'entry-sb-1': {
-    en: 'Anyone checked SKR pool depth today? Volume is holding steady.',
-    uk: 'Хто дивився ліквідність SKR сьогодні? Обсяг тримається рівно.',
-  },
-}
+// Closed group chat of a community space. Displays verified member display names and `.skr` badges
+// without exposing wallet addresses, offers the reader's translation with an `Original` toggle
+// (tickers such as `SKR` and `NVDAx` stay as they are), renders in-chat tip receipts under
+// `<MoneyLookScope>`, offers `Lunko, check SKR`, and enforces `nothingLeaves`. Sample spaces, their
+// people and their posts carry a "Sample" label.
 
 function formatClockTime(ms: number): string {
   const date = new Date(ms)
@@ -66,6 +57,7 @@ export function SpaceGroupChatView({ onBack, space: item }: { onBack: () => void
   const walletLink = useWalletLink()
 
   const [draft, setDraft] = useState('')
+  const [sendFailed, setSendFailed] = useState(false)
   const [dismissedDraft, setDismissedDraft] = useState<string | null>(null)
   const [showOriginalIds, setShowOriginalIds] = useState<Record<string, boolean>>({})
   const moneyCommand = parseMoneyCommand(draft)
@@ -85,13 +77,20 @@ export function SpaceGroupChatView({ onBack, space: item }: { onBack: () => void
     const text = draft.trim()
     if (!text) return
     setDraft('')
-    await sendSpaceEntry({
-      authorName: selfName,
-      space: item,
-      text,
-      verifiedSeekerBadge: ownVerdict.hasVerifiedSeekerBadge,
-      verifiedSkr: ownVerdict.verifiedSkr,
-    })
+    setSendFailed(false)
+    try {
+      await sendSpaceEntry({
+        authorName: selfName,
+        space: item,
+        text,
+        verifiedSeekerBadge: ownVerdict.hasVerifiedSeekerBadge,
+        verifiedSkr: ownVerdict.verifiedSkr,
+      })
+    } catch {
+      // Not sent: the draft comes back, and the screen says so.
+      setDraft((current) => current || text)
+      setSendFailed(true)
+    }
   }
 
   function openTokenCard(symbol: 'SKR' | 'NVDAx') {
@@ -110,10 +109,15 @@ export function SpaceGroupChatView({ onBack, space: item }: { onBack: () => void
         backLabel={chatsCopy.back}
         leading={<Avatar label={initials(item.metadata.title)} seed={item.conversationId} size={38} />}
         onBack={onBack}
-        subtitle={`${item.memberCount} · ${copy.list.encryptedShort}`}
+        subtitle={
+          item.memberCount !== undefined
+            ? `${copy.list.membersCount(item.memberCount)} · ${copy.list.encryptedShort}`
+            : copy.list.encryptedShort
+        }
         title={item.metadata.title}
         trailing={
           <>
+            {item.isSample ? <SamplePill /> : null}
             {isSeekerSpace ? <SeekerPill label={copy.list.seekerBadge} /> : null}
             <NothingLeavesInfoButton active={item.metadata.nothingLeaves} scopeId={item.conversationId} />
           </>
@@ -148,7 +152,7 @@ export function SpaceGroupChatView({ onBack, space: item }: { onBack: () => void
               copy={copy}
               entry={entry}
               key={entry.id}
-              lang={lang === 'uk' ? 'uk' : 'en'}
+              lang={lang}
               nothingLeaves={item.metadata.nothingLeaves}
               onToggleOriginal={() => setShowOriginalIds((prev) => ({ ...prev, [entry.id]: !prev[entry.id] }))}
               showingOriginal={Boolean(showOriginalIds[entry.id])}
@@ -166,6 +170,11 @@ export function SpaceGroupChatView({ onBack, space: item }: { onBack: () => void
             },
           ]}
         >
+          {sendFailed ? (
+            <Txt color={palette.danger} variant="footnote">
+              {chatsCopy.notSent}
+            </Txt>
+          ) : null}
           {showMoneyBar && moneyCommand ? (
             <ChatUiMoneyBar
               command={moneyCommand}
@@ -265,7 +274,7 @@ function GroupEntryBubble({
 }: {
   copy: (typeof SPACES_COPY)['en']
   entry: SpaceFeedEntry
-  lang: 'en' | 'uk'
+  lang: string
   nothingLeaves: boolean
   onToggleOriginal: () => void
   showingOriginal: boolean
@@ -279,6 +288,7 @@ function GroupEntryBubble({
           <Txt color={palette.accentText} variant="caption" weight={700}>
             {entry.authorSkr ? `${entry.authorName} · ${entry.authorSkr}` : entry.authorName}
           </Txt>
+          {entry.isSample ? <SamplePill /> : null}
         </View>
         <MoneyLookScope>
           <TipReceiptCard
@@ -292,9 +302,9 @@ function GroupEntryBubble({
     )
   }
 
-  const pair = SAMPLE_TRANSLATIONS[entry.id]
-  const canTranslate = Boolean(pair && entry.sourceLanguage !== lang)
-  const displayedText = canTranslate && !showingOriginal && pair ? pair[lang] : entry.text
+  const translation = sampleTranslation(entry.id, entry.sourceLanguage, lang)
+  const canTranslate = translation !== null
+  const displayedText = canTranslate && !showingOriginal && translation ? translation : entry.text
 
   if (entry.fromMe) {
     return (
@@ -316,6 +326,7 @@ function GroupEntryBubble({
           {entry.authorSkr ? `${entry.authorName} · ${entry.authorSkr}` : entry.authorName}
         </Txt>
         {entry.authorSeekerVerified ? <SeekerPill label={copy.list.seekerBadge} /> : null}
+        {entry.isSample ? <SamplePill /> : null}
       </View>
       <MessageTxt selectable={!nothingLeaves}>{displayedText}</MessageTxt>
       <View style={styles.metaFooter}>

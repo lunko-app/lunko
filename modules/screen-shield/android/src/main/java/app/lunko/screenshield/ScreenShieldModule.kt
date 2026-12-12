@@ -1,4 +1,4 @@
-// Native Android side of «Nothing leaves» (DECISIONS P-22, T-183): sets and clears
+// Native Android side of «Nothing leaves»: sets and clears
 // WindowManager.LayoutParams.FLAG_SECURE on the current Activity window so Android
 // system screenshots, screen recording, and the recent-apps switcher receive a blank frame
 // while a protected space or sensitive screen is active.

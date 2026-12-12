@@ -5,7 +5,7 @@ import type { AccountProfile } from '@/features/account/util/profile'
 import { saveMyName } from '@/features/chats/data-access/chat-directory'
 import { nameLink } from '@/features/chats/util/display-name'
 
-// "Name for friends" in the Menu: saving keeps the new name and sends it to my chats at once (T-216).
+// "Name for friends" in the Menu: saving keeps the new name and sends it to my chats at once.
 
 const mockStore = new Map<string, string>()
 jest.mock('expo-secure-store', () => ({

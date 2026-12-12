@@ -11,7 +11,7 @@ import {
 } from '@/ui/look'
 import { TOKENS } from '@/ui/tokens.generated'
 
-// Chat-only backgrounds (MY_LUNKO §29, §35, §36; DECISIONS B-08, C-144):
+// Chat-only backgrounds:
 // Six backgrounds — Veil (living corner light), Glow (depth still tinted by the theme), Waves, Dots,
 // Clean, and the person's own photo (blurred + dark scrim >= contrast floor so opaque bubbles and
 // header text stay >= 4.5:1). Money, Swap, Verified Requests and Receipts never mount this layer.

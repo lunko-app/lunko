@@ -1,8 +1,8 @@
 import type { Catalog } from '@/i18n/catalog'
 import { plural } from '@/i18n/plural'
 
-// Estonian interface of LUNKO (DECISIONS G-12): translated 1:1 from the English and Ukrainian dictionaries
-// next to the screens; terms from the product glossary (docs/i18n/et.json). Address form: «sina».
+// Estonian interface of LUNKO: translated 1:1 from the English and Ukrainian dictionaries
+// next to the screens; terms from the product glossary. Address form: «sina».
 // Names and @handles are never inflected: a sentence says «kasutaja @olya» and inflects «kasutaja».
 
 /** A label inside a sentence starts lower-case. */
@@ -812,13 +812,13 @@ export const et: Catalog = {
       titlePlaceholder: 'Pealkiri (valikuline)',
     },
     empty: {
-      body: 'Hoia märkmeid, linke, fotosid ja varakaarte selles telefonis krüpteerituna – ka ilma võrguta.',
+      body: 'Hoia märkmeid, linke, fotosid ja varakaarte selles telefonis – ka ilma võrguta.',
       noMatches: 'Jaotises „Salvestatud“ ei vasta otsingule midagi.',
       title: 'Sinu privaatne märkmik',
     },
     encryptedBadge: 'Selles telefonis',
     encryptedInfoBody:
-      'Märkmed, kaustad, fotod ja varakaartide privaatsed märkused krüpteeritakse selles telefonis ega laadita meie serveritesse. Vahemälu tühjendamine jätab need alles; konto kustutamine eemaldab need.',
+      'Märkmed, kaustad ja varakaartide privaatsed märkused krüpteeritakse selles telefonis; fotod jäävad sellesse telefoni. Midagi sellest ei laadita meie serveritesse. Vahemälu tühjendamine jätab need alles; konto kustutamine eemaldab need.',
     encryptedInfoTitle: 'Krüpteeritud selles telefonis',
     exportSheet: {
       confirm: 'Ekspordi Markdown',
@@ -826,6 +826,7 @@ export const et: Catalog = {
         'Eksporditud .md-failis on sinu märkmed ja kaustad lihttekstina ilma krüpteeringuta, et Obsidian või muu redaktor saaks need avada. Võtmeid ja teenusetokeneid ei lisata kunagi.',
       title: 'Eksport Obsidiani jaoks',
     },
+    failed: '„Salvestatud“ ei avanenud selles telefonis. Käivita LUNKO uuesti ja proovi veel kord.',
     filters: {
       all: 'Kõik',
       assets: 'Varad',
@@ -837,6 +838,7 @@ export const et: Catalog = {
       placeholder: 'Kausta nimi',
       title: 'Uus kaust',
     },
+    photoNotSaved: 'Seda fotot ei salvestatud. Proovi mõnda teist.',
     pinnedCount: (count) => `${count} ${plural('et', count, { one: 'kirje', other: 'kirjet' })} selles telefonis`,
     pinnedSubtitle: 'Vestlus iseendaga märkmete, fotode ja kaartide jaoks',
     searchPlaceholder: 'Otsi jaotisest Salvestatud',
@@ -908,6 +910,7 @@ export const et: Catalog = {
       liveNow: (count) => `${count} praegu otse`,
       membersCount: (count) => `${count} ${plural('et', count, { one: 'liige', other: 'liiget' })}`,
       newSpace: 'Uus ala',
+      sample: 'Näidis',
       seekerBadge: 'Seeker',
       voiceRoomLine: (speaker) => `Häälruum · kõneleb ${speaker}`,
     },
@@ -927,6 +930,7 @@ export const et: Catalog = {
       namePlaceholderGroup: 'Seekeri ehitajad',
       namePlaceholderRoom: 'Seekeri nädalakohtumine',
       nameRequired: 'Sisesta selle ala nimi.',
+      paidNeedsWallet: 'Seo kõigepealt oma rahakott: tasuline sissepääs laekub otse sinna.',
       price30dLabel: '30 päeva hind',
       ruleInviteSubtitle: 'Liituda saavad ainult sinu kutsutud inimesed',
       ruleInviteTitle: 'Ainult kutsega',
@@ -978,6 +982,7 @@ export const et: Catalog = {
       honestyUnlocksOneTime: 'Avab selle kanali krüpteeritud postitused.',
       networkFeeLabel: 'Võrgutasu',
       noCommentsYet: 'Kommentaare veel pole.',
+      noPayee: 'See kanal ei võta veel makseid vastu.',
       paidActiveBadge: 'Tasuline ligipääs',
       paidUntilBadge: (dayMonth) => `Makstud kuni ${dayMonth}`,
       postComment: 'Vasta',
@@ -1033,7 +1038,8 @@ export const et: Catalog = {
       listenerMutedHint:
         'Kuulajad sisenevad vaigistatud mikrofoniga. Puuduta „Palu sõna“, et vestlusjuht saaks sinu mikrofoni avada.',
       listeningCount: (count) => `Kuulab · ${count}`,
-      listeningSeekerCount: (count) => `Kuulab · ${count} Seekeri omanikku`,
+      listeningSeekerCount: (count) =>
+        `Kuulab · ${count} Seekeri ${plural('et', count, { one: 'omanik', other: 'omanikku' })}`,
       muteMic: 'Vaigista mikrofon',
       roleHost: 'Vestlusjuht',
       roleListener: 'Kuulaja',

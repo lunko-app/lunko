@@ -1,6 +1,12 @@
-import { beforeEach, describe, expect, it } from '@jest/globals'
+import { afterAll, beforeEach, describe, expect, it, jest } from '@jest/globals'
 
-import { decryptSavedPayload, encryptSavedPayload } from '@/adapters/saved-storage/local-saved-storage'
+import {
+  decryptSavedPayload,
+  encryptSavedPayload,
+  type SavedKeyStore,
+  SavedPhotoNotCleaned,
+  setSavedKeyStore,
+} from '@/adapters/saved-storage/local-saved-storage'
 
 import {
   $savedVault,
@@ -15,11 +21,84 @@ import {
   saveAssetCard,
   savedAssetDeltaPercent,
   saveTextEntry,
+  SavedUnavailable,
+  pickAndSavePhoto,
 } from './saved-store'
 
-describe('T-137 Saved personal encrypted space', () => {
+const mockPhoto = { copied: [] as string[], reencode: true }
+
+jest.mock('expo-image-picker', () => ({
+  launchImageLibraryAsync: async () => ({
+    assets: [{ uri: 'file:///picked/original.jpg', width: 4000 }],
+    canceled: false,
+  }),
+}))
+
+jest.mock('expo-image-manipulator', () => ({
+  ImageManipulator: {
+    manipulate: () => {
+      if (!mockPhoto.reencode) throw new Error('cannot decode')
+      return {
+        release: () => undefined,
+        renderAsync: async () => ({
+          release: () => undefined,
+          saveAsync: async () => ({ uri: 'file:///cache/clean.jpg' }),
+        }),
+        resize: () => undefined,
+      }
+    },
+  },
+  SaveFormat: { JPEG: 'jpeg' },
+}))
+
+jest.mock('expo-file-system', () => {
+  class Directory {
+    exists = false
+    create() {}
+    delete() {}
+  }
+  class File {
+    readonly uri: string
+    exists = false
+    constructor(...parts: unknown[]) {
+      const last = parts[parts.length - 1]
+      this.uri = typeof last === 'string' ? last : 'file:///unknown'
+    }
+    async copy(target: { uri: string }) {
+      mockPhoto.copied.push(`${this.uri} -> ${target.uri}`)
+    }
+    delete() {}
+  }
+  return { Directory, File, Paths: { document: 'file:///documents' } }
+})
+
+/** A key store held in the test, standing in for the OS keystore. */
+function memoryKeyStore(): SavedKeyStore & { value: string | null } {
+  const store = {
+    read: async () => store.value,
+    remove: async () => {
+      store.value = null
+    },
+    value: null as string | null,
+    write: async (next: string) => {
+      store.value = next
+    },
+  }
+  return store
+}
+
+let keys = memoryKeyStore()
+
+describe('Saved personal encrypted space', () => {
   beforeEach(async () => {
+    keys = memoryKeyStore()
+    setSavedKeyStore(keys)
     await forgetSavedOnDevice()
+    setSavedKeyStore(keys)
+  })
+
+  afterAll(() => {
+    setSavedKeyStore(null)
   })
 
   it('encrypts saved notes, folders, and asset cards with AES-256-GCM leaving zero plaintext at rest', async () => {
@@ -52,11 +131,12 @@ describe('T-137 Saved personal encrypted space', () => {
     expect(rawCiphertext).not.toContain('NVDAx')
 
     // Simulate app cold-restart by resetting in-memory atom without wiping storage.
-    $savedVault.set({ folders: [], items: [], loaded: false })
+    $savedVault.set({ failed: false, folders: [], items: [], loaded: false })
     await ensureSavedLoaded()
 
     const state = $savedVault.get()
     expect(state.loaded).toBe(true)
+    expect(state.failed).toBe(false)
     expect(state.folders.map((f) => f.name)).toEqual(['Kyiv Trip 2027'])
     expect(state.items).toHaveLength(2)
     expect(state.items[0]?.kind).toBe('asset')
@@ -129,5 +209,73 @@ describe('T-137 Saved personal encrypted space', () => {
     expect(savedAssetDeltaPercent(null, 150)).toBeNull()
     expect(savedAssetDeltaPercent(100, null)).toBeNull()
     expect(savedAssetDeltaPercent(0, 150)).toBeNull()
+  })
+
+  it('stays closed when the key store is missing, and never invents a key in memory', async () => {
+    setSavedKeyStore({
+      read: async () => {
+        throw new Error('keystore unavailable')
+      },
+      remove: async () => undefined,
+      write: async () => {
+        throw new Error('keystore unavailable')
+      },
+    })
+    $savedVault.set({ failed: false, folders: [], items: [], loaded: false })
+    await ensureSavedLoaded()
+
+    expect($savedVault.get()).toMatchObject({ failed: true, items: [], loaded: true })
+    await expect(saveTextEntry({ body: 'Should never be written', folderId: null, title: '' })).rejects.toBeInstanceOf(
+      SavedUnavailable,
+    )
+    await expect(addSavedFolder('Never')).rejects.toBeInstanceOf(SavedUnavailable)
+    expect(readRawSavedCiphertextForTest()).toBeUndefined()
+  })
+
+  it('stays closed when the key store does not keep the key it was given', async () => {
+    setSavedKeyStore({ read: async () => null, remove: async () => undefined, write: async () => undefined })
+    $savedVault.set({ failed: false, folders: [], items: [], loaded: false })
+    await ensureSavedLoaded()
+    expect($savedVault.get().failed).toBe(true)
+  })
+
+  it('never treats a stored vault that does not decrypt as empty, and never overwrites it', async () => {
+    await saveTextEntry({ body: 'Keep me', folderId: null, title: 'Kept' })
+    const stored = readRawSavedCiphertextForTest()
+    expect(stored).toBeDefined()
+
+    // Another key on the phone (for example after the keystore was reset): the old vault must stay.
+    keys.value = '33'.repeat(32)
+    setSavedKeyStore(keys)
+    $savedVault.set({ failed: false, folders: [], items: [], loaded: false })
+    await ensureSavedLoaded()
+
+    expect($savedVault.get().failed).toBe(true)
+    await expect(saveTextEntry({ body: 'Overwrite?', folderId: null, title: '' })).rejects.toBeInstanceOf(
+      SavedUnavailable,
+    )
+    expect(readRawSavedCiphertextForTest()).toBe(stored)
+  })
+
+  it('does not save a photo that could not be re-encoded on the phone', async () => {
+    mockPhoto.copied = []
+    mockPhoto.reencode = false
+    await ensureSavedLoaded()
+    const before = $savedVault.get().items.length
+
+    await expect(pickAndSavePhoto({ folderId: null })).rejects.toBeInstanceOf(SavedPhotoNotCleaned)
+    expect($savedVault.get().items).toHaveLength(before)
+    // The original, which may still carry its location, is never copied in.
+    expect(mockPhoto.copied).toEqual([])
+  })
+
+  it('saves only the re-encoded copy of a photo', async () => {
+    mockPhoto.copied = []
+    mockPhoto.reencode = true
+    const saved = await pickAndSavePhoto({ folderId: null })
+
+    expect(saved?.kind).toBe('photo')
+    expect(mockPhoto.copied).toHaveLength(1)
+    expect(mockPhoto.copied[0]?.startsWith('file:///cache/clean.jpg -> ')).toBe(true)
   })
 })

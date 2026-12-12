@@ -114,7 +114,7 @@ describe('Seam (2) — Money Places model & routing', () => {
     expect(resolveDefaultSpendingPlace(vaultOnlyRegistry, 'solana:mainnet')).toBeNull()
   })
 
-  it('routes actions across Everyday, Vault, Savings and External according to W-03 / W-12 / W-13', () => {
+  it('routes actions across Everyday, Vault, Savings and External', () => {
     expect(routeMoneyAction(EVERYDAY_PLACE, 'verified_request', 10_000_000n)).toEqual({
       oneTapEligible: true,
       placeId: 'place-everyday',

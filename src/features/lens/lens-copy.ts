@@ -1,6 +1,6 @@
 import type { SourceLanguage } from '@/i18n/language'
 
-// The words of the Lens (GLOSSARY «Лінза»). An error says what happened and what to do (B-09).
+// The words of the Lens. An error says what happened and what to do.
 
 export interface LensCopy {
   title: string

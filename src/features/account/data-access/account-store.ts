@@ -41,7 +41,7 @@ export async function saveAccount(profile: AccountProfile): Promise<void> {
   $account.set({ profile: clean, status: 'ready' })
 }
 
-/** Menu's «Language» (G-12): chats are translated into it and the app speaks it, at once and after a restart. */
+/** Menu's «Language»: chats are translated into it and the app speaks it, at once and after a restart. */
 export async function chooseLanguage(code: string): Promise<void> {
   const account = $account.get()
   if (account.status !== 'ready' || !isReaderLanguage(code) || account.profile.language === code) return

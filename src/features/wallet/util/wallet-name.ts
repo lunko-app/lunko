@@ -1,5 +1,5 @@
 // The wallet's name as a person reads it. Mobile Wallet Adapter hands over an account label that is
-// sometimes a slug ("phantom-wallet"): that is service text (B-09), so a slug becomes the wallet's
+// sometimes a slug ("phantom-wallet"): that is service text, so a slug becomes the wallet's
 // name ("Phantom"). A label a wallet or a person wrote in words stays as it is.
 
 const SLUG = /^[a-z0-9]+(?:[-_][a-z0-9]+)*$/

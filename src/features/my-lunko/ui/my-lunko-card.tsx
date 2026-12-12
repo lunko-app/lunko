@@ -10,7 +10,7 @@ import { space } from '@/ui/look'
 import { Row } from '@/ui/row'
 import { Card } from '@/ui/surface'
 
-// The "My LUNKO" card inside the Menu tab (MY_LUNKO §13, §23):
+// The "My LUNKO" card inside the Menu tab:
 // Shows a live miniature of the person's own theme, chat wallpaper and bar layout. One tap opens
 // `/settings/my-lunko`, so changing a theme or layout from Menu is two taps total.
 

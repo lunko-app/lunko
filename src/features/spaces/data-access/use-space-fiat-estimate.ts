@@ -7,7 +7,7 @@ import { useCurrency } from '@/i18n/currency-store'
 
 /**
  * Live fiat estimate (`≈`) for any channel subscription asset (`SKR`, `USDC`, `SOL`, `NVDAx`),
- * fetched through Lunko Edge with timestamp and provider attribution (`A-10`, `CLAIMS.md` §6).
+ * fetched through Lunko Edge with timestamp and provider attribution.
  */
 export function useSpaceFiatEstimate(assetCode: SpacePayAssetCode, humanAmount: string): FiatAmount | null {
   const isStock = assetCode === 'NVDAx'

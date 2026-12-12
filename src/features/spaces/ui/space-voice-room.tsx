@@ -18,7 +18,8 @@ import {
   localizedSpaceDescription,
 } from '@/features/spaces/data-access/spaces-directory'
 import { SPACES_COPY } from '@/features/spaces/spaces-copy'
-import { NothingLeavesInfoButton, SeekerPill, SpaceTopBar } from '@/features/spaces/ui/space-pills'
+import { NothingLeavesInfoButton, SamplePill, SeekerPill, SpaceTopBar } from '@/features/spaces/ui/space-pills'
+import { isSamplePeer, sampleRoomPeers } from '@/features/spaces/util/sample-room'
 import { useCopy, useUiLanguage } from '@/i18n/language'
 import { OWN_NAME } from '@/i18n/languages'
 import { Avatar, initials } from '@/ui/avatar'
@@ -29,8 +30,9 @@ import { Sheet } from '@/ui/sheet'
 import { Card, Screen, Well } from '@/ui/surface'
 import { Txt } from '@/ui/text'
 
-// Screens 3.2 & 3.3: Closed SFrame Voice Room & Open Public Voice Room
-// (T-227 Gate 2, T-183; DECISIONS P-10, P-16 (5, 6), P-22, A-05, A-12, C-146; CLAIMS.md §2; GLOSSARY.md).
+// Closed and open voice rooms of the community preview. The calls adapter here connects to nobody: a
+// room shows the person alone, and only a sample room shows made-up speakers, each with a "Sample"
+// label, already in the room rather than joining it.
 
 export function SpaceVoiceRoomView({ onBack, space: item }: { onBack: () => void; space: CommunitySpaceItem }) {
   const copy = useCopy(SPACES_COPY)
@@ -56,7 +58,10 @@ export function SpaceVoiceRoomView({ onBack, space: item }: { onBack: () => void
     account.status === 'ready' ? account.profile.displayName?.trim() || `@${account.profile.handle}` : 'Me'
 
   const languageLabel = OWN_NAME[lang] ?? 'English'
-  const captionText = liveCaption ?? copy.voiceRoom.sampleCaption
+  // The ready caption belongs to a sample room only; any other room shows captions that really arrive.
+  const captionText = liveCaption ?? (item.isSample ? copy.voiceRoom.sampleCaption : null)
+  const captionIsSample = liveCaption === null && Boolean(item.isSample)
+  const samplePeers = useMemo(() => sampleRoomPeers(item), [item])
 
   useEffect(() => {
     let active = true
@@ -74,7 +79,8 @@ export function SpaceVoiceRoomView({ onBack, space: item }: { onBack: () => void
           ? { publicRoomAcknowledged: true }
           : {
               initialMlsKey: {
-                baseKey: new Uint8Array(SFRAME_DEFAULT_KEY_BYTES).fill(7),
+                // A fresh random key for this session; no fixed key is ever used.
+                baseKey: globalThis.crypto.getRandomValues(new Uint8Array(SFRAME_DEFAULT_KEY_BYTES)),
                 exporterLabel: MLS_EXPORTER_SFRAME_LABEL,
                 mlsEpoch: 1n,
               },
@@ -84,30 +90,9 @@ export function SpaceVoiceRoomView({ onBack, space: item }: { onBack: () => void
         selfInboxId,
         topology: 'sfu_room',
       })
+      // Only a sample room is seeded with its made-up speakers, before the room is shown.
       if (!isHost) {
-        calls.simulatePeerJoined({
-          displayName: item.creatorDisplayName,
-          inboxId: 'a'.repeat(64),
-          muted: false,
-          raisedHand: false,
-          role: 'host',
-        })
-        calls.simulatePeerJoined({
-          displayName: isOpenRoom ? 'Taras' : 'Olena',
-          inboxId: 'b'.repeat(64),
-          muted: false,
-          raisedHand: false,
-          role: 'speaker',
-        })
-        if (!isOpenRoom) {
-          calls.simulatePeerJoined({
-            displayName: 'Marta',
-            inboxId: 'c'.repeat(64),
-            muted: true,
-            raisedHand: false,
-            role: 'speaker',
-          })
-        }
+        for (const peer of samplePeers) calls.simulatePeerJoined(peer)
       }
       const withCaptions = await calls.setVoiceTranslation('on_device_captions')
       if (active) setSnapshot(withCaptions)
@@ -122,11 +107,13 @@ export function SpaceVoiceRoomView({ onBack, space: item }: { onBack: () => void
       unsub()
       void calls.leave()
     }
-  }, [calls, isHost, isOpenRoom, item.conversationId, item.creatorDisplayName, publicAcks, selfInboxId, selfName])
+  }, [calls, isHost, isOpenRoom, item.conversationId, publicAcks, samplePeers, selfInboxId, selfName])
 
   const needsPublicAck = isOpenRoom && !publicAcks[item.conversationId] && !isHost
   const speakers = snapshot.participants.filter((p) => p.role === 'host' || p.role === 'speaker')
-  const listenerTotal = item.liveListenerCount ?? Math.max(1, snapshot.participants.length)
+  // A sample's listener count is made up and labelled; any other room counts who is really here.
+  const listenerTotal =
+    (item.isSample ? item.liveListenerCount : undefined) ?? Math.max(1, snapshot.participants.length)
 
   async function handleAskToSpeak() {
     const updated = await calls.askToSpeak()
@@ -168,6 +155,7 @@ export function SpaceVoiceRoomView({ onBack, space: item }: { onBack: () => void
         title={item.metadata.title}
         trailing={
           <>
+            {item.isSample ? <SamplePill /> : null}
             {isSeekerOnly ? <SeekerPill label={copy.voiceRoom.seekerOnlyPill} /> : null}
             <NothingLeavesInfoButton active={item.metadata.nothingLeaves} scopeId={item.conversationId} />
           </>
@@ -241,6 +229,7 @@ export function SpaceVoiceRoomView({ onBack, space: item }: { onBack: () => void
                     >
                       {roleLabel}
                     </Txt>
+                    {isSamplePeer(speaker) ? <SamplePill /> : null}
                   </View>
                 )
               })}
@@ -276,17 +265,20 @@ export function SpaceVoiceRoomView({ onBack, space: item }: { onBack: () => void
               </Txt>
             </Pressable>
 
-            <Card style={styles.captionsCard}>
-              <View style={styles.captionsHead}>
-                <Icon color={palette.text2} name="translate" size={15} />
-                <Txt tone="secondary" variant="caption" weight={600}>
-                  {copy.voiceRoom.captionsOnDevice(languageLabel)}
+            {captionText ? (
+              <Card style={styles.captionsCard}>
+                <View style={styles.captionsHead}>
+                  <Icon color={palette.text2} name="translate" size={15} />
+                  <Txt style={styles.flex} tone="secondary" variant="caption" weight={600}>
+                    {copy.voiceRoom.captionsOnDevice(languageLabel)}
+                  </Txt>
+                  {captionIsSample ? <SamplePill /> : null}
+                </View>
+                <Txt variant="subhead" weight={600}>
+                  {captionText}
                 </Txt>
-              </View>
-              <Txt variant="subhead" weight={600}>
-                {captionText}
-              </Txt>
-            </Card>
+              </Card>
+            ) : null}
 
             {listenerHintShown && snapshot.selfRole === 'listener' ? (
               <Well>

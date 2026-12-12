@@ -34,7 +34,14 @@ import {
 } from '@/features/my-lunko/data-access/layout-store'
 import { MY_LUNKO_COPY } from '@/features/my-lunko/my-lunko-copy'
 import { blockTitleFor, RearrangeBlockFrame, RearrangeTopBar } from '@/features/my-lunko/ui/rearrange-chrome'
-import { canHideScreenBlock, CHAT_FILTERS, type ChatDeckView, type ChatsBlockId } from '@/features/my-lunko/util/layout'
+import {
+  canHideScreenBlock,
+  chatFilterIds,
+  type ChatDeckView,
+  type ChatsBlockId,
+  communityInBuild,
+  isCommunityChatView,
+} from '@/features/my-lunko/util/layout'
 import { useSavedVault } from '@/features/saved/data-access/saved-store'
 import { SAVED_COPY } from '@/features/saved/saved-copy'
 import { SavedWorkspace } from '@/features/saved/ui/saved-workspace'
@@ -45,7 +52,7 @@ import {
   useCommunitySpaces,
 } from '@/features/spaces/data-access/spaces-directory'
 import { SPACES_COPY, type SpacesCopy } from '@/features/spaces/spaces-copy'
-import { SeekerPill, SpaceStatusPill } from '@/features/spaces/ui/space-pills'
+import { SamplePill, SeekerPill, SpaceStatusPill } from '@/features/spaces/ui/space-pills'
 import { formatPaidConfigHumanAmount } from '@/features/spaces/util/channel-pay'
 import { formatTokenAmount } from '@/features/pay/pay-copy'
 import { useCopy, useUiLanguage } from '@/i18n/language'
@@ -59,10 +66,10 @@ import { Card, Screen, SectionTitle } from '@/ui/surface'
 import { HeaderMenuButton } from '@/ui/tab-bar'
 import { Txt } from '@/ui/text'
 
-// Chats (P-03): one list. Mia, the demo contact, first: every bot chat says it is a demo bot and a
-// conversation with our server (H-03). Then the people, newest first, and the requests from people
-// the person does not know yet (SOCIAL «Запити на листування»). A name shows only once Lunko Edge
-// confirmed it for that chat.
+// Chats: one list. Mia, the demo contact, first: every bot chat says it is a demo bot and a
+// conversation with our server. Then the people, newest first, and the requests from people the
+// person does not know yet. A name shows only once Lunko Edge confirmed it for that chat. Spaces,
+// channels, rooms and the Moments strip are the community preview and appear only in a build with it.
 
 export function ChatsFeatureList() {
   const router = useRouter()
@@ -76,7 +83,10 @@ export function ChatsFeatureList() {
   const resolvedBar = useResolvedBar()
   const rearrangeMode = useRearrangeMode()
   const screenBlocks = useScreenBlocks()
-  const deckView = useChatDeckView()
+  // Spaces, channels, rooms and Moments are the community preview: a build without it offers no way in.
+  const community = communityInBuild()
+  const savedDeckView = useChatDeckView()
+  const deckView: ChatDeckView = community || !isCommunityChatView(savedDeckView) ? savedDeckView : 'all'
   const showMakeYours = useShowMakeLunkoYours()
   const savedVault = useSavedVault()
   const list = useStore($chatList)
@@ -86,8 +96,8 @@ export function ChatsFeatureList() {
   const requests = list.status === 'ready' ? list.requests : []
 
   useEffect(() => {
-    void refreshSpaces(true)
-  }, [])
+    if (community) void refreshSpaces(true)
+  }, [community])
 
   const fresh = list.status === 'ready' && chats.length === 0 && requests.length === 0
   // An empty list offers Invite and Scan in its own card: the header does not say them twice.
@@ -96,8 +106,9 @@ export function ChatsFeatureList() {
   const [asking, setAsking] = useState(false)
   const showHeaderMenu = resolvedBar.menuInHeader && (resolvedBar.barHidden || resolvedBar.placement !== 'top')
 
-  const visibleSpaces =
-    deckView === 'all'
+  const visibleSpaces = !community
+    ? []
+    : deckView === 'all'
       ? allSpaces.filter(
           (item) =>
             (item.kind !== 'channel' || resolvedBar.defaultSections.has('channels')) &&
@@ -112,15 +123,17 @@ export function ChatsFeatureList() {
             : []
 
   const chipItems: { id: ChatDeckView; label: string; icon?: IconName }[] = [
-    ...CHAT_FILTERS.filter(
-      (id) =>
-        (id !== 'channels' || resolvedBar.defaultSections.has('channels')) &&
-        (id !== 'rooms' || resolvedBar.defaultSections.has('rooms')),
-    ).map((id) => ({ id, label: myCopy.filters[id] })),
+    ...chatFilterIds()
+      .filter(
+        (id) =>
+          (id !== 'channels' || resolvedBar.defaultSections.has('channels')) &&
+          (id !== 'rooms' || resolvedBar.defaultSections.has('rooms')),
+      )
+      .map((id) => ({ id, label: myCopy.filters[id] })),
     ...(resolvedBar.defaultSections.has('saved')
       ? [{ icon: 'bookmark-simple' as const, id: 'saved' as const, label: myCopy.sections.saved.title }]
       : []),
-    ...(resolvedBar.defaultSections.has('moments')
+    ...(community && resolvedBar.defaultSections.has('moments')
       ? [{ icon: 'sparkle' as const, id: 'moments' as const, label: myCopy.sections.moments.title }]
       : []),
   ]
@@ -136,7 +149,7 @@ export function ChatsFeatureList() {
   function isTopBlockVisible(blockId: ChatsBlockId): boolean {
     if (screenBlocks.chatsHidden.includes(blockId)) return false
     if (blockId === 'moments') {
-      return resolvedBar.defaultSections.has('moments') && (showingPersonal || rearrangeMode)
+      return community && resolvedBar.defaultSections.has('moments') && (showingPersonal || rearrangeMode)
     }
     if (blockId === 'filters') {
       return !resolvedBar.filtersInSideRail && (chipItems.length > 1 || rearrangeMode)
@@ -187,11 +200,13 @@ export function ChatsFeatureList() {
         rearrangeMode ? undefined : (
           <View style={styles.actions}>
             {!empty ? <InvitePill label={inviteCopy.invite} /> : null}
-            <IconButton
-              accessibilityLabel={spacesCopy.list.newSpace}
-              icon="pencil-simple"
-              onPress={() => router.push('/chats/new-space')}
-            />
+            {community ? (
+              <IconButton
+                accessibilityLabel={spacesCopy.list.newSpace}
+                icon="pencil-simple"
+                onPress={() => router.push('/chats/new-space')}
+              />
+            ) : null}
             {!empty ? (
               <IconButton accessibilityLabel={copy.scanQr} icon="scan" onPress={() => router.push('/chats/scan')} />
             ) : null}
@@ -205,7 +220,7 @@ export function ChatsFeatureList() {
           ? undefined
           : () => {
               void refreshChats()
-              void refreshSpaces()
+              if (community) void refreshSpaces()
             }
       }
       title={rearrangeMode ? undefined : copy.title}
@@ -236,7 +251,7 @@ export function ChatsFeatureList() {
         {showingPersonal ? (
           <>
             <Card padded={false} style={styles.list}>
-              {deckView === 'all'
+              {deckView === 'all' && community
                 ? visibleSpaces.map((spaceItem) => (
                     <SpaceRow
                       copy={spacesCopy}
@@ -277,7 +292,7 @@ export function ChatsFeatureList() {
 
             {empty && !asking && !rearrangeMode ? <PeopleEmpty /> : null}
           </>
-        ) : showingSpaceFilter ? (
+        ) : showingSpaceFilter && community ? (
           visibleSpaces.length > 0 ? (
             <>
               <Card padded={false} style={styles.list}>
@@ -358,9 +373,13 @@ function SpaceRow({
   const isSeeker = item.metadata.access === 'seeker_sgt' || item.metadata.access === 'seeker_sgt_or_skr'
   const paidInfo = item.metadata.paid ? formatPaidConfigHumanAmount(item.metadata.paid) : null
 
+  // Counts show only when known; a sample's counts are made up, and its row says so.
+  const knownCount = item.liveListenerCount ?? item.memberCount
   const badge =
     item.kind === 'room' ? (
-      <SpaceStatusPill icon="microphone" label={String(item.liveListenerCount ?? item.memberCount)} tone="accent" />
+      knownCount !== undefined ? (
+        <SpaceStatusPill icon="microphone" label={String(knownCount)} tone="accent" />
+      ) : undefined
     ) : paidInfo ? (
       <SpaceStatusPill icon="lock" label={`${formatTokenAmount(paidInfo.amount, lang)} ${paidInfo.code}`} />
     ) : isSeeker ? (
@@ -369,9 +388,12 @@ function SpaceRow({
 
   const entries = getSpaceEntries(item.conversationId)
   const newest = entries[entries.length - 1]
+  const speaker = item.activeSpeakerName ?? item.creatorDisplayName
   const subtitle =
     item.kind === 'room'
-      ? copy.list.voiceRoomLine(item.activeSpeakerName ?? item.creatorDisplayName)
+      ? speaker
+        ? copy.list.voiceRoomLine(speaker)
+        : copy.kinds.closedRoom
       : newest
         ? item.kind === 'group'
           ? `${newest.authorName}: ${newest.text}`
@@ -390,7 +412,16 @@ function SpaceRow({
       subtitle={subtitle}
       subtitleLines={1}
       title={item.metadata.title}
-      titleAccessory={badge}
+      titleAccessory={
+        item.isSample ? (
+          <View style={styles.spaceBadges}>
+            <SamplePill />
+            {badge}
+          </View>
+        ) : (
+          badge
+        )
+      }
       titleLines={2}
       trailing={
         <Txt color={palette.text3} tabular variant="footnote">
@@ -414,7 +445,7 @@ function PersonRow({
 }) {
   const copy = useCopy(CHATS_COPY)
   const palette = usePalette()
-  // The list shows the person's name only: the @name waits for the person card (T-216).
+  // The list shows the person's name only: the @name waits for the person card.
   const view = peerView(chat.peerInboxId, contact, copy.newContact, MIA_CHATS, request)
   const at = chat.last?.sentAt ?? chat.createdAt
   return (
@@ -589,7 +620,7 @@ function InvitePill({ label }: { label: string }) {
 type Invited = { step: 'hidden' } | { step: 'ask' } | { step: 'missing' }
 
 /**
- * «Were you invited?» on a fresh account (T-212). The invite page copies the link when the person
+ * «Were you invited?» on a fresh account. The invite page copies the link when the person
  * goes to install LUNKO; after sign-in the app offers to open it. Before the tap it only knows that
  * the clipboard may hold a link: the clipboard is read once, after «Open invitation». Asked once.
  */
@@ -788,6 +819,7 @@ const styles = StyleSheet.create({
     width: 62,
   },
   notice: { gap: space[2] },
+  spaceBadges: { alignItems: 'center', flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
   spaceLeading: {
     alignItems: 'center',
     borderRadius: 16,

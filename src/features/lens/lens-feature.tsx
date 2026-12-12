@@ -32,7 +32,7 @@ import { Card, Screen } from '@/ui/surface'
 import { HeaderMenuButton } from '@/ui/tab-bar'
 import { Txt, textStyle } from '@/ui/text'
 
-// The Lens (UX_FLOWS F-04, S-05, S-06): a share from another app, a pasted text and a scanned QR code
+// The Lens: a share from another app, a pasted text and a scanned QR code
 // are read the same way, on the phone, and open the same Living Card.
 
 type Source = 'share' | 'paste' | 'qr'
@@ -46,11 +46,12 @@ interface Reading {
   receivedAt?: number
 }
 
-/** Device check S-4 (T-015, T-030): how fast a share becomes a screen. Timings only, never the shared text. */
+/** How fast a share becomes a screen, in a development build. Timings only, never the shared text. */
 function logShareTiming(step: string, receivedAt: number) {
+  if (!__DEV__) return
   const running = appRunningMs(receivedAt)
   console.log(
-    `[S-4] lens: ${step} ${Math.round(performance.now() - receivedAt)} ms after the share arrived` +
+    `[share] lens: ${step} ${Math.round(performance.now() - receivedAt)} ms after the share arrived` +
       (running === null ? '' : `; the app had been running ${running} ms`),
   )
 }
@@ -228,7 +229,7 @@ function LensField({
   )
 }
 
-/** Why the Lens cannot open a card: what happened in the title, what to do under it (B-09). */
+/** Why the Lens cannot open a card: what happened in the title, what to do under it. */
 function LensNotice({
   body,
   children,
@@ -281,7 +282,7 @@ function LensTokens({
   const router = useRouter()
   const palette = usePalette()
   const [index, setIndex] = useState(0)
-  // The chain tells a token from a wallet before a card opens (market data is mainnet, H-04).
+  // The chain tells a token from a wallet before a card opens (market data is mainnet).
   const kinds = useQuery({
     queryFn: () => classifyAddresses(addresses),
     queryKey: ['lens-kinds', ...addresses],
@@ -348,7 +349,7 @@ function LensTokens({
         <Button
           icon="paper-plane-tilt"
           onPress={() => {
-            // Mia's chat sends the card once it is open; the message carries only the address (A-10).
+            // Mia's chat sends the card once it is open; the message carries only the address.
             $cardForMia.set(mint)
             router.navigate('/chats/mia', { withAnchor: true })
           }}

@@ -19,7 +19,7 @@ function collectStrings(node: unknown, out: string[] = []): string[] {
   return out
 }
 
-describe('My LUNKO 14-language glossary & honesty compliance (G-12, B-07, B-09)', () => {
+describe('My LUNKO 14-language glossary & honesty compliance', () => {
   it('provides non-empty strings for all 14 UI languages without competitor names or technical jargon', () => {
     expect(UI_LANGUAGES).toHaveLength(14)
 
@@ -30,14 +30,14 @@ describe('My LUNKO 14-language glossary & honesty compliance (G-12, B-07, B-09)'
       expect(strings.length).toBeGreaterThan(45)
       for (const text of strings) {
         expect(text.trim().length).toBeGreaterThan(0)
-        // Never name other messengers in layout/customization copy (MY_LUNKO §64) or leak technical words (B-09)
+        // Never name other messengers in layout/customization copy or leak technical words
         expect(text).not.toMatch(/\b(?:Telegram|WhatsApp|Discord|Slack|WeChat|Signal|iMessage)\b/i)
         expect(text).not.toMatch(/\b(?:devnet|RPC|XMTP|MLS|MWA|SIWS|MMKV)\b/i)
       }
     }
   })
 
-  it('uses fixed Ukrainian glossary terms and zero forbidden synonyms (docs/GLOSSARY.md)', () => {
+  it('uses fixed Ukrainian glossary terms and zero forbidden synonyms', () => {
     const uk = MY_LUNKO_COPY.uk
     expect(uk.tools.wallpaper).toBe('Тло')
     expect(uk.layoutSection).toBe('Розкладка')

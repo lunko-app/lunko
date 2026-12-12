@@ -8,7 +8,7 @@
         "monochromeImage": "./assets/images/logo/lunko-android-icon-monochrome-1024.png"
       },
       "blockedPermissions": ["android.permission.SYSTEM_ALERT_WINDOW"],
-      "package": "com.anonymous.app",
+      "package": "app.lunko.dev",
       "predictiveBackGestureEnabled": false
     },
     "experiments": {
@@ -16,7 +16,7 @@
       "typedRoutes": true
     },
     "icon": "./assets/images/logo/lunko-app-icon-on-dark-1024.png",
-    "name": "App",
+    "name": "LUNKO",
     "orientation": "portrait",
     "plugins": [
       [
@@ -42,8 +42,8 @@
       "expo-status-bar",
       "expo-font"
     ],
-    "scheme": "app",
-    "slug": "app",
+    "scheme": "lunko",
+    "slug": "lunko",
     "userInterfaceStyle": "automatic",
     "web": {
       "favicon": "./assets/images/logo/lunko-favicon-32.png",

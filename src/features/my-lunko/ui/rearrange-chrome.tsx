@@ -37,8 +37,7 @@ import { Sheet } from '@/ui/sheet'
 import { panelStyle } from '@/ui/surface'
 import { Txt } from '@/ui/text'
 
-// Shared chrome for on-screen Rearrange mode («Переставити», T-176, DECISIONS P-21 (3), C-98;
-// docs/MY_LUNKO.md §§66–80, §141, §145):
+// Shared chrome for on-screen Rearrange mode:
 // - `RearrangeTopBar`: Reset («Скинути») · Rearrange («Переставити») · Done («Готово»).
 // - `RearrangeBlockFrame`: dashed accent outline, vertical drag gesture when system reduced motion is
 //   off, explicit 48 dp Move Up / Move Down buttons (always accessible for TalkBack & reduced motion),
@@ -382,7 +381,7 @@ export function RearrangeBarDock({ bottomOffset = 0 }: { bottomOffset?: number }
             const label = itemLabel(item)
             const canLeft = idx > 0
             const canRight = idx < resolved.items.length - 1
-            // Chats never hide on the bar (`MY_LUNKO.md` §71); keep at least 1 item or allow Menu to move to header.
+            // Chats never hide on the bar; keep at least 1 item or allow Menu to move to header.
             const canHideItem = item !== 'chats' && (resolved.items.length > 2 || item === 'menu')
             return (
               <View

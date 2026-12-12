@@ -3,8 +3,8 @@ import type { HandleProblem } from '@/features/account/util/handle'
 import { CATALOGS } from '@/i18n/catalogs'
 import { type SourceLanguage, toUiLanguage } from '@/i18n/languages'
 
-// Sign-in speaks the language the person picks on its first screen (DECISIONS G-12).
-// Terms follow the product glossary; the privacy line is an approved claim, word for word.
+// Sign-in speaks the language the person picks on its first screen.
+// Terms follow the product glossary; the privacy line is fixed wording, kept word for word.
 
 export interface OnboardingCopy {
   greeting: string
@@ -18,7 +18,7 @@ export interface OnboardingCopy {
   handleLabel: string
   checking: string
   free: (handle: string) => string
-  /** Why a handle is not free, in plain words: never Edge's code (B-09). */
+  /** Why a handle is not free, in plain words: never Edge's code. */
   unavailable: Record<HandleReason, string>
   freeVariants: string
   problems: Record<HandleProblem, string>

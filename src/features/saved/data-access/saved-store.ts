@@ -11,10 +11,11 @@ import {
   writeEncryptedSavedJson,
 } from '@/adapters/saved-storage/local-saved-storage'
 
-// «Збережене» / "Saved" (DECISIONS P-09, C-53, C-61, C-64, C-80; T-137):
-// A personal encrypted notebook on the phone — notes, links, local photos, custom folders, and
-// Saved Living Cards with a private note, price at save time, and optional Token-2022 multiplier
-// baseline (T-206 (2)). Nothing here is uploaded to Lunko Edge or XMTP.
+// "Saved": a personal notebook on the phone. Notes, links, custom folders and Saved Living Cards
+// (with a private note, the price at save time and an optional Token-2022 multiplier baseline) are
+// encrypted on the phone; photos stay on the phone. Nothing here is uploaded to Lunko Edge or XMTP.
+// When the vault cannot be opened, Saved shows an error and takes no writes, so nothing is lost or
+// overwritten.
 
 export type SavedBuiltinView = 'all' | 'inbox' | 'notes' | 'assets'
 export type SavedFolderFilter = SavedBuiltinView | `folder:${string}`
@@ -30,7 +31,7 @@ export interface SavedNoteItem {
   readonly kind: 'note'
   readonly title: string
   readonly body: string
-  /** Null means «Вхідні» / "Inbox" (P-09, C-64). */
+  /** Null means «Вхідні» / "Inbox". */
   readonly folderId: string | null
   readonly createdAtMs: number
   readonly updatedAtMs: number
@@ -69,7 +70,7 @@ export interface SavedAssetCardItem {
   readonly image: string | null
   /** USD reference price from Lunko Edge at the moment of saving; null when saved offline. */
   readonly priceAtSaveUsd: number | null
-  /** SPL Token-2022 `scaledUiAmount` multiplier recorded on save/purchase (T-206 (2)). */
+  /** SPL Token-2022 `scaledUiAmount` multiplier recorded on save/purchase. */
   readonly multiplierAtSave: number | null
   readonly note: string
   readonly folderId: string | null
@@ -81,6 +82,8 @@ export type SavedItem = SavedNoteItem | SavedLinkItem | SavedPhotoItem | SavedAs
 
 export interface SavedVaultState {
   readonly loaded: boolean
+  /** The vault did not open on this phone (no key, or a stored vault that does not decrypt). */
+  readonly failed: boolean
   readonly folders: readonly SavedFolder[]
   readonly items: readonly SavedItem[]
 }
@@ -91,7 +94,16 @@ interface PersistedVaultV1 {
   readonly items: readonly SavedItem[]
 }
 
+/** Saved did not open on this phone, so nothing can be written to it. */
+export class SavedUnavailable extends Error {
+  constructor() {
+    super('Saved did not open on this phone.')
+    this.name = 'SavedUnavailable'
+  }
+}
+
 const EMPTY_STATE: SavedVaultState = {
+  failed: false,
   folders: [],
   items: [],
   loaded: false,
@@ -153,10 +165,11 @@ export function ensureSavedLoaded(): Promise<void> {
     loadPromise = readEncryptedSavedJson()
       .then((raw) => {
         const { folders, items } = parseVault(raw)
-        $savedVault.set({ folders, items, loaded: true })
+        $savedVault.set({ failed: false, folders, items, loaded: true })
       })
       .catch(() => {
-        $savedVault.set({ folders: [], items: [], loaded: true })
+        // Closed, not empty: the screen says so and every write is refused.
+        $savedVault.set({ failed: true, folders: [], items: [], loaded: true })
       })
       .finally(() => {
         loadPromise = null
@@ -182,8 +195,9 @@ function mutateVault(
   },
 ): Promise<void> {
   const current = $savedVault.get()
+  if (current.failed || !current.loaded) return Promise.reject(new SavedUnavailable())
   const updated = updater({ folders: current.folders, items: current.items })
-  $savedVault.set({ ...updated, loaded: true })
+  $savedVault.set({ ...updated, failed: false, loaded: true })
   return enqueuePersist(updated)
 }
 
@@ -291,6 +305,8 @@ export async function pickAndSavePhoto(params: {
   readonly folderId: string | null
 }): Promise<SavedPhotoItem | null> {
   await ensureSavedLoaded()
+  if ($savedVault.get().failed) throw new SavedUnavailable()
+  // Throws when the photo could not be re-encoded on the phone: then nothing is saved.
   const localUri = await pickLocalSavedPhoto()
   if (!localUri) return null
   const now = Date.now()
@@ -303,10 +319,15 @@ export async function pickAndSavePhoto(params: {
     localUri,
     updatedAtMs: now,
   }
-  await mutateVault((state) => ({
-    folders: state.folders,
-    items: [item, ...state.items],
-  }))
+  try {
+    await mutateVault((state) => ({
+      folders: state.folders,
+      items: [item, ...state.items],
+    }))
+  } catch (error) {
+    deleteLocalSavedPhoto(localUri)
+    throw error
+  }
   return item
 }
 
@@ -450,7 +471,7 @@ export function filterSavedItems(items: readonly SavedItem[], filter: SavedFolde
 }
 
 /**
- * Formats selected Saved items as clean Obsidian-compatible Markdown (P-09, C-80).
+ * Formats selected Saved items as clean Obsidian-compatible Markdown.
  * Never includes keys, tokens, or wallet addresses.
  */
 export function exportSavedAsMarkdown(state: {
@@ -492,7 +513,7 @@ export function exportSavedAsMarkdown(state: {
 
 export async function forgetSavedOnDevice(): Promise<void> {
   loadPromise = null
-  $savedVault.set({ folders: [], items: [], loaded: false })
+  $savedVault.set(EMPTY_STATE)
   await forgetSavedStorage()
 }
 

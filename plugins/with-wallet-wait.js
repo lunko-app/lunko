@@ -1,5 +1,5 @@
 // A person may take their time in the wallet: reading a payment, finding the phone, unlocking it
-// (A-06: the app waits at least two minutes). The Mobile Wallet Adapter bridge gives up on every
+// (the app waits at least two minutes). The Mobile Wallet Adapter bridge gives up on every
 // wallet request after 90 seconds, a constant in its native code, so the app would call a slow but
 // willing person a timeout. This sets that wait to three minutes on every prebuild, and stops the
 // build when an update of the package moves the line, so the wait can never drop back unnoticed.

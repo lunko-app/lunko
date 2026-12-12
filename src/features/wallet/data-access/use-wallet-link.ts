@@ -3,6 +3,7 @@ import { type SignInPayload } from '@/adapters/wallet'
 import { useState } from 'react'
 import { createMMKV } from 'react-native-mmkv'
 
+import { IDENTITY_URI } from '@/core/config'
 import { useAccount } from '@/features/account/data-access/account-store'
 import {
   bindWallet,
@@ -13,11 +14,15 @@ import {
   type WalletChallenge,
 } from '@/features/account/data-access/edge-account'
 import { useWalletChallengeSigner } from '@/features/wallet/data-access/use-wallet-challenge-signer'
+import { checkWalletChallenge, LINK_WALLET_STATEMENT } from '@/features/wallet/util/sign-wallet-challenge-core'
 
-// Linking a wallet to the account (IDENTITY «Прив'язка гаманця»): the wallet signs a sign-in
+// Linking a wallet to the account: the wallet signs a sign-in
 // message that Edge issued (SIWS, always mainnet), the device key agrees, and Edge keeps
 // "@name ↔ address". Edge never lists the address by name, so this phone remembers which address
-// it linked. The Seeker badge appears only after the person's own tap and Edge's check (H-07).
+// it linked. The Seeker badge appears only after the person's own tap and Edge's check.
+// Before the wallet opens, the app checks Edge's sign-in text itself (our domain and address, mainnet,
+// the link statement, fresh times): a text that is not the expected one is never signed, and the person
+// sees the usual failure.
 
 const storage = createMMKV({ id: 'lunko-wallet-link' })
 const LINKED_KEY = 'linked'
@@ -89,6 +94,7 @@ export function useWalletLink() {
       const challenge = await requestWalletChallenge().catch((error: unknown) => {
         throw new WalletLinkUnfinished('challenge', error)
       })
+      checkWalletChallenge(challenge, { identityUri: IDENTITY_URI, statement: LINK_WALLET_STATEMENT })
       const signed = await signWalletChallenge(challenge)
       const binding = await bindWallet(challenge, signed).catch((error: unknown) => {
         throw new WalletLinkUnfinished('bind', error)

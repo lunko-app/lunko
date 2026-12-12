@@ -105,7 +105,7 @@ describe('Seam (3) — Vault adapter (Squads Smart Account + v4 compatibility)',
       }),
     ).toThrow(/settingsAuthority must be null/)
 
-    // Unbounded / missing fixedNewTimeLockSeconds or > 3 months must be rejected (research/18 §2.5)
+    // Unbounded / missing fixedNewTimeLockSeconds or > 3 months must be rejected
     expect(() =>
       adapter.validateConfiguration({
         ...valid,
@@ -204,7 +204,7 @@ describe('Seam (3) — Vault adapter (Squads Smart Account + v4 compatibility)',
     })
     expect(executePlan.kind).toBe('execute_proposal')
 
-    // Cancel requires 'approved' proposal state (research/18 §1)
+    // Cancel requires 'approved' proposal state
     await expect(
       adapter.cancelProposal({
         config,

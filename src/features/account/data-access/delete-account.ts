@@ -21,26 +21,35 @@ import { forgetSpacesOnDevice } from '@/features/spaces/data-access/spaces-direc
 import { formatError } from '@/features/wallet/util/format-error'
 import { resetLook } from '@/ui/look'
 
-// Account deletion (SOCIAL «Блок, скарга, видалення облікового запису», IDENTITY): Lunko Edge
-// deletes the @name, the inbox link and the bound wallet first; then this phone wipes everything it
-// keeps for the account — chats and their keys, the device key, the profile, contacts, invite codes,
-// settings, the wallet session, the practice account and, in a build with the optional module, its
-// key. Without Edge's yes nothing on the phone changes, so the person never ends up with a name that
-// is still theirs and a phone that forgot it.
+// Account deletion: Lunko Edge deletes the @name, the inbox link and the bound wallet first; then
+// this phone wipes everything it keeps for the account — chats and their keys, the device key, the
+// profile, contacts, invite codes, settings, the wallet session, the practice account and, in a build
+// with the optional module, its key. Without Edge's yes nothing on the phone changes, so the person
+// never ends up with a name that is still theirs and a phone that forgot it.
 
-/** Every key-value store of the app (react-native-mmkv ids), wiped whole. */
-const PHONE_STORES = [
+/**
+ * Every key-value store of the app (react-native-mmkv ids), wiped whole. A test reads every store id
+ * in the app and fails when one is in neither this list nor `KEPT_ON_PURPOSE`.
+ */
+export const PHONE_STORES = [
   'app',
   'lunko-currency',
   'lunko-dev',
   'lunko-features',
   'lunko-layout',
   'lunko-look',
+  'lunko-money',
   'lunko-pay',
   'lunko-saved',
   'lunko-spaces',
   'lunko-wallet-link',
 ] as const
+
+/**
+ * Stores that outlive account deletion, each with its reason. Empty: everything the app keeps on the
+ * phone belongs to the account and goes with it.
+ */
+export const KEPT_ON_PURPOSE: Readonly<Record<string, string>> = Object.freeze({})
 
 /** What the screen passes in: the steps that live in React hooks. */
 export interface DeletionHooks {
@@ -55,7 +64,7 @@ async function step(name: string, work: () => Promise<unknown> | unknown): Promi
     await work()
     return true
   } catch (error) {
-    // The device log names the step only, never what it held (B-09).
+    // The device log names the step only, never what it held.
     console.warn(`[account] deletion step "${name}" failed:`, formatError(error))
     return false
   }

@@ -29,10 +29,9 @@ import { Card } from '@/ui/surface'
 import { Txt } from '@/ui/text'
 
 // A chat with a person. The header shows the person's name, or the @name without one, only once
-// Lunko Edge confirmed that this inbox is that @name's (IDENTITY); until then it says the name is not
-// verified. The ⋯ menu opens with the person card, where the @name is the quiet second line (C-135),
-// then holds clearing the chat on this phone, a report and blocking (SOCIAL «Блок, скарга, видалення
-// облікового запису»).
+// Lunko Edge confirmed that this inbox is that @name's; until then it says the name is not
+// verified. The ⋯ menu opens with the person card, where the @name is the quiet second line,
+// then holds clearing the chat on this phone, a report and blocking.
 
 export function ChatsFeaturePerson({ inboxId }: { inboxId: string }) {
   const copy = useCopy(CHATS_COPY)
@@ -61,7 +60,7 @@ export function ChatsFeaturePerson({ inboxId }: { inboxId: string }) {
     )
   }
 
-  // Mia on another server of ours is still Mia: her chat says she is a demo bot (H-03).
+  // Mia on another server of ours is still Mia: her chat says she is a demo bot.
   if (view.bot) {
     return (
       <ChatUiConversation
@@ -203,7 +202,7 @@ function PersonHeader({ inboxId, onClear, view }: { inboxId: string; onClear?: (
   )
 }
 
-/** Who this is: the name, and under it the @name Edge confirmed, where it matters (C-135). */
+/** Who this is: the name, and under it the @name Edge confirmed, where it matters. */
 function PersonCard({ view }: { view: PeerView }) {
   const palette = usePalette()
   return (

@@ -1,11 +1,14 @@
-// Local-only encrypted storage and photo attachments for «Збережене» / "Saved" (DECISIONS P-09,
-// P-11 (3), C-53, C-61, C-64, C-80; T-137):
+// Local-only encrypted storage and photo attachments for "Saved":
 // - A 256-bit key seed lives solely in the OS hardware-backed keystore (`expo-secure-store`,
-//   `WHEN_UNLOCKED_THIS_DEVICE_ONLY`) and never leaves the phone.
+//   `WHEN_UNLOCKED_THIS_DEVICE_ONLY`) and never leaves the phone. There is no other place for it:
+//   when the keystore cannot hold the key, Saved does not open (it never falls back to a key in
+//   memory that would vanish with the app and take the notes with it). Tests inject a key store.
 // - Every write encrypts the entire vault JSON with WebCrypto `AES-256-GCM` and a fresh 96-bit IV,
-//   storing only authenticated ciphertext (`v1:<ivHex>:<cipherHex>`) in `lunko-saved`.
-// - Local photos are stripped of EXIF, resized on device, and stored in `Paths.document/saved-media`
-//   (untouched by cache clear, wiped on account deletion).
+//   storing only authenticated ciphertext (`v1:<ivHex>:<cipherHex>`) in `lunko-saved`. A stored vault
+//   that does not decrypt is never treated as empty, so it is never overwritten.
+// - Local photos are re-encoded on device (which drops their metadata), resized, and stored in
+//   `Paths.document/saved-media` (untouched by cache clear, wiped on account deletion). They are not
+//   encrypted. When re-encoding fails, the photo is not saved.
 
 import { fromHex, toHex } from '@/features/account/util/ed25519'
 
@@ -29,9 +32,49 @@ interface KeyValueLike {
   clearAll?(): void
 }
 
+/** Where the vault key lives. The app uses the OS keystore; tests inject their own. */
+export interface SavedKeyStore {
+  read(): Promise<string | null>
+  write(value: string): Promise<void>
+  remove(): Promise<void>
+}
+
+/** The keystore could not give or keep the vault key: Saved stays closed. */
+export class SavedKeyUnavailable extends Error {
+  constructor(cause?: unknown) {
+    super('The Saved key is unavailable on this phone.', { cause })
+    this.name = 'SavedKeyUnavailable'
+  }
+}
+
+/** A stored vault did not decrypt with the key on this phone. It is left as it is. */
+export class SavedVaultUnreadable extends Error {
+  constructor() {
+    super('The stored Saved vault does not open with the key on this phone.')
+    this.name = 'SavedVaultUnreadable'
+  }
+}
+
+/** A picked photo could not be re-encoded on the phone, so it was not saved. */
+export class SavedPhotoNotCleaned extends Error {
+  constructor(cause?: unknown) {
+    super('The photo could not be re-encoded on this phone.', { cause })
+    this.name = 'SavedPhotoNotCleaned'
+  }
+}
+
+const SEED_PATTERN = /^[0-9a-f]{64}$/
 const memoryFallback = new Map<string, string>()
-let memorySeedHex: string | null = null
+/** The key read back from the key store, kept only while the app runs. */
+let cachedSeedHex: string | null = null
+let injectedKeyStore: SavedKeyStore | null = null
 let cachedKv: KeyValueLike | null = null
+
+/** Replaces the OS keystore (tests only); `null` returns to the keystore. */
+export function setSavedKeyStore(store: SavedKeyStore | null): void {
+  injectedKeyStore = store
+  cachedSeedHex = null
+}
 
 function loadSecureStore(): SecureStoreModule | null {
   try {
@@ -73,32 +116,46 @@ function loadFileSystem(): FileSystemModule | null {
   }
 }
 
-async function loadOrCreateSeedHex(): Promise<string> {
-  if (memorySeedHex && /^[0-9a-f]{64}$/.test(memorySeedHex)) return memorySeedHex
+function osKeyStore(): SavedKeyStore | null {
   const secure = loadSecureStore()
-  if (secure?.getItemAsync && secure?.setItemAsync) {
-    try {
-      const options = { keychainAccessible: secure.WHEN_UNLOCKED_THIS_DEVICE_ONLY }
-      const existing = await secure.getItemAsync(CIPHER_SEED_SLOT, options)
-      if (existing && /^[0-9a-f]{64}$/.test(existing)) {
-        memorySeedHex = existing
-        return existing
-      }
-      const bytes = new Uint8Array(32)
-      globalThis.crypto.getRandomValues(bytes)
-      const created = toHex(bytes)
-      await secure.setItemAsync(CIPHER_SEED_SLOT, created, options)
-      const verified = await secure.getItemAsync(CIPHER_SEED_SLOT, options)
-      memorySeedHex = verified && /^[0-9a-f]{64}$/.test(verified) ? verified : created
-      return memorySeedHex
-    } catch {
-      // Headless test fallback when native SecureStore bridge is absent.
-    }
+  if (!secure?.getItemAsync || !secure?.setItemAsync || !secure?.deleteItemAsync) return null
+  const options = { keychainAccessible: secure.WHEN_UNLOCKED_THIS_DEVICE_ONLY }
+  return {
+    read: async () => (await secure.getItemAsync(CIPHER_SEED_SLOT, options)) ?? null,
+    remove: () => secure.deleteItemAsync(CIPHER_SEED_SLOT, options),
+    write: (value) => secure.setItemAsync(CIPHER_SEED_SLOT, value, options),
   }
-  const bytes = new Uint8Array(32)
-  globalThis.crypto.getRandomValues(bytes)
-  memorySeedHex = toHex(bytes)
-  return memorySeedHex
+}
+
+function keyStore(): SavedKeyStore | null {
+  return injectedKeyStore ?? osKeyStore()
+}
+
+/**
+ * The vault key from the key store, created there on first use and read back before it is used.
+ * Throws `SavedKeyUnavailable` when the store is missing, fails, or does not keep the key.
+ */
+async function loadOrCreateSeedHex(): Promise<string> {
+  if (cachedSeedHex && SEED_PATTERN.test(cachedSeedHex)) return cachedSeedHex
+  const store = keyStore()
+  if (!store) throw new SavedKeyUnavailable()
+  try {
+    const existing = await store.read()
+    if (existing && SEED_PATTERN.test(existing)) {
+      cachedSeedHex = existing
+      return existing
+    }
+    const bytes = new Uint8Array(32)
+    globalThis.crypto.getRandomValues(bytes)
+    const created = toHex(bytes)
+    await store.write(created)
+    const verified = await store.read()
+    if (verified !== created) throw new Error('The key store did not keep the key.')
+    cachedSeedHex = verified
+    return verified
+  } catch (error) {
+    throw error instanceof SavedKeyUnavailable ? error : new SavedKeyUnavailable(error)
+  }
 }
 
 async function importVaultKey(seedHex: string): Promise<CryptoKey> {
@@ -145,12 +202,18 @@ export async function decryptSavedPayload(envelope: string, seedHex: string): Pr
   }
 }
 
-/** Reads and decrypts the Saved vault JSON from local storage; returns null if empty. */
+/**
+ * Reads and decrypts the Saved vault JSON from local storage; null only when nothing is stored.
+ * Throws `SavedKeyUnavailable` without a key and `SavedVaultUnreadable` when the stored vault does
+ * not decrypt, so the caller never mistakes a closed vault for an empty one.
+ */
 export async function readEncryptedSavedJson(): Promise<string | null> {
+  const seedHex = await loadOrCreateSeedHex()
   const envelope = getKv().getString?.(VAULT_SLOT)
   if (!envelope) return null
-  const seedHex = await loadOrCreateSeedHex()
-  return decryptSavedPayload(envelope, seedHex)
+  const plaintext = await decryptSavedPayload(envelope, seedHex)
+  if (plaintext === null) throw new SavedVaultUnreadable()
+  return plaintext
 }
 
 /** Encrypts and persists the Saved vault JSON strictly on device. */
@@ -165,6 +228,7 @@ export function readRawSavedCiphertextForTest(): string | undefined {
   return getKv().getString?.(VAULT_SLOT)
 }
 
+/** Re-encodes the photo as JPEG on the phone (dropping its metadata) and caps its width. Throws on failure. */
 async function resizePhotoLocally(uri: string, width: number): Promise<string> {
   try {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -184,17 +248,22 @@ async function resizePhotoLocally(uri: string, width: number): Promise<string> {
       rendered.release()
       context.release()
     }
-  } catch {
-    return uri
+  } catch (error) {
+    // Never keep the original: it may still carry its location and camera details.
+    throw new SavedPhotoNotCleaned(error)
   }
 }
 
-/** Picks a photo with EXIF stripped and copies it into private app documents (`saved-media`). */
+/**
+ * Picks a photo, re-encodes it on the phone and copies it into private app documents
+ * (`saved-media`). Null when the person picked nothing; throws when the photo could not be
+ * re-encoded or stored, and then nothing is saved.
+ */
 export async function pickLocalSavedPhoto(): Promise<string | null> {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const ImagePicker = require('expo-image-picker') as ImagePickerModule
   const fs = loadFileSystem()
-  if (!fs?.Paths?.document) return null
+  if (!fs?.Paths?.document) throw new SavedPhotoNotCleaned()
 
   const picked = await ImagePicker.launchImageLibraryAsync({
     allowsEditing: false,
@@ -232,7 +301,7 @@ export async function forgetSavedStorage(): Promise<void> {
   getKv().remove?.(VAULT_SLOT)
   getKv().clearAll?.()
   memoryFallback.clear()
-  memorySeedHex = null
+  cachedSeedHex = null
 
   try {
     const fs = loadFileSystem()
@@ -244,14 +313,12 @@ export async function forgetSavedStorage(): Promise<void> {
     // Best-effort directory cleanup.
   }
 
-  const secure = loadSecureStore()
-  if (secure?.deleteItemAsync) {
+  const store = keyStore()
+  if (store) {
     try {
-      await secure.deleteItemAsync(CIPHER_SEED_SLOT, {
-        keychainAccessible: secure.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
-      })
+      await store.remove()
     } catch {
-      // Headless test fallback.
+      // The key may already be gone.
     }
   }
 }

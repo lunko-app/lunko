@@ -1,6 +1,6 @@
 /**
  * The venues a swap goes through, as the provider names them, for the line under the network's info.
- * The route is shown before signing (CLAIMS section 8). An order priced by quote lists no venues: it
+ * The route is shown before signing. An order priced by quote lists no venues: it
  * goes through DFlow, and the line says so.
  */
 export function routeOf(venues: readonly string[]): string {

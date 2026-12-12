@@ -1,5 +1,4 @@
-// A report about a person (MESSAGING «Спам і скарги без читання вмісту», SOCIAL «Блок, скарга,
-// видалення облікового запису»). The phone of the person who reports builds it from the messages
+// A report about a person. The phone of the person who reports builds it from the messages
 // they marked, and the screen shows the very text that goes: nothing else from the chat leaves the
 // phone. Lunko Edge checks the same format (server/edge/src/reports.ts) and refuses any other.
 
