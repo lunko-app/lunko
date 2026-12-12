@@ -58,7 +58,7 @@ flowchart LR
     MIA["Mia Scripted Demo Bot\n(22h Auto-Retention Purge)"]
   end
 
-  subgraph Edge["Lunko Edge v0.3.9 — Zero-Key Proxy (server/edge/)"]
+  subgraph Edge["Lunko Edge v0.3.10 — Zero-Key Proxy (server/edge/)"]
     MKT["/market/* Bounded TTL Cache"]
     RPC["/rpc/* Allowlisted JSON-RPC\n+ Mainnet SIWS / SGT / .skr Verifier"]
     SWP["/swap/* DFlow Quote & Submit"]
@@ -188,14 +188,14 @@ Lunko is an AI helper. He only sees what you show him. Lunko explains. He doesn'
 
 ## Repository layout
 
-| Path                         | Description                                                                                                                                                                                                                                                                                                                                                                  |
-| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [src/](src/)                 | Android app source: Expo SDK 58, React Native 0.88, Expo Router, 14-language i18n catalogs (`src/i18n/`), chats, Lens, Living Cards, non-custodial payments, DFlow swaps, and Mobile Wallet Adapter integration.                                                                                                                                                             |
-| [modules/](modules/)         | First-party native Expo modules, including `modules/translate-native` (on-device Google ML Kit translation + logcat filter) and `modules/invite-native`.                                                                                                                                                                                                                     |
-| [plugins/](plugins/)         | Expo config plugins: R8 release keep rules, 3-minute MWA wallet wait, `arm64-v8a` store ABI, QR-only camera permissions, backup blocking, and ML Kit telemetry opt-out.                                                                                                                                                                                                      |
-| [server/edge/](server/edge/) | **Lunko Edge** (`v0.3.9`, Node 24, TypeScript): CoinGecko & GeckoTerminal caching proxy, allowlisted Solana JSON-RPC proxy, DFlow swap & tokenized-stock proxy, zero-data-retention AI explanation gateway, SIWS & Seeker Genesis Token / `.skr` mainnet verifier, `@name` registry, and XMTP JWT issuer. Full API contract: [server/edge/README.md](server/edge/README.md). |
-| [server/xmtp/](server/xmtp/) | Self-hosted XMTP 8.0.0 + PostgreSQL 17 Docker setup, end-to-end messaging smoke check, and **Mia** (`mia.ts`). Details: [server/xmtp/README.md](server/xmtp/README.md).                                                                                                                                                                                                      |
-| [scripts/](scripts/)         | Local CI runner ([scripts/ci-local.mjs](scripts/ci-local.mjs)) and OSV dependency vulnerability gate ([scripts/osv-gate.mjs](scripts/osv-gate.mjs)).                                                                                                                                                                                                                         |
+| Path                         | Description                                                                                                                                                                                                                                                                                                                                                                   |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [src/](src/)                 | Android app source: Expo SDK 58, React Native 0.88, Expo Router, 14-language i18n catalogs (`src/i18n/`), chats, Lens, Living Cards, non-custodial payments, DFlow swaps, and Mobile Wallet Adapter integration.                                                                                                                                                              |
+| [modules/](modules/)         | First-party native Expo modules, including `modules/translate-native` (on-device Google ML Kit translation + logcat filter) and `modules/invite-native`.                                                                                                                                                                                                                      |
+| [plugins/](plugins/)         | Expo config plugins: R8 release keep rules, 3-minute MWA wallet wait, `arm64-v8a` store ABI, QR-only camera permissions, backup blocking, and ML Kit telemetry opt-out.                                                                                                                                                                                                       |
+| [server/edge/](server/edge/) | **Lunko Edge** (`v0.3.10`, Node 24, TypeScript): CoinGecko & GeckoTerminal caching proxy, allowlisted Solana JSON-RPC proxy, DFlow swap & tokenized-stock proxy, zero-data-retention AI explanation gateway, SIWS & Seeker Genesis Token / `.skr` mainnet verifier, `@name` registry, and XMTP JWT issuer. Full API contract: [server/edge/README.md](server/edge/README.md). |
+| [server/xmtp/](server/xmtp/) | Self-hosted XMTP 8.0.0 + PostgreSQL 17 Docker setup, end-to-end messaging smoke check, and **Mia** (`mia.ts`). Details: [server/xmtp/README.md](server/xmtp/README.md).                                                                                                                                                                                                       |
+| [scripts/](scripts/)         | Local CI runner ([scripts/ci-local.mjs](scripts/ci-local.mjs)) and OSV dependency vulnerability gate ([scripts/osv-gate.mjs](scripts/osv-gate.mjs)).                                                                                                                                                                                                                          |
 
 ---
 
@@ -248,14 +248,14 @@ cd server/edge
 npm ci
 cp .env.example .env                            # add optional provider keys locally; never commit .env
 npm start                                       # http://127.0.0.1:8787
-npm test                                        # run all 247 Edge unit & integration tests
+npm test                                        # run all 274 Edge unit & integration tests
 ```
 
 Key routes served by Lunko Edge (complete specification in [server/edge/README.md](server/edge/README.md)):
 
 | Route                                                                      | Purpose                                                                                                                                                                                                             |
 | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /health`                                                              | Server version (`0.3.9`), uptime, cache hit counters, and subsystem readiness (never echoes secrets).                                                                                                               |
+| `GET /health`                                                              | Status and server version only; the full readiness report needs the scheduler secret.                                                                                                                               |
 | `GET /market/*`                                                            | Cached CoinGecko & GeckoTerminal routes (`global`, `price`, `list`, `trending`, `search`, `coin/:id`, `token/solana/:address`, `pools`, `holders`, `holders-chart`, `chart`, `trades`) with `asOf` and attribution. |
 | `POST /ai/explain`                                                         | Zero-data-retention 2-sentence explanation of `public` token metrics & risk signals (`claude-haiku-4-5`), with deterministic 14-language template fallback.                                                         |
 | `GET /swap/equities`, `POST /swap/*`                                       | Tokenized stock directory, swap order building, signed transaction forwarding, and fill verification via DFlow (POST bodies keep wallet addresses and signatures out of URL logs).                                  |
