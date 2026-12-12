@@ -77,7 +77,14 @@ export function Button({
       ) : (
         <View style={styles.inner}>
           {icon ? <Icon color={look.fg} name={icon} size={size === 'small' ? 18 : 22} /> : null}
-          <Txt color={look.fg} numberOfLines={1} variant={size === 'small' ? 'subhead' : 'bodyStrong'}>
+          <Txt
+            adjustsFontSizeToFit={size === 'large'}
+            color={look.fg}
+            minimumFontScale={size === 'large' ? 0.84 : undefined}
+            numberOfLines={1}
+            style={size === 'large' ? styles.label : undefined}
+            variant={size === 'small' ? 'subhead' : 'bodyStrong'}
+          >
             {children}
           </Txt>
         </View>
@@ -90,12 +97,14 @@ export function Button({
 export function IconButton({
   accessibilityLabel,
   color,
+  disabled = false,
   icon,
   onPress,
   tinted = false,
 }: {
   accessibilityLabel: string
   color?: string
+  disabled?: boolean
   icon: IconName
   onPress: () => void
   tinted?: boolean
@@ -105,12 +114,14 @@ export function IconButton({
     <Pressable
       accessibilityLabel={accessibilityLabel}
       accessibilityRole="button"
+      accessibilityState={{ disabled }}
+      disabled={disabled}
       hitSlop={4}
       onPress={onPress}
       style={({ pressed }) => [
         styles.iconButton,
         tinted ? { backgroundColor: palette.accentTint } : null,
-        pressed ? { backgroundColor: palette.sunken } : null,
+        disabled ? { opacity: 0.35 } : pressed ? { backgroundColor: palette.sunken } : null,
       ]}
     >
       <Icon color={color ?? (tinted ? palette.accentText : palette.text2)} name={icon} size={22} />
@@ -142,6 +153,7 @@ const styles = StyleSheet.create({
   base: { alignItems: 'center', borderRadius: radius.button, borderWidth: 1, justifyContent: 'center' },
   iconButton: { alignItems: 'center', borderRadius: radius.pill, height: 48, justifyContent: 'center', width: 48 },
   inner: { alignItems: 'center', flexDirection: 'row', gap: space[2] },
+  label: { flexShrink: 1 },
   large: { minHeight: 52, paddingHorizontal: space[6] },
   link: { alignItems: 'center', flexDirection: 'row', gap: space[1], minHeight: 32 },
   small: { minHeight: 40, paddingHorizontal: space[4] },

@@ -30,7 +30,7 @@ import { formatError } from '@/features/wallet/util/format-error'
 import { useCopy, useUiLanguage } from '@/i18n/language'
 import { Button } from '@/ui/button'
 import { Icon } from '@/ui/icon'
-import { space, usePalette } from '@/ui/look'
+import { MoneyLookScope, space, usePalette } from '@/ui/look'
 import { type InfoRow, InfoButton } from '@/ui/sheet'
 import { Card } from '@/ui/surface'
 import { Txt } from '@/ui/text'
@@ -50,13 +50,7 @@ const CHECK_TONE: Record<CheckState, 'quiet' | 'caution' | 'danger'> = {
  * opens. The person approves in the wallet; the app never signs. The receipt goes back to the chat
  * only after the network confirms the payment (A-06).
  */
-export function PayUiVerifiedRequest({
-  mode = 'request',
-  onPaid,
-  paidSignature,
-  recipientName,
-  request,
-}: {
+export function PayUiVerifiedRequest(props: {
   /**
    * `send`: this person sends money on their own (UX_FLOWS F-08 step 1). The fields were made on
    * this phone from the address the recipient shared in the chat, so there is no request signature
@@ -69,6 +63,26 @@ export function PayUiVerifiedRequest({
    * The name the recipient chose for friends, when the chat's confirmed @name is this request's: the
    * card then says "To <name>" with the @name beside it, quieter (C-135, T-216).
    */
+  recipientName?: string
+  request: PayRequest
+}) {
+  return (
+    <MoneyLookScope>
+      <PayUiVerifiedRequestInner {...props} />
+    </MoneyLookScope>
+  )
+}
+
+function PayUiVerifiedRequestInner({
+  mode = 'request',
+  onPaid,
+  paidSignature,
+  recipientName,
+  request,
+}: {
+  mode?: 'request' | 'send'
+  onPaid: (signature: string, request: PayRequest) => Promise<void>
+  paidSignature: string | undefined
   recipientName?: string
   request: PayRequest
 }) {

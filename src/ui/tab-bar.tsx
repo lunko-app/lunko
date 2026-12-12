@@ -1,16 +1,60 @@
-import { useSegments } from 'expo-router'
+import { useRouter, useSegments } from 'expo-router'
 import type { BottomTabBarProps } from 'expo-router/js-tabs'
-import { useEffect, useState } from 'react'
-import { Keyboard, Pressable, StyleSheet, View } from 'react-native'
+import { type ReactNode, useEffect, useMemo, useState } from 'react'
+import { Keyboard, PanResponder, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native'
 import Animated, { useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated'
 
-import { alpha, layout, motion, type Palette, radius, space, usePalette } from '@/ui/look'
+import { useUnreadChatsCount } from '@/features/chats/data-access/unread-count'
+import { LENS_COPY } from '@/features/lens/lens-copy'
+import { useLunkoPosition } from '@/features/my-lunko/data-access/features-store'
+import {
+  markFirstChatReplySeen,
+  setChatDeckView,
+  useChatDeckView,
+  useResolvedBar,
+} from '@/features/my-lunko/data-access/layout-store'
+import { MY_LUNKO_COPY } from '@/features/my-lunko/my-lunko-copy'
+import { type BarItemId, CHAT_FILTERS, type ChatFilterId } from '@/features/my-lunko/util/layout'
+import { SETTINGS_COPY } from '@/features/settings/settings-copy'
+import { useCopy } from '@/i18n/language'
+import { tapHaptic } from '@/ui/haptics'
+import { Icon, type IconName } from '@/ui/icon'
+import { alpha, layout, motion, type Palette, radius, setChromeInsets, space, usePalette } from '@/ui/look'
+import { LunkoMark } from '@/ui/mark'
 import { Txt } from '@/ui/text'
 
-// The tab bar (P-03, B-08): four equal tabs and no button in the middle. The active tab gets a
-// filled icon on a tint pill with a soft glow and a coloured label; the others stay quiet. A
-// feature the person switched off has no tab at all (P-14), so the bar only draws what it gets.
-// It shows on the tabs' own screens only; a chat or an asset opened from a tab takes the full height.
+// Unified navigation bar in 4 placements — Bottom, Island, Top, Side — plus Custom order, labels
+// and horizontal section swipe (MY_LUNKO §§41–65; DECISIONS P-03, P-14, P-21, C-97, C-98, C-119).
+// Every interactive target is >= 48 × 48 dp and carries an accessibilityLabel even without visible
+// labels (`Island`, `Side`).
+
+export { markFirstChatReplySeen }
+
+const ROUTE_FOR_CORE: Record<'chats' | 'money' | 'lunko' | 'menu', string> = {
+  chats: 'chats',
+  lunko: 'lunko',
+  menu: 'settings',
+  money: '(wallet)',
+}
+
+const ITEM_ICON: Record<Exclude<BarItemId, 'lunko'>, IconName> = {
+  channels: 'megaphone',
+  chats: 'chats-circle',
+  market: 'chart-line-up',
+  menu: 'list',
+  moments: 'sparkle',
+  money: 'wallet',
+  rooms: 'microphone',
+  saved: 'bookmark-simple',
+}
+
+const FILTER_ICON: Record<ChatFilterId, IconName> = {
+  all: 'chats-circle',
+  channels: 'megaphone',
+  groups: 'users-three',
+  personal: 'user-circle',
+  rooms: 'microphone',
+}
 
 function useKeyboardShown(): boolean {
   const [shown, setShown] = useState(false)
@@ -29,44 +73,392 @@ function barLook(palette: Palette) {
   if (palette.dark) {
     return {
       backgroundColor: palette.surface,
-      borderTopColor: alpha(palette.text, 0.09),
+      borderColor: alpha(palette.text, 0.09),
       boxShadow: `0px -8px 28px -12px ${alpha(palette.glow, 0.35)}`,
     }
   }
   return {
     backgroundColor: palette.surface,
-    borderTopColor: palette.border,
+    borderColor: palette.border,
     boxShadow: '0px -6px 20px -10px #4C2FA024',
   }
 }
 
-export function TabBar({ descriptors, emitter, insets, navigateToTab, state }: BottomTabBarProps) {
+function islandLook(palette: Palette) {
+  if (palette.dark) {
+    return {
+      backgroundColor: alpha(palette.raised, 0.96),
+      borderColor: alpha(palette.glow, 0.32),
+      boxShadow: `0px 10px 30px -8px ${alpha(palette.glow, 0.5)}`,
+    }
+  }
+  return {
+    backgroundColor: alpha(palette.surface, 0.97),
+    borderColor: palette.borderStrong,
+    boxShadow: '0px 10px 26px -8px #4C2FA02E',
+  }
+}
+
+/** 3-line 48 × 48 dp Menu entry shown in a screen's header when the bar is hidden or Menu is off-bar (MY_LUNKO §59, §60). */
+export function HeaderMenuButton() {
+  const router = useRouter()
   const palette = usePalette()
-  const keyboardShown = useKeyboardShown()
-  const segments = useSegments()
-  const focusedOptions = descriptors[state.routes[state.index].key].options
-  const hiddenByScreen = StyleSheet.flatten(focusedOptions.tabBarStyle)?.display === 'none'
-  // A screen opened inside a tab (a chat, an asset, a swap) takes the whole height.
-  const nested = segments.length > 1
-  if (hiddenByScreen || keyboardShown || nested) return null
+  const settingsCopy = useCopy(SETTINGS_COPY)
+  const unread = useUnreadChatsCount()
+  const resolved = useResolvedBar()
+  const showBadge = resolved.chatsInMenu && unread > 0
 
   return (
-    <View role="tablist" style={[styles.bar, barLook(palette), { paddingBottom: insets.bottom }]}>
-      {state.routes.map((route, index) => {
-        const { options } = descriptors[route.key]
-        const focused = index === state.index
-        const label = typeof options.title === 'string' ? options.title : route.name
+    <Pressable
+      accessibilityLabel={settingsCopy.tabs.menu}
+      accessibilityRole="button"
+      hitSlop={4}
+      onPress={() => router.navigate('/settings')}
+      style={({ pressed }) => [
+        styles.headerMenuBtn,
+        {
+          backgroundColor: palette.surface,
+          borderColor: palette.border,
+          opacity: pressed ? 0.78 : 1,
+        },
+      ]}
+    >
+      <Icon color={palette.text} name="list" size={22} />
+      {showBadge ? (
+        <View style={[styles.smallBadge, { backgroundColor: palette.danger, borderColor: palette.surface }]}>
+          <Txt color={palette.onDanger} style={styles.badgeText} variant="caption">
+            {String(unread)}
+          </Txt>
+        </View>
+      ) : null}
+    </Pressable>
+  )
+}
+
+export function TabBar({ descriptors, emitter, insets, navigateToTab, state }: BottomTabBarProps) {
+  const palette = usePalette()
+  const router = useRouter()
+  const keyboardShown = useKeyboardShown()
+  const segments = useSegments()
+  const resolved = useResolvedBar()
+  const lunkoPosition = useLunkoPosition()
+  const deckView = useChatDeckView()
+  const unreadChats = useUnreadChatsCount()
+  const settingsCopy = useCopy(SETTINGS_COPY)
+  const lensCopy = useCopy(LENS_COPY)
+  const myCopy = useCopy(MY_LUNKO_COPY)
+
+  const focusedRoute = state.routes[state.index]
+  const focusedOptions = descriptors[focusedRoute.key].options
+  const hiddenByScreen = StyleSheet.flatten(focusedOptions.tabBarStyle)?.display === 'none'
+  // A screen opened inside a tab (a chat, an asset, a swap, My LUNKO) takes the whole height & width (MY_LUNKO §49).
+  const nested = segments.length > 1
+  const hidden = hiddenByScreen || keyboardShown || nested || resolved.barHidden
+
+  useEffect(() => {
+    const topConsumed = !hidden && resolved.placement === 'top'
+    const bottomOverlay =
+      !hidden && resolved.placement === 'island' ? layout.islandHeight + Math.max(insets.bottom, space[3]) : 0
+    setChromeInsets({ bottomOverlay, topConsumed })
+  }, [hidden, insets.bottom, resolved.placement])
+
+  useEffect(
+    () => () => {
+      setChromeInsets({ bottomOverlay: 0, topConsumed: false })
+    },
+    [],
+  )
+
+  if (hidden) return null
+
+  function labelFor(item: BarItemId): string {
+    switch (item) {
+      case 'chats':
+        return settingsCopy.tabs.chats
+      case 'money':
+        return settingsCopy.tabs.money
+      case 'lunko':
+        return lunkoPosition === 'off' ? lensCopy.title : settingsCopy.tabs.lunko
+      case 'menu':
+        return settingsCopy.tabs.menu
+      default:
+        return myCopy.sections[item].title
+    }
+  }
+
+  function isItemFocused(item: BarItemId): boolean {
+    const routeName = focusedRoute.name
+    if (routeName === 'chats') {
+      if (
+        (deckView === 'channels' || deckView === 'rooms' || deckView === 'saved' || deckView === 'moments') &&
+        resolved.items.includes(deckView)
+      ) {
+        return item === deckView
+      }
+      return item === 'chats'
+    }
+    if (routeName === '(wallet)') return item === 'money'
+    if (routeName === 'lunko') return item === 'lunko'
+    if (routeName === 'settings') return item === 'menu'
+    return false
+  }
+
+  function badgeFor(item: BarItemId): number | undefined {
+    if (item === 'chats' && unreadChats > 0) return unreadChats
+    if (item === 'menu' && resolved.chatsInMenu && unreadChats > 0) return unreadChats
+    return undefined
+  }
+
+  function renderItemIcon(item: BarItemId, color: string, focused: boolean, size = 24) {
+    if (item === 'lunko') {
+      if (lunkoPosition === 'off') {
+        return <Icon color={color} filled={focused} name="scan" size={size} />
+      }
+      return <LunkoMark quiet={!focused} size={size} />
+    }
+    if (item === 'menu') {
+      return <Icon color={color} name="list" size={size} />
+    }
+    return <Icon color={color} filled={focused} name={ITEM_ICON[item]} size={size} />
+  }
+
+  function activateCoreTab(targetRouteName: string) {
+    const target = state.routes.find((r) => r.name === targetRouteName)
+    if (!target) return
+    const focused = target.key === focusedRoute.key
+    const event = emitter.emit({ canPreventDefault: true, target: target.key, type: 'tabPress' })
+    if (!focused && !event.defaultPrevented) {
+      navigateToTab(target.key)
+    }
+  }
+
+  function onPressItem(item: BarItemId) {
+    tapHaptic()
+    if (item === 'market') {
+      router.push('/market')
+      return
+    }
+    if (item === 'channels' || item === 'rooms' || item === 'saved' || item === 'moments') {
+      setChatDeckView(item)
+      activateCoreTab('chats')
+      return
+    }
+    if (item === 'chats') {
+      setChatDeckView('all')
+    }
+    activateCoreTab(ROUTE_FOR_CORE[item])
+  }
+
+  function onLongPressBar() {
+    tapHaptic()
+    router.push('/settings/my-lunko')
+  }
+
+  if (resolved.placement === 'island') {
+    return (
+      <View pointerEvents="box-none" style={[styles.islandHost, { bottom: Math.max(insets.bottom, space[3]) }]}>
+        <View role="tablist" style={[styles.islandPill, islandLook(palette)]}>
+          {resolved.items.map((item) => {
+            const focused = isItemFocused(item)
+            const color = focused ? palette.accentText : palette.text2
+            return (
+              <IslandItem
+                badge={badgeFor(item)}
+                focused={focused}
+                icon={renderItemIcon(item, color, focused, 23)}
+                key={item}
+                label={labelFor(item)}
+                onLongPress={onLongPressBar}
+                onPress={() => onPressItem(item)}
+              />
+            )
+          })}
+        </View>
+      </View>
+    )
+  }
+
+  if (resolved.placement === 'top') {
+    const onMenu = focusedRoute.name === 'settings'
+    const menuBadge = badgeFor('menu')
+    return (
+      <View
+        style={[
+          styles.topWrap,
+          {
+            backgroundColor: palette.surface,
+            borderBottomColor: palette.border,
+            paddingTop: insets.top,
+          },
+        ]}
+      >
+        <View style={styles.topHeaderRow}>
+          <View style={styles.topBrand}>
+            <LunkoMark size={22} />
+            <Txt variant="title3" weight={800}>
+              lunko
+              <Txt color={palette.brand.lime} variant="title3" weight={800}>
+                .
+              </Txt>
+            </Txt>
+          </View>
+          <Pressable
+            accessibilityLabel={settingsCopy.tabs.menu}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: onMenu }}
+            onLongPress={onLongPressBar}
+            onPress={() => onPressItem('menu')}
+            style={[styles.topMenuButton, onMenu ? { backgroundColor: palette.accentTint } : null]}
+          >
+            <Icon color={onMenu ? palette.accentText : palette.text} name="list" size={22} />
+            {menuBadge !== undefined ? (
+              <View style={[styles.smallBadge, { backgroundColor: palette.danger, borderColor: palette.surface }]}>
+                <Txt color={palette.onDanger} style={styles.badgeText} variant="caption">
+                  {String(menuBadge)}
+                </Txt>
+              </View>
+            ) : null}
+          </Pressable>
+        </View>
+        <View role="tablist" style={styles.topStrip}>
+          {resolved.items.map((item) => {
+            const focused = isItemFocused(item)
+            const color = focused ? palette.accentText : palette.text2
+            const badge = badgeFor(item)
+            return (
+              <Pressable
+                accessibilityLabel={labelFor(item)}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: focused }}
+                key={item}
+                onLongPress={onLongPressBar}
+                onPress={() => onPressItem(item)}
+                style={[styles.topTab, focused ? { backgroundColor: palette.accentTint } : null]}
+              >
+                {renderItemIcon(item, color, focused, 19)}
+                <Txt
+                  adjustsFontSizeToFit
+                  color={color}
+                  numberOfLines={1}
+                  variant="subhead"
+                  weight={focused ? 700 : 500}
+                >
+                  {labelFor(item)}
+                </Txt>
+                {badge !== undefined ? (
+                  <View style={[styles.inlineBadge, { backgroundColor: palette.danger }]}>
+                    <Txt color={palette.onDanger} style={styles.badgeText} variant="caption">
+                      {String(badge)}
+                    </Txt>
+                  </View>
+                ) : null}
+              </Pressable>
+            )
+          })}
+        </View>
+      </View>
+    )
+  }
+
+  if (resolved.placement === 'side') {
+    const primaryItems = resolved.items.filter((item) => item !== 'menu')
+    const menuFocused = isItemFocused('menu')
+    const menuColor = menuFocused ? palette.accentText : palette.text2
+    const menuBadge = badgeFor('menu')
+
+    return (
+      <View
+        role="tablist"
+        style={[
+          styles.sideRail,
+          {
+            backgroundColor: palette.surface,
+            borderRightColor: palette.border,
+            paddingBottom: Math.max(insets.bottom, space[2]),
+            paddingTop: insets.top + space[2],
+          },
+        ]}
+      >
+        <ScrollView contentContainerStyle={styles.sideScroll} showsVerticalScrollIndicator={false}>
+          {primaryItems.map((item) => {
+            const focused = isItemFocused(item)
+            const color = focused ? palette.accentText : palette.text2
+            return (
+              <SideRailButton
+                badge={badgeFor(item)}
+                focused={focused}
+                icon={renderItemIcon(item, color, focused, 22)}
+                key={item}
+                label={labelFor(item)}
+                onLongPress={onLongPressBar}
+                onPress={() => onPressItem(item)}
+                showLabel={resolved.showLabels}
+              />
+            )
+          })}
+
+          {!resolved.chatsInMenu ? (
+            <>
+              <View style={[styles.sideDivider, { backgroundColor: palette.border }]} />
+              {CHAT_FILTERS.map((filterId) => {
+                const active = focusedRoute.name === 'chats' && deckView === filterId
+                const color = active ? palette.accentText : palette.text3
+                return (
+                  <Pressable
+                    accessibilityLabel={myCopy.filters[filterId]}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: active }}
+                    key={`filter-${filterId}`}
+                    onPress={() => {
+                      tapHaptic()
+                      setChatDeckView(filterId)
+                      activateCoreTab('chats')
+                    }}
+                    style={[styles.sideFilterBtn, active ? { backgroundColor: palette.accentTint } : null]}
+                  >
+                    <Icon color={color} filled={active} name={FILTER_ICON[filterId]} size={18} />
+                  </Pressable>
+                )
+              })}
+            </>
+          ) : null}
+        </ScrollView>
+
+        <SideRailButton
+          badge={menuBadge}
+          focused={menuFocused}
+          icon={renderItemIcon('menu', menuColor, menuFocused, 22)}
+          label={labelFor('menu')}
+          onLongPress={onLongPressBar}
+          onPress={() => onPressItem('menu')}
+          showLabel={resolved.showLabels}
+        />
+      </View>
+    )
+  }
+
+  return (
+    <View
+      role="tablist"
+      style={[
+        styles.bar,
+        barLook(palette),
+        { borderTopColor: barLook(palette).borderColor, paddingBottom: insets.bottom },
+      ]}
+    >
+      {resolved.items.map((item) => {
+        const focused = isItemFocused(item)
+        const color = focused ? palette.accentText : palette.text2
         return (
           <TabItem
-            badge={options.tabBarBadge}
+            badge={badgeFor(item)}
             focused={focused}
-            icon={options.tabBarIcon}
-            key={route.key}
-            label={label}
-            onPress={() => {
-              const event = emitter.emit({ canPreventDefault: true, target: route.key, type: 'tabPress' })
-              if (!focused && !event.defaultPrevented) navigateToTab(route.key)
-            }}
+            icon={renderItemIcon(item, color, focused, 24)}
+            key={item}
+            label={labelFor(item)}
+            onLongPress={onLongPressBar}
+            onPress={() => onPressItem(item)}
+            showLabel={resolved.showLabels}
           />
         )
       })}
@@ -74,20 +466,22 @@ export function TabBar({ descriptors, emitter, insets, navigateToTab, state }: B
   )
 }
 
-type TabIcon = NonNullable<BottomTabBarProps['descriptors'][string]['options']['tabBarIcon']>
-
 function TabItem({
   badge,
   focused,
   icon,
   label,
+  onLongPress,
   onPress,
+  showLabel,
 }: {
   badge?: string | number
   focused: boolean
-  icon?: TabIcon
+  icon: ReactNode
   label: string
+  onLongPress: () => void
   onPress: () => void
+  showLabel: boolean
 }) {
   const palette = usePalette()
   const lit = useSharedValue(focused ? 1 : 0)
@@ -105,6 +499,7 @@ function TabItem({
       accessibilityLabel={label}
       accessibilityRole="tab"
       accessibilityState={{ selected: focused }}
+      onLongPress={onLongPress}
       onPress={onPress}
       style={styles.item}
     >
@@ -119,7 +514,7 @@ function TabItem({
             pillStyle,
           ]}
         />
-        {icon ? icon({ color, focused, size: 24 }) : null}
+        {icon}
         {badge !== undefined ? (
           <View style={[styles.badge, { backgroundColor: palette.danger, borderColor: palette.surface }]}>
             <Txt color={palette.onDanger} style={styles.badgeText} variant="caption">
@@ -128,11 +523,173 @@ function TabItem({
           </View>
         ) : null}
       </View>
-      {/* A longer word with large text ("Conversas") shrinks to fit its tab rather than lose its end. */}
-      <Txt adjustsFontSizeToFit color={color} numberOfLines={1} variant="caption">
-        {label}
-      </Txt>
+      {showLabel ? (
+        <Txt adjustsFontSizeToFit color={color} numberOfLines={1} variant="caption">
+          {label}
+        </Txt>
+      ) : null}
     </Pressable>
+  )
+}
+
+function IslandItem({
+  badge,
+  focused,
+  icon,
+  label,
+  onLongPress,
+  onPress,
+}: {
+  badge?: string | number
+  focused: boolean
+  icon: ReactNode
+  label: string
+  onLongPress: () => void
+  onPress: () => void
+}) {
+  const palette = usePalette()
+  return (
+    <Pressable
+      accessibilityLabel={label}
+      accessibilityRole="tab"
+      accessibilityState={{ selected: focused }}
+      onLongPress={onLongPress}
+      onPress={onPress}
+      style={[
+        styles.islandItem,
+        focused
+          ? {
+              backgroundColor: palette.accentTint,
+              boxShadow: `0px 4px 14px -6px ${alpha(palette.glow, palette.dark ? 0.65 : 0.4)}`,
+            }
+          : null,
+      ]}
+    >
+      {icon}
+      {badge !== undefined ? (
+        <View style={[styles.smallBadge, { backgroundColor: palette.danger, borderColor: palette.surface }]}>
+          <Txt color={palette.onDanger} style={styles.badgeText} variant="caption">
+            {String(badge)}
+          </Txt>
+        </View>
+      ) : null}
+    </Pressable>
+  )
+}
+
+function SideRailButton({
+  badge,
+  focused,
+  icon,
+  label,
+  onLongPress,
+  onPress,
+  showLabel,
+}: {
+  badge?: string | number
+  focused: boolean
+  icon: ReactNode
+  label: string
+  onLongPress: () => void
+  onPress: () => void
+  showLabel: boolean
+}) {
+  const palette = usePalette()
+  const color = focused ? palette.accentText : palette.text2
+  return (
+    <Pressable
+      accessibilityLabel={label}
+      accessibilityRole="tab"
+      accessibilityState={{ selected: focused }}
+      onLongPress={onLongPress}
+      onPress={onPress}
+      style={[styles.sideBtn, focused ? { backgroundColor: palette.accentTint } : null]}
+    >
+      {icon}
+      {showLabel ? (
+        <Txt adjustsFontSizeToFit color={color} numberOfLines={1} style={styles.sideLabel} variant="caption">
+          {label}
+        </Txt>
+      ) : null}
+      {badge !== undefined ? (
+        <View style={[styles.smallBadge, { backgroundColor: palette.danger, borderColor: palette.surface }]}>
+          <Txt color={palette.onDanger} style={styles.badgeText} variant="caption">
+            {String(badge)}
+          </Txt>
+        </View>
+      ) : null}
+    </Pressable>
+  )
+}
+
+/**
+ * Horizontal swipe switcher between top-level sections when enabled (`Top` preset or `Custom` swipe,
+ * MY_LUNKO §62). Never captures touches starting within `swipeEdgeGuard` (28 dp) of screen edges so
+ * Android's system back gesture always wins.
+ */
+export function TabSwipeFrame({ children, signedIn }: { children: ReactNode; signedIn: boolean }) {
+  const resolved = useResolvedBar()
+  const segments = useSegments()
+  const router = useRouter()
+  const { width } = useWindowDimensions()
+  const nested = segments.length > 1
+  const active = signedIn && !nested && resolved.swipeTabs && !resolved.barHidden
+
+  const navigableItems = useMemo(
+    () =>
+      resolved.items.filter(
+        (id): id is 'chats' | 'money' | 'lunko' | 'menu' =>
+          id === 'chats' || id === 'money' || id === 'lunko' || id === 'menu',
+      ),
+    [resolved.items],
+  )
+
+  const currentRoot: 'chats' | 'money' | 'lunko' | 'menu' =
+    segments[0] === 'chats'
+      ? 'chats'
+      : segments[0] === 'lunko'
+        ? 'lunko'
+        : segments[0] === 'settings'
+          ? 'menu'
+          : 'money'
+
+  const responder = useMemo(
+    () =>
+      PanResponder.create({
+        onMoveShouldSetPanResponder: (evt, gesture) => {
+          if (!active || navigableItems.length < 2) return false
+          const startX = evt.nativeEvent.pageX - gesture.dx
+          if (startX < layout.swipeEdgeGuard || startX > width - layout.swipeEdgeGuard) return false
+          return Math.abs(gesture.dx) > 28 && Math.abs(gesture.dx) > Math.abs(gesture.dy) * 1.65
+        },
+        onPanResponderRelease: (_evt, gesture) => {
+          if (!active || navigableItems.length < 2) return
+          const idx = navigableItems.indexOf(currentRoot)
+          if (idx < 0) return
+          const goNext = gesture.dx < -54 || gesture.vx < -0.45
+          const goPrev = gesture.dx > 54 || gesture.vx > 0.45
+          const nextIdx = goNext ? idx + 1 : goPrev ? idx - 1 : idx
+          if (nextIdx < 0 || nextIdx >= navigableItems.length || nextIdx === idx) return
+          const nextTab = navigableItems[nextIdx]
+          tapHaptic()
+          const href =
+            nextTab === 'chats'
+              ? '/chats'
+              : nextTab === 'money'
+                ? '/(wallet)'
+                : nextTab === 'lunko'
+                  ? '/lunko'
+                  : '/settings'
+          router.navigate(href)
+        },
+      }),
+    [active, currentRoot, navigableItems, router, width],
+  )
+
+  return (
+    <View style={styles.swipeHost} {...(active ? responder.panHandlers : {})}>
+      {children}
+    </View>
   )
 }
 
@@ -157,7 +714,133 @@ const styles = StyleSheet.create({
     paddingHorizontal: space[2],
     paddingTop: space[2],
   },
+  headerMenuBtn: {
+    alignItems: 'center',
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    height: 48,
+    justifyContent: 'center',
+    width: 48,
+  },
   iconBox: { alignItems: 'center', height: 32, justifyContent: 'center', width: 64 },
-  item: { alignItems: 'center', flex: 1, gap: 2, minHeight: 56 },
+  inlineBadge: {
+    alignItems: 'center',
+    borderRadius: radius.pill,
+    height: 18,
+    justifyContent: 'center',
+    minWidth: 18,
+    paddingHorizontal: 5,
+  },
+  islandHost: {
+    alignItems: 'center',
+    left: 0,
+    position: 'absolute',
+    right: 0,
+    zIndex: 30,
+  },
+  islandItem: {
+    alignItems: 'center',
+    borderRadius: radius.pill,
+    height: layout.islandItemHeight,
+    justifyContent: 'center',
+    width: layout.islandItemWidth,
+  },
+  islandPill: {
+    alignItems: 'center',
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    flexDirection: 'row',
+    gap: space[1],
+    height: layout.islandHeight,
+    paddingHorizontal: space[2],
+  },
+  item: { alignItems: 'center', flex: 1, gap: 2, justifyContent: 'center', minHeight: 56 },
   pill: { borderRadius: radius.pill, height: 32, position: 'absolute', width: 60 },
+  sideBtn: {
+    alignItems: 'center',
+    borderRadius: radius.sm,
+    justifyContent: 'center',
+    minHeight: 48,
+    paddingHorizontal: 2,
+    paddingVertical: 4,
+    width: 48,
+  },
+  sideDivider: {
+    height: 1,
+    marginVertical: space[1],
+    width: 32,
+  },
+  sideFilterBtn: {
+    alignItems: 'center',
+    borderRadius: radius.sm,
+    height: 44,
+    justifyContent: 'center',
+    width: 44,
+  },
+  sideLabel: { fontSize: 10, lineHeight: 12, marginTop: 2 },
+  sideRail: {
+    alignItems: 'center',
+    borderRightWidth: StyleSheet.hairlineWidth,
+    justifyContent: 'space-between',
+    width: layout.sideRailWidth,
+  },
+  sideScroll: {
+    alignItems: 'center',
+    gap: space[1],
+    paddingBottom: space[2],
+  },
+  smallBadge: {
+    alignItems: 'center',
+    borderRadius: radius.pill,
+    borderWidth: 2,
+    height: 18,
+    justifyContent: 'center',
+    minWidth: 18,
+    paddingHorizontal: 3,
+    position: 'absolute',
+    right: -2,
+    top: -2,
+  },
+  swipeHost: { flex: 1 },
+  topBrand: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: space[2],
+  },
+  topHeaderRow: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    minHeight: 48,
+    paddingLeft: space.screenGutter,
+    paddingRight: space[2],
+  },
+  topMenuButton: {
+    alignItems: 'center',
+    borderRadius: radius.pill,
+    height: 48,
+    justifyContent: 'center',
+    width: 48,
+  },
+  topStrip: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: space[1],
+    minHeight: layout.topBarHeight,
+    paddingBottom: space[1],
+    paddingHorizontal: space[3],
+  },
+  topTab: {
+    alignItems: 'center',
+    borderRadius: radius.pill,
+    flex: 1,
+    flexDirection: 'row',
+    gap: space[1] + 2,
+    justifyContent: 'center',
+    minHeight: 44,
+    paddingHorizontal: space[2],
+  },
+  topWrap: {
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
 })

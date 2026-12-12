@@ -27,9 +27,12 @@ import {
 } from '@/features/market/util/risk-signals'
 import { useFeatures } from '@/features/my-lunko/data-access/features-store'
 import { swapVisible } from '@/features/my-lunko/util/features'
+import { type SavedAssetCardItem, useSavedVault } from '@/features/saved/data-access/saved-store'
+import { SAVED_COPY } from '@/features/saved/saved-copy'
+import { SaveAssetSheet } from '@/features/saved/ui/save-asset-sheet'
 import { useCurrency } from '@/i18n/currency-store'
 import { useCopy, useUiLanguage } from '@/i18n/language'
-import { Button } from '@/ui/button'
+import { Button, IconButton } from '@/ui/button'
 import { Icon } from '@/ui/icon'
 import { KIT_COPY } from '@/ui/kit-copy'
 import { radius, space, usePalette } from '@/ui/look'
@@ -106,17 +109,24 @@ function LoadedCard({
   const copy = useCopy(MARKET_COPY)
   const screenCopy = useCopy(MARKET_SCREEN_COPY)
   const chatsCopy = useCopy(CHATS_COPY)
+  const savedCopy = useCopy(SAVED_COPY)
   const kitCopy = useCopy(KIT_COPY)
   const lang = useUiLanguage()
   const palette = usePalette()
   const currency = useCurrency()
   const rate = useUsdRate(currency)
   const features = useFeatures()
+  const savedVault = useSavedVault()
 
   const [details, setDetails] = useState(false)
   const [showCalm, setShowCalm] = useState(false)
   const [aiInfoOpen, setAiInfoOpen] = useState(false)
   const [sendHintOpen, setSendHintOpen] = useState(false)
+  const [saveSheetOpen, setSaveSheetOpen] = useState(false)
+
+  const existingSaved =
+    savedVault.items.find((item): item is SavedAssetCardItem => item.kind === 'asset' && item.mint === card.mint) ??
+    null
 
   const signals = riskSignals(card, lang)
   const { allOk, folded: calm, open: attention, unchecked } = signalRows(signals)
@@ -315,6 +325,14 @@ function LoadedCard({
           >
             {details ? copy.hideDetails : copy.details}
           </Button>
+          {header ? (
+            <IconButton
+              accessibilityLabel={existingSaved ? savedCopy.actions.saved : savedCopy.actions.saveCard}
+              icon="bookmark-simple"
+              onPress={() => setSaveSheetOpen(true)}
+              tinted={Boolean(existingSaved)}
+            />
+          ) : null}
         </View>
       ) : (
         <Button
@@ -352,6 +370,19 @@ function LoadedCard({
       </View>
 
       {/* AI disclosure & 1-tap Report sheet (CLAIMS §5, lunko-ai rule 4). */}
+      {header ? (
+        <SaveAssetSheet
+          assetKind={TOKENIZED_STOCKS.has(card.mint) ? 'stock' : 'token'}
+          existing={existingSaved}
+          image={card.imageUrl ?? null}
+          mint={card.mint}
+          name={card.name || card.symbol}
+          onClose={() => setSaveSheetOpen(false)}
+          open={saveSheetOpen}
+          priceUsd={card.priceUsd}
+          symbol={card.symbol || card.name}
+        />
+      ) : null}
       <Sheet onClose={() => setAiInfoOpen(false)} open={aiInfoOpen}>
         <View style={styles.sheetTitleRow}>
           <LunkoMark size={20} />

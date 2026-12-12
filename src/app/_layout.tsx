@@ -17,15 +17,17 @@ import { invitePath } from '@/features/chats/util/invite'
 import { AppProviders } from '@/features/core/data-access/app-providers'
 import { devTabScreens } from '@/features/dev/dev-gate'
 import { useDeveloperMode } from '@/features/dev/dev-mode'
+import { LENS_COPY } from '@/features/lens/lens-copy'
 import { LensShareListener } from '@/features/lens/lens-share-listener'
-import { $features, useFeatures } from '@/features/my-lunko/data-access/features-store'
+import { $features, useFeatures, useLunkoPosition } from '@/features/my-lunko/data-access/features-store'
+import { useResolvedBar } from '@/features/my-lunko/data-access/layout-store'
 import { effectiveStartTab } from '@/features/my-lunko/util/features'
 import { SETTINGS_COPY } from '@/features/settings/settings-copy'
 import { useCopy } from '@/i18n/language'
 import { Icon } from '@/ui/icon'
 import { usePalette, useSystemBackground } from '@/ui/look'
 import { LunkoMark } from '@/ui/mark'
-import { TabBar } from '@/ui/tab-bar'
+import { TabBar, TabSwipeFrame } from '@/ui/tab-bar'
 import { FONT_FILES } from '@/ui/text'
 
 // The splash stays on screen until AppTabs is ready to draw; without this the router hides it on its
@@ -53,8 +55,11 @@ const START_ROUTES = { chats: '/chats', lunko: '/lunko', money: '/(wallet)' } as
 function AppTabs() {
   const palette = usePalette()
   const copy = useCopy(SETTINGS_COPY)
+  const lensCopy = useCopy(LENS_COPY)
   const account = useAccount()
   const features = useFeatures()
+  const lunkoPosition = useLunkoPosition()
+  const resolvedBar = useResolvedBar()
   const developerMode = useDeveloperMode()
   const [fontsLoaded, fontError] = useFonts(FONT_FILES)
   const router = useRouter()
@@ -118,8 +123,10 @@ function AppTabs() {
 
   if (!ready) return null
 
+  const tabBarPosition = resolvedBar.placement === 'top' ? 'top' : resolvedBar.placement === 'side' ? 'left' : 'bottom'
+
   return (
-    <>
+    <TabSwipeFrame signedIn={signedIn}>
       <StatusBar animated style={palette.dark ? 'light' : 'dark'} />
       {/* A share from another app opens the Lens; before sign-in it waits, because the intent stays
           until it is handled. */}
@@ -129,7 +136,11 @@ function AppTabs() {
       {/* «Invite to LUNKO»: one sheet, opened from Chats and from Menu. */}
       {signedIn ? <InviteSheetHost /> : null}
       <Tabs
-        screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: palette.canvas } }}
+        screenOptions={{
+          headerShown: false,
+          sceneStyle: { backgroundColor: palette.canvas },
+          tabBarPosition,
+        }}
         tabBar={(props) => <TabBar {...props} />}
       >
         {/* Four equal tabs, no button in the middle (P-03). A feature switched off in My LUNKO takes
@@ -156,9 +167,15 @@ function AppTabs() {
           <Tabs.Screen
             name="lunko"
             options={{
-              // The logo is never recoloured by the theme: the mark takes the text colour, not the accent.
-              tabBarIcon: ({ focused }) => <LunkoMark quiet={!focused} size={24} />,
-              title: copy.tabs.lunko,
+              // In "Without Lunko" (`off`), the tab stays as "Lens" with a neutral icon (MY_LUNKO §88).
+              // Otherwise the Chat-Coil mark keeps the text colour, never the theme accent (B-01).
+              tabBarIcon: ({ color, focused }) =>
+                lunkoPosition === 'off' ? (
+                  <Icon color={String(color)} filled={focused} name="scan" />
+                ) : (
+                  <LunkoMark quiet={!focused} size={24} />
+                ),
+              title: lunkoPosition === 'off' ? lensCopy.title : copy.tabs.lunko,
             }}
           />
         </Tabs.Protected>
@@ -181,6 +198,6 @@ function AppTabs() {
           <Tabs.Screen name="welcome" options={{ tabBarStyle: { display: 'none' }, title: 'LUNKO' }} />
         </Tabs.Protected>
       </Tabs>
-    </>
+    </TabSwipeFrame>
   )
 }

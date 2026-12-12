@@ -324,8 +324,9 @@ describe('the Menu rows wrap instead of cutting', () => {
 
   it.each([
     ['features/my-lunko/ui/my-lunko-card.tsx', 1],
+    ['features/my-lunko/my-lunko-screen.tsx', 3],
     ['features/cluster/ui/cluster-ui-practice-switch.tsx', 1],
-    ['features/settings/settings-feature-entry.tsx', 9],
+    ['features/settings/settings-feature-entry.tsx', 11],
   ])('%s gives each row title two lines and the line under it whole', (path, rows) => {
     const text = source(path)
     expect(count(text, /<Row\b/g)).toBe(rows)

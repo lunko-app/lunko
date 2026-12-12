@@ -11,6 +11,7 @@ import type { MarketSection } from '@/features/market/data-access/market-screen'
 import { MarketUiSections } from '@/features/market/ui/market-ui-sections'
 import { MarketUiWeather } from '@/features/market/ui/market-ui-weather'
 import { useFeatures } from '@/features/my-lunko/data-access/features-store'
+import { useResolvedBar } from '@/features/my-lunko/data-access/layout-store'
 import { swapVisible } from '@/features/my-lunko/util/features'
 import { PayUiLine, useWalletConnect } from '@/features/pay/ui/pay-ui-parts'
 import { PracticeVaultEntry } from '@/features/practice-vault-gate/gate'
@@ -25,6 +26,7 @@ import { Icon } from '@/ui/icon'
 import { radius, space, usePalette } from '@/ui/look'
 import { Row } from '@/ui/row'
 import { Card, Screen, SectionTitle } from '@/ui/surface'
+import { HeaderMenuButton } from '@/ui/tab-bar'
 import { Txt } from '@/ui/text'
 
 // The Money tab (P-03): "My money" first, then the market colour and the four doors into the
@@ -36,6 +38,8 @@ export function MoneyFeatureHome() {
   const router = useRouter()
   const queryClient = useQueryClient()
   const features = useFeatures()
+  const resolvedBar = useResolvedBar()
+  const showHeaderMenu = resolvedBar.barHidden && resolvedBar.menuInHeader
   const wallet = useMobileWallet()
   const { account, connect } = wallet
   const { cluster } = useAppCluster()
@@ -102,10 +106,18 @@ export function MoneyFeatureHome() {
 
   return (
     <Screen
-      accessory={practice ? <ClusterUiPracticeTag /> : null}
+      accessory={
+        practice || showHeaderMenu ? (
+          <View style={styles.headerAccessory}>
+            {practice ? <ClusterUiPracticeTag /> : null}
+            {showHeaderMenu ? <HeaderMenuButton /> : null}
+          </View>
+        ) : null
+      }
       onRefresh={() => void refresh()}
       refreshing={refreshing}
       title={copy.title}
+      veilLight={false}
     >
       {account ? (
         <MoneyUiFunds account={account} onSwap={onSwap} practice={practice} />
@@ -128,7 +140,7 @@ export function MoneyFeatureHome() {
       )}
       {linkUnfinished ? <PayUiLine text={copy.linkUnfinished} tone="caution" /> : null}
 
-      {features.lens ? (
+      {features.lens && resolvedBar.defaultSections.has('market') ? (
         <>
           <MarketUiWeather onPress={() => openMarket()} />
           <SectionTitle accessory={<LinkText onPress={() => openMarket()}>{copy.marketAll}</LinkText>}>
@@ -136,6 +148,8 @@ export function MoneyFeatureHome() {
           </SectionTitle>
           <MarketUiSections onOpen={openMarket} />
         </>
+      ) : features.lens ? (
+        <MarketUiWeather onPress={() => openMarket()} />
       ) : null}
 
       {account ? (
@@ -171,4 +185,5 @@ const styles = StyleSheet.create({
   badge: { alignItems: 'center', borderRadius: radius.sm, height: 40, justifyContent: 'center', width: 40 },
   connect: { gap: space[4] },
   connectWords: { gap: space[2] },
+  headerAccessory: { alignItems: 'center', flexDirection: 'row', gap: space[2] },
 })

@@ -14,7 +14,7 @@ import { Button } from '@/ui/button'
 import { Icon } from '@/ui/icon'
 import { radius, space, usePalette } from '@/ui/look'
 import { InfoButton } from '@/ui/sheet'
-import { Txt } from '@/ui/text'
+import { MessageTxt, Txt } from '@/ui/text'
 
 // A text message. Incoming texts are translated on this phone into the reader's language (A-05):
 // the text never leaves the phone. Under a translation one line: Google's mark, which opens what the
@@ -29,9 +29,9 @@ export function ChatUiTextBubble({ text }: { text: MessagingText }) {
   if (text.fromMe) {
     return (
       <View style={[styles.bubble, styles.out, { backgroundColor: palette.bubbleOut }]}>
-        <Txt color={palette.bubbleText} variant="body">
+        <MessageTxt color={palette.bubbleText} variant="body">
           {text.text}
-        </Txt>
+        </MessageTxt>
         <Txt align="right" color={palette.bubbleMeta} tabular variant="caption" weight={500}>
           {time(text.sentAt)}
         </Txt>
@@ -65,9 +65,9 @@ function IncomingBubble({ text }: { text: MessagingText }) {
         },
       ]}
     >
-      <Txt color={palette.bubbleText} variant="body">
+      <MessageTxt color={palette.bubbleText} variant="body">
         {translated && translation.status === 'translated' ? translation.text : text.text}
-      </Txt>
+      </MessageTxt>
 
       {features.translate && (translation.status === 'checking' || translation.status === 'translating') ? (
         <View style={styles.line}>
@@ -79,9 +79,9 @@ function IncomingBubble({ text }: { text: MessagingText }) {
       ) : null}
 
       {translated && showOriginal ? (
-        <Txt color={palette.bubbleMeta} style={styles.original} variant="subhead">
+        <MessageTxt color={palette.bubbleMeta} style={styles.original} variant="subhead">
           {text.text}
-        </Txt>
+        </MessageTxt>
       ) : null}
 
       {features.translate && (translation.status === 'needs-model' || translation.status === 'downloading') ? (

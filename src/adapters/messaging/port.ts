@@ -395,6 +395,10 @@ export interface MessagingSession {
   spaces?(local?: boolean): Promise<SpaceSummary[]>
   /** Creates a new group, channel or room space with validated `GroupSpaceMetadata` (`P-16`). */
   createSpace?(memberInboxIds: readonly string[], metadata: GroupSpaceMetadata): Promise<string>
+  /** Reads the latest texts of a group, channel or room space, oldest first (`P-16`). */
+  spaceHistory?(conversationId: string, limit?: number, local?: boolean): Promise<MessagingText[]>
+  /** Sends a text into a group, channel or room space after verifying member role authoring rights (`T-227` Gate 3). */
+  sendSpaceText?(conversationId: string, text: string, fallbackRole?: GroupMemberRole): Promise<string>
   /** The consent of the chat with `peerInboxId`; `unknown` when there is no chat yet. */
   consentOf(peerInboxId: string): Promise<ChatConsent>
   /** Accepts (`allowed`) or hides (`denied`) the chat with `peerInboxId` (SOCIAL «Запити на листування»). */

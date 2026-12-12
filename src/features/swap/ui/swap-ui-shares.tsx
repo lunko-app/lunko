@@ -24,11 +24,14 @@ const AnimatedPressable = Animated.createAnimatedComponent(Pressable)
 /** "You have 2.4812 SOL (i)" on the left, "≈ $75.61" on the right; either side may be missing. */
 export function SwapUiBalanceLine({
   have,
+  overrideRightText,
   reserve,
   fiat,
   short,
 }: {
   have: string | null
+  /** Optional token readout ("≈ 0.5 SOL") shown in place of the fiat text when typing directly in fiat. */
+  overrideRightText?: string | null
   /** The SOL kept for fees, as words: the (i) says why "All" leaves it. */
   reserve: string | null
   short: boolean
@@ -46,18 +49,18 @@ export function SwapUiBalanceLine({
         ) : null}
         {have && reserve ? <InfoButton body={copy.reserveBody(reserve)} size={16} title={copy.reserveTitle} /> : null}
       </View>
-      {fiat ? <SwapUiFiat amount={fiat} /> : null}
+      {fiat ? <SwapUiFiat amount={fiat} overrideText={overrideRightText} /> : null}
     </View>
   )
 }
 
 /** "≈ $75.61", "≈ 69,80 €": an estimate the person looks at; a tap shows its time and source (C-08). */
-export function SwapUiFiat({ amount }: { amount: FiatAmount }) {
+export function SwapUiFiat({ amount, overrideText }: { amount: FiatAmount; overrideText?: string | null }) {
   const copy = useCopy(SWAP_COPY)
   const kit = useCopy(KIT_COPY)
   const lang = useUiLanguage()
   const [open, setOpen] = useState(false)
-  const text = approxFiat(amount.value, amount.currency, lang)
+  const text = overrideText ?? approxFiat(amount.value, amount.currency, lang)
   return (
     <>
       <Pressable

@@ -17,7 +17,7 @@ import { formatError } from '@/features/wallet/util/format-error'
 import { useCopy, useUiLanguage } from '@/i18n/language'
 import { Button } from '@/ui/button'
 import { Icon } from '@/ui/icon'
-import { space, usePalette } from '@/ui/look'
+import { MoneyLookScope, space, usePalette } from '@/ui/look'
 import { type InfoRow, InfoButton } from '@/ui/sheet'
 import { Card } from '@/ui/surface'
 import { Txt } from '@/ui/text'
@@ -37,7 +37,15 @@ function readerFor(cluster: PayCluster): SolanaClient {
  * from the message. The estimate in the reader's currency is computed when it is looked at, never
  * stored (A-10).
  */
-export function PayUiReceipt({
+export function PayUiReceipt(props: { cluster: PayCluster; fromMe: boolean; peerName: string; signature: string }) {
+  return (
+    <MoneyLookScope>
+      <PayUiReceiptInner {...props} />
+    </MoneyLookScope>
+  )
+}
+
+function PayUiReceiptInner({
   cluster,
   fromMe,
   peerName,

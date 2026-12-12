@@ -104,7 +104,7 @@ describe('Seam (1) — Single Signing & Wallet Port', () => {
     const srcRoot = join(__dirname, '..', '..')
     const files = [...listSourceFiles(join(srcRoot, 'features')), ...listSourceFiles(join(srcRoot, 'app'))]
     const forbidden =
-      /from\s+['"](?:@wallet-ui\/|@solana-mobile\/|@solana\/web3\.js|@xmtp\/|.*modules\/(?:translate-native|private-rings|invite-native))/
+      /from\s+['"](?:@wallet-ui\/|@solana-mobile\/|@solana\/web3\.js|@xmtp\/|.*modules\/(?:translate-native|private-rings|invite-native|screen-shield))/
 
     const violations: string[] = []
     for (const file of files) {

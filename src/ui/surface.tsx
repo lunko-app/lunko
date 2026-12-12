@@ -12,7 +12,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg'
 
-import { alpha, type Palette, radius, shadow, space, usePalette, veil } from '@/ui/look'
+import { alpha, type Palette, radius, shadow, space, useChromeInsets, usePalette, veil } from '@/ui/look'
 import { Txt } from '@/ui/text'
 
 // Surfaces of the Veil (B-08): calm panels whose edges glow instead of hairlines, one soft light
@@ -112,28 +112,44 @@ export function Screen({
   children,
   contentStyle,
   header,
+  ignoreTopChrome = false,
   onRefresh,
   refreshing = false,
   scroll = true,
   title,
+  veilLight = true,
 }: {
   accessory?: ReactNode
   children: ReactNode
   contentStyle?: StyleProp<ViewStyle>
   header?: ReactNode
+  /** Sub-screens pushed inside a stack always keep their own status-bar top inset. */
+  ignoreTopChrome?: boolean
   onRefresh?: () => void
   refreshing?: boolean
   scroll?: boolean
   title?: string
+  /** Money and Swap sit on a clean surface without theme light (MY_LUNKO §36). */
+  veilLight?: boolean
 }) {
   const palette = usePalette()
   const insets = useSafeAreaInsets()
+  const chrome = useChromeInsets()
+  const topPadding = !ignoreTopChrome && chrome.topConsumed ? 0 : insets.top
+  const bottomPadding = space[8] + (!ignoreTopChrome ? chrome.bottomOverlay : 0)
   const top = (
     <>
       {header ??
         (title ? (
           <View style={styles.titleRow}>
-            <Txt accessibilityRole="header" style={styles.title} variant="title1">
+            <Txt
+              accessibilityRole="header"
+              adjustsFontSizeToFit
+              minimumFontScale={0.72}
+              numberOfLines={1}
+              style={styles.title}
+              variant="title1"
+            >
               {title}
             </Txt>
             {accessory}
@@ -143,11 +159,11 @@ export function Screen({
   )
 
   return (
-    <View style={[styles.screen, { backgroundColor: palette.canvas, paddingTop: insets.top }]}>
-      <VeilLight />
+    <View style={[styles.screen, { backgroundColor: palette.canvas, paddingTop: topPadding }]}>
+      {veilLight ? <VeilLight /> : null}
       {scroll ? (
         <ScrollView
-          contentContainerStyle={[styles.content, contentStyle]}
+          contentContainerStyle={[styles.content, { paddingBottom: bottomPadding }, contentStyle]}
           keyboardShouldPersistTaps="handled"
           refreshControl={
             onRefresh ? (

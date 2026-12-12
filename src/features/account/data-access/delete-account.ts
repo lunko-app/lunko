@@ -1,6 +1,7 @@
 import { createMMKV } from 'react-native-mmkv'
 
 import { privateRings } from '@/adapters/rings/private-rings'
+import { forgetLocalWallpaper } from '@/adapters/wallpaper/local-wallpaper'
 import { forgetAccount } from '@/features/account/data-access/account-store'
 import { forgetDeviceKey } from '@/features/account/data-access/device-key'
 import { deleteAccountOnEdge } from '@/features/account/data-access/edge-account'
@@ -13,7 +14,12 @@ import {
   openSharedMessaging,
 } from '@/features/messaging/data-access/shared-messaging'
 import { forgetPracticeVault } from '@/features/practice-vault-gate/gate'
+import { resetFeatures } from '@/features/my-lunko/data-access/features-store'
+import { resetLayout } from '@/features/my-lunko/data-access/layout-store'
+import { forgetSavedOnDevice } from '@/features/saved/data-access/saved-store'
+import { forgetSpacesOnDevice } from '@/features/spaces/data-access/spaces-directory'
 import { formatError } from '@/features/wallet/util/format-error'
+import { resetLook } from '@/ui/look'
 
 // Account deletion (SOCIAL «Блок, скарга, видалення облікового запису», IDENTITY): Lunko Edge
 // deletes the @name, the inbox link and the bound wallet first; then this phone wipes everything it
@@ -28,8 +34,11 @@ const PHONE_STORES = [
   'lunko-currency',
   'lunko-dev',
   'lunko-features',
+  'lunko-layout',
   'lunko-look',
   'lunko-pay',
+  'lunko-saved',
+  'lunko-spaces',
   'lunko-wallet-link',
 ] as const
 
@@ -69,11 +78,19 @@ export async function deleteAccount(handle: string, hooks: DeletionHooks): Promi
     }),
     await step('cleared chats', () => forgetClearedChats(peers)),
     await step('contacts', forgetChatsOnDevice),
+    await step('saved', forgetSavedOnDevice),
+    await step('spaces', forgetSpacesOnDevice),
     await step('inbox link', forgetInboxLink),
     await step('practice account', privateRings.forget),
     await step('module key', forgetPracticeVault),
+    await step('wallpaper', forgetLocalWallpaper),
     await step('wallet', hooks.forgetWallet),
     ...(await Promise.all(PHONE_STORES.map((id) => step(`store ${id}`, () => createMMKV({ id }).clearAll())))),
+    await step('look defaults', () => {
+      resetLook()
+      resetLayout()
+      resetFeatures()
+    }),
     await step('device key', forgetDeviceKey),
     await step('memory', hooks.forgetLoaded),
   ]

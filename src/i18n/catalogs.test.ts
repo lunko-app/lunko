@@ -7,10 +7,13 @@ import { LENS_COPY } from '@/features/lens/lens-copy'
 import { MARKET_COPY } from '@/features/market/market-copy'
 import { MARKET_SCREEN_COPY } from '@/features/market/market-screen-copy'
 import { RISK_COPY } from '@/features/market/util/risk-signals'
+import { MY_LUNKO_COPY } from '@/features/my-lunko/my-lunko-copy'
 import { ONBOARDING_COPY } from '@/features/onboarding/onboarding-copy'
 import { PAY_COPY } from '@/features/pay/pay-copy'
 import { SAFETY_COPY } from '@/features/safety/safety-copy'
+import { SAVED_COPY } from '@/features/saved/saved-copy'
 import { SETTINGS_COPY } from '@/features/settings/settings-copy'
+import { SPACES_COPY } from '@/features/spaces/spaces-copy'
 import { SWAP_COPY } from '@/features/swap/swap-copy'
 import { MONEY_COPY } from '@/features/wallet/money-copy'
 import { type Catalog, NAMED_LANGUAGES } from '@/i18n/catalog'
@@ -33,11 +36,14 @@ const SOURCES: Record<Exclude<keyof Catalog, 'languageNames' | 'format'>, { en: 
   market: MARKET_COPY,
   marketScreen: MARKET_SCREEN_COPY,
   money: MONEY_COPY,
+  myLunko: MY_LUNKO_COPY,
   onboarding: ONBOARDING_COPY,
   pay: PAY_COPY,
   risk: RISK_COPY,
   safety: SAFETY_COPY,
+  saved: SAVED_COPY,
   settings: SETTINGS_COPY,
+  spaces: SPACES_COPY,
   swap: SWAP_COPY,
 }
 
@@ -97,6 +103,7 @@ const SAME_AS_ENGLISH: Partial<Record<string, readonly string[]>> = {
     'Menu',
     'Message',
     'Mobile',
+    'Moments',
     'Orange',
     'Original',
     'Pools',

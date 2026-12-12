@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import type { MessagingText } from '@/adapters/messaging/xmtp'
 import { CHATS_COPY } from '@/features/chats/chats-copy'
+import { markChatSeen } from '@/features/chats/data-access/unread-count'
 import { useConversation } from '@/features/chats/data-access/use-conversation'
 import { useKeyboardOverlap } from '@/features/chats/data-access/use-keyboard-overlap'
 import { ChatUiCheckBar } from '@/features/chats/ui/chat-ui-check-bar'
@@ -18,7 +19,8 @@ import { parseCheckCommand, presetMatches } from '@/features/chats/util/check-co
 import { isBotHello } from '@/features/chats/util/bot-hello'
 import { moneyName, readName } from '@/features/chats/util/display-name'
 import { readHello } from '@/features/chats/util/invite'
-import { setFeature, useFeatures } from '@/features/my-lunko/data-access/features-store'
+import { setFeature, useFeatures, useLunkoPosition } from '@/features/my-lunko/data-access/features-store'
+import { markFirstChatReplySeen } from '@/features/my-lunko/data-access/layout-store'
 import { sendDrafts } from '@/features/pay/data-access/pending-payments'
 import { PayUiReceipt } from '@/features/pay/ui/pay-ui-receipt'
 import { PayUiSendSheet } from '@/features/pay/ui/pay-ui-send-sheet'
@@ -27,10 +29,11 @@ import type { PayRequest } from '@/features/pay/util/pay-request'
 import { formatError } from '@/features/wallet/util/format-error'
 import { useCopy, useUiLanguage } from '@/i18n/language'
 import { Button, LinkText } from '@/ui/button'
+import { ChatBackground, useChatOnPhotoScrim } from '@/ui/chat-background'
 import { Icon } from '@/ui/icon'
 import { alpha, radius, space, usePalette } from '@/ui/look'
 import { Sheet } from '@/ui/sheet'
-import { Card, VeilLight } from '@/ui/surface'
+import { Card } from '@/ui/surface'
 import { Txt } from '@/ui/text'
 
 // One one-to-one chat: Mia's or a person's. Texts are end-to-end encrypted on the phone; incoming
@@ -96,6 +99,8 @@ export function ChatUiConversation({
   const [sendOpen, setSendOpen] = useState(() => sendDrafts.waiting(peer) !== undefined)
   const [preferredSendMint, setPreferredSendMint] = useState<string | null>(null)
   const features = useFeatures()
+  const lunkoPosition = useLunkoPosition()
+  const onPhotoScrim = useChatOnPhotoScrim()
   /** A card that did not go out; "Try again" sends it again. */
   const [unsentCard, setUnsentCard] = useState<string | null>(null)
   const scroll = useRef<ScrollViewInstance>(null)
@@ -111,7 +116,8 @@ export function ChatUiConversation({
   const followUntil = useRef(0)
   useEffect(() => {
     followUntil.current = Date.now() + FOLLOW_NEW_MESSAGE_MS
-  }, [texts.length])
+    if (state.status === 'ready') markChatSeen(peer)
+  }, [peer, state.status, texts.length])
 
   // A waiting card goes out once, as soon as the chat is open (UX_FLOWS F-06). The message carries
   // only the asset's address (A-10).
@@ -175,7 +181,7 @@ export function ChatUiConversation({
   /** When this person last shared an address here: an ask before it counts as answered. */
   const lastShareAt = links.findLast((item) => item.text.fromMe && item.link?.kind === 'wallet')?.text.sentAt.getTime()
 
-  const checkCommand = !request && features.lens ? parseCheckCommand(draft) : null
+  const checkCommand = !request && features.lens && lunkoPosition !== 'off' ? parseCheckCommand(draft) : null
   const showCheckBar = checkCommand !== null && dismissedDraft !== draft
 
   async function sendAssetCard(mint: string) {
@@ -184,6 +190,7 @@ export function ChatUiConversation({
     setSendError(null)
     try {
       await send(assetLink(mint))
+      markFirstChatReplySeen()
       setDraft('')
       setDismissedDraft(null)
     } catch (error) {
@@ -215,6 +222,7 @@ export function ChatUiConversation({
     setSendError(null)
     try {
       await send(text)
+      markFirstChatReplySeen()
       setDraft('')
       setDismissedDraft(null)
     } catch (error) {
@@ -232,8 +240,16 @@ export function ChatUiConversation({
       ref={keyboardRef}
       style={[styles.frame, { backgroundColor: palette.canvas, paddingTop: insets.top }]}
     >
-      <VeilLight corner="left" />
-      {header(texts.length > 0 ? () => setAskClear(true) : undefined)}
+      <ChatBackground />
+      <View
+        style={
+          onPhotoScrim
+            ? { backgroundColor: alpha(palette.surface, 0.92), borderBottomColor: palette.border, borderBottomWidth: 1 }
+            : undefined
+        }
+      >
+        {header(texts.length > 0 ? () => setAskClear(true) : undefined)}
+      </View>
       <ScrollView
         contentContainerStyle={styles.messages}
         keyboardShouldPersistTaps="handled"
@@ -260,9 +276,13 @@ export function ChatUiConversation({
             </Button>
           </Card>
         ) : null}
-        {state.status === 'ready' && texts.length === 0 && !request
-          ? empty((text) => void submit(text), sending)
-          : null}
+        {state.status === 'ready' && texts.length === 0 && !request ? (
+          onPhotoScrim ? (
+            <Card style={styles.photoEmpty}>{empty((text) => void submit(text), sending)}</Card>
+          ) : (
+            empty((text) => void submit(text), sending)
+          )
+        ) : null}
         {texts.map((text) => (
           <ChatMessage
             fromBot={fromBot}
@@ -575,8 +595,14 @@ function ChatMessage({
 function SystemLine({ text }: { text: MessagingText }) {
   const copy = useCopy(CHATS_COPY)
   const palette = usePalette()
+  const onPhotoScrim = useChatOnPhotoScrim()
   return (
-    <View style={styles.system}>
+    <View
+      style={[
+        styles.system,
+        onPhotoScrim ? [styles.systemPill, { backgroundColor: alpha(palette.surface, 0.9) }] : null,
+      ]}
+    >
       <Icon color={palette.text3} name="qr-code" size={14} />
       <Txt tone="tertiary" variant="footnote">
         {copy.viaInvite}
@@ -641,6 +667,7 @@ const styles = StyleSheet.create({
   input: { fontFamily: 'Onest-Medium', fontSize: 16, lineHeight: 22, maxHeight: 120, paddingVertical: space[3] },
   messages: { gap: space[2], paddingHorizontal: space[3], paddingVertical: space[3] },
   notice: { gap: space[2] },
+  photoEmpty: { marginVertical: space[4] },
   requestNotice: {
     alignItems: 'flex-start',
     borderRadius: radius.sm,
@@ -656,6 +683,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: space[1],
     paddingVertical: space[1],
+  },
+  systemPill: {
+    borderRadius: radius.pill,
+    paddingHorizontal: space[3],
   },
   turnOn: {
     alignItems: 'center',

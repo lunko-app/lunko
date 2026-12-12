@@ -29,6 +29,10 @@ const inviteNative = {
   group: ['**/modules/invite-native', '**/modules/invite-native/**', '**/modules/invite-native*'],
   message: 'Use the invite adapter from src/adapters/invite.',
 }
+const screenShieldNative = {
+  group: ['**/modules/screen-shield', '**/modules/screen-shield/**', '**/modules/screen-shield*'],
+  message: 'Use the screen-shield adapter from src/adapters/screen-shield.',
+}
 
 module.exports = defineConfig([
   expoConfig,
@@ -40,7 +44,9 @@ module.exports = defineConfig([
     rules: {
       'no-restricted-imports': [
         'error',
-        { patterns: [messagingSdk, walletSdk, legacyWeb3, translator, privateRings, inviteNative] },
+        {
+          patterns: [messagingSdk, walletSdk, legacyWeb3, translator, privateRings, inviteNative, screenShieldNative],
+        },
       ],
     },
   },

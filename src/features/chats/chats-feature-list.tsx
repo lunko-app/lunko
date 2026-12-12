@@ -21,13 +21,37 @@ import type { Contact } from '@/features/chats/util/contacts'
 import { MIA_NAME, peerView } from '@/features/chats/util/display-name'
 import { findInvite, invitePath, readHello } from '@/features/chats/util/invite'
 import { messageLabel } from '@/features/chats/util/message-label'
-import { useCopy } from '@/i18n/language'
+import {
+  dismissMakeLunkoYours,
+  setChatDeckView,
+  useChatDeckView,
+  useResolvedBar,
+  useShowMakeLunkoYours,
+} from '@/features/my-lunko/data-access/layout-store'
+import { MY_LUNKO_COPY } from '@/features/my-lunko/my-lunko-copy'
+import { CHAT_FILTERS, type ChatDeckView } from '@/features/my-lunko/util/layout'
+import { useSavedVault } from '@/features/saved/data-access/saved-store'
+import { SAVED_COPY } from '@/features/saved/saved-copy'
+import { SavedWorkspace } from '@/features/saved/ui/saved-workspace'
+import {
+  type CommunitySpaceItem,
+  getSpaceEntries,
+  refreshSpaces,
+  useCommunitySpaces,
+} from '@/features/spaces/data-access/spaces-directory'
+import { SPACES_COPY, type SpacesCopy } from '@/features/spaces/spaces-copy'
+import { SeekerPill, SpaceStatusPill } from '@/features/spaces/ui/space-pills'
+import { formatPaidConfigHumanAmount } from '@/features/spaces/util/channel-pay'
+import { formatTokenAmount } from '@/features/pay/pay-copy'
+import { useCopy, useUiLanguage } from '@/i18n/language'
 import { Avatar, initials } from '@/ui/avatar'
 import { Button, IconButton } from '@/ui/button'
-import { Icon } from '@/ui/icon'
+import { ChipRow } from '@/ui/controls'
+import { Icon, type IconName } from '@/ui/icon'
 import { alpha, motion, radius, space, usePalette } from '@/ui/look'
 import { Row } from '@/ui/row'
 import { Card, Screen, SectionTitle } from '@/ui/surface'
+import { HeaderMenuButton } from '@/ui/tab-bar'
 import { Txt } from '@/ui/text'
 
 // Chats (P-03): one list. Mia, the demo contact, first: every bot chat says it is a demo bot and a
@@ -39,54 +63,188 @@ export function ChatsFeatureList() {
   const router = useRouter()
   const copy = useCopy(CHATS_COPY)
   const inviteCopy = useCopy(INVITE_COPY)
+  const myCopy = useCopy(MY_LUNKO_COPY)
+  const savedCopy = useCopy(SAVED_COPY)
+  const spacesCopy = useCopy(SPACES_COPY)
+  const lang = useUiLanguage()
+  const palette = usePalette()
+  const resolvedBar = useResolvedBar()
+  const deckView = useChatDeckView()
+  const showMakeYours = useShowMakeLunkoYours()
+  const savedVault = useSavedVault()
   const list = useStore($chatList)
   const contacts = useStore($contacts)
+  const allSpaces = useCommunitySpaces()
   const chats = list.status === 'ready' ? list.chats : []
   const requests = list.status === 'ready' ? list.requests : []
+
+  useEffect(() => {
+    void refreshSpaces(true)
+  }, [])
 
   const fresh = list.status === 'ready' && chats.length === 0 && requests.length === 0
   // An empty list offers Invite and Scan in its own card: the header does not say them twice.
   const empty = list.status === 'ready' && chats.length === 0
   // While «Were you invited?» asks, it is the screen's one main action: the empty card waits.
   const [asking, setAsking] = useState(false)
+  const showHeaderMenu = resolvedBar.barHidden && resolvedBar.menuInHeader
+
+  const visibleSpaces =
+    deckView === 'all'
+      ? allSpaces.filter(
+          (item) =>
+            (item.kind !== 'channel' || resolvedBar.defaultSections.has('channels')) &&
+            (item.kind !== 'room' || resolvedBar.defaultSections.has('rooms')),
+        )
+      : deckView === 'groups'
+        ? allSpaces.filter((item) => item.kind === 'group')
+        : deckView === 'channels'
+          ? allSpaces.filter((item) => item.kind === 'channel')
+          : deckView === 'rooms'
+            ? allSpaces.filter((item) => item.kind === 'room')
+            : []
+
+  const chipItems: { id: ChatDeckView; label: string; icon?: IconName }[] = [
+    ...CHAT_FILTERS.filter(
+      (id) =>
+        (id !== 'channels' || resolvedBar.defaultSections.has('channels')) &&
+        (id !== 'rooms' || resolvedBar.defaultSections.has('rooms')),
+    ).map((id) => ({ id, label: myCopy.filters[id] })),
+    ...(resolvedBar.defaultSections.has('saved')
+      ? [{ icon: 'bookmark-simple' as const, id: 'saved' as const, label: myCopy.sections.saved.title }]
+      : []),
+    ...(resolvedBar.defaultSections.has('moments')
+      ? [{ icon: 'sparkle' as const, id: 'moments' as const, label: myCopy.sections.moments.title }]
+      : []),
+  ]
+
+  const showingPersonal = deckView === 'all' || deckView === 'personal'
+  const showingSpaceFilter = deckView === 'groups' || deckView === 'channels' || deckView === 'rooms'
 
   return (
     <Screen
       accessory={
-        empty ? undefined : (
-          <View style={styles.actions}>
-            {/* One way to bring a friend: the sheet holds the messengers, the contacts and the QR code. */}
-            <InvitePill label={inviteCopy.invite} />
+        <View style={styles.actions}>
+          {!empty ? <InvitePill label={inviteCopy.invite} /> : null}
+          <IconButton
+            accessibilityLabel={spacesCopy.list.newSpace}
+            icon="pencil-simple"
+            onPress={() => router.push('/chats/new-space')}
+          />
+          {!empty ? (
             <IconButton accessibilityLabel={copy.scanQr} icon="scan" onPress={() => router.push('/chats/scan')} />
-          </View>
-        )
+          ) : null}
+          {showHeaderMenu ? <HeaderMenuButton /> : null}
+        </View>
       }
-      onRefresh={() => void refreshChats()}
+      onRefresh={() => {
+        void refreshChats()
+        void refreshSpaces()
+      }}
       title={copy.title}
     >
-      {fresh ? <InvitedCard onShown={setAsking} /> : null}
-      <Card padded={false} style={styles.list}>
-        <Row
-          accessibilityLabel={`${MIA_NAME}, ${copy.botLabel}. ${copy.botServerLine}`}
-          chevron
-          leading={<MiaAvatar size={52} />}
-          onPress={() => router.push('/chats/mia')}
-          subtitle={copy.botServerLine}
-          subtitleLines={2}
-          title={MIA_NAME}
-          titleAccessory={<BotPill />}
-        />
-        {chats.map((chat) => (
-          <PersonRow
-            chat={chat}
-            contact={contacts[chat.peerInboxId]}
-            key={chat.peerInboxId}
-            onPress={() => router.push({ params: { inbox: chat.peerInboxId }, pathname: '/chats/person' })}
-          />
-        ))}
-      </Card>
+      {!resolvedBar.filtersInSideRail && chipItems.length > 1 ? (
+        <ChipRow items={chipItems} onSelect={setChatDeckView} selected={deckView} />
+      ) : null}
 
-      {empty && !asking ? <PeopleEmpty /> : null}
+      {showMakeYours && showingPersonal ? <MakeLunkoYoursCard /> : null}
+      {fresh && showingPersonal ? <InvitedCard onShown={setAsking} /> : null}
+
+      {showingPersonal ? (
+        <>
+          <Card padded={false} style={styles.list}>
+            {deckView === 'all' && resolvedBar.defaultSections.has('saved') ? (
+              <Row
+                accessibilityLabel={`${savedCopy.title}. ${savedVault.items.length > 0 ? savedCopy.pinnedCount(savedVault.items.length) : savedCopy.pinnedSubtitle}`}
+                chevron
+                leading={
+                  <View style={[styles.spaceLeading, { backgroundColor: palette.accentTint }]}>
+                    <Icon color={palette.accentText} filled name="bookmark-simple" size={24} />
+                  </View>
+                }
+                messagePreview
+                onPress={() => router.push('/chats/saved')}
+                subtitle={
+                  savedVault.items.length > 0
+                    ? savedCopy.pinnedCount(savedVault.items.length)
+                    : savedCopy.pinnedSubtitle
+                }
+                subtitleLines={1}
+                title={savedCopy.title}
+              />
+            ) : null}
+            {deckView === 'all'
+              ? visibleSpaces.map((spaceItem) => (
+                  <SpaceRow
+                    copy={spacesCopy}
+                    item={spaceItem}
+                    key={spaceItem.conversationId}
+                    lang={lang}
+                    onPress={() =>
+                      router.push({
+                        params: { id: spaceItem.conversationId },
+                        pathname: '/chats/space',
+                      })
+                    }
+                  />
+                ))
+              : null}
+            {deckView === 'all' ? (
+              <Row
+                accessibilityLabel={`${MIA_NAME}, ${copy.botLabel}. ${copy.botServerLine}`}
+                chevron
+                leading={<MiaAvatar size={52} />}
+                messagePreview
+                onPress={() => router.push('/chats/mia')}
+                subtitle={copy.botServerLine}
+                subtitleLines={2}
+                title={MIA_NAME}
+                titleAccessory={<BotPill />}
+              />
+            ) : null}
+            {chats.map((chat) => (
+              <PersonRow
+                chat={chat}
+                contact={contacts[chat.peerInboxId]}
+                key={chat.peerInboxId}
+                onPress={() => router.push({ params: { inbox: chat.peerInboxId }, pathname: '/chats/person' })}
+              />
+            ))}
+          </Card>
+
+          {empty && !asking ? <PeopleEmpty /> : null}
+        </>
+      ) : showingSpaceFilter ? (
+        visibleSpaces.length > 0 ? (
+          <>
+            <Card padded={false} style={styles.list}>
+              {visibleSpaces.map((spaceItem) => (
+                <SpaceRow
+                  copy={spacesCopy}
+                  item={spaceItem}
+                  key={spaceItem.conversationId}
+                  lang={lang}
+                  onPress={() =>
+                    router.push({
+                      params: { id: spaceItem.conversationId },
+                      pathname: '/chats/space',
+                    })
+                  }
+                />
+              ))}
+            </Card>
+            <Button icon="plus" kind="secondary" onPress={() => router.push('/chats/new-space')}>
+              {spacesCopy.list.newSpace}
+            </Button>
+          </>
+        ) : (
+          <DeckSectionEmpty view={deckView} />
+        )
+      ) : deckView === 'saved' ? (
+        <SavedWorkspace />
+      ) : (
+        <DeckSectionEmpty view={deckView} />
+      )}
       {list.status === 'failed' ? (
         <Card style={styles.notice}>
           <Txt variant="bodyStrong">{copy.listFailed}</Txt>
@@ -99,7 +257,7 @@ export function ChatsFeatureList() {
         </Card>
       ) : null}
 
-      {requests.length > 0 ? (
+      {requests.length > 0 && showingPersonal ? (
         <>
           <SectionTitle>{`${copy.requests} · ${requests.length}`}</SectionTitle>
           <Card padded={false} style={styles.list}>
@@ -116,6 +274,66 @@ export function ChatsFeatureList() {
         </>
       ) : null}
     </Screen>
+  )
+}
+
+function SpaceRow({
+  copy,
+  item,
+  lang,
+  onPress,
+}: {
+  copy: SpacesCopy
+  item: CommunitySpaceItem
+  lang: Parameters<typeof formatTokenAmount>[1]
+  onPress: () => void
+}) {
+  const palette = usePalette()
+  const icon: IconName = item.kind === 'room' ? 'microphone' : item.kind === 'channel' ? 'megaphone' : 'users-three'
+
+  const isSeeker = item.metadata.access === 'seeker_sgt' || item.metadata.access === 'seeker_sgt_or_skr'
+  const paidInfo = item.metadata.paid ? formatPaidConfigHumanAmount(item.metadata.paid) : null
+
+  const badge =
+    item.kind === 'room' ? (
+      <SpaceStatusPill icon="microphone" label={String(item.liveListenerCount ?? item.memberCount)} tone="accent" />
+    ) : paidInfo ? (
+      <SpaceStatusPill icon="lock" label={`${formatTokenAmount(paidInfo.amount, lang)} ${paidInfo.code}`} />
+    ) : isSeeker ? (
+      <SeekerPill label={copy.list.seekerBadge} />
+    ) : undefined
+
+  const entries = getSpaceEntries(item.conversationId)
+  const newest = entries[entries.length - 1]
+  const subtitle =
+    item.kind === 'room'
+      ? copy.list.voiceRoomLine(item.activeSpeakerName ?? item.creatorDisplayName)
+      : newest
+        ? item.kind === 'group'
+          ? `${newest.authorName}: ${newest.text}`
+          : newest.text
+        : (item.metadata.description ?? copy.list.encryptedShort)
+
+  return (
+    <Row
+      leading={
+        <View style={[styles.spaceLeading, { backgroundColor: palette.accentTint }]}>
+          <Icon color={palette.accentText} name={icon} size={24} />
+        </View>
+      }
+      messagePreview
+      onPress={onPress}
+      subtitle={subtitle}
+      subtitleLines={1}
+      title={item.metadata.title}
+      titleAccessory={badge}
+      titleLines={2}
+      trailing={
+        <Txt color={palette.text3} tabular variant="footnote">
+          {when(new Date(item.updatedAtMs))}
+        </Txt>
+      }
+    />
   )
 }
 
@@ -143,6 +361,7 @@ function PersonRow({
           <Avatar label={initials(view.avatar)} seed={view.seed} size={52} />
         </View>
       }
+      messagePreview
       onPress={onPress}
       subtitle={preview(chat, copy, request)}
       title={view.title}
@@ -174,6 +393,79 @@ function when(date: Date): string {
   return date.toDateString() === now.toDateString()
     ? `${two(date.getHours())}:${two(date.getMinutes())}`
     : `${two(date.getDate())}.${two(date.getMonth() + 1)}`
+}
+
+function DeckSectionEmpty({ view }: { view: Exclude<ChatDeckView, 'all' | 'personal'> }) {
+  const myCopy = useCopy(MY_LUNKO_COPY)
+  const chatsCopy = useCopy(CHATS_COPY)
+  const palette = usePalette()
+
+  const icon: IconName =
+    view === 'groups'
+      ? 'users-three'
+      : view === 'channels'
+        ? 'megaphone'
+        : view === 'rooms'
+          ? 'microphone'
+          : view === 'saved'
+            ? 'bookmark-simple'
+            : 'sparkle'
+
+  const title = view === 'groups' ? myCopy.filters.groups : myCopy.sections[view].emptyTitle
+  const body = view === 'groups' ? chatsCopy.peopleEmptyTitle : myCopy.sections[view].emptyBody
+
+  return (
+    <Card style={styles.empty}>
+      <View style={[styles.emptyIcon, { backgroundColor: palette.accentTint }]}>
+        <Icon color={palette.accentText} name={icon} size={24} />
+      </View>
+      <Txt align="center" variant="title3">
+        {title}
+      </Txt>
+      <Txt align="center" tone="secondary" variant="subhead">
+        {body}
+      </Txt>
+      <Button kind="secondary" onPress={() => setChatDeckView('all')} size="small">
+        {myCopy.filters.all}
+      </Button>
+    </Card>
+  )
+}
+
+function MakeLunkoYoursCard() {
+  const myCopy = useCopy(MY_LUNKO_COPY)
+  const router = useRouter()
+  const palette = usePalette()
+
+  return (
+    <Card level={3} style={styles.invited}>
+      <View style={styles.invitedHead}>
+        <View style={[styles.emptyIcon, { backgroundColor: palette.accentTint }]}>
+          <Icon color={palette.accentText} name="palette" size={24} />
+        </View>
+        <View style={styles.invitedText}>
+          <Txt variant="title3">{myCopy.makeYours.title}</Txt>
+          <Txt tone="secondary" variant="subhead">
+            {myCopy.makeYours.body}
+          </Txt>
+        </View>
+      </View>
+      <View style={styles.invitedActions}>
+        <Button
+          icon="palette"
+          onPress={() => {
+            dismissMakeLunkoYours()
+            router.push('/settings/my-lunko')
+          }}
+        >
+          {myCopy.makeYours.open}
+        </Button>
+        <Button kind="ghost" onPress={dismissMakeLunkoYours}>
+          {myCopy.makeYours.dismiss}
+        </Button>
+      </View>
+    </Card>
+  )
 }
 
 function PeopleEmpty() {
@@ -341,4 +633,11 @@ const styles = StyleSheet.create({
   },
   list: { paddingHorizontal: 16, paddingVertical: 4 },
   notice: { gap: space[2] },
+  spaceLeading: {
+    alignItems: 'center',
+    borderRadius: 16,
+    height: 52,
+    justifyContent: 'center',
+    width: 52,
+  },
 })

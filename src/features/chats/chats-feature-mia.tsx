@@ -15,8 +15,9 @@ import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
 import { useCopy } from '@/i18n/language'
 import { Avatar } from '@/ui/avatar'
 import { Button, IconButton } from '@/ui/button'
+import { ChatBackground } from '@/ui/chat-background'
 import { space, usePalette } from '@/ui/look'
-import { Card, VeilLight } from '@/ui/surface'
+import { Card } from '@/ui/surface'
 import { Txt } from '@/ui/text'
 
 // The chat with Mia, the demo contact: a scripted bot on our server. Her header says so on every
@@ -64,7 +65,7 @@ function ChatFrame({ children }: { children: ReactNode }) {
   const insets = useSafeAreaInsets()
   return (
     <View style={[styles.frame, { backgroundColor: palette.canvas, paddingTop: insets.top }]}>
-      <VeilLight corner="left" />
+      <ChatBackground />
       <MiaHeader />
       {children}
     </View>

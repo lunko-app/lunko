@@ -4,10 +4,13 @@ import { FEEDBACK_COPY } from '@/features/feedback/feedback-copy'
 import { LENS_COPY } from '@/features/lens/lens-copy'
 import { MARKET_COPY } from '@/features/market/market-copy'
 import { MARKET_SCREEN_COPY } from '@/features/market/market-screen-copy'
+import { MY_LUNKO_COPY } from '@/features/my-lunko/my-lunko-copy'
 import { ONBOARDING_COPY } from '@/features/onboarding/onboarding-copy'
 import { PAY_COPY } from '@/features/pay/pay-copy'
 import { SAFETY_COPY } from '@/features/safety/safety-copy'
+import { SAVED_COPY } from '@/features/saved/saved-copy'
 import { SETTINGS_COPY } from '@/features/settings/settings-copy'
+import { SPACES_COPY } from '@/features/spaces/spaces-copy'
 import { SWAP_COPY } from '@/features/swap/swap-copy'
 import { MONEY_COPY } from '@/features/wallet/money-copy'
 import type { Catalog } from '@/i18n/catalog'
@@ -30,6 +33,9 @@ const PARTS = new Map<object, Part>([
   [PAY_COPY, 'pay'],
   [SAFETY_COPY, 'safety'],
   [FEEDBACK_COPY, 'feedback'],
+  [MY_LUNKO_COPY, 'myLunko'],
+  [SAVED_COPY, 'saved'],
+  [SPACES_COPY, 'spaces'],
   [SETTINGS_COPY, 'settings'],
   [SWAP_COPY, 'swap'],
   [MONEY_COPY, 'money'],

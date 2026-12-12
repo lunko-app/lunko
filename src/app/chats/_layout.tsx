@@ -17,6 +17,9 @@ export default function ChatsLayout() {
       <Stack.Screen name="scan" />
       <Stack.Screen name="qr" />
       <Stack.Screen name="report" />
+      <Stack.Screen name="space" />
+      <Stack.Screen name="new-space" />
+      <Stack.Screen name="saved" />
     </Stack>
   )
 }

@@ -1,11 +1,11 @@
-import { ImageManipulator, SaveFormat } from 'expo-image-manipulator'
-import { launchImageLibraryAsync } from 'expo-image-picker'
-
 import { encodeWithin, type Screenshot } from '@/features/feedback/util/feedback'
 
 // Screenshots for feedback (DECISIONS P-24). The person picks them in the system photo picker, which
 // needs no permission and shows LUNKO only the pictures picked. Each one is drawn again on the phone as
 // a smaller JPEG, so the original file, with its date, camera and place, never leaves the phone.
+
+type ImageManipulatorModule = typeof import('expo-image-manipulator')
+type ImagePickerModule = typeof import('expo-image-picker')
 
 export interface Picked {
   shots: Screenshot[]
@@ -16,6 +16,8 @@ export interface Picked {
 /** Opens the system photo picker for at most `room` pictures. Nothing picked: no shots. */
 export async function pickScreenshots(room: number): Promise<Picked> {
   if (room <= 0) return { failed: 0, shots: [] }
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { launchImageLibraryAsync } = require('expo-image-picker') as ImagePickerModule
   const picked = await launchImageLibraryAsync({
     allowsMultipleSelection: room > 1,
     base64: false,
@@ -37,6 +39,8 @@ export async function pickScreenshots(room: number): Promise<Picked> {
 
 function reencode(uri: string, width: number, height: number): Promise<Screenshot | null> {
   return encodeWithin(width, height, async (size, quality) => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { ImageManipulator, SaveFormat } = require('expo-image-manipulator') as ImageManipulatorModule
     const context = ImageManipulator.manipulate(uri)
     if (size) context.resize(size)
     const image = await context.renderAsync()

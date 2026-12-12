@@ -21,9 +21,11 @@ import { Directory } from 'expo-file-system'
 import * as SecureStore from 'expo-secure-store'
 
 import {
+  assertRoleCanAuthorContent,
   type ChatConsent,
   type ChatSummary,
   type ConversationKind,
+  type GroupMemberRole,
   type GroupSpaceMetadata,
   type MessagingOptions,
   type MessagingSession,
@@ -298,6 +300,44 @@ export async function connectMessaging(options: MessagingOptions): Promise<Messa
         name: metadata.title,
       })
       return group.id
+    },
+    async spaceHistory(conversationId, limit = 40, local = false) {
+      const groups = await client.conversations.listGroups({ consentStates: ['allowed', 'unknown'] })
+      const group = groups.find((item) => item.id === conversationId)
+      if (!group) return []
+      if (!local) await quietly(() => group.sync())
+      const [state, messages] = await Promise.all([group.state(), group.messages({ direction: 'descending', limit })])
+      let kind: ConversationKind = 'group'
+      try {
+        if (state.appData) kind = parseGroupSpaceMetadata(state.appData).kind
+      } catch {
+        kind = 'group'
+      }
+      const allowed: MessagingText[] = []
+      for (const message of messages) {
+        if (message.senderInboxId !== inboxId && (await isDenied(message.senderInboxId))) continue
+        const converted = toText(message, inboxId, null)
+        if (converted) allowed.push({ ...converted, conversationKind: kind })
+      }
+      return allowed.reverse()
+    },
+    async sendSpaceText(conversationId, text, fallbackRole: GroupMemberRole = 'member') {
+      const groups = await client.conversations.listGroups({ consentStates: ['allowed', 'unknown'] })
+      const group = groups.find((item) => item.id === conversationId)
+      if (!group) throw new Error('Space conversation not found.')
+      const state = await group.state()
+      const metadata: GroupSpaceMetadata = state.appData
+        ? parseGroupSpaceMetadata(state.appData)
+        : {
+            access: 'invite_only',
+            kind: 'group',
+            nothingLeaves: false,
+            title: state.name.trim() || 'Group',
+            v: 1,
+          }
+      const role: GroupMemberRole = metadata.roles?.[inboxId] ?? fallbackRole
+      assertRoleCanAuthorContent(role, metadata.kind)
+      return group.sendText(text)
     },
     async consentOf(peerInboxId) {
       const dm = await client.conversations.getDmByInboxId(peerInboxId)

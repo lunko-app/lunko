@@ -10,9 +10,13 @@ import { MARKET_COPY } from '@/features/market/market-copy'
 import { MARKET_SCREEN_COPY } from '@/features/market/market-screen-copy'
 import { MarketUiLogo, MarketUiSource } from '@/features/market/ui/market-ui-parts'
 import { MarketUiPriceChart } from '@/features/market/ui/market-ui-price-chart'
+import { StockAsMoneyCard } from '@/features/market/ui/stock-as-money-card'
 import { formatCompact, formatPrice } from '@/features/market/util/format-price'
 import { useFeatures } from '@/features/my-lunko/data-access/features-store'
 import { swapVisible } from '@/features/my-lunko/util/features'
+import { type SavedAssetCardItem, useSavedVault } from '@/features/saved/data-access/saved-store'
+import { SAVED_COPY } from '@/features/saved/saved-copy'
+import { SaveAssetSheet } from '@/features/saved/ui/save-asset-sheet'
 import { useCurrency } from '@/i18n/currency-store'
 import { type UiLanguage, useCopy, useUiLanguage } from '@/i18n/language'
 import { Button, IconButton } from '@/ui/button'
@@ -57,9 +61,16 @@ export function MarketFeatureAsset() {
       symbol={symbol}
     >
       {kind === 'coin' ? (
-        <CoinBody coin={coin} id={id} mint={mint} symbol={symbol} />
+        <CoinBody
+          coin={coin}
+          id={id}
+          image={page?.image ?? params.image ?? null}
+          mint={mint}
+          name={name}
+          symbol={symbol}
+        />
       ) : mint ? (
-        <TokenBody kind={kind} mint={mint} symbol={symbol} />
+        <TokenBody image={params.image ?? null} kind={kind} mint={mint} name={name} symbol={symbol} />
       ) : null}
     </AssetScreen>
   )
@@ -125,12 +136,16 @@ function AssetScreen({
 function CoinBody({
   coin,
   id,
+  image,
   mint,
+  name,
   symbol,
 }: {
   coin: ReturnType<typeof useCoinPage>
   id: string
+  image: string | null
   mint: string | null
+  name: string
   symbol: string
 }) {
   const copy = useCopy(MARKET_SCREEN_COPY)
@@ -153,7 +168,15 @@ function CoinBody({
         price={page.priceUsd}
         fiat={fiat}
       />
-      <Trade kind="coin" mint={mint} symbol={symbol} />
+      <Trade
+        coinId={id}
+        image={page.image ?? image}
+        kind="coin"
+        mint={mint}
+        name={page.name || name}
+        priceUsd={page.priceUsd}
+        symbol={symbol}
+      />
       <SectionTitle>{copy.stats}</SectionTitle>
       {/* What the chart's tabs already show comes after what only this card says. */}
       <Stats
@@ -176,13 +199,28 @@ function CoinBody({
   )
 }
 
-function TokenBody({ kind, mint, symbol }: { kind: MarketKind; mint: string; symbol: string }) {
+function TokenBody({
+  image,
+  kind,
+  mint,
+  name,
+  symbol,
+}: {
+  image: string | null
+  kind: MarketKind
+  mint: string
+  name: string
+  symbol: string
+}) {
   const copy = useCopy(MARKET_SCREEN_COPY)
   const lang = useUiLanguage()
   const token = useTokenCard(mint)
   const card = token.data
   const currency = useCurrency()
   const fiat = fiatPriceLine(card?.priceUsd ?? null, useUsdRate(currency), currency, lang)
+  const resolvedImage = card?.imageUrl ?? image
+  const resolvedName = card?.name || name || symbol
+  const resolvedSymbol = card?.symbol || symbol
   return (
     <>
       {token.isError && !card ? <Unavailable onRetry={() => void token.refetch()} /> : null}
@@ -192,7 +230,24 @@ function TokenBody({ kind, mint, symbol }: { kind: MarketKind; mint: string; sym
         price={card?.priceUsd ?? null}
         fiat={fiat}
       />
-      <Trade kind={kind} mint={mint} symbol={symbol} />
+      {kind === 'stock' ? (
+        <StockAsMoneyCard
+          image={resolvedImage}
+          mint={mint}
+          name={resolvedName}
+          priceUsd={card?.priceUsd ?? null}
+          symbol={resolvedSymbol}
+        />
+      ) : (
+        <Trade
+          image={resolvedImage}
+          kind={kind}
+          mint={mint}
+          name={resolvedName}
+          priceUsd={card?.priceUsd ?? null}
+          symbol={resolvedSymbol}
+        />
+      )}
       {kind === 'stock' ? (
         <Txt tone="secondary" variant="footnote">
           {copy.stockNote}
@@ -219,28 +274,101 @@ function TokenBody({ kind, mint, symbol }: { kind: MarketKind; mint: string; sym
 }
 
 /** Buy and sell open the swap screen; the asset needs a Solana mint, and Swap must be on (P-14 (7)). */
-function Trade({ kind, mint, symbol }: { kind: MarketKind; mint: string | null; symbol: string }) {
+function Trade({
+  coinId,
+  image,
+  kind,
+  mint,
+  name,
+  priceUsd,
+  symbol,
+}: {
+  coinId?: string | null
+  image?: string | null
+  kind: MarketKind
+  mint: string | null
+  name: string
+  priceUsd: number | null
+  symbol: string
+}) {
   const copy = useCopy(MARKET_SCREEN_COPY)
+  const savedCopy = useCopy(SAVED_COPY)
   const router = useRouter()
   const features = useFeatures()
-  if (!swapVisible(features)) return null
+  const savedVault = useSavedVault()
+  const [saveOpen, setSaveOpen] = useState(false)
+
+  const saveKey = mint ?? coinId ?? ''
+  const existingSaved =
+    savedVault.items.find((item): item is SavedAssetCardItem => item.kind === 'asset' && item.mint === saveKey) ?? null
+
+  const canSwap = swapVisible(features)
+  if (!canSwap && !saveKey) return null
   if (!mint) {
     return (
-      <Txt tone="secondary" variant="footnote">
-        {copy.cantTrade}
-      </Txt>
+      <>
+        <View style={styles.trade}>
+          <Txt style={styles.flex} tone="secondary" variant="footnote">
+            {copy.cantTrade}
+          </Txt>
+          {saveKey ? (
+            <IconButton
+              accessibilityLabel={existingSaved ? savedCopy.actions.saved : savedCopy.actions.saveCard}
+              icon="bookmark-simple"
+              onPress={() => setSaveOpen(true)}
+            />
+          ) : null}
+        </View>
+        {saveKey ? (
+          <SaveAssetSheet
+            assetKind={kind}
+            coinId={coinId}
+            existing={existingSaved}
+            image={image}
+            mint={saveKey}
+            name={name}
+            onClose={() => setSaveOpen(false)}
+            open={saveOpen}
+            priceUsd={priceUsd}
+            symbol={symbol}
+          />
+        ) : null}
+      </>
     )
   }
   const go = (side: 'buy' | 'sell') => router.push({ params: { kind, mint, side, symbol }, pathname: '/swap' })
   return (
-    <View style={styles.trade}>
-      <Button icon="plus" kind="money" onPress={() => go('buy')} style={styles.flex}>
-        {copy.buy}
-      </Button>
-      <Button kind="secondary" onPress={() => go('sell')} style={styles.flex}>
-        {copy.sell}
-      </Button>
-    </View>
+    <>
+      <View style={styles.trade}>
+        {canSwap ? (
+          <>
+            <Button icon="plus" kind="money" onPress={() => go('buy')} style={styles.flex}>
+              {copy.buy}
+            </Button>
+            <Button kind="secondary" onPress={() => go('sell')} style={styles.flex}>
+              {copy.sell}
+            </Button>
+          </>
+        ) : null}
+        <IconButton
+          accessibilityLabel={existingSaved ? savedCopy.actions.saved : savedCopy.actions.saveCard}
+          icon="bookmark-simple"
+          onPress={() => setSaveOpen(true)}
+        />
+      </View>
+      <SaveAssetSheet
+        assetKind={kind}
+        coinId={coinId}
+        existing={existingSaved}
+        image={image}
+        mint={mint}
+        name={name}
+        onClose={() => setSaveOpen(false)}
+        open={saveOpen}
+        priceUsd={priceUsd}
+        symbol={symbol}
+      />
+    </>
   )
 }
 

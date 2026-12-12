@@ -6,26 +6,29 @@ import { Linking, Pressable, StyleSheet, View } from 'react-native'
 import { useAccount } from '@/features/account/data-access/account-store'
 import { CHATS_COPY } from '@/features/chats/chats-copy'
 import { openInviteSheet } from '@/features/chats/chats-feature-invite-sheet'
+import { useUnreadChatsCount } from '@/features/chats/data-access/unread-count'
 import { INVITE_COPY } from '@/features/chats/invite-copy'
 import { selfView } from '@/features/chats/util/display-name'
 import { languageOwnName } from '@/features/chats/util/reader-language'
 import { ClusterUiPracticeSwitch } from '@/features/cluster/ui/cluster-ui-practice-switch'
 import { DevSecretTaps, DevSettingsLinks } from '@/features/dev/dev-gate'
 import { FEEDBACK_COPY } from '@/features/feedback/feedback-copy'
-import { useFeatures } from '@/features/my-lunko/data-access/features-store'
+import { applyMode, useFeatures } from '@/features/my-lunko/data-access/features-store'
+import { setChatDeckView, useResolvedBar } from '@/features/my-lunko/data-access/layout-store'
+import { MY_LUNKO_COPY } from '@/features/my-lunko/my-lunko-copy'
 import { MyLunkoCard } from '@/features/my-lunko/ui/my-lunko-card'
+import type { SecondarySection } from '@/features/my-lunko/util/layout'
 import { SAFETY_COPY } from '@/features/safety/safety-copy'
 import { SETTINGS_COPY } from '@/features/settings/settings-copy'
 import { SettingsUiFriendsName } from '@/features/settings/ui/settings-ui-friends-name'
-import { SettingsUiLook } from '@/features/settings/ui/settings-ui-look'
 import { NAME_LEAST_SHRINK, nameUnderPicture } from '@/features/settings/util/profile-card'
 import { fiatLabel } from '@/i18n/currency'
 import { useCurrency } from '@/i18n/currency-store'
 import { useCopy, useUiLanguage } from '@/i18n/language'
 import { legalUrl } from '@/i18n/legal-urls'
 import { Avatar, initials } from '@/ui/avatar'
-import { IconButton } from '@/ui/button'
-import { Icon } from '@/ui/icon'
+import { Button, IconButton } from '@/ui/button'
+import { Icon, type IconName } from '@/ui/icon'
 import { radius, space, usePalette } from '@/ui/look'
 import { Row } from '@/ui/row'
 import { Card, Screen } from '@/ui/surface'
@@ -41,10 +44,13 @@ export function SettingsFeatureEntry() {
   const inviteCopy = useCopy(INVITE_COPY)
   const safetyCopy = useCopy(SAFETY_COPY)
   const feedbackCopy = useCopy(FEEDBACK_COPY)
+  const myCopy = useCopy(MY_LUNKO_COPY)
   const palette = usePalette()
   const router = useRouter()
   const account = useAccount()
   const features = useFeatures()
+  const resolvedBar = useResolvedBar()
+  const unreadChats = useUnreadChatsCount()
   const profile = account.status === 'ready' ? account.profile : null
   const currency = useCurrency()
   const me = profile ? selfView(profile) : null
@@ -105,9 +111,80 @@ export function SettingsFeatureEntry() {
           <SettingsUiFriendsName onClose={() => setNaming(false)} open={naming} profile={profile} />
         </Card>
       ) : null}
+      <MyLunkoCard />
+      {resolvedBar.chatsInMenu ? (
+        <Card style={styles.walletChatsCard}>
+          <Row
+            chevron
+            leading={
+              <View style={[styles.rowIcon, { backgroundColor: palette.accentTint }]}>
+                <Icon color={palette.accentText} name="chats-circle" size={20} />
+              </View>
+            }
+            onPress={() => {
+              setChatDeckView('all')
+              router.navigate('/chats')
+            }}
+            subtitle={unreadChats > 0 ? myCopy.walletOnly.newMessages(unreadChats) : myCopy.walletOnly.openChats}
+            subtitleColor={unreadChats > 0 ? palette.accentText : undefined}
+            subtitleLines={0}
+            title={copy.tabs.chats}
+            titleLines={2}
+            titleAccessory={
+              unreadChats > 0 ? (
+                <View style={[styles.unreadPill, { backgroundColor: palette.danger }]}>
+                  <Txt color={palette.onDanger} tabular variant="caption" weight={700}>
+                    {String(unreadChats)}
+                  </Txt>
+                </View>
+              ) : undefined
+            }
+          />
+          <Button icon="arrow-up-right" kind="secondary" onPress={() => applyMode('market')} size="small">
+            {myCopy.walletOnly.returnToBar}
+          </Button>
+        </Card>
+      ) : null}
+      {resolvedBar.menuSections.length > 0 ? (
+        <Card padded={false} style={styles.links}>
+          {resolvedBar.menuSections.map((sec: SecondarySection) => {
+            const secIcon: IconName =
+              sec === 'market'
+                ? 'chart-line-up'
+                : sec === 'moments'
+                  ? 'sparkle'
+                  : sec === 'channels'
+                    ? 'megaphone'
+                    : sec === 'rooms'
+                      ? 'microphone'
+                      : 'bookmark-simple'
+            return (
+              <Row
+                chevron
+                key={sec}
+                leading={
+                  <View style={[styles.rowIcon, { backgroundColor: palette.accentTint }]}>
+                    <Icon color={palette.accentText} name={secIcon} size={20} />
+                  </View>
+                }
+                onPress={() => {
+                  if (sec === 'market') {
+                    router.push('/market')
+                    return
+                  }
+                  setChatDeckView(sec)
+                  router.navigate('/chats')
+                }}
+                title={myCopy.sections[sec].title}
+                titleLines={2}
+              />
+            )
+          })}
+        </Card>
+      ) : null}
       {profile ? (
         <Card padded={false} style={styles.links}>
-          {/* The first row of Menu: the same «Invite» as in Chats (T-212). */}
+          {/* «Invite»: the same invite sheet as in Chats (T-212). */}
           <Row
             chevron
             leading={
@@ -121,9 +198,7 @@ export function SettingsFeatureEntry() {
           />
         </Card>
       ) : null}
-      <MyLunkoCard />
       {features.money ? <ClusterUiPracticeSwitch /> : null}
-      <SettingsUiLook />
       {/* The language chats are translated into and the app speaks, in its own name, and the currency of every
           «≈» (G-12, C-139). */}
       <Card padded={false} style={styles.links}>
@@ -263,5 +338,13 @@ const styles = StyleSheet.create({
   qrCorner: { position: 'absolute', right: space.cardPadding, top: space.cardPadding + 4 },
   rowIcon: { alignItems: 'center', borderRadius: radius.sm, height: 40, justifyContent: 'center', width: 40 },
   shrink: { flexShrink: 1 },
+  unreadPill: {
+    alignItems: 'center',
+    borderRadius: radius.pill,
+    minWidth: 22,
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+  },
   version: { paddingVertical: space[3] },
+  walletChatsCard: { gap: space[2] },
 })
