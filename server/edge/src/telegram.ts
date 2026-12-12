@@ -1,7 +1,7 @@
 // The Telegram bot of one message. A person who asks for it on their reservation page gets a start
 // link with a one-time code (never the name, never the key) and presses Start. The bot keeps the chat
 // until the one message about their wave goes out, `/stop`, or the reservation is deleted, whichever
-// comes first, and then forgets it (PRIVACY). Nothing a person writes to the bot is logged or stored.
+// comes first, and then forgets it. Nothing a person writes to the bot is logged or stored.
 //
 // A conversation with the bot is a conversation with our server, and every answer says so. Every
 // message also says that we never ask for a seed phrase, a password or money.
@@ -34,7 +34,7 @@ const NEVER = {
   en: 'We never ask for your seed phrase, password or money.',
 }
 
-/** The bot's words: WAITLIST.md, "Бот, /start" and "Бот, хвиля відкрилась"; the rest in the same voice. */
+/** The bot's words in Ukrainian and English: the welcome, the wave that opened, and the rest in the same voice. */
 export const TELEGRAM_TEXT = {
   welcome: {
     uk: `Привіт, я Lunko 🦎 Напишу тобі один раз — коли відкриється твоя хвиля. Передумав — /stop. ${SERVER.uk} ${NEVER.uk}`,
@@ -238,7 +238,7 @@ const SERVER_LINE = /conversation with the LUNKO server|розмова з сер
 
 /**
  * Points the bot at Edge: the webhook with its secret (messages only) and the one command, /stop, in
- * English and Ukrainian. The descriptions the owner published in BotFather stay as they are: by
+ * English and Ukrainian. The descriptions the operator published in BotFather stay as they are: by
  * default it only reads them and reports whether each says that a conversation with the bot is one
  * with our server; `profile: 'set'` (`--profile`) replaces them with TELEGRAM_PROFILE instead. Run
  * by the owner once the token is set (`npm run telegram:setup`). Reports method names and outcomes

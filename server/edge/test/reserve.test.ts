@@ -27,9 +27,8 @@ import {
 import { fakeMainnet, MAINNET, newKeys, signWith, type Keys } from './fake-mainnet.ts'
 
 /**
- * Each list as the owner approved it: change a list, and this changes with it, on purpose. The same
- * counts and digests (SHA-256 of the names joined by a line break, in file order) are in the evidence
- * file that lists every name.
+ * Each list as it stands: change a list, and this changes with it, on purpose. A digest is the
+ * SHA-256 of the names joined by a line break, in file order.
  */
 const PINNED: Record<ReserveGroup, { count: number; sha256: string }> = {
   service: { count: 34, sha256: 'bad26fb265d79e8767fcc822fd0e4bf7b181e2834b8fe0e520362513d23e9c50' },
@@ -40,8 +39,8 @@ const PINNED: Record<ReserveGroup, { count: number; sha256: string }> = {
 }
 
 /**
- * Words that people also take as a first name, kept in the reserve as words by the owner's choice
- * (2026-12-08). Every other first name is free, the 17 words he let go that day included.
+ * Words that people also take as a first name, kept in the reserve as words on purpose.
+ * Every other first name is free, the 17 words that common-words.ts lets go included.
  */
 const OWNER_KEPT = [
   'akash',
@@ -122,7 +121,7 @@ describe('the reserve of top names', () => {
     }
   })
 
-  it('never keeps back an ordinary first name, but the words the owner chose to keep', async () => {
+  it('never keeps back an ordinary first name, but the words kept as words', async () => {
     const names = await firstNames()
     assert.ok(names.length > 800, 'the fixture holds hundreds of names')
     assert.ok(

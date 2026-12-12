@@ -1,5 +1,4 @@
-// The messaging inbox of an account (IDENTITY «Модель облікового запису», MESSAGING «Ключі особи й
-// відновлення»). The phone makes a secp256k1 identity key for XMTP, and XMTP derives the inbox from
+// The messaging inbox of an account. The phone makes a secp256k1 identity key for XMTP, and XMTP derives the inbox from
 // that key's Ethereum address. Edge never takes an inbox on the client's word: it recovers the
 // address that signed the binding text (an EIP-191 personal signature) and derives the inbox from it,
 // as XMTP does for an identity with nonce 0.

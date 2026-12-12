@@ -1,6 +1,6 @@
-// T-190: `POST /account/delete`, `POST /reports` and `POST /admin/reports`, in memory.
+// `POST /account/delete`, `POST /reports` and `POST /admin/reports`, in memory.
 // Deleting an account deletes its @name, its inbox and wallet bindings at once and holds the name's
-// form for the period of PRIVACY; a report stores only what the person sent, with the @name Edge reads
+// form for the hold period; a report stores only what the person sent, with the @name Edge reads
 // for the inbox itself; the operator panel shows reports without an inbox, a key subject or an id.
 
 import assert from 'node:assert/strict'

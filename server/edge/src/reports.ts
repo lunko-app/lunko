@@ -1,5 +1,4 @@
-// Reports (SOCIAL «Блок, скарга, видалення облікового запису», MESSAGING «Спам і скарги без читання
-// вмісту»). Chats are end-to-end encrypted, so Edge never reads them: a report holds only what the
+// Reports. Chats are end-to-end encrypted, so Edge never reads them: a report holds only what the
 // person who reports chose to send from their own phone — the reason and the messages they marked —
 // and the operator panel shows it with the note that the server cannot prove those messages are real
 // (MLS has no message franking).
@@ -17,7 +16,7 @@ import { MemoryNameStore } from './names.ts'
 const DAY_MS = 86_400_000
 
 /**
- * How long Edge keeps a report: PRIVACY «Строки зберігання», row «Скарги» — 30 days, also when the
+ * How long Edge keeps a report: 30 days, also when the
  * account of the person who reported or of the reported person is deleted sooner. The sweep then
  * deletes it.
  */

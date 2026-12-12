@@ -10,7 +10,7 @@
 -- subject (`n1_…` secret key, `p1_…` passkey) until it moves to a device key (`k1_…`), so the app
 -- can never hand it to someone else.
 --
--- Retention (PRIVACY): a reservation until it moves to the app, is deleted by its Name Key, or lapses
+-- Retention: a reservation until it moves to the app, is deleted by its Name Key, or lapses
 -- 30 days after its wave opened for it (the sweep, src/sweep.ts); its Seeker check, backup key and
 -- Telegram chat go with it. A Telegram chat until its one message goes out, `/stop`, or the
 -- reservation goes. Codes 10 minutes after they expire; spent proofs 5 minutes after they expire;

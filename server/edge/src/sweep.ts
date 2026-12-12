@@ -3,7 +3,7 @@
 // itself every minute (src/main.ts).
 //
 // 1. Notes when each reservation's wave opened for it, and deletes the reservations not moved to the
-//    app 30 days after that (PRIVACY): the name is free again, the invite it counted is taken back.
+//    app 30 days after that: the name is free again, the invite it counted is taken back.
 // 2. Sends the one Telegram message to those whose wave is open, then forgets their chats. At most one
 //    message, never two: a chat claimed by a run that died before marking it sent is forgotten unsent,
 //    and so is one whose send may have gone out (no answer in time, a server error). At the first sign

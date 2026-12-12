@@ -6,8 +6,10 @@
 !package-lock.json
 !mia.ts
 !health.ts
+!hosted.ts
 !money.ts
 !pay-request.ts
 !refund.ts
 !retention.ts
 !script.ts
+!stream.ts

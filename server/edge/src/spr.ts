@@ -3,8 +3,10 @@
 // process knows, and proving keys come from the pinned public key set. Amounts never pass
 // through in the clear: the wallet proves on the device and the indexer holds encrypted notes.
 //
-// Requests and answers pass through byte for byte. The wallet's Rust clients read u64 values
-// (such as `rentEpoch` = 2^64 - 1) that a JavaScript JSON round trip would corrupt.
+// Answers pass through byte for byte. The wallet's Rust clients read u64 values (such as
+// `rentEpoch` = 2^64 - 1) that a JavaScript JSON round trip would corrupt. A request goes out as
+// the very value that was checked, serialised again with every number in its exact source text,
+// so a repeated key cannot make the forwarded method differ from the checked one.
 
 import type { ServerResponse } from 'node:http'
 import { Readable } from 'node:stream'
@@ -13,7 +15,7 @@ import type { ReadableStream as NodeReadableStream } from 'node:stream/web'
 
 import type { Fetch } from './coingecko.ts'
 import type { EdgeConfig } from './config.ts'
-import { HttpError, UpstreamError } from './http.ts'
+import { HttpError, readCappedBody, UpstreamError } from './http.ts'
 import { validateJsonRpcBody, type JsonRpcRequest } from './rpc.ts'
 
 export type SprCluster = 'devnet'
@@ -58,8 +60,11 @@ export const SPR_INDEXER_METHODS: ReadonlySet<string> = new Set([
 const RPC_TIMEOUT_MS = 15_000
 /** Under the wallet's own 30 s bound on an indexer call, so the wallet sees our answer. */
 const INDEXER_TIMEOUT_MS = 25_000
-/** One ranged part of a proving key (the wallet asks for 8 MiB at a time). */
-const KEY_PART_TIMEOUT_MS = 120_000
+/**
+ * One ranged part of a proving key (the wallet asks for 8 MiB at a time). Under this server's own
+ * 30 s bound on a request, so a slow key host gets our answer and not a cut connection.
+ */
+const KEY_PART_TIMEOUT_MS = 25_000
 const MAX_ANSWER_BYTES = 32 * 1024 * 1024
 const KEY_FILE = /^[a-z0-9_]{1,64}\.zopro$/
 const RANGE = /^bytes=(\d{1,12})-(\d{1,12})$/
@@ -104,16 +109,19 @@ export class SprProxy {
     return Boolean(this.config.heliusApiKey)
   }
 
-  /** Forwards a Solana JSON-RPC request (single or batch) to the pool's RPC. */
-  async rpc(cluster: SprCluster, body: unknown, raw: Buffer): Promise<SprAnswer> {
+  /**
+   * Forwards a Solana JSON-RPC request (single or batch) to the pool's RPC. `body` comes from
+   * `readJsonBodyExact`, so its numbers keep their exact text.
+   */
+  async rpc(cluster: SprCluster, body: unknown): Promise<SprAnswer> {
     const request = validateJsonRpcBody(body, SPR_RPC_METHODS, `${cluster} private rings`)
     const key = this.apiKey()
     this.log(`spr ${cluster} rpc ${methodsOf(request).join(',')}`)
-    return this.post('rpc', keyed(this.config[cluster].rpcUrl, key), raw, key, RPC_TIMEOUT_MS)
+    return this.post('rpc', keyed(this.config[cluster].rpcUrl, key), request, key, RPC_TIMEOUT_MS)
   }
 
   /** Forwards one indexer request; the body's method must be the path's. */
-  async indexer(cluster: SprCluster, method: string, body: unknown, raw: Buffer): Promise<SprAnswer> {
+  async indexer(cluster: SprCluster, method: string, body: unknown): Promise<SprAnswer> {
     if (!SPR_INDEXER_METHODS.has(method)) throw new HttpError(404, 'not_found', 'no such indexer method')
     const request = validateJsonRpcBody(body, SPR_INDEXER_METHODS, `${cluster} private-ring indexer`)
     if (Array.isArray(request) || request.method !== method) {
@@ -122,7 +130,7 @@ export class SprProxy {
     const key = this.apiKey()
     this.log(`spr ${cluster} indexer ${method}`)
     const base = this.config[cluster].indexerUrl.replace(/\/+$/, '')
-    return this.post('indexer', keyed(`${base}/${method}`, key), raw, key, INDEXER_TIMEOUT_MS)
+    return this.post('indexer', keyed(`${base}/${method}`, key), request, key, INDEXER_TIMEOUT_MS)
   }
 
   /**
@@ -190,12 +198,18 @@ export class SprProxy {
     return key
   }
 
-  private async post(kind: Kind, url: string, raw: Buffer, key: string, timeoutMs: number): Promise<SprAnswer> {
+  private async post(
+    kind: Kind,
+    url: string,
+    request: JsonRpcRequest | JsonRpcRequest[],
+    key: string,
+    timeoutMs: number,
+  ): Promise<SprAnswer> {
     this.calls[kind] += 1
     let response: Response
     try {
       response = await this.fetchImpl(url, {
-        body: new Uint8Array(raw),
+        body: JSON.stringify(request),
         headers: { accept: 'application/json', 'content-type': 'application/json' },
         method: 'POST',
         signal: AbortSignal.timeout(timeoutMs),
@@ -218,9 +232,15 @@ export class SprProxy {
       this.failures[kind] += 1
       throw new UpstreamError(response.status)
     }
-    const body = Buffer.from(await response.arrayBuffer())
+    let body: Buffer | null
+    try {
+      body = await readCappedBody(response, MAX_ANSWER_BYTES)
+    } catch {
+      this.failures[kind] += 1
+      throw new HttpError(504, 'upstream_timeout', `the private-ring ${kind} did not answer`)
+    }
     // An answer must never carry the key back to the phone, even in an echoed error.
-    if (body.length > MAX_ANSWER_BYTES || body.includes(key)) {
+    if (body === null || body.includes(key)) {
       this.failures[kind] += 1
       throw new UpstreamError(response.status)
     }

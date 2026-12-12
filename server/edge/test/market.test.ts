@@ -7,7 +7,7 @@ import { createEdgeApp } from '../src/app.ts'
 import { parseHoldersChartDays, parseSolanaAddresses } from '../src/coingecko.ts'
 import { loadConfig } from '../src/config.ts'
 
-// Living Card "Details" routes (P-17): top holders, the holder-count chart and pool lock data.
+// Living Card "Details" routes: top holders, the holder-count chart and pool lock data.
 
 const FAKE_KEY = 'CG-test-key-not-real-0000000000'
 const MINT = 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263'

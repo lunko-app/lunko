@@ -1,7 +1,7 @@
-// Mia's script (DECISIONS H-02 step 4, H-03, C-113): lines written in advance, without AI.
+// Mia's script: lines written in advance, without AI.
 //
 // She always writes in another language than the reader's, so the reader sees the translation on
-// their own phone (A-05), with the original a tap away: English to a reader of any other language,
+// their own phone, with the original a tap away: English to a reader of any other language,
 // Ukrainian to a reader of English. Names and tickers (Mia, LUNKO, SOL, USDC, SKR) stay in Latin
 // letters and are never inflected, in both languages.
 //
@@ -30,13 +30,13 @@ export type ScriptLanguage = 'en' | 'uk'
 export type AskLine = Pick<MoneyAsk, 'kind' | 'amount' | 'currency'>
 
 export interface Script {
-  /** "Demo bot" and the server line (H-03), and that her replies are written in advance. */
+  /** "Demo bot" and the server line, and that her replies are written in advance. */
   hello: string
   /** Before the card of the coin she shares. */
   asset: string
   /** The answer to a card a person sends from the Lens: thanks, never a view on the coin. */
   card: string
-  /** The amount she asks for. Practice money: "this money is not real". Real money: she sends it back (docs/CLAIMS.md). */
+  /** The amount she asks for. Practice money: "this money is not real". Real money: she sends it back. */
   request: (ask: AskLine) => string
   thanks: string
   notYet: string

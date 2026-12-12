@@ -1,5 +1,5 @@
-// In-app feedback (DECISIONS P-24): `POST /feedback`, in memory, with a fake Telegram. Edge checks the
-// feedback the person signed, counts it, forwards it to the owner's bot and keeps nothing of it but
+// In-app feedback: `POST /feedback`, in memory, with a fake Telegram. Edge checks the
+// feedback the person signed, counts it, forwards it to the operator's bot and keeps nothing of it but
 // counters; the @name goes only with the person's tick, read by Edge from the key that signed.
 
 import assert from 'node:assert/strict'
@@ -35,6 +35,8 @@ const TOKEN = `7000000001:${'A'.repeat(35)}`
 const CHAT = '123456789'
 const NAME_BOT_TOKEN = `7000000002:${'B'.repeat(35)}`
 const CRON_SECRET = 'c'.repeat(32)
+/** The full health report is for the bearer of the scheduler secret. */
+const REPORT = { authorization: `Bearer ${CRON_SECRET}` }
 const SECRET = randomBytes(32)
 
 /** One call Edge made to the Bot API: the method, the token in the address, the fields and the files. */
@@ -233,7 +235,7 @@ async function withEdge(run: (edge: Edge) => Promise<void>, env: Record<string, 
   }
 }
 
-describe('Lunko Edge · feedback to the owner’s bot', () => {
+describe('Lunko Edge · feedback to the operator’s bot', () => {
   it('is off without the bot and the chat, and one of the two does not stop Edge', async () => {
     for (const [env, telegram] of [
       [{ TELEGRAM_FEEDBACK_BOT_TOKEN: '', TELEGRAM_FEEDBACK_CHAT_ID: '' }, 'not_ready'],
@@ -241,7 +243,7 @@ describe('Lunko Edge · feedback to the owner’s bot', () => {
       [{ TELEGRAM_FEEDBACK_BOT_TOKEN: '' }, 'incomplete'],
     ] as const) {
       await withEdge(async (edge) => {
-        const health = await json(await edge.get('/health'))
+        const health = await json(await edge.get('/health', REPORT))
         assert.deepEqual(health.feedback, { store: 'memory', telegram })
         const device = await person(edge, 'olena_off')
         const answer = await send(edge, device, feedbackText())
@@ -251,13 +253,13 @@ describe('Lunko Edge · feedback to the owner’s bot', () => {
       }, env)
     }
     await withEdge(async (edge) => {
-      assert.deepEqual((await json(await edge.get('/health'))).feedback, { store: 'memory', telegram: 'ready' })
-      const text = JSON.stringify(await json(await edge.get('/health')))
+      assert.deepEqual((await json(await edge.get('/health', REPORT))).feedback, { store: 'memory', telegram: 'ready' })
+      const text = JSON.stringify(await json(await edge.get('/health', REPORT)))
       assert.ok(!text.includes(TOKEN) && !text.includes(CHAT), 'health never shows the token or the chat')
     })
   })
 
-  it('goes through the name bot when it has no bot of its own, and only once the owner’s chat is set', async () => {
+  it('goes through the name bot when it has no bot of its own, and only once the operator’s chat is set', async () => {
     const nameBot = {
       TELEGRAM_BOT_TOKEN: NAME_BOT_TOKEN,
       TELEGRAM_FEEDBACK_BOT_TOKEN: '',
@@ -265,14 +267,17 @@ describe('Lunko Edge · feedback to the owner’s bot', () => {
     }
     await withEdge(
       async (edge) => {
-        assert.deepEqual((await json(await edge.get('/health'))).feedback, { store: 'memory', telegram: 'not_ready' })
+        assert.deepEqual((await json(await edge.get('/health', REPORT))).feedback, {
+          store: 'memory',
+          telegram: 'not_ready',
+        })
         const answer = await send(edge, await person(edge, 'olena_nochat'), feedbackText())
         assert.equal((await json(answer)).error, 'feedback_off')
       },
       { ...nameBot, TELEGRAM_FEEDBACK_CHAT_ID: '' },
     )
     await withEdge(async (edge) => {
-      assert.deepEqual((await json(await edge.get('/health'))).feedback, { store: 'memory', telegram: 'ready' })
+      assert.deepEqual((await json(await edge.get('/health', REPORT))).feedback, { store: 'memory', telegram: 'ready' })
       const answer = await send(edge, await person(edge, 'olena_namebot'), feedbackText())
       assert.equal(answer.status, 201)
       const sent = edge.bot.calls.filter((call) => call.method === 'sendMessage')
@@ -282,7 +287,7 @@ describe('Lunko Edge · feedback to the owner’s bot', () => {
     }, nameBot)
   })
 
-  it('sends a text as one message to the owner’s chat, without the @name when it is not ticked', async () => {
+  it('sends a text as one message to the operator’s chat, without the @name when it is not ticked', async () => {
     await withEdge(async (edge) => {
       const device = await person(edge, 'olena_text')
       const answer = await send(edge, device, feedbackText())
@@ -402,7 +407,7 @@ describe('Lunko Edge · feedback to the owner’s bot', () => {
       await refused(feedbackText({ reply: 'yes' }), /^reply:/)
       await refused(feedbackText({ logs: ['…'] }), /^feedback: unknown fields/)
 
-      // Signed over another text: the owner gets only what the person saw.
+      // Signed over another text: the operator gets only what the person saw.
       const answer = await send(edge, device, feedbackText(), (nonce) => SIGNED_MESSAGE.feedback('0'.repeat(64), nonce))
       assert.equal(answer.status, 401)
       // Signed for another purpose.

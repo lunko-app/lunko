@@ -1,7 +1,7 @@
 // Inbox bindings: the XMTP inbox an account (a device key's subject) proved it holds, with the same
 // phone's device key and messaging identity key signing one text (src/xmtp-identity.ts). One binding
 // per account, and so per @name. A new inbox of the same account replaces the old one (a reinstall
-// makes a new identity key, MESSAGING «Ключі особи й відновлення»); an inbox bound to another account
+// makes a new identity key); an inbox bound to another account
 // is refused. Only the account that holds the name can bind or rebind it.
 //
 // Edge answers only "is this inbox @name's?", and only to an account that asks with its own device key:

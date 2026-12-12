@@ -1,12 +1,12 @@
--- In-app feedback (DECISIONS P-24). Edge v0.3.6 reads and writes this on `POST /feedback` and `/cron/sweep`:
+-- In-app feedback. Edge v0.3.6 reads and writes this on `POST /feedback` and `/cron/sweep`:
 -- it goes in before that version, after 2026-12-10-account-deletion-and-reports.sql. It only adds: one
 -- table, its grants and policies. Its undo is rollback/2026-12-10-feedback-counters.sql.
 --
--- Edge keeps no feedback: it forwards each one to the owner's Telegram bot (src/feedback.ts). It keeps only
+-- Edge keeps no feedback: it forwards each one to the operator's Telegram bot (src/feedback.ts). It keeps only
 -- counters, for its limits: per UTC day, how many feedbacks one account sent and everyone together, and
 -- their bytes. An account is counted under a keyed hash of its key subject (`f1_…`, the key is Edge's
 -- AUTH_CHALLENGE_SECRET), so this table does not say who wrote. The sweep deletes a day's counters once
--- the next day is over (PRIVACY «Строки зберігання»).
+-- the next day is over.
 --
 -- One script, one transaction: it stops at the first error or failed check below, and then nothing of it
 -- stays.

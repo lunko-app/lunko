@@ -11,15 +11,15 @@
 // after a move. Never an e-mail, a phone number, a wallet address, an X account or the secret key.
 // Codes are stored as hashes, each with the Name Key that asked for it; a client network for the daily
 // limits only as a keyed hash per day; a Telegram chat only until its one message is sent. The network
-// hashes and the token hashes go 30 days after the last wave opened (PRIVACY). The member number stays
+// hashes and the token hashes go 30 days after the last wave opened. The member number stays
 // with the name in the registry once the name moves to the app: it is the founder number of that account.
 
 import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto'
-import { isIPv4, isIPv6 } from 'node:net'
 
 import postgres from 'postgres'
 
 import { HttpError } from './http.ts'
+import { clientNetwork, clientNetworks, type NetworkBucket } from './network.ts'
 import { MemoryNameStore, skeleton } from './names.ts'
 
 /**
@@ -30,7 +30,7 @@ import { MemoryNameStore, skeleton } from './names.ts'
 export const COLORS = ['lime', 'pulse', 'iris', 'coral', 'sun', 'quiet'] as const
 export type Color = (typeof COLORS)[number]
 
-/** The first 10 000 members are founders (G-05). */
+/** The first 10 000 members are founders. */
 export const FOUNDER_LIMIT = 10_000
 /** A QR code for moving a name or checking a Seeker lives two minutes. */
 export const CODE_TTL_MS = 2 * 60_000
@@ -38,7 +38,7 @@ export const CODE_TTL_MS = 2 * 60_000
 export const WATCH_KEEP_MS = 10 * 60_000
 export const SESSION_TTL_MS = 10 * 60_000
 export const PASSKEY_CHALLENGE_TTL_MS = 2 * 60_000
-/** Client hashes for the daily limit are kept seven days (PRIVACY). */
+/** Client hashes for the daily limit are kept seven days. */
 export const CLIENT_HASH_DAYS = 7
 /**
  * A spent single-use value (a challenge, a proof of work, a passkey challenge, a wallet nonce) is
@@ -47,7 +47,7 @@ export const CLIENT_HASH_DAYS = 7
  * its own earlier spending already swept away and pass a second time.
  */
 export const SPENT_GRACE_MS = 5 * 60_000
-/** A reservation not moved to the app lapses 30 days after its wave opened for it (PRIVACY). */
+/** A reservation not moved to the app lapses 30 days after its wave opened for it. */
 export const RESERVATION_TERM_MS = 30 * 24 * 3_600_000
 /** The last wave: once it is open, everyone's is. */
 export const LAST_WAVE = 3
@@ -333,52 +333,8 @@ export function spentId(kind: string, value: string): string {
 /** Edge's UTC day, the unit of the daily limits. */
 export const dayOf = (now: number) => new Date(now).toISOString().slice(0, 10)
 
-/**
- * The daily counters of a client: an IPv4 address and its /24; an IPv6 /64 (one home or phone), /56
- * and /48; anything else as it is (`other`).
- */
-export type NetworkBucket = 'v4' | 'v4_24' | 'v6_64' | 'v6_56' | 'v6_48' | 'other'
-
-/** The first four 16-bit groups of an IPv6 address (enough for a /64 and anything wider). */
-function ipv6Head(address: string): number[] {
-  const [left = '', right = ''] = address.includes('::') ? address.split('::') : [address, '']
-  const head = left ? left.split(':') : []
-  const tail = right ? right.split(':') : []
-  // An embedded IPv4 tail takes two groups.
-  const tailGroups = tail.reduce((count, group) => count + (group.includes('.') ? 2 : 1), 0)
-  const groups = [...head, ...Array<string>(Math.max(0, 8 - head.length - tailGroups)).fill('0'), ...tail]
-  return groups.slice(0, 4).map((group) => (group.includes('.') ? 0 : Number.parseInt(group, 16)))
-}
-
-/**
- * The networks a client address belongs to, narrowest first: the address itself (an IPv4 address; an
- * IPv6 address by its /64, since one home or phone gets a whole /64), then an IPv4 /24, or an IPv6 /56
- * and /48. Vercel passes no autonomous-system number, so a whole provider cannot be counted as one.
- */
-export function clientNetworks(ip: string): { bucket: NetworkBucket; network: string }[] {
-  const address = ip.trim().toLowerCase().replace(/%.*$/, '')
-  const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/.exec(address)
-  const v4 = mapped ? (mapped[1] as string) : isIPv4(address) ? address : null
-  if (v4) {
-    return [
-      { bucket: 'v4', network: v4 },
-      { bucket: 'v4_24', network: `${v4.split('.').slice(0, 3).join('.')}.0/24` },
-    ]
-  }
-  if (!isIPv6(address)) return [{ bucket: 'other', network: address }]
-  const [a = 0, b = 0, c = 0, d = 0] = ipv6Head(address)
-  const hex = (groups: number[]) => groups.map((group) => group.toString(16)).join(':')
-  return [
-    { bucket: 'v6_64', network: `${hex([a, b, c, d])}::/64` },
-    { bucket: 'v6_56', network: `${hex([a, b, c, d & 0xff00])}::/56` },
-    { bucket: 'v6_48', network: `${hex([a, b, c])}::/48` },
-  ]
-}
-
-/** The network a client address counts as for the per-address limit: an IPv4 address, an IPv6 /64. */
-export function clientNetwork(ip: string): string {
-  return (clientNetworks(ip)[0] as { network: string }).network
-}
+// Client networks live in network.ts; re-exported here for the reservation code that counts by them.
+export { clientNetwork, clientNetworks, type NetworkBucket } from './network.ts'
 
 /** A keyed hash of one of the client's networks, different every day, so days cannot be linked. */
 export function networkDayHash(secret: Buffer, network: string, now: number): string {

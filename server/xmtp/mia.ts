@@ -15,7 +15,7 @@
 // She signs in like any account: a challenge from Lunko Edge, signed with her own key, which Edge
 // lists as a service key (SERVICE_KEYS). Without that key she uses a local Edge's development route.
 //
-// Money (money.ts, DECISIONS H-04): with MIA_REFUNDS=on she asks for a micro-amount of real money on
+// Money (money.ts): with MIA_REFUNDS=on she asks for a micro-amount of real money on
 // mainnet and sends a confirmed payment straight back: exactly what arrived, to the account it came
 // from, within the limits in refund.ts. She asks in practice money on devnet when the person's app
 // is set to it, and whenever she could not send real money back. Her requests and the refund ledger
@@ -33,6 +33,7 @@ import { parseEnv } from 'node:util'
 import { Client, LocalSigningKey, type Credential } from '@xmtp/node-sdk'
 
 import { FUNDS_EVERY_MS, fundsWatch, healthAnswer, serveHealth } from './health.ts'
+import { hostedSettingsProblems, isHosted } from './hosted.ts'
 import { chooseMoney, greeting, helloReader, moneyFromEnv, quotaSecret, RealMoneyQuota } from './money.ts'
 import {
   base58,
@@ -57,6 +58,15 @@ import {
 } from './refund.ts'
 import { failureName, keepRetention, RETENTION_CLIENT_OPTIONS } from './retention.ts'
 import { helloLanguage, SCRIPTS, type ScriptLanguage, writesFor } from './script.ts'
+import { readMessages } from './stream.ts'
+
+// Hosted, a missing or unreadable setting stops her before anything is made or written (hosted.ts).
+// Locally, missing keys are made and saved in .local/, as before.
+const hostedProblems = isHosted(process.env) ? hostedSettingsProblems(process.env) : []
+if (hostedProblems.length > 0) {
+  for (const problem of hostedProblems) console.error(`Mia cannot start hosted: ${problem}`)
+  process.exit(1)
+}
 
 const BACKEND_URL = process.env.XMTP_BACKEND_URL ?? 'http://127.0.0.1:5050'
 const EDGE_URL = process.env.EDGE_URL ?? 'http://127.0.0.1:8787'
@@ -66,7 +76,7 @@ const ASSET_MINT = process.env.MIA_ASSET_MINT ?? 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6x
 const REQUEST_SOL = '0.001'
 const REQUEST_LAMPORTS = 1_000_000
 const REQUEST_DELAY_MS = 6_000
-/** Her reserved name on Lunko Edge (DECISIONS H-03): a demo bot, never a Seeker badge or a `.skr` name. */
+/** Her reserved name on Lunko Edge: a demo bot, never a Seeker badge or a `.skr` name. */
 const MIA_HANDLE = 'mia_demo'
 /** Refunds on (MIA_REFUNDS=on) or null; real money needs them (money.ts). */
 const refundRules = rulesFromEnv(process.env)
@@ -75,7 +85,7 @@ const MONEY = moneyFromEnv(process.env, refundRules)
 /** A request is valid for a day; the app shows an expired one quietly and locks it. */
 const REQUEST_LIFETIME_MS = 24 * 60 * 60 * 1000
 
-// Message links the app turns into cards. A message carries only the identifier (A-10).
+// Message links the app turns into cards. A message carries only the identifier.
 const ASSET_LINK = `lunko://asset/solana/${ASSET_MINT}`
 const PAID_LINK = /^lunko:\/\/paid\/(solana|solana-devnet)\/([1-9A-HJ-NP-Za-km-z]{64,90})(?:\?id=([0-9a-f-]{36}))?$/
 /** A Living Card a person sends from the Lens: the token's address only. */
@@ -98,7 +108,7 @@ const signer = saved.MIA_IDENTITY_KEY
   : await Client.generateKeys()
 const databaseKey = saved.MIA_DATABASE_KEY ?? randomBytes(32).toString('hex')
 const subject = saved.MIA_TOKEN_SUBJECT ?? randomUUID()
-// Mia's wallet (A-08: our own service wallet). She receives with it and signs her requests and
+// Mia's wallet (our own service wallet). She receives with it and signs her requests and
 // her wallet sign-in; she never signs for anyone else.
 let walletPkcs8 = saved.MIA_WALLET_PKCS8
 let walletAddress = saved.MIA_WALLET_ADDRESS
@@ -516,26 +526,41 @@ async function handle(message: {
   busy.set(conversation.id, next)
 }
 
+/** When the stream fails, answers under way get this long to finish before she stops: a refund confirms within 3 minutes. */
+const FINISH_ANSWERS_MS = 200_000
+
+// One message that fails is logged and skipped; the stream failing or ending stops her with exit
+// code 1, so the platform starts her again (stream.ts).
+let exitCode: 0 | 1 = 1
 try {
-  while (!abort.signal.aborted) {
-    const stream = client.conversations.streamAllMessages({
-      signal: abort.signal,
-      consentStates: ['allowed', 'unknown'],
-    })
-    streaming = true
-    try {
-      for await (const message of stream) await handle(message)
-      break
-    } catch (error) {
-      streaming = false
-      if (abort.signal.aborted) break
-      if (!readerHeldElsewhere(error)) throw error
-      console.log('The message reader is still held by a Mia that stopped a moment ago; retrying in 10 s')
-      await new Promise((resolve) => setTimeout(resolve, 10_000))
-    }
-  }
+  exitCode = await readMessages({
+    open: () =>
+      client.conversations.streamAllMessages({
+        signal: abort.signal,
+        consentStates: ['allowed', 'unknown'],
+      }),
+    handle,
+    signal: abort.signal,
+    log: console.log,
+    streaming: (open) => {
+      streaming = open
+    },
+    heldElsewhere: readerHeldElsewhere,
+  })
 } finally {
   streaming = false
+  if (exitCode !== 0 && busy.size > 0) {
+    console.log(`Waiting up to ${FINISH_ANSWERS_MS / 1000} s for answers under way in ${busy.size} conversations`)
+    let timer: ReturnType<typeof setTimeout> | undefined
+    await Promise.race([
+      Promise.allSettled(busy.values()),
+      new Promise((resolve) => {
+        timer = setTimeout(resolve, FINISH_ANSWERS_MS)
+      }),
+    ])
+    clearTimeout(timer)
+  }
   health?.close()
   await client.end()
 }
+if (exitCode !== 0) process.exit(exitCode)

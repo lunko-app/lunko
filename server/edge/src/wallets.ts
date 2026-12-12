@@ -1,11 +1,11 @@
 // Wallet bindings: which Solana address an account (a device key's subject) proved it holds with
-// a SIWS signature, and whether the account chose to show its Seeker badge (H-07). One account,
+// a SIWS signature, and whether the account chose to show its Seeker badge. One account,
 // one address; binding another address clears the badge. One Genesis Token shows a badge on one
-// account only, so the mint is unique (FINANCE "Перевірений запит", item 3).
+// account only, so the mint is unique.
 //
 // The address is never listed by name: Edge answers only "is this address the one @name bound?"
-// to someone who already holds the address from a request (IDENTITY "Прив'язка гаманця", step 5).
-// Spent sign-in nonces are kept until they expire, plus a few minutes (PRIVACY): a nonce replayed at the
+// to someone who already holds the address from a request.
+// Spent sign-in nonces are kept until they expire, plus a few minutes: a nonce replayed at the
 // very moment it expires still finds itself spent. Edge's clock decides, never the database's.
 
 import postgres from 'postgres'

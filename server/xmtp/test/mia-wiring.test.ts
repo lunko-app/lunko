@@ -110,21 +110,80 @@ describe("Mia's retention is wired in mia.ts", () => {
     assert.ok(returns && !first.elseStatement, 'and returns')
   })
 
-  it('every message of the stream goes through handle()', () => {
-    const streams = every(ts.isVariableDeclaration).filter(
-      (declaration) =>
-        declaration.initializer && text(declaration.initializer).startsWith('client.conversations.streamAllMessages('),
+  it('every message of the stream goes through handle(), by readMessages from stream.ts', () => {
+    const imported = source.statements
+      .filter(ts.isImportDeclaration)
+      .filter((declaration) => text(declaration.moduleSpecifier) === "'./stream.ts'")
+      .flatMap((declaration) => {
+        const bindings = declaration.importClause?.namedBindings
+        return bindings && ts.isNamedImports(bindings) ? bindings.elements.map((element) => element.name.text) : []
+      })
+    assert.ok(imported.includes('readMessages'))
+    assert.equal(
+      every(ts.isForOfStatement).filter((loop) => loop.awaitModifier).length,
+      0,
+      'no loop of her own over a stream',
     )
-    assert.equal(streams.length, 1)
-    const name = streams[0]?.name.getText(source)
-    const loops = every(ts.isForOfStatement).filter((loop) => loop.awaitModifier && text(loop.expression) === name)
-    assert.equal(loops.length, 1, 'one loop over the stream')
-    const loop = loops[0]
-    assert.ok(loop && ts.isVariableDeclarationList(loop.initializer))
-    const variable = loop.initializer.declarations[0]?.name.getText(source)
-    const body = ts.isBlock(loop.statement) ? loop.statement.statements[0] : loop.statement
-    assert.ok(body)
-    assert.equal(text(body), `await handle(${variable})`)
+    const options = readOptions()
+    const open = property(options, 'open')
+    assert.ok(open && ts.isArrowFunction(open) && open.parameters.length === 0)
+    assert.ok(text(open.body).startsWith('client.conversations.streamAllMessages('), 'open() opens her stream')
+    assert.equal(callsOf('client.conversations.streamAllMessages').length, 1, 'and nothing else does')
+    assert.equal(text(property(options, 'handle') as ts.Node), 'handle')
+    assert.equal(text(property(options, 'signal') as ts.Node), 'abort.signal')
+    assert.equal(text(property(options, 'heldElsewhere') as ts.Node), 'readerHeldElsewhere')
+  })
+
+  it('stops with the exit code readMessages gives: non-zero when the stream failed or ended', () => {
+    const read = callsOf('readMessages')[0]
+    assert.ok(read && ts.isAwaitExpression(read.parent) && ts.isBinaryExpression(read.parent.parent))
+    assert.equal(text(read.parent.parent.left), 'exitCode')
+    const exits = callsOf('process.exit').map(text)
+    assert.ok(exits.includes('process.exit(exitCode)'), exits.join(', '))
+  })
+})
+
+/** The options object mia.ts hands readMessages. */
+function readOptions(): ts.ObjectLiteralExpression {
+  const calls = callsOf('readMessages')
+  assert.equal(calls.length, 1, 'one call of readMessages')
+  const options = calls[0]?.arguments[0]
+  assert.ok(options && ts.isObjectLiteralExpression(options))
+  return options
+}
+
+/** The value of `name` in an object literal: a property's initializer, or a shorthand's name. */
+function property(object: ts.ObjectLiteralExpression, name: string): ts.Expression | undefined {
+  for (const item of object.properties) {
+    if (ts.isPropertyAssignment(item) && text(item.name) === name) return item.initializer
+    if (ts.isShorthandPropertyAssignment(item) && item.name.text === name) return item.name
+  }
+  return undefined
+}
+
+describe("Mia's hosted settings are checked in mia.ts", () => {
+  it('stops with exit code 1 before any key, folder or file is made, when hosted settings are wrong', () => {
+    const checked = callsOf('hostedSettingsProblems')
+    assert.equal(checked.length, 1)
+    const call = checked[0]
+    assert.ok(call)
+    const at = topLevel(call)
+    assert.ok(at)
+    const first = (name: string) => {
+      const found = callsOf(name)[0]
+      assert.ok(found, name)
+      return topLevel(found)
+    }
+    for (const name of ['mkdirSync', 'writeFileSync', 'Client.generateKeys', 'generateKeyPairSync', 'Client.create']) {
+      const later = first(name)
+      assert.ok(later && at.end <= later.pos, `checked before ${name}`)
+    }
+    const declared = ts.isVariableStatement(at) ? at.declarationList.declarations[0] : undefined
+    assert.equal(declared?.name.getText(source), 'hostedProblems')
+    const next = source.statements[source.statements.indexOf(at) + 1]
+    assert.ok(next && ts.isIfStatement(next), 'an if right after')
+    assert.equal(text(next.expression), 'hostedProblems.length > 0')
+    assert.ok(text(next.thenStatement).includes('process.exit(1)'), 'that stops her')
   })
 })
 
@@ -224,13 +283,16 @@ describe("Mia's money is wired in mia.ts", () => {
     const servedAt = topLevel(served)
     const createdAt = topLevel(created)
     assert.ok(servedAt && createdAt && servedAt.end <= createdAt.pos, 'serveHealth first')
-    const stream = every(ts.isVariableStatement).find((statement) =>
-      text(statement).includes('client.conversations.streamAllMessages('),
+    // readMessages says true only once open() has given it the stream (test/stream.test.ts).
+    const told = property(readOptions(), 'streaming')
+    assert.ok(told && ts.isArrowFunction(told) && told.parameters.length === 1)
+    const name = told.parameters[0]?.name.getText(source)
+    const body = ts.isBlock(told.body) && told.body.statements.length === 1 ? told.body.statements[0] : told.body
+    assert.ok(body)
+    assert.equal(text(body), `streaming = ${name}`)
+    const set = every(ts.isBinaryExpression).filter(
+      (node) => node.operatorToken.kind === ts.SyntaxKind.EqualsToken && text(node.left) === 'streaming',
     )
-    assert.ok(stream && ts.isBlock(stream.parent))
-    const statements = stream.parent.statements
-    const at = statements.indexOf(stream)
-    assert.equal(text(statements[at + 1] as ts.Node), 'streaming = true')
-    assert.ok(statements[at + 2] && ts.isTryStatement(statements[at + 2] as ts.Node), 'right before the loop')
+    assert.deepEqual(set.map(text).sort(), ['streaming = false', `streaming = ${name}`].sort(), 'nowhere else true')
   })
 })

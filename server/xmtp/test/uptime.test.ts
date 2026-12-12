@@ -1,0 +1,121 @@
+// The uptime check (server/uptime/check.mjs) against Mia's own health answers (health.ts) and an
+// Edge that answers exactly { status, version }: with real money on, only funds 'ok' passes. The
+// check runs as it does on its timer, against servers on 127.0.0.1.
+
+import assert from 'node:assert/strict'
+import { execFile } from 'node:child_process'
+import { once } from 'node:events'
+import { createServer, type Server } from 'node:http'
+import { createServer as createHttp2Server, type Http2Server } from 'node:http2'
+import type { AddressInfo } from 'node:net'
+import { join } from 'node:path'
+import { after, before, describe, it } from 'node:test'
+
+import { healthAnswer } from '../health.ts'
+
+const CHECK = join(import.meta.dirname, '..', '..', 'uptime', 'check.mjs')
+
+/** Mia's answer for the case named in the path; Edge's at /edge. */
+const CASES: Record<string, () => { code: number; body: unknown }> = {
+  off: () => healthAnswer({ funds: 'unknown', realMoney: false, streaming: true }),
+  ok: () => healthAnswer({ funds: 'ok', realMoney: true, streaming: true }),
+  low: () => healthAnswer({ funds: 'low', realMoney: true, streaming: true }),
+  unknown: () => healthAnswer({ funds: 'unknown', realMoney: true, streaming: true }),
+  silent: () => ({ body: { realMoney: 'on', status: 'ok' }, code: 200 }),
+  odd: () => ({ body: { funds: 'ok', realMoney: 'maybe', status: 'ok' }, code: 200 }),
+  down: () => healthAnswer({ funds: 'ok', realMoney: true, streaming: false }),
+}
+
+let web: Server
+let grpc: Http2Server
+let base = ''
+let messaging = ''
+
+before(async () => {
+  web = createServer((request, response) => {
+    const path = (request.url ?? '').slice(1)
+    const answer =
+      path === 'edge' ? { body: { status: 'ok', version: '1.2.3' }, code: 200 } : (CASES[path] ?? (() => null))()
+    if (!answer) return void response.writeHead(404).end()
+    response.writeHead(answer.code, { 'content-type': 'application/json' }).end(JSON.stringify(answer.body))
+  })
+  web.listen(0, '127.0.0.1')
+  await once(web, 'listening')
+  base = `http://127.0.0.1:${(web.address() as AddressInfo).port}`
+  // grpc.health.v1.Health/Check answering SERVING, as the messaging server does.
+  grpc = createHttp2Server()
+  grpc.on('stream', (stream) => {
+    stream.on('data', () => {})
+    stream.on('end', () => {
+      stream.respond({ ':status': 200, 'content-type': 'application/grpc' }, { waitForTrailers: true })
+      stream.on('wantTrailers', () => stream.sendTrailers({ 'grpc-status': '0' }))
+      stream.end(Buffer.from([0, 0, 0, 0, 2, 0x08, 0x01]))
+    })
+  })
+  grpc.listen(0, '127.0.0.1')
+  await once(grpc, 'listening')
+  messaging = `http://127.0.0.1:${(grpc.address() as AddressInfo).port}`
+})
+
+after(() => {
+  web.close()
+  grpc.close()
+})
+
+/** Runs the check once against Mia's answer `name`; its lines and exit code. */
+function check(name: string): Promise<{ code: number; lines: string[] }> {
+  const env: NodeJS.ProcessEnv = {
+    ...process.env,
+    EDGE_HEALTH_URLS: `${base}/edge`,
+    MESSAGING_URL: messaging,
+    MIA_HEALTH_URL: `${base}/${name}`,
+    UPTIME_PAUSE_MS: '0',
+    UPTIME_TRIES: '1',
+  }
+  delete env.GITHUB_STEP_SUMMARY
+  return new Promise((resolve) => {
+    execFile(process.execPath, [CHECK], { env, timeout: 30_000 }, (error, stdout) => {
+      const code = error ? Number((error as { code?: unknown }).code ?? 1) : 0
+      resolve({ code, lines: stdout.trim().split('\n') })
+    })
+  })
+}
+
+const miaLine = (lines: string[]) => lines.find((line) => line.includes(' Mia — ')) ?? ''
+
+describe('the uptime check', () => {
+  it('needs nothing from Edge but status and version', async () => {
+    const { code, lines } = await check('off')
+    assert.ok(
+      lines.some((line) => /^✓ Lunko Edge \(127\.0\.0\.1:\d+\) — version 1\.2\.3 · \d+ ms$/.test(line)),
+      lines.join('\n'),
+    )
+    assert.ok(
+      lines.some((line) => line.startsWith('✓ Messaging server — serving')),
+      lines.join('\n'),
+    )
+    assert.match(miaLine(lines), /^✓ Mia — real money off · \d+ ms$/)
+    assert.equal(code, 0)
+  })
+
+  it('passes Mia with real money on only while her funds are ok', async () => {
+    const { code, lines } = await check('ok')
+    assert.match(miaLine(lines), /^✓ Mia — real money on, funds ok · \d+ ms$/)
+    assert.equal(code, 0)
+  })
+
+  it('fails with a clear line when real money is on and her funds are anything but ok', async () => {
+    const expected: Record<string, string> = {
+      low: '✗ Mia — her wallet needs a top-up: SOL for refund fees, and a little USDC to open her account (1 try)',
+      unknown: '✗ Mia — real money is on, but her wallet could not be read (funds unknown) (1 try)',
+      silent: '✗ Mia — real money is on, but her health answer does not say how her funds are (1 try)',
+      odd: '✗ Mia — her health answer does not say whether real money is on (1 try)',
+      down: '✗ Mia — her message stream is closed (1 try)',
+    }
+    for (const [name, line] of Object.entries(expected)) {
+      const { code, lines } = await check(name)
+      assert.equal(miaLine(lines), line, name)
+      assert.equal(code, 1, name)
+    }
+  })
+})

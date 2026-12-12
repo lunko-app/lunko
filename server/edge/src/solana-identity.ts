@@ -1,7 +1,7 @@
 // Seeker identity facts read from Solana mainnet for the wallet an account bound: the Seeker
 // Genesis Token (a Token-2022 mint in the SGT group) and the primary `.skr` name. The logic follows
 // @solana-mobile/skr-genesis-token and @solana-mobile/skr-domain, so that Edge, not the phone,
-// decides whether a badge or a name is real (H-07). The keyed RPC URL never leaves Edge.
+// decides whether a badge or a name is real. The keyed RPC URL never leaves Edge.
 
 import { createHash } from 'node:crypto'
 
@@ -162,7 +162,7 @@ export async function findGenesisTokens(reader: SolanaReader, owner: string): Pr
   return found
 }
 
-/** True when `owner` still holds a token of `mint`, checked again at every display (H-07). */
+/** True when `owner` still holds a token of `mint`, checked again at every display. */
 export async function holdsToken(reader: SolanaReader, owner: string, mint: string): Promise<boolean> {
   const accounts = await reader.call<{ value: ParsedTokenAccount[] }>('getTokenAccountsByOwner', [
     owner,

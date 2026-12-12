@@ -64,6 +64,11 @@ async function call(
 
 /** The webhook secret of a local bot, when the smoke should play Telegram too. Never printed. */
 const telegramSecret = process.env.SMOKE_TELEGRAM_SECRET?.trim() || undefined
+/**
+ * The scheduler's secret of the local Edge (its CRON_SECRET): /health gives its full report, the
+ * state of reservations included, only with it. Never printed.
+ */
+const cronSecret = process.env.SMOKE_CRON_SECRET?.trim() || undefined
 
 function line(step: string, status: number, fields: Record<string, unknown> = {}) {
   const shown = Object.entries(fields)
@@ -103,7 +108,7 @@ async function passkeyProof(passkey: SoftPasskey, action: ReservationAction) {
 }
 
 async function main() {
-  const health = await call('GET', '/health')
+  const health = await call('GET', '/health', undefined, cronSecret ? { authorization: `Bearer ${cronSecret}` } : {})
   line('GET /health', health.status, { version: health.body.version, reservations: health.body.reservations })
   const challenge = await call('GET', '/reservations/pow')
   line('GET /reservations/pow', challenge.status, { work: challenge.body.parameters?.data?.work })

@@ -1,4 +1,4 @@
-// Mia's script (script.ts, DECISIONS C-113): never in the reader's own language. English to a reader
+// Mia's script (script.ts): never in the reader's own language. English to a reader
 // of Ukrainian or of any other language, Ukrainian to a reader of English; the same lines in both,
 // with names and tickers in Latin letters. And no Japanese left anywhere in her scenario.
 
@@ -122,7 +122,7 @@ describe('the two scripts say the same', () => {
     assert.ok(SCRIPTS.uk.request({ amount: '10', currency: 'SKR', kind: 'real' }).includes(' 10 SKR.'))
   })
 
-  it('asks for the amount: practice money is not real, real money she sends back (CLAIMS.md)', () => {
+  it('asks for the amount: practice money is not real, real money she sends back', () => {
     assert.equal(
       SCRIPTS.en.request(PRACTICE),
       "Please send 0.001 SOL. This money is not real. I'll reply as soon as the payment arrives.",
@@ -156,7 +156,7 @@ describe('the two scripts say the same', () => {
     }
   })
 
-  it('promises no timing for money and calls no one to buy (CLAIMS.md, "Mia about money")', () => {
+  it('promises no timing for money and calls no one to buy ("Mia about money")', () => {
     assert.equal(SCRIPTS.en.asset, "What do you think of this coin? Let's check it first.")
     assert.equal(SCRIPTS.uk.asset, 'Що думаєш про цю монету? Давай спершу її перевіримо.')
     for (const language of ['en', 'uk'] as const) {

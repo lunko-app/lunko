@@ -1,11 +1,10 @@
-// Deleting an account (IDENTITY «Видалення облікового запису», SOCIAL «Блок, скарга, видалення
-// облікового запису»). The device key that holds a @name asks for it; Edge then removes, at once and
+// Deleting an account. The device key that holds a @name asks for it; Edge then removes, at once and
 // together, the @name, the inbox binding that goes with it and the wallet binding. Nothing of the
 // account stays in the registry but the name's folded form (src/names.ts, `skeleton`), held so that
 // nobody can take the name, or a look-alike of it, and pass for the person who left. When the hold
 // ends the name is free again.
 //
-// The XMTP identity log is not ours to delete (MESSAGING «Ключі особи й відновлення»), and messages
+// The XMTP identity log is not ours to delete, and messages
 // already on other people's phones stay there; the phone wipes its own keys and database itself.
 
 import postgres from 'postgres'
@@ -17,8 +16,7 @@ import { MemoryWalletStore, type WalletStore } from './wallets.ts'
 const DAY_MS = 86_400_000
 
 /**
- * How long a deleted account's @name stays held: PRIVACY «Строки зберігання», row «Блокування старого
- * імені після зміни або видалення». That row is the only source of the period.
+ * How long a deleted account's @name stays held from others. This constant is the only source of the period.
  */
 export const NAME_HOLD_MS = 180 * DAY_MS
 

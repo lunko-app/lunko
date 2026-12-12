@@ -55,7 +55,7 @@ jobs:
       - run: npm test
 
   xmtp:
-    name: Messaging server · types
+    name: Messaging server · types, unit tests
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -73,6 +73,9 @@ jobs:
       - run: npm ci
         working-directory: server/xmtp
       - run: npm run typecheck
+        working-directory: server/xmtp
+      # Offline: temporary folders and servers on 127.0.0.1 only, no keys.
+      - run: npm test
         working-directory: server/xmtp
 
   gitleaks:

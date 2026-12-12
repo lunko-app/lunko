@@ -59,7 +59,7 @@ export interface EdgeConfig {
     databaseUrl: string | undefined
   }
   wallet: {
-    /** Wallet sign-in (SIWS): the app's identity URI and its host, the same values the app sends (A-06). */
+    /** Wallet sign-in (SIWS): the app's identity URI and its host, the same values the app sends. */
     signIn: { domain: string; uri: string }
   }
   /** Swap and tokenized stocks. */
@@ -102,7 +102,7 @@ export interface EdgeConfig {
   }
   /** The bot that sends the one message about a wave (README "Telegram"). Without a token it is off. */
   telegram: TelegramConfig
-  /** The owner's feedback bot (README "Feedback"): in-app feedback goes there. Without both it is off. */
+  /** The operator's feedback bot (README "Feedback"): in-app feedback goes there. Without both it is off. */
   feedback: FeedbackConfig
   /** The shared secret the scheduler sends to `/cron/sweep`; without it the route does not exist. */
   cron: { secret: string | null }
@@ -113,7 +113,7 @@ export interface EdgeConfig {
     /** Read access to the site's Web Analytics for `/admin/traffic`; null answers 503 there. */
     traffic: AnalyticsAccess | null
   }
-  /** The AI gateway (`POST /ai/explain`, A-12): public market signals only; falls back to templates without a key. */
+  /** The AI gateway (`POST /ai/explain`): public market signals only; falls back to templates without a key. */
   ai: AiConfig
 }
 
@@ -144,6 +144,17 @@ export const DEFAULT_CORS_ORIGINS = [
   'http://localhost:4181',
   'http://localhost:5180',
 ] as const
+
+/** A browser origin on this machine: allowed by default only outside production. */
+function isLocalOrigin(origin: string): boolean {
+  const host = new URL(origin).hostname
+  return host === 'localhost' || host === '127.0.0.1' || host === '[::1]'
+}
+
+/** The default origins: in production only the site itself, never a local address. */
+export function defaultCorsOrigins(production: boolean): string[] {
+  return DEFAULT_CORS_ORIGINS.filter((origin) => !production || !isLocalOrigin(origin))
+}
 
 function readChallengeSecret(value: string | undefined, production: boolean): Buffer {
   const secret = value?.trim()
@@ -247,12 +258,12 @@ function readTelegram(env: NodeJS.ProcessEnv): TelegramConfig {
 }
 
 /**
- * The owner's feedback bot: its token and his chat with it. Unlike the reservation bot, one without the
+ * The operator's feedback bot: its token and the operator's chat with it. Unlike the reservation bot, one without the
  * other does not stop Edge: feedback stays off and `/health` says the setup is incomplete, so a deploy
  * between setting the two leaves every other route working.
  */
 /**
- * The owner's feedback bot and his chat with it. The bot is a bot of its own when
+ * The operator's feedback bot and the operator's chat with it. The bot is a bot of its own when
  * TELEGRAM_FEEDBACK_BOT_TOKEN is set, or else the name bot of TELEGRAM_BOT_TOKEN: either way the
  * messages go only to the chat of TELEGRAM_FEEDBACK_CHAT_ID, so feedback is on once that chat is set.
  */
@@ -331,14 +342,14 @@ function readInteger(name: string, value: string | undefined, fallback: number, 
   return number
 }
 
-function readOrigins(value: string | undefined): ReadonlySet<string> {
+function readOrigins(value: string | undefined, production: boolean): ReadonlySet<string> {
   const raw = value?.trim()
   const origins = raw
     ? raw
         .split(',')
         .map((origin) => origin.trim())
         .filter(Boolean)
-    : [...DEFAULT_CORS_ORIGINS]
+    : defaultCorsOrigins(production)
   for (const origin of origins) {
     let url: URL
     try {
@@ -482,7 +493,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): EdgeConfig {
       apiKey: dflowKey,
       mode: dflowKey ? 'production' : production ? 'off' : 'developer',
     },
-    cors: { origins: readOrigins(env.CORS_ORIGINS) },
+    cors: { origins: readOrigins(env.CORS_ORIGINS, production) },
     passkey: { rpId: readRpId(env.PASSKEY_RP_ID), origins: readPasskeyOrigins(env.PASSKEY_ORIGINS) },
     reservations: {
       // Fail closed: a deploy that forgets these, or a host that leaves NODE_ENV unset, opens nothing.
@@ -516,6 +527,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): EdgeConfig {
         /\/+$/,
         '',
       ),
+      ratePerMinute: readInteger('AI_RATE_LIMIT_PER_MINUTE', env.AI_RATE_LIMIT_PER_MINUTE, 10, 1, 1_000_000),
+      dailyCalls: readInteger('AI_DAILY_CALLS', env.AI_DAILY_CALLS, 2000, 0, 10_000_000),
     },
   }
 }

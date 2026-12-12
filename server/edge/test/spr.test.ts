@@ -5,6 +5,7 @@ import { after, before, describe, it } from 'node:test'
 
 import { createEdgeApp } from '../src/app.ts'
 import { loadConfig } from '../src/config.ts'
+import { REPORT_ENV, REPORT_HEADERS } from './health-report.ts'
 
 const FAKE_KEY = 'helius-test-key-not-real-0000000000'
 const KEY_SET = '78751f5d1c591777'
@@ -79,7 +80,7 @@ describe('Lunko Edge · private rings', () => {
   let edge: Awaited<ReturnType<typeof startEdge>>
 
   before(async () => {
-    edge = await startEdge({ HELIUS_API_KEY: FAKE_KEY }, (call) => {
+    edge = await startEdge({ HELIUS_API_KEY: FAKE_KEY, ...REPORT_ENV }, (call) => {
       if (call.url.includes('/proving-keys/')) return keyAnswer(call)
       if (call.url.includes('/v1/spr/'))
         return { status: 200, body: '{"jsonrpc":"2.0","id":"test-account","result":{"seq":18446744073709551615}}' }
@@ -148,7 +149,7 @@ describe('Lunko Edge · private rings', () => {
   })
 
   it('keeps the provider key out of logs and health', async () => {
-    const health = await (await fetch(`${edge.base}/health`)).text()
+    const health = await (await fetch(`${edge.base}/health`, { headers: REPORT_HEADERS })).text()
     assert.ok(!health.includes(FAKE_KEY))
     assert.match(health, /"privateRings":\{"configured":true/)
     assert.ok(!edge.logs.join('\n').includes(FAKE_KEY))

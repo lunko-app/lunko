@@ -11,7 +11,7 @@
 //
 // A name is reserved in every look-alike spelling too: the check runs on its skeleton (0 → o, 1 and i → l,
 // no `_`), so `b1tcoin`, `bitco_in` and `bltcoin` are as reserved as `bitcoin`. Ordinary first names are
-// never reserved, but for the words the owner chose to keep as words (OWNER_KEPT in test/reserve.test.ts:
+// never reserved, but for the words kept as words (OWNER_KEPT in test/reserve.test.ts:
 // satoshi, tesla, vienna…). Our own services claim service names with their keys (`SERVICE_KEYS`, e.g. `mia_demo`).
 
 import { BRANDS } from './reserved/brands.ts'

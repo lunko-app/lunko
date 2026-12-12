@@ -3,8 +3,8 @@
 # database lives on the volume, with her requests, refund ledger and real-money quota.
 # Money (money.ts, refund.ts): MIA_REFUNDS = "on" lets her ask for a micro-amount of real money on
 # mainnet and send it back; she does so only while she could send it back whole (room() in
-# refund.ts). It stays off here until her wallet is topped up and the owner says to turn it on
-# (README.md, T-044).
+# refund.ts). It stays off here until her wallet is topped up and the operator turns it on
+# (README.md).
 # One inbound port: GET /health for the uptime check (health.ts), nothing else.
 # Deploy from server/xmtp:  fly deploy . --config deploy/mia.fly.toml --dockerfile deploy/mia.Dockerfile --ha=false
 # The health check needs public addresses: the first deploy with [http_service] allocates them

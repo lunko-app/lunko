@@ -6,7 +6,7 @@ import { describe, it } from 'node:test'
 import { createEdgeApp } from '../src/app.ts'
 import { loadConfig } from '../src/config.ts'
 
-// AI gateway on Lunko Edge (`POST /ai/explain`, DECISIONS A-11, A-12, AI_AGENTS.md "Lunko сьогодні"):
+// AI gateway on Lunko Edge (`POST /ai/explain`):
 // - Anthropic Messages API (`claude-haiku-4-5` default) with ephemeral system prompt caching,
 // - `public` data class ONLY (CoinGecko metrics + deterministic risk flags, never chat text),
 // - carries `ai: { role: 'wrote', by: 'lunko' }` when the model answered,
