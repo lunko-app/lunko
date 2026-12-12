@@ -1,5 +1,5 @@
 // Reserved names, group "common_words": the most used English words of four letters or more. A word that is also
-// an ordinary first name (grace, mark, grant) stays free; so do the 17 words the owner let go on 2026-12-08 (sunny,
+// an ordinary first name (grace, mark, grant) stays free; so do 17 more words (sunny,
 // lucky, melody, mercy, prince, princess, bunny, candy, kitty, diamond, river, storm, star, king, major, rain, ocean).
 // Every entry passes the rules for a new name; its look-alikes (0/o, 1/l/i, `_`) are reserved through the skeleton
 // (src/reserve.ts). Ordinary first names are never reserved, and a name lives in one group only. test/reserve.test.ts

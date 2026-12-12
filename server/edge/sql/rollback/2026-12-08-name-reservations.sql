@@ -1,5 +1,5 @@
--- Undoes ../2026-12-08-name-reservations.sql. Run only on the
--- owner's word: it drops the reservation tables with everything in them (reservations with their
+-- Undoes ../2026-12-08-name-reservations.sql. Run it only on
+-- purpose: it drops the reservation tables with everything in them (reservations with their
 -- backup keys, codes, spent proofs, daily counts, Telegram chats, spent Genesis Tokens, wave times)
 -- and the member numbers, and leaves
 -- the look-alike form in place.

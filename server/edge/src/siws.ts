@@ -1,17 +1,17 @@
-// Sign-in with Solana (SIWS) for binding a wallet to an account (IDENTITY "Прив'язка гаманця").
+// Sign-in with Solana (SIWS) for binding a wallet to an account.
 // Edge issues every field of the message; the app passes them to the wallet unchanged. Seed Vault
 // has no native sign-in, so the mobile wallet adapter asks it to sign the same text as a message.
 // Edge accepts only the exact text it expects and the Ed25519 signature of the address over it.
 //
 // The nonce is stateless (an HMAC over its expiry, like the device challenge) and single-use: the
-// route spends it in the store before the binding is written. Sign-in always names mainnet (A-06).
+// route spends it in the store before the binding is written. Sign-in always names mainnet.
 
 import { createHmac, createPublicKey, randomBytes, timingSafeEqual, verify } from 'node:crypto'
 
 import { HttpError } from './http.ts'
 import { addressBytes, isWalletAddress } from './solana-identity.ts'
 
-/** A sign-in nonce lives ten minutes or until its first use (PRIVACY). */
+/** A sign-in nonce lives ten minutes or until its first use. */
 export const WALLET_NONCE_TTL_SECONDS = 600
 export const SIGN_IN_CHAIN_ID = 'solana:mainnet'
 export const SIGN_IN_STATEMENT = 'Link this wallet to your LUNKO account.'
@@ -50,7 +50,7 @@ const MAX_MESSAGE_BYTES = 1024
 export interface SignInSite {
   /** Host shown at the top of the message, e.g. `lunko.app`. */
   domain: string
-  /** The app's identity URI, the same https address the wallet shows (A-06). */
+  /** The app's identity URI, the same https address the wallet shows. */
   uri: string
 }
 

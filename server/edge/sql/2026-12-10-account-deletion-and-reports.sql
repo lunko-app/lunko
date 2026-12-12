@@ -1,21 +1,20 @@
 -- Applied to the live database on 2026-12-10 (migration version 20261209221345, UTC), before Edge 0.3.5.
--- Account deletion and reports (T-190). Edge v0.3.5 reads and writes these on
+-- Account deletion and reports. Edge v0.3.5 reads and writes these on
 -- `POST /account/delete`, `POST /reports`, `POST /admin/reports` and `/cron/sweep`, and every claim and
 -- reservation of a @name reads `edge.name_holds`: this goes in before that version, after
 -- 2026-12-08-inbox-bindings.sql. It only adds: two tables, indexes, grants and policies, and one more
 -- delete policy on edge.names. Its undo is rollback/2026-12-10-account-deletion-and-reports.sql.
 --
 -- Holds. Deleting an account deletes its app name (owned by a device key, `k1_`) and keeps only the
--- name's folded form (`skeleton`) until the hold ends (PRIVACY «Строки зберігання», row «Блокування
--- старого імені після зміни або видалення»), so nobody takes the name, or a look-alike of it, and passes
+-- name's folded form (`skeleton`) until the hold ends, so nobody takes the name, or a look-alike of it, and passes
 -- for the person who left. The policies hold Edge to that: it deletes an app name only while a hold of
 -- its form exists, and ends a hold only once the hold's time has passed, by the database's clock.
 --
 -- Reports. What the person who reported chose to send from their own phone (src/reports.ts): the reason
 -- and the messages they marked, with each message's id, time and author; the reporter's account (a
 -- device key's subject) and the reported inbox; and the @name and account that held that inbox when the
--- report came, which Edge reads itself. Kept 30 days (PRIVACY «Строки зберігання», row «Скарги»;
--- REPORT_KEEP_MS in src/reports.ts), also when either account is deleted sooner, then deleted by the
+-- report came, which Edge reads itself. Kept 30 days (REPORT_KEEP_MS in src/reports.ts), also when either account is
+-- deleted sooner, then deleted by the
 -- sweep. Edge counts its limits from this table (src/reports.ts): reports_received_at serves them. The
 -- operator panel reads the reports and never changes one.
 --

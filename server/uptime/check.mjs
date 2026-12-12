@@ -35,10 +35,11 @@ async function getJson(url) {
   return { body, status: response.status }
 }
 
+/** Edge's public /health is `{ status, version }`: nothing else is read from it. */
 async function edge(url) {
   const { body, status } = await getJson(url)
   if (status !== 200 || body?.status !== 'ok') throw new Error(`HTTP ${status}, status ${JSON.stringify(body?.status)}`)
-  return `version ${body.version ?? 'unknown'}`
+  return `version ${typeof body.version === 'string' ? body.version : 'unknown'}`
 }
 
 /** grpc.health.v1.Health/Check with an empty request; the answer must be one frame saying SERVING. */
@@ -85,13 +86,18 @@ function messaging(base) {
   })
 }
 
+/** With real money on, only `funds: 'ok'` passes: 'low', 'unknown' or no word at all is a failure. */
 async function mia(url) {
   const { body, status } = await getJson(url)
   if (status === 503) throw new Error('her message stream is closed')
   if (status !== 200 || body?.status !== 'ok') throw new Error(`HTTP ${status}`)
+  if (body.realMoney === 'off') return 'real money off'
+  if (body.realMoney !== 'on') throw new Error('her health answer does not say whether real money is on')
+  if (body.funds === 'ok') return 'real money on, funds ok'
   if (body.funds === 'low')
     throw new Error('her wallet needs a top-up: SOL for refund fees, and a little USDC to open her account')
-  return `real money ${body.realMoney}${body.funds ? `, funds ${body.funds}` : ''}`
+  if (body.funds === 'unknown') throw new Error('real money is on, but her wallet could not be read (funds unknown)')
+  throw new Error('real money is on, but her health answer does not say how her funds are')
 }
 
 const checks = [

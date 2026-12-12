@@ -11,7 +11,7 @@ export const ATTRIBUTION = {
 } as const
 
 /**
- * Nothing older than this is served or kept: the provider allows a cache of at most 24 hours (A-10).
+ * Nothing older than this is served or kept: the provider allows a cache of at most 24 hours.
  * When a reload fails, the last good answer is served up to this age, marked `stale`.
  */
 export const MAX_AGE_MS = 23 * 60 * 60_000
@@ -48,7 +48,7 @@ export interface PoolTradesSummary {
   newestAt: string | null
 }
 
-/** Solana gives at most 40 top holders; the Details section shows all of them (P-17). */
+/** Solana gives at most 40 top holders; the Details section shows all of them. */
 const TOP_HOLDERS_SOLANA = '40'
 
 /** Ranges of the holder-count chart: 7 days, 30 days, all time. */
@@ -111,7 +111,7 @@ export class CoinGeckoClient {
 
   /**
    * On-chain token data on Solana, identified by mint address (never by ticker): price, supply,
-   * total liquidity and 24-hour volume, with its largest pools (P-17). Each pool comes with its
+   * total liquidity and 24-hour volume, with its largest pools. Each pool comes with its
    * composition (the balance and dollar liquidity of each side): `total_reserve_in_usd` is the
    * token's own side only, which a pool of a look-alike token inflates, so the app counts money by
    * the side of SOL, USDC or USDT. The provider takes the composition only with `include=top_pools`.
@@ -128,7 +128,7 @@ export class CoinGeckoClient {
   /**
    * One provider page (up to 20) of a token's pools, by 24-hour volume: the default order puts pools
    * of look-alike tokens with fake liquidity on top. Nothing is filtered here: the token can be the
-   * base or the quote of a pool (a stablecoin is almost always the quote), and the app picks (P-17).
+   * base or the quote of a pool (a stablecoin is almost always the quote), and the app picks.
    */
   solanaTokenPools(address: string): Promise<MarketResult<unknown>> {
     return this.request(
@@ -139,7 +139,7 @@ export class CoinGeckoClient {
     )
   }
 
-  /** Holders (count and distribution), issuer rights and GT Score of a Solana token (P-17, A-11). */
+  /** Holders (count and distribution), issuer rights and GT Score of a Solana token. */
   solanaTokenInfo(address: string): Promise<MarketResult<unknown>> {
     return this.request(`/onchain/networks/solana/tokens/${address}/info`, {}, TTL_MS.tokenInfo, [
       ATTRIBUTION.coingecko,
@@ -149,7 +149,7 @@ export class CoinGeckoClient {
 
   /**
    * The largest holders of a Solana token with the provider's labels for exchanges and protocols
-   * (BETA, P-17). Profit-and-loss details stay off: no ranking of traders (P-05).
+   * (BETA). Profit-and-loss details stay off: no ranking of traders.
    */
   solanaTopHolders(address: string): Promise<MarketResult<unknown>> {
     return this.request(
@@ -160,7 +160,7 @@ export class CoinGeckoClient {
     )
   }
 
-  /** The number of holders of a Solana token over 7 days, 30 days or all time (BETA, P-17). */
+  /** The number of holders of a Solana token over 7 days, 30 days or all time (BETA). */
   solanaHoldersChart(address: string, days: HoldersChartDays): Promise<MarketResult<unknown>> {
     return this.request(`/onchain/networks/solana/tokens/${address}/holders_chart`, { days }, TTL_MS.holders, [
       ATTRIBUTION.coingecko,
@@ -170,7 +170,7 @@ export class CoinGeckoClient {
 
   /**
    * Several Solana pools at once: the locked share of their liquidity, their exchange names and their
-   * composition (the balance and dollar liquidity of each side), P-17.
+   * composition (the balance and dollar liquidity of each side).
    */
   solanaPools(addresses: string[]): Promise<MarketResult<unknown>> {
     return this.request(
@@ -183,7 +183,7 @@ export class CoinGeckoClient {
 
   /**
    * Recent trades of a Solana pool (up to 300 from the past 24 hours), shaped into buy/sell counts
-   * and dollar volume without trader wallet addresses or transaction hashes (B-09, T-223).
+   * and dollar volume without trader wallet addresses or transaction hashes.
    */
   solanaPoolTrades(poolAddress: string, tokenMint?: string): Promise<MarketResult<PoolTradesSummary>> {
     return this.get(

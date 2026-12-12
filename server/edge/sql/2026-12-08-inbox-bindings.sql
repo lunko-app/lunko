@@ -10,7 +10,7 @@
 -- account at most. Edge rewrites a binding only for the account that holds the name and proves the
 -- inbox's key (src/inboxes.ts); it never deletes one.
 --
--- Retention (PRIVACY): a binding until the account binds another inbox (a reinstall) or its name is
+-- Retention: a binding until the account binds another inbox (a reinstall) or its name is
 -- deleted; a spent challenge until it expires (2 minutes) plus 5 minutes. Nothing here holds a name, a
 -- wallet address, an identity key or a message: the inbox id is the one XMTP derives from the identity
 -- key's address, and the subject is a hash of the device key.

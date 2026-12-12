@@ -30,7 +30,17 @@ checks a DM both ways. `mia.ts` is Mia, the demo bot: a conversation with her is
   holds the day and a keyed hash of the conversation, never its id; past days leave the file at
   start and on the retention timer. A request she cannot write down goes out in practice money.
 - Real money stays off on the hosted Mia (`deploy/mia.fly.toml`) until her wallet is topped up and
-  the owner says to turn it on (`MIA_REFUNDS=on`).
+  the operator turns it on (`MIA_REFUNDS=on`).
+
+## Hosted start (`hosted.ts`) and the message stream (`stream.ts`)
+
+- Hosted (`FLY_APP_NAME` set, or `NODE_ENV=production` as in her image), she starts only with
+  every key, URL, folder and port she needs, each readable; otherwise she prints one
+  `Mia cannot start hosted: <VARIABLE> …` line per problem, never a value, and exits with code 1.
+  Locally nothing changes: missing keys are made and saved in `.local/`.
+- A message whose handling fails is logged by the kind of failure and skipped. The stream failing
+  or ending stops her with exit code 1 and a line that says why, after answers under way have had
+  up to 200 s to finish; the platform starts her again.
 
 ## Health (`health.ts`)
 

@@ -2,7 +2,7 @@
 // carry keys, so they stay here. Only the methods the app needs are forwarded.
 
 import type { EdgeConfig } from './config.ts'
-import { HttpError, UpstreamError } from './http.ts'
+import { HttpError, readCappedBody, UpstreamError } from './http.ts'
 import type { Fetch } from './coingecko.ts'
 
 export type Cluster = 'devnet' | 'mainnet'
@@ -38,6 +38,12 @@ export const ALLOWED_METHODS: Record<Cluster, ReadonlySet<string>> = {
 
 const MAX_BATCH = 20
 
+/** The largest RPC answer Edge passes on; a larger one answers 502. */
+export const MAX_RPC_ANSWER_BYTES = 4 * 1024 * 1024
+
+/** The answer to an upstream answer over its size cap: short, and naming no provider. */
+export const answerTooLarge = () => new HttpError(502, 'upstream_too_large', 'the provider answer is too large')
+
 export interface JsonRpcRequest {
   jsonrpc: '2.0'
   id?: string | number | null
@@ -54,6 +60,11 @@ function isRequest(value: unknown): value is JsonRpcRequest {
 export function parseCluster(value: string | undefined): Cluster {
   if (value === 'devnet' || value === 'mainnet') return value
   throw new HttpError(404, 'unknown_cluster', 'cluster must be devnet or mainnet')
+}
+
+/** How many requests a JSON-RPC body holds: the items of a batch, or one. */
+export function requestCount(request: JsonRpcRequest | JsonRpcRequest[]): number {
+  return Array.isArray(request) ? request.length : 1
 }
 
 /** Validates a JSON-RPC body (single or batch) against an allowlist of methods. */
@@ -91,6 +102,10 @@ export class RpcProxy {
     this.fetchImpl = fetchImpl
   }
 
+  /**
+   * Forwards a JSON-RPC body (single or batch). What goes out is the very value that was checked,
+   * serialised again, so a repeated key cannot make the forwarded method differ from the checked one.
+   */
   async forward(cluster: Cluster, body: unknown): Promise<unknown> {
     const request = validateRpcBody(body, cluster)
     this.calls[cluster] += 1
@@ -110,6 +125,22 @@ export class RpcProxy {
       this.failures[cluster] += 1
       throw new UpstreamError(response.status)
     }
-    return response.json()
+    let bytes: Buffer | null
+    try {
+      bytes = await readCappedBody(response, MAX_RPC_ANSWER_BYTES)
+    } catch {
+      this.failures[cluster] += 1
+      throw new HttpError(504, 'upstream_timeout', `${cluster} RPC did not answer`)
+    }
+    if (bytes === null) {
+      this.failures[cluster] += 1
+      throw answerTooLarge()
+    }
+    try {
+      return JSON.parse(bytes.toString('utf8')) as unknown
+    } catch {
+      this.failures[cluster] += 1
+      throw new UpstreamError(response.status)
+    }
   }
 }

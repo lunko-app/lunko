@@ -1,7 +1,7 @@
-// Mia's refunds (DECISIONS H-04, C-95). On mainnet Mia asks for a micro-amount and sends back
+// Mia's refunds. On mainnet Mia asks for a micro-amount and sends back
 // exactly what she received, to the account it came from: once per request and once per payment,
 // within the limits below, and never while her balance is under the floor. She signs only her own
-// transfer, with her own service wallet (A-08); she never signs for anyone else. Practice money
+// transfer, with her own service wallet; she never signs for anyone else. Practice money
 // (devnet) is not sent back: it has no value.
 //
 // Off unless MIA_REFUNDS=on. The limits live here, in code, so that changing one is a reviewed change.

@@ -1,5 +1,5 @@
-// Finds the owner's chat with the feedback bot, the value of TELEGRAM_FEEDBACK_CHAT_ID (README "Feedback").
-// The owner presses Start in the bot first. The token comes from TELEGRAM_FEEDBACK_BOT_TOKEN or is typed
+// Finds the operator's chat with the feedback bot, the value of TELEGRAM_FEEDBACK_CHAT_ID (README "Feedback").
+// The operator presses Start in the bot first. The token comes from TELEGRAM_FEEDBACK_BOT_TOKEN or is typed
 // here without being shown; it is never printed, logged or written anywhere. The script prints only the
 // bot's @username and the id of each private chat that wrote to it, never a name or a message.
 //   npm run feedback:chat-id

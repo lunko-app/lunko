@@ -1,7 +1,7 @@
 // Points the Telegram bot at Lunko Edge (src/telegram.ts, setupTelegramBot): the webhook with its
 // secret and the /stop command. The descriptions published in BotFather stay as they are; it only
 // checks that each says a conversation with the bot is one with the LUNKO server. With --profile it
-// replaces them with ours instead. The owner runs it once the token and webhook secret are set:
+// replaces them with ours instead. The operator runs it once the token and webhook secret are set:
 //
 //   npm run telegram:setup -- https://<edge host>/telegram/webhook              (reads .env)
 //   npm run telegram:setup -- https://<edge host>/telegram/webhook --profile    (also sets our descriptions)

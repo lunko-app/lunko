@@ -6,7 +6,7 @@ import { after, before, describe, it } from 'node:test'
 import { createEdgeApp } from '../src/app.ts'
 import { loadConfig } from '../src/config.ts'
 
-// Recent pool trades for "Lunko, check" (T-223, C-143): buy/sell pressure from
+// Recent pool trades for "Lunko, check": buy/sell pressure from
 // `/onchain/networks/solana/pools/{pool}/trades`, shaped on Edge without trader wallet addresses.
 
 const FAKE_KEY = 'CG-test-key-not-real-0000000000'
@@ -145,7 +145,7 @@ describe('Lunko Edge · recent pool trades (/market/pools/solana/:address/trades
       newestAt: '2026-12-11T09:12:00Z',
     })
 
-    // Privacy & B-09: trader wallet addresses, tx hashes and API keys never leave Edge.
+    // Privacy: trader wallet addresses, tx hashes and API keys never leave Edge.
     assert.ok(!rawText.includes(TRADER_WALLET))
     assert.ok(!rawText.includes(TX_HASH))
     assert.ok(!rawText.includes(FAKE_KEY))

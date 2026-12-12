@@ -42,6 +42,22 @@ const SECURITY_HEADERS = {
   'x-content-type-options': 'nosniff',
 } as const
 
+/** The CDN policy of answers whose route allows it; every other answer is `no-store`. */
+const sharedCache = new WeakMap<ServerResponse, string>()
+
+/**
+ * Lets a successful (200) answer on `res` be kept by the CDN with `cacheControl`. Errors and any other
+ * status stay `no-store`.
+ */
+export function allowSharedCache(res: ServerResponse, cacheControl: string): void {
+  sharedCache.set(res, cacheControl)
+}
+
+function cacheHeaderOf(res: ServerResponse, status: number): Record<string, string> {
+  const policy = status === 200 ? sharedCache.get(res) : undefined
+  return policy ? { 'cache-control': policy } : {}
+}
+
 export function sendJson(
   res: ServerResponse,
   status: number,
@@ -49,7 +65,12 @@ export function sendJson(
   headers: Record<string, string> = {},
 ): void {
   const payload = JSON.stringify(body)
-  res.writeHead(status, { ...SECURITY_HEADERS, ...headers, 'content-length': Buffer.byteLength(payload).toString() })
+  res.writeHead(status, {
+    ...SECURITY_HEADERS,
+    ...cacheHeaderOf(res, status),
+    ...headers,
+    'content-length': Buffer.byteLength(payload).toString(),
+  })
   res.end(payload)
 }
 
@@ -58,19 +79,46 @@ export function sendJson(
  * would alter: JSON numbers above 2^53 (such as a u64 `rentEpoch`) lose their exact value.
  */
 export function sendJsonBytes(res: ServerResponse, status: number, body: Buffer): void {
-  res.writeHead(status, { ...SECURITY_HEADERS, 'content-length': body.length.toString() })
+  res.writeHead(status, {
+    ...SECURITY_HEADERS,
+    ...cacheHeaderOf(res, status),
+    'content-length': body.length.toString(),
+  })
   res.end(body)
 }
 
 export async function readJsonBody(req: IncomingMessage, maxBytes = 64 * 1024): Promise<unknown> {
-  return (await readJsonBodyWithRaw(req, maxBytes)).json
+  const raw = await readBodyBytes(req, maxBytes)
+  try {
+    return JSON.parse(raw.toString('utf8'))
+  } catch {
+    throw new HttpError(400, 'invalid_json', 'body is not valid JSON')
+  }
 }
 
-/** The parsed body and its exact bytes, for a proxy that validates and forwards it unchanged. */
-export async function readJsonBodyWithRaw(
-  req: IncomingMessage,
-  maxBytes = 64 * 1024,
-): Promise<{ json: unknown; raw: Buffer }> {
+/** `JSON.rawJSON` (Node 21 and later): a value that `JSON.stringify` writes as the given text. */
+const rawJson = (JSON as unknown as { rawJSON: (text: string) => unknown }).rawJSON
+
+/** Keeps every number as its exact source text, so that a u64 above 2^53 survives a round trip. */
+function keepNumberText(_key: string, value: unknown, context?: { source?: string }): unknown {
+  return typeof value === 'number' && typeof context?.source === 'string' ? rawJson(context.source) : value
+}
+
+/**
+ * A JSON body for a proxy that checks it and then forwards it: the caller forwards
+ * `JSON.stringify` of this very value, so what was checked is what goes out, even when the body
+ * repeats a key. Numbers keep their exact text.
+ */
+export async function readJsonBodyExact(req: IncomingMessage, maxBytes = 64 * 1024): Promise<unknown> {
+  const raw = await readBodyBytes(req, maxBytes)
+  try {
+    return JSON.parse(raw.toString('utf8'), keepNumberText)
+  } catch {
+    throw new HttpError(400, 'invalid_json', 'body is not valid JSON')
+  }
+}
+
+async function readBodyBytes(req: IncomingMessage, maxBytes: number): Promise<Buffer> {
   const type = req.headers['content-type'] ?? ''
   if (!type.toLowerCase().startsWith('application/json')) {
     throw new HttpError(415, 'unsupported_media_type', 'expected application/json')
@@ -83,12 +131,34 @@ export async function readJsonBodyWithRaw(
     if (size > maxBytes) throw new HttpError(413, 'payload_too_large', `body over ${maxBytes} bytes`)
     chunks.push(buffer)
   }
-  const raw = Buffer.concat(chunks)
-  try {
-    return { json: JSON.parse(raw.toString('utf8')), raw }
-  } catch {
-    throw new HttpError(400, 'invalid_json', 'body is not valid JSON')
+  return Buffer.concat(chunks)
+}
+
+/**
+ * The body of an upstream answer, read up to `maxBytes`: null when its declared length or the bytes
+ * counted while reading go past it (the rest is not read).
+ */
+export async function readCappedBody(response: Response, maxBytes: number): Promise<Buffer | null> {
+  const declared = Number(response.headers.get('content-length') ?? '')
+  if (Number.isFinite(declared) && declared > maxBytes) {
+    await response.body?.cancel().catch(() => {})
+    return null
   }
+  if (!response.body) return Buffer.alloc(0)
+  const reader = response.body.getReader()
+  const chunks: Uint8Array[] = []
+  let size = 0
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    size += value.byteLength
+    if (size > maxBytes) {
+      await reader.cancel().catch(() => {})
+      return null
+    }
+    chunks.push(value)
+  }
+  return Buffer.concat(chunks)
 }
 
 /**

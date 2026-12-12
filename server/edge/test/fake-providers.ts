@@ -9,6 +9,7 @@ import { getAddressDecoder } from '@solana/addresses'
 import { createEdgeApp } from '../src/app.ts'
 import { loadConfig, type EdgeConfig } from '../src/config.ts'
 import { WSOL_MINT } from '../src/market.ts'
+import { REPORT_ENV } from './health-report.ts'
 
 export const CG_KEY = 'CG-test-key-not-real-0000000000'
 export const DFLOW_KEY = 'dflow-test-key-not-real-0000000'
@@ -648,6 +649,7 @@ export async function startEdge(
     COINGECKO_PLAN: 'pro',
     DFLOW_API_KEY: DFLOW_KEY,
     RATE_LIMIT_PER_MINUTE: '1000',
+    ...REPORT_ENV,
     ...env,
   })
   const config = options.config ? options.config(loaded) : loaded

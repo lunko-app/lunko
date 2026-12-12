@@ -13,7 +13,7 @@ WORKDIR /srv/mia
 ENV NODE_ENV=production
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --no-audit --no-fund && npm cache clean --force
-COPY mia.ts health.ts money.ts pay-request.ts refund.ts retention.ts script.ts ./
+COPY mia.ts health.ts hosted.ts money.ts pay-request.ts refund.ts retention.ts script.ts stream.ts ./
 
 # Runs as root inside its own micro-VM: the volume at /data is mounted root-owned.
 CMD ["node", "mia.ts"]

@@ -1,4 +1,4 @@
-// The AI gateway on Lunko Edge (`POST /ai/explain`, DECISIONS A-11, A-12; `docs/AI_AGENTS.md`).
+// The AI gateway on Lunko Edge (`POST /ai/explain`).
 //
 // - Provider keys live only here, never in the app.
 // - In this build only the `public` data class is accepted: public CoinGecko market numbers and
@@ -12,14 +12,22 @@
 // - Logs carry only `class`, `tier`, `model`, `outcome` and token counts — never prompt text,
 //   response text, token names or addresses.
 
+import { createHash } from 'node:crypto'
+
 import { TtlCache } from './cache.ts'
 import { isSolanaAddress, type Fetch } from './coingecko.ts'
-import { HttpError } from './http.ts'
+import { HttpError, readCappedBody } from './http.ts'
 
 export const DEFAULT_ANTHROPIC_MODEL = 'claude-haiku-4-5'
 const ANTHROPIC_VERSION = '2023-06-01'
 const EXPLAIN_CACHE_TTL_MS = 5 * 60_000
 const EXPLAIN_TIMEOUT_MS = 4_500
+/** The most explanations kept; the oldest leave first. */
+const EXPLAIN_CACHE_ENTRIES = 2000
+/** A model answer is two sentences: anything near this size is not one. */
+const MAX_MODEL_ANSWER_BYTES = 256 * 1024
+/** The UTC day of `now`, the unit of the daily budget of model calls. */
+const dayOf = (now: number) => new Date(now).toISOString().slice(0, 10)
 
 export const UI_LANGUAGES = [
   'de',
@@ -108,9 +116,13 @@ export interface AiConfig {
   apiKey: string | undefined
   model: string
   apiBase: string
+  /** Explanations a client network may ask for a minute (`AI_RATE_LIMIT_PER_MINUTE`), on top of the general limit. */
+  ratePerMinute: number
+  /** Model calls an instance makes a UTC day (`AI_DAILY_CALLS`); past it every answer is a template. */
+  dailyCalls: number
 }
 
-/** ZDR-eligible Claude Haiku / Sonnet / Opus models only; Fable and Mythos require 30-day retention (AI_AGENTS.md). */
+/** ZDR-eligible Claude Haiku / Sonnet / Opus models only; Fable and Mythos require 30-day retention. */
 const ZDR_MODEL = /^claude-(haiku|sonnet|opus)-[0-9][a-z0-9.-]{0,40}$/
 const NON_ZDR_MODEL = /fable|mythos/i
 
@@ -133,7 +145,7 @@ const SYSTEM_PROMPT = [
   '6. Use natural everyday words of the target language instead of English crypto jargon (e.g. in Ukrainian write "випуск і заморожування" and "власники", never "mint", "freeze" or "холдери").',
 ].join('\n')
 
-/** Strips control characters, line breaks and angle brackets from untrusted token metadata (lunko-ai rule 11). */
+/** Strips control characters, line breaks and angle brackets from untrusted token metadata. */
 function cleanLabel(value: unknown, max: number): string {
   if (typeof value !== 'string') return ''
   return value
@@ -273,8 +285,8 @@ export function parseExplainRequest(raw: unknown): ExplainRequest {
 }
 
 /**
- * Forbidden buy/sell advice and safety verdicts across languages (`docs/CLAIMS.md` §5 and §10,
- * `lunko-ai` rule 4). Any match causes an immediate fallback to deterministic templates.
+ * Forbidden buy/sell advice and safety verdicts across languages. Any match causes an immediate fallback to
+ * deterministic templates.
  */
 const FORBIDDEN_OUTPUT = [
   /\b(safe|safest|risk[- ]?free|guaranteed|audited|verified\s+token|financial\s+advice)\b/i,
@@ -734,7 +746,7 @@ const TEMPLATES: Record<ExplainLanguage, TemplatePack> = {
   },
 }
 
-/** Deterministic two-sentence fallback per flag and language (A-11, `lunko-ai` rule 4). */
+/** Deterministic two-sentence fallback per flag and language. */
 export function buildTemplateExplanation(input: ExplainRequest): string {
   const pack = TEMPLATES[input.lang]
   const { card } = input
@@ -774,23 +786,48 @@ export function buildTemplateExplanation(input: ExplainRequest): string {
   return `${first} ${second}`
 }
 
-function cacheKeyOf(req: ExplainRequest): string {
+/** A number rounded to `step`, so that close values share an answer. */
+const bucket = (n: number | null, step: number) => (n === null ? null : Math.round(n / step))
+/** A magnitude kept to two significant digits (1 234 and 1 249 share an answer, 1 234 and 5 000 do not). */
+const magnitude = (n: number | null) => (n === null ? null : Number(n.toPrecision(2)))
+
+/**
+ * The cache key of an explanation: a SHA-256 over every field of the normalised request that reaches
+ * the model's prompt or the template answer, in one fixed order. Numbers are bucketed, so that
+ * readers of one token a moment apart share an answer; a caller who sends another name, symbol or
+ * figure gets an answer of its own and cannot plant one for everybody else. The price and its
+ * change reach neither and are left out.
+ */
+export function cacheKeyOf(req: ExplainRequest): string {
   const { card, lang } = req
-  const bucket = (n: number | null, step = 1) => (n === null ? '-' : String(Math.round(n / step)))
-  const sig = card.signals.map((s) => `${s.id}:${s.level}`).join(',')
-  const tr = card.trades ? `${Math.round(card.trades.buySharePercent / 5) * 5}` : '-'
-  return [
-    card.mint,
+  const canonical = [
+    'explain-v2',
     lang,
+    card.mint,
+    card.name,
+    card.symbol,
     card.state,
-    card.mintAuthority ?? '-',
-    card.freezeAuthority ?? '-',
-    card.honeypot ?? '-',
     bucket(card.liquidityUsd, 100),
+    magnitude(card.volume24hUsd),
+    magnitude(card.holdersCount),
     bucket(card.top10Percent, 1),
-    tr,
-    sig,
-  ].join('|')
+    card.ordinaryTop10,
+    bucket(card.developerSharePercent, 1),
+    bucket(card.gtScore, 1),
+    bucket(card.ageDays, 1),
+    card.mintAuthority,
+    card.freezeAuthority,
+    card.honeypot,
+    card.trades
+      ? [
+          Math.round(card.trades.buySharePercent / 5) * 5,
+          Math.round(card.trades.sellSharePercent / 5) * 5,
+          magnitude(card.trades.tradeCount),
+        ]
+      : null,
+    card.signals.map((signal) => [signal.id, signal.level]),
+  ]
+  return createHash('sha256').update(JSON.stringify(canonical)).digest('hex')
 }
 
 interface CachedExplanation {
@@ -804,6 +841,9 @@ export class AiGateway {
   calls = 0
   fallbacks = 0
   private readonly config: AiConfig
+  /** The UTC day the model calls below were counted on, and how many there were. */
+  private budgetDay = ''
+  private budgetUsed = 0
   private readonly fetchImpl: Fetch
   private readonly log: (line: string) => void
   private readonly now: () => number
@@ -818,7 +858,7 @@ export class AiGateway {
     this.fetchImpl = fetchImpl
     this.log = log
     this.now = now
-    this.cache = new TtlCache<CachedExplanation>(2000, now)
+    this.cache = new TtlCache<CachedExplanation>(EXPLAIN_CACHE_ENTRIES, now)
   }
 
   get configured(): boolean {
@@ -878,9 +918,31 @@ export class AiGateway {
     }
   }
 
+  /** Model calls left today on this instance; they start again at UTC midnight. */
+  get callsLeftToday(): number {
+    if (this.budgetDay !== dayOf(this.now())) return this.config.dailyCalls
+    return Math.max(0, this.config.dailyCalls - this.budgetUsed)
+  }
+
+  /** Counts one model call against the day's budget; false when the day's calls are spent. */
+  private takeBudget(): boolean {
+    const day = dayOf(this.now())
+    if (day !== this.budgetDay) {
+      this.budgetDay = day
+      this.budgetUsed = 0
+    }
+    if (this.budgetUsed >= this.config.dailyCalls) return false
+    this.budgetUsed += 1
+    return true
+  }
+
   private async callAnthropic(input: ExplainRequest): Promise<string | null> {
     const apiKey = this.config.apiKey
     if (!apiKey) return null
+    if (!this.takeBudget()) {
+      this.log(`ai.explain class=public tier=frontier_cloud model=${this.config.model} outcome=fallback reason=budget`)
+      return null
+    }
     this.calls += 1
 
     const { card, lang } = input
@@ -949,7 +1011,9 @@ export class AiGateway {
 
     let payload: Record<string, unknown>
     try {
-      payload = (await response.json()) as Record<string, unknown>
+      const bytes = await readCappedBody(response, MAX_MODEL_ANSWER_BYTES)
+      if (bytes === null) throw new Error('answer too large')
+      payload = JSON.parse(bytes.toString('utf8')) as Record<string, unknown>
     } catch {
       this.log(`ai.explain class=public tier=frontier_cloud model=${this.config.model} outcome=fallback reason=json`)
       return null

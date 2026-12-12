@@ -17,8 +17,9 @@ import {
   UNKNOWN,
   type Edge,
 } from './fake-providers.ts'
+import { REPORT_HEADERS } from './health-report.ts'
 
-// The Market screen (P-15, P-17): sections, movers, trending, search, the asset page and its charts.
+// The Market screen: sections, movers, trending, search, the asset page and its charts.
 
 const COINGECKO = ['Data provided by CoinGecko']
 const ONCHAIN = ['Data provided by CoinGecko', 'On-chain data provided by GeckoTerminal']
@@ -272,7 +273,7 @@ describe('Lunko Edge · Market screen', () => {
       method: 'POST',
     })
     assert.notEqual(feedback.status, 404, feedback.text)
-    const health = await getJson(edge, '/health')
+    const health = await getJson(edge, '/health', { headers: REPORT_HEADERS })
     assert.ok(health.body.feedback, health.text)
   })
 

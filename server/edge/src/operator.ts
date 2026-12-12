@@ -740,7 +740,7 @@ export interface OperatorRouteDeps {
   wallets: WalletStore
   operator: OperatorStore
   traffic: TrafficClient
-  /** Reports, read only: the panel never changes or deletes one (G-13). */
+  /** Reports, read only: the panel never changes or deletes one. */
   reports: ReportStore
 }
 

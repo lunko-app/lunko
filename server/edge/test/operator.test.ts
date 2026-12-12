@@ -23,6 +23,7 @@ import {
 import { ADMIN_STATEMENT, signInMessageText, type WalletChallenge } from '../src/siws.ts'
 import { MemoryWalletStore } from '../src/wallets.ts'
 import { MAINNET, newKeys, signWith, type Keys } from './fake-mainnet.ts'
+import { healthReport, REPORT_ENV } from './health-report.ts'
 
 const SECRET = randomBytes(32).toString('base64url')
 const TOKEN = `vcp_${randomBytes(24).toString('hex')}`
@@ -57,6 +58,7 @@ async function startEdge(env: Record<string, string>, fetchImpl: typeof fetch = 
     RATE_LIMIT_PER_MINUTE: '1000',
     RPC_MAINNET_URL: MAINNET,
     AUTH_CHALLENGE_SECRET: SECRET,
+    ...REPORT_ENV,
     ...env,
   })
   const app = createEdgeApp(config, {
@@ -142,7 +144,7 @@ describe('Lunko Edge · operator panel: switch and configuration', () => {
           })
           assert.equal(preflight.status, 404, `${path} preflight`)
         }
-        assert.deepEqual((await json(await fetch(`${edge.base}/health`))).admin, { on: false, traffic: false })
+        assert.deepEqual((await healthReport(edge.base)).admin, { on: false, traffic: false })
       } finally {
         await edge.close()
       }
@@ -326,7 +328,7 @@ describe('Lunko Edge · operator panel: sign-in and sessions', () => {
       const token = await sessionOf(edge)
       const answer = await edge.post('/admin/overview', { token }, { origin: 'https://lunko.app' })
       assert.equal(answer.headers.get('access-control-allow-origin'), 'https://lunko.app')
-      const health = await (await fetch(`${edge.base}/health`)).text()
+      const health = JSON.stringify(await healthReport(edge.base))
       assert.deepEqual(JSON.parse(health).admin, { on: true, traffic: true })
       for (const secret of [admin.address, TOKEN, PROJECT, TEAM])
         assert.ok(!health.includes(secret), 'health keeps the panel to itself')
@@ -788,7 +790,7 @@ describe('Lunko Edge · operator panel: traffic', () => {
       assert.equal(response.status, 503)
       assert.equal((await json(response)).error, 'traffic_not_configured')
       assert.equal((await edge.post('/admin/traffic', { days: 7 })).status, 401, 'the session comes first')
-      assert.deepEqual((await json(await fetch(`${edge.base}/health`))).admin, { on: true, traffic: false })
+      assert.deepEqual((await healthReport(edge.base)).admin, { on: true, traffic: false })
     } finally {
       await edge.close()
     }

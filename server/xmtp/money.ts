@@ -1,4 +1,4 @@
-// Which money Mia asks for (DECISIONS H-04, C-91, C-95).
+// Which money Mia asks for.
 //
 // Real money by default: a micro-amount on mainnet that she sends straight back (refund.ts). She
 // asks for it only while she can send it back: refunds are on, the amount fits in one refund,

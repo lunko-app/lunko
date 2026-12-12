@@ -24,7 +24,7 @@ export interface FakeTelegram {
   calls: TelegramCall[]
   /**
    * The bot's descriptions in the default language, as BotFather shows them: at first like the ones
-   * the owner published (they name our server); `setMyDescription` without a language changes them.
+   * the operator published (they name our server); `setMyDescription` without a language changes them.
    */
   profile: { description: string; shortDescription: string }
   /** How the next sendMessage calls are answered; `ok` again once the list runs out. */

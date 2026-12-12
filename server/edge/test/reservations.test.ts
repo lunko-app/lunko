@@ -53,6 +53,7 @@ import { MemoryWalletStore } from '../src/wallets.ts'
 import { fakeMainnet, MAINNET, newKeys, signWith, type Keys } from './fake-mainnet.ts'
 import { startFakeTelegram, type FakeTelegram } from './fake-telegram.ts'
 import { SoftPasskey } from './soft-passkey.ts'
+import { healthReport, REPORT_ENV } from './health-report.ts'
 
 // The proof of work is checked against the real clock too, so the test clock starts now and only
 // moves forward.
@@ -993,14 +994,20 @@ describe('Lunko Edge · name reservations on the site', () => {
   })
 
   it('reports the reservation store on health and logs routes, never names, codes or keys', async () => {
-    const health = await json(await fetch(`${edge.base}/health`))
-    assert.deepEqual(health.reservations, {
-      switch: 'on',
-      openWave: 3,
-      store: 'memory',
-      telegram: 'not_ready',
-      sweep: 'not_scheduled',
-    })
+    // Without the scheduler secret there is no full report at all; with it, the sweep is scheduled.
+    assert.deepEqual(Object.keys(await json(await fetch(`${edge.base}/health`))).sort(), ['status', 'version'])
+    const reported = await startEdge(REPORT_ENV)
+    try {
+      assert.deepEqual((await healthReport(reported.base)).reservations, {
+        switch: 'on',
+        openWave: 3,
+        store: 'memory',
+        telegram: 'not_ready',
+        sweep: 'scheduled',
+      })
+    } finally {
+      reported.close()
+    }
     const text = edge.logs.join('\n')
     assert.ok(edge.logs.length > 50)
     for (const line of edge.logs) {
@@ -1867,7 +1874,7 @@ describe('Lunko Edge · reservation limits and waves', () => {
         'reports',
         'telegram',
       ])
-      assert.equal((await json(await fetch(`${edge.base}/health`))).reservations.sweep, 'scheduled')
+      assert.equal((await healthReport(edge.base, secret)).reservations.sweep, 'scheduled')
       assert.ok(!edge.logs.join('\n').includes(secret))
     } finally {
       edge.close()
@@ -1925,9 +1932,9 @@ describe('Lunko Edge · reservation limits and waves', () => {
       [ends, { on: true, until: ends }],
       [ended, { on: false, until: ended }],
     ] as const) {
-      const edge = await startEdge(until ? { SKR_HOLD_UNTIL: until } : {})
+      const edge = await startEdge(until ? { ...REPORT_ENV, SKR_HOLD_UNTIL: until } : REPORT_ENV)
       try {
-        assert.deepEqual((await json(await fetch(`${edge.base}/health`))).names.skrHold, expected)
+        assert.deepEqual((await healthReport(edge.base)).names.skrHold, expected)
       } finally {
         edge.close()
       }
@@ -2070,7 +2077,7 @@ describe('Lunko Edge · the reservation switch', () => {
 
   it('allows only device .skr challenges when nothing switched reservations on, and says off on /health', async () => {
     for (const nodeEnv of ['', 'development']) {
-      const edge = await startEdge({ RESERVATIONS: '', OPEN_WAVE: '', NODE_ENV: nodeEnv })
+      const edge = await startEdge({ ...REPORT_ENV, RESERVATIONS: '', OPEN_WAVE: '', NODE_ENV: nodeEnv })
       try {
         assert.ok(await missing(await fetch(`${edge.base}/reservations/pow`)), `NODE_ENV=${nodeEnv}`)
         const refused = await post(`${edge.base}/seeker/challenge`, {
@@ -2084,7 +2091,7 @@ describe('Lunko Edge · the reservation switch', () => {
           for: forDevice(newKeys()),
         })
         assert.equal(device.status, 200, `NODE_ENV=${nodeEnv}`)
-        const health = await json(await fetch(`${edge.base}/health`))
+        const health = await healthReport(edge.base)
         assert.deepEqual(
           { switch: health.reservations.switch, openWave: health.reservations.openWave },
           { switch: 'off', openWave: 0 },
@@ -2094,9 +2101,9 @@ describe('Lunko Edge · the reservation switch', () => {
         edge.close()
       }
     }
-    const on = await startEdge({ RESERVATIONS: 'on', OPEN_WAVE: '1' })
+    const on = await startEdge({ ...REPORT_ENV, RESERVATIONS: 'on', OPEN_WAVE: '1' })
     try {
-      const health = await json(await fetch(`${on.base}/health`))
+      const health = await healthReport(on.base)
       assert.deepEqual(
         { switch: health.reservations.switch, openWave: health.reservations.openWave },
         { switch: 'on', openWave: 1 },
@@ -2286,7 +2293,7 @@ describe('Lunko Edge · the Telegram bot of one message', () => {
       .telegram.connected
 
   it('starts without a token: the button answers "not yet", spends no proof, and there is no webhook', async () => {
-    const edge = await startEdge()
+    const edge = await startEdge(REPORT_ENV)
     try {
       const key = newKeys()
       await reserve(edge, 'tetiana_b', key)
@@ -2299,7 +2306,7 @@ describe('Lunko Edge · the Telegram bot of one message', () => {
       const webhook = await update(edge, '/start')
       assert.equal(webhook.status, 404)
       assert.equal((await json(webhook)).message, 'no such route')
-      assert.equal((await json(await fetch(`${edge.base}/health`))).reservations.telegram, 'not_ready')
+      assert.equal((await healthReport(edge.base)).reservations.telegram, 'not_ready')
     } finally {
       edge.close()
     }
@@ -2729,7 +2736,7 @@ describe('Lunko Edge · the Telegram bot of one message', () => {
     assert.equal(result.usernameMatches, true)
     assert.ok(result.steps.every((step) => step.ok))
     const calls = telegram.calls.slice(before)
-    // The descriptions the owner published stay as they are: read and checked, never written.
+    // The descriptions the operator published stay as they are: read and checked, never written.
     assert.deepEqual(
       calls.map((call) => call.method),
       ['setWebhook', 'setMyCommands', 'setMyCommands', 'getMyDescription', 'getMyShortDescription', 'getMe'],

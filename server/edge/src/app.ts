@@ -24,7 +24,15 @@ import {
 } from './coingecko.ts'
 import type { EdgeConfig } from './config.ts'
 import { DflowClient, parseOrderRequest, parseOrderStatusRequest, parseSignedTransaction } from './dflow.ts'
-import { clientIp, HttpError, readJsonBody, readJsonBodyWithRaw, sendJson, sendJsonBytes } from './http.ts'
+import {
+  allowSharedCache,
+  clientIp,
+  HttpError,
+  readJsonBody,
+  readJsonBodyExact,
+  sendJson,
+  sendJsonBytes,
+} from './http.ts'
 import { TtlCache } from './cache.ts'
 import { createPostgresInboxStore, MemoryInboxStore, type InboxStore } from './inboxes.ts'
 import {
@@ -49,11 +57,12 @@ import {
 import { RateLimiter } from './rate-limit.ts'
 import { createReportStore, parseReport, REPORT_KEEP_MS, REPORT_MAX_BYTES, type ReportStore } from './reports.ts'
 import { createPostgresNameStore, MemoryNameStore, parseHandle, type NameStore } from './names.ts'
+import { limitKey } from './network.ts'
 import { createOperatorStore, operatorRoutes, TrafficClient, type OperatorStore } from './operator.ts'
 import { registryRoutes, skrHoldOn } from './reservation-routes.ts'
 import { createPostgresReservationStore, MemoryReservationStore, type ReservationStore } from './reservations.ts'
 import type { Route } from './route.ts'
-import { parseCluster, RpcProxy } from './rpc.ts'
+import { parseCluster, requestCount, RpcProxy, validateRpcBody } from './rpc.ts'
 import { createWalletChallenge, verifyWalletSignIn, type WalletSignIn } from './siws.ts'
 import { findGenesisTokens, holdsToken, isWalletAddress, primarySkrName, SolanaReader } from './solana-identity.ts'
 import { createPostgresWalletStore, MemoryWalletStore, type WalletStore } from './wallets.ts'
@@ -63,7 +72,7 @@ import { telegramReady, telegramRoutes } from './telegram.ts'
 import { inboxIdOf, parseInboxId, signerAddress } from './xmtp-identity.ts'
 import { createTokenIssuer } from './xmtp-tokens.ts'
 
-export const VERSION = '0.3.9'
+export const VERSION = '0.3.10'
 
 /**
  * "Is this inbox @handle's?" per account (a device key with a @name, or a service key), on top of the
@@ -91,7 +100,7 @@ export interface EdgeDeps {
   feedback?: FeedbackStore
 }
 
-/** What mainnet says about a bound wallet, cached for a minute: badges are checked at every display (H-07). */
+/** What mainnet says about a bound wallet, cached for a minute: badges are checked at every display. */
 interface SeekerFacts {
   holdsToken: boolean
   skr: string | null
@@ -114,6 +123,57 @@ const ALWAYS_ROUTE =
  * callers share a few addresses, so the per-address limit would only slow them down.
  */
 const SECRET_ROUTE = /^\/(telegram\/webhook|cron\/sweep)$/
+
+/** How long the CDN may keep a successful answer, and serve it stale while it fetches a new one. */
+interface CdnPolicy {
+  sMaxAge: number
+  staleWhileRevalidate: number
+}
+
+/** Prices and a token's live figures: a few seconds old at most. */
+const LIVE: CdnPolicy = { sMaxAge: 10, staleWhileRevalidate: 20 }
+/** Lists, search and a coin's page. */
+const LISTS: CdnPolicy = { sMaxAge: 30, staleWhileRevalidate: 60 }
+/** Charts and history. */
+const HISTORY: CdnPolicy = { sMaxAge: 60, staleWhileRevalidate: 300 }
+
+/**
+ * The GET routes whose successful (200) answers the CDN may keep, by route name. Each is public
+ * market data, the same for every caller, and depends on nothing in the request but its path, its
+ * query and its `Origin` (sent in `vary`); every answer carries its own `asOf` from the server. A route
+ * missing here, every error and every other method stay `no-store`.
+ */
+export const CDN_CACHE: Readonly<Record<string, CdnPolicy>> = {
+  '/market/global': LIVE,
+  '/market/price': LIVE,
+  '/market/token/solana/:address': LIVE,
+  '/market/token/solana/:address/info': LIVE,
+  '/market/token/solana/:address/pools': LIVE,
+  '/market/token/solana/:address/holders': LIVE,
+  '/market/pools/solana/multi': LIVE,
+  '/market/pools/solana/:address/trades': LIVE,
+  '/market/list': LISTS,
+  '/market/trending': LISTS,
+  '/market/search': LISTS,
+  '/market/coin/:id': LISTS,
+  '/swap/equities': LISTS,
+  '/market/coin/:id/chart': HISTORY,
+  '/market/coin/:id/ohlc': HISTORY,
+  '/market/token/solana/:address/chart': HISTORY,
+  '/market/token/solana/:address/holders-chart': HISTORY,
+}
+
+export function cdnCacheControl(policy: CdnPolicy): string {
+  return `public, max-age=0, s-maxage=${policy.sMaxAge}, stale-while-revalidate=${policy.staleWhileRevalidate}`
+}
+
+/** Whether `req` carries `Authorization: Bearer <secret>`, compared in constant time. */
+function bearerMatches(req: IncomingMessage, secret: string | null): boolean {
+  if (!secret) return false
+  const given = Buffer.from(req.headers.authorization ?? '')
+  const expected = Buffer.from(`Bearer ${secret}`)
+  return given.length === expected.length && timingSafeEqual(given, expected)
+}
 
 /** The parts of the sweep, in the order they run. */
 type SweepPart = 'reports' | 'feedback' | 'holds' | 'reservations'
@@ -145,6 +205,7 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
   const ai = new AiGateway(config.ai, deps.fetchImpl, log, now)
   const tokens = createTokenIssuer(config.xmtpTokens, now)
   const limiter = new RateLimiter(config.rateLimitPerMinute, 60_000, now)
+  const aiLimiter = new RateLimiter(config.ai.ratePerMinute, 60_000, now)
   const names =
     deps.names ??
     (config.names.databaseUrl ? createPostgresNameStore(config.names.databaseUrl) : new MemoryNameStore(now))
@@ -192,7 +253,7 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
     }
   }
 
-  /** Answers only "is this the address @name bound?", never the address itself (IDENTITY, step 5). */
+  /** Answers only "is this the address @name bound?", never the address itself. */
   async function walletBound(rawHandle: unknown, address: unknown): Promise<{ handle: string; bound: boolean }> {
     const handle = parseHandle(rawHandle)
     if (!isWalletAddress(address)) throw new HttpError(400, 'invalid_address', 'address: a Solana address')
@@ -201,7 +262,7 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
     return { handle, bound: binding?.address === address }
   }
 
-  /** The Seeker badge of @name and its primary .skr name, only while mainnet still agrees (H-07). */
+  /** The Seeker badge of @name and its primary .skr name, only while mainnet still agrees. */
   async function seekerOf(rawHandle: unknown): Promise<object> {
     const handle = parseHandle(rawHandle)
     const subject = await names.ownerOf(handle)
@@ -237,12 +298,25 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
     })
   }
 
+  /** The client's network, the key of every per-address limit in memory. */
+  const networkOf = (req: IncomingMessage) => limitKey(clientIp(req, config.trustProxy))
+
+  /** A `429` for `key` from `limit`, with the seconds until its window starts over. */
+  function limited(limit: RateLimiter, key: string, message: string): HttpError {
+    return new HttpError(429, 'rate_limited', message, {
+      headers: { 'retry-after': String(Math.max(1, Math.ceil(limit.resetInMs(key) / 1000))) },
+    })
+  }
+
   const routes: Route[] = [
     {
+      // Public: only that Edge is up and which version it runs (the app and the uptime check read
+      // these two). The full report needs the scheduler's secret.
       method: 'GET',
       name: '/health',
       pattern: /^\/health$/,
-      handler: async ({ res }) =>
+      handler: async ({ req, res }) => {
+        if (!bearerMatches(req, config.cron.secret)) return sendJson(res, 200, { status: 'ok', version: VERSION })
         sendJson(res, 200, {
           status: 'ok',
           version: VERSION,
@@ -281,7 +355,7 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
           wallets: { store: wallets.kind, mainnetCalls: mainnet.calls },
           inboxes: { store: inboxes.kind },
           reports: { store: reports.kind },
-          // Whether in-app feedback reaches the owner's bot; never the token or the chat.
+          // Whether in-app feedback reaches the operator's bot; never the token or the chat.
           feedback: {
             store: feedback.kind,
             telegram: feedbackReady(config.feedback)
@@ -299,8 +373,10 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
             model: config.ai.model,
             calls: ai.calls,
             fallbacks: ai.fallbacks,
+            callsLeftToday: ai.callsLeftToday,
           },
-        }),
+        })
+      },
     },
     {
       method: 'GET',
@@ -495,6 +571,9 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
       name: '/ai/explain',
       pattern: /^\/ai\/explain$/,
       handler: async ({ req, res }) => {
+        // Its own limit per network on top of the general one: each miss may cost a model call.
+        const network = networkOf(req)
+        if (!aiLimiter.take(network)) throw limited(aiLimiter, network, 'too many explanations from this network')
         const request = parseExplainRequest(await readJsonBody(req, 4096))
         sendJson(res, 200, await ai.explain(request))
       },
@@ -505,7 +584,12 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
       pattern: /^\/rpc\/([a-z]+)$/,
       handler: async ({ req, res, params }) => {
         const cluster = parseCluster(params[0])
-        sendJson(res, 200, await rpc.forward(cluster, await readJsonBody(req)))
+        const body = await readJsonBodyExact(req)
+        // A batch of N costs N: the general limit took one already, the rest is taken here, all or none.
+        const extra = requestCount(validateRpcBody(body, cluster)) - 1
+        const network = networkOf(req)
+        if (extra > 0 && !limiter.take(network, extra)) throw limited(limiter, network, 'too many requests')
+        sendJson(res, 200, await rpc.forward(cluster, body))
       },
     },
     {
@@ -514,8 +598,7 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
       pattern: /^\/spr\/([a-z]+)\/rpc$/,
       handler: async ({ req, res, params }) => {
         const cluster = parseSprCluster(params[0])
-        const { json, raw } = await readJsonBodyWithRaw(req)
-        const answer = await spr.rpc(cluster, json, raw)
+        const answer = await spr.rpc(cluster, await readJsonBodyExact(req))
         sendJsonBytes(res, answer.status, answer.body)
       },
     },
@@ -525,8 +608,7 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
       pattern: /^\/spr\/([a-z]+)\/indexer\/([A-Za-z]{1,64})$/,
       handler: async ({ req, res, params }) => {
         const cluster = parseSprCluster(params[0])
-        const { json, raw } = await readJsonBodyWithRaw(req)
-        const answer = await spr.indexer(cluster, params[1] ?? '', json, raw)
+        const answer = await spr.indexer(cluster, params[1] ?? '', await readJsonBodyExact(req))
         sendJsonBytes(res, answer.status, answer.body)
       },
     },
@@ -705,7 +787,7 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
             break
           }
         }
-        // One Genesis Token shows a badge on one account only (FINANCE, check 3).
+        // One Genesis Token shows a badge on one account only.
         if (!shown)
           throw new HttpError(409, 'token_in_use', 'this Genesis Token already shows a badge on another account')
         const skr = await primarySkrName(mainnet, binding.address, nowSeconds())
@@ -725,8 +807,8 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
     }),
     ...telegramRoutes({ config, reservations, log }),
     {
-      // The person deletes their own account from the app (SOCIAL «Блок, скарга, видалення облікового
-      // запису»): the device key signs a text with the @name the person typed to confirm. The name is held
+      // The person deletes their own account from the app: the device key signs a text with the @name the person typed
+      // to confirm. The name is held
       // (src/accounts.ts), the inbox and wallet bindings go. Asked again after a lost answer, it finds
       // nothing left and answers the same.
       method: 'POST',
@@ -782,10 +864,10 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
       },
     },
     {
-      // In-app feedback (src/feedback.ts, DECISIONS P-24): the text, the screenshots and the four facts
+      // In-app feedback (src/feedback.ts): the text, the screenshots and the four facts
       // the person saw on their phone. The device key signs the digest of the feedback text, so what goes
-      // to the owner is what they saw; the @name goes only when they ticked it, read here from the key.
-      // Edge counts it and forwards it to the owner's bot, and keeps none of it.
+      // to the operator is what they saw; the @name goes only when they ticked it, read here from the key.
+      // Edge counts it and forwards it to the operator's bot, and keeps none of it.
       method: 'POST',
       name: '/feedback',
       pattern: /^\/feedback$/,
@@ -816,7 +898,7 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
         const delivery = await forwardFeedback(config.feedback, said, said.reply ? handle : null, deps.fetchImpl)
         log(`feedback ${delivery} images=${said.images.length}`)
         if (delivery === 'not_sent') {
-          // It is surely not in the owner's chat: the person may send it again, and it counts once.
+          // It is surely not in the operator's chat: the person may send it again, and it counts once.
           await feedback.giveBack(counter, bytes, taken.day).catch(() => log('feedback give_back failed'))
           throw new HttpError(503, 'feedback_unavailable', 'the feedback could not be delivered; try again later', {
             headers: { 'retry-after': '60' },
@@ -831,12 +913,7 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
       name: '/cron/sweep',
       pattern: /^\/cron\/sweep$/,
       handler: async ({ req, res }) => {
-        const secret = config.cron.secret
-        const given = Buffer.from(req.headers.authorization ?? '')
-        const expected = Buffer.from(`Bearer ${secret ?? ''}`)
-        if (!secret || given.length !== expected.length || !timingSafeEqual(given, expected)) {
-          throw new HttpError(401, 'unauthorized', 'unauthorized')
-        }
+        if (!bearerMatches(req, config.cron.secret)) throw new HttpError(401, 'unauthorized', 'unauthorized')
         const result = await sweep()
         // A part that failed makes the run a failure for the scheduler; the other parts did their work.
         if (result.failed) {
@@ -889,8 +966,8 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
   )
 
   /**
-   * The reports, the feedback counters and the name holds whose time is over (PRIVACY «Строки
-   * зберігання»); then lapses, wave times and the one Telegram message. Four parts, each on its own: one that throws leaves the others
+   * The reports, the feedback counters and the name holds whose time is over; then lapses, wave times and the one Telegram message.
+   * Four parts, each on its own: one that throws leaves the others
    * to run, and is named in `failed` (a part that failed counts nothing). Reports go first, so that
    * their keeping period never waits on the rest. On Vercel from the scheduler, locally from main.ts.
    */
@@ -913,7 +990,7 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
       }
     }
     const removed = await part('reports', () => reports.sweep(now() - REPORT_KEEP_MS), 0)
-    // A day's feedback counters go once the next day is over (PRIVACY «Строки зберігання»).
+    // A day's feedback counters go once the next day is over.
     const counters = await part('feedback', () => feedback.sweep(dayOf(now() - 86_400_000)), 0)
     const ended = await part('holds', () => accounts.endHolds(), 0)
     const report = await part('reservations', () => runSweep({ config, reservations, now, log }), NOTHING_SWEPT)
@@ -949,13 +1026,10 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
         // Answered below, after the per-address limit.
       }
       const path = parsed?.pathname ?? ''
-      const ip = clientIp(req, config.trustProxy)
+      // Counted per network: an IPv4 address, an IPv6 /64, one shared bucket for an unreadable address.
+      const network = networkOf(req)
       const secretRoute = SECRET_ROUTE.test(path) && liveRoutes.some((route) => route.pattern.test(path))
-      if (!secretRoute && !limiter.take(ip)) {
-        throw new HttpError(429, 'rate_limited', 'too many requests', {
-          headers: { 'retry-after': String(Math.max(1, Math.ceil(limiter.resetInMs(ip) / 1000))) },
-        })
-      }
+      if (!secretRoute && !limiter.take(network)) throw limited(limiter, network, 'too many requests')
       if (parsed === null) throw new HttpError(400, 'invalid_path', 'the request path cannot be read')
       const url = parsed
       const pathRoutes = liveRoutes.filter((route) => route.pattern.test(path))
@@ -976,6 +1050,8 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
       const route = pathRoutes.find((candidate) => candidate.method === req.method)
       if (!route) throw new HttpError(405, 'method_not_allowed', 'method not allowed')
       routeName = route.name
+      const cdn = route.method === 'GET' ? CDN_CACHE[route.name] : undefined
+      if (cdn) allowSharedCache(res, cdnCacheControl(cdn))
       const params = (route.pattern.exec(url.pathname) ?? []).slice(1)
       await route.handler({ req, res, url, params })
       status = res.statusCode

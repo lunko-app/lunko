@@ -1,6 +1,6 @@
-// In-app feedback (DECISIONS P-24). A person writes what does not work, what is awkward or an idea, adds
+// In-app feedback. A person writes what does not work, what is awkward or an idea, adds
 // up to three screenshots they picked themselves, sees on their phone exactly what goes, and sends it.
-// Edge checks it, counts it and forwards it to the owner's Telegram bot; it keeps none of it. Only
+// Edge checks it, counts it and forwards it to the operator's Telegram bot; it keeps none of it. Only
 // counters stay: how many feedbacks one account and everyone together sent on a UTC day, and how many
 // bytes. An account is counted under a keyed hash (`f1_…`), never its key subject, so the counters do
 // not say who wrote; the sweep deletes a day's counters once the next day is over.
@@ -8,7 +8,7 @@
 // Nothing goes on its own: the feedback holds the kind, the text, the screenshots and four facts about
 // the phone (model, system, app version, language), all shown on the phone before sending. The @name
 // goes only when the person ticks "you may answer me", and then Edge reads it itself from the key that
-// signed, so nobody can sign a feedback as someone else. The bot token and the owner's chat id live in
+// signed, so nobody can sign a feedback as someone else. The bot token and the operator's chat id live in
 // Edge's environment only.
 
 import { createHmac } from 'node:crypto'
@@ -64,9 +64,9 @@ export interface Feedback {
 }
 
 export interface FeedbackConfig {
-  /** The owner's feedback bot, from BotFather. Without it and the chat, `/feedback` answers 503. */
+  /** The operator's feedback bot, from BotFather. Without it and the chat, `/feedback` answers 503. */
   token: string | null
-  /** The owner's chat with the bot (`scripts/feedback-chat-id.ts` finds it). */
+  /** The operator's chat with the bot (`scripts/feedback-chat-id.ts` finds it). */
   chatId: string | null
   /** The Bot API origin; a loopback http address only for tests. */
   apiBase: string
@@ -74,7 +74,7 @@ export interface FeedbackConfig {
   incomplete: boolean
 }
 
-/** Whether feedback can reach the owner: the bot's token and the owner's chat, both. */
+/** Whether feedback can reach the operator: the bot's token and the operator's chat, both. */
 export function feedbackReady(config: FeedbackConfig): boolean {
   return config.token !== null && config.chatId !== null
 }
@@ -191,7 +191,7 @@ export function stripJpegMetadata(bytes: Buffer): Buffer | null {
   return null
 }
 
-/** The kind as the owner reads it in the bot (he reads Ukrainian). */
+/** The kind as the operator reads it in the bot, in Ukrainian. */
 export const FEEDBACK_KIND_LABEL: Record<FeedbackKind, string> = {
   awkward: '😕 Незручно',
   broken: '🐞 Не працює',
@@ -199,7 +199,7 @@ export const FEEDBACK_KIND_LABEL: Record<FeedbackKind, string> = {
 }
 
 /**
- * The message the owner gets: the kind, the text, the phone in one line, and the @name to answer
+ * The message the operator gets: the kind, the text, the phone in one line, and the @name to answer
  * only when the person ticked it. Plain text: Telegram reads no markup in it.
  */
 export function feedbackMessage(feedback: Feedback, handle: string | null): string {
@@ -439,7 +439,7 @@ async function callBot(
 }
 
 /**
- * Sends a feedback to the owner's chat. Without screenshots it is one message. With them it is one
+ * Sends a feedback to the operator's chat. Without screenshots it is one message. With them it is one
  * album (or one photo) with the message as its caption; a message longer than a caption goes first on
  * its own and the screenshots follow as an answer to it.
  */

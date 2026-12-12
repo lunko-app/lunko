@@ -32,8 +32,9 @@ import {
   ZERO_ENTRIES_SIGNATURE,
   type Edge,
 } from './fake-providers.ts'
+import { REPORT_HEADERS } from './health-report.ts'
 
-// Swaps and tokenized stocks (T-144): Edge adds the key, the person's wallet signs, Edge signs nothing.
+// Swaps and tokenized stocks: Edge adds the key, the person's wallet signs, Edge signs nothing.
 
 const post = (edge: Edge, path: string, body: unknown) =>
   getJson(edge, path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
@@ -250,14 +251,14 @@ describe('Lunko Edge · swap', () => {
       'bad_result',
       'network',
     ] as const
-    const failuresBefore = (await getJson(edge, '/health')).body.swap.failures as number
+    const failuresBefore = (await getJson(edge, '/health', { headers: REPORT_HEADERS })).body.swap.failures as number
     for (const mode of unknown) {
       edge.state.submit = mode
       const { status, body } = await post(edge, '/swap/submit', { transaction: SIGNED_TX })
       assert.equal(status, 202, mode)
       assert.deepEqual(body, { signature: null, outcome: 'unknown' })
     }
-    const failuresAfter = (await getJson(edge, '/health')).body.swap.failures as number
+    const failuresAfter = (await getJson(edge, '/health', { headers: REPORT_HEADERS })).body.swap.failures as number
     assert.equal(failuresAfter - failuresBefore, unknown.length, 'each unknown answer counts as a provider failure')
     // Only a refusal before the provider took the transaction may say "try again later".
     for (const [mode, status] of [
@@ -512,7 +513,7 @@ describe('Lunko Edge · swap without the provider', () => {
         200,
       )
       assert.equal(edge.calls.at(-1)?.url, 'https://submit.dev-equities-api.dflow.net/submit-transaction')
-      const health = await getJson(edge, '/health')
+      const health = await getJson(edge, '/health', { headers: REPORT_HEADERS })
       assert.equal(health.body.swap.mode, 'developer')
     } finally {
       edge.server.close()
