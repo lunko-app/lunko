@@ -2,7 +2,7 @@ import { address, type Address } from '@solana/kit'
 
 import type { SolanaClient } from '@/features/cluster/data-access/create-solana-client'
 
-// Every token the wallet holds, for "My money" (P-03, P-15): USDC, SKR and bought stocks as well as
+// Every token the wallet holds, for "My money": USDC, SKR and bought stocks as well as
 // SOL. Tokenized stocks live under the Token-2022 program, so both token programs are read; a
 // bought stock must never vanish from the person's money. One holding per mint, however many
 // accounts hold it, and only balances above zero.

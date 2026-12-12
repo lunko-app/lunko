@@ -11,7 +11,7 @@ import { type Palette, motion, paletteFor, radius, space, usePalette } from '@/u
 import { panelStyle } from '@/ui/surface'
 import { Txt } from '@/ui/text'
 
-// A sheet from the bottom (DESIGN_SYSTEM "Лист"): a handle, a title, the content and one main
+// A sheet from the bottom: a handle, a title, the content and one main
 // action. It slides up on a gentle spring and closes on a tap outside or the system back.
 
 const SheetPalette = createContext<Palette | null>(null)
@@ -30,7 +30,7 @@ export function Sheet({
   title,
 }: {
   children: ReactNode
-  /** The dark room of Twilight, whatever the base: the check before signing (B-08 (5)). */
+  /** The dark room of Twilight, whatever the base: the check before signing. */
   dark?: boolean
   onClose: () => void
   open: boolean
@@ -157,7 +157,7 @@ export interface InfoRow {
 }
 
 /**
- * The (i) next to a line (B-09 (2)): one tap, one short human answer. Technical details — an
+ * The (i) next to a line: one tap, one short human answer. Technical details — an
  * address, a signature — live here, never on the screen itself.
  */
 export function InfoButton({

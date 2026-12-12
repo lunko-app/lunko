@@ -40,9 +40,9 @@ import { InfoButton } from '@/ui/sheet'
 import { Well } from '@/ui/surface'
 import { Txt } from '@/ui/text'
 
-// "Details" of a Living Card (P-17): holders and liquidity. Missing data reads "No data", never
+// "Details" of a Living Card: holders and liquidity. Missing data reads "No data", never
 // zero. Holders appear by rank with the exchange or protocol name the provider gives, or
-// "Wallet": never by address, never matched to a LUNKO @name. No list of top traders (P-05).
+// "Wallet": never by address, never matched to a LUNKO @name. No list of top traders.
 
 const FIRST_HOLDERS = 10
 
@@ -434,7 +434,7 @@ function LiquiditySection({
           const figures = poolFigures(pool, lock, copy, currency, rate, lang)
           return (
             <View key={pool.address ?? `${pool.name}:${index}`} style={styles.pool}>
-              {/* The exchange's name comes from the provider; its raw id never reaches the screen (B-09). */}
+              {/* The exchange's name comes from the provider; its raw id never reaches the screen. */}
               <Txt numberOfLines={1} variant="subhead" weight={700}>
                 {pool.name}
                 {lock?.dexName ? ` · ${lock.dexName}` : ''}

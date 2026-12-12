@@ -14,10 +14,10 @@ import {
 } from '@/features/account/data-access/edge-account'
 import { useWalletChallengeSigner } from '@/features/wallet/data-access/use-wallet-challenge-signer'
 
-// Linking a wallet to the account (IDENTITY «Прив'язка гаманця»): the wallet signs a sign-in
+// Linking a wallet to the account: the wallet signs a sign-in
 // message that Edge issued (SIWS, always mainnet), the device key agrees, and Edge keeps
 // "@name ↔ address". Edge never lists the address by name, so this phone remembers which address
-// it linked. The Seeker badge appears only after the person's own tap and Edge's check (H-07).
+// it linked. The Seeker badge appears only after the person's own tap and Edge's check.
 
 const storage = createMMKV({ id: 'lunko-wallet-link' })
 const LINKED_KEY = 'linked'

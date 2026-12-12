@@ -25,7 +25,7 @@ export function ChatsListener() {
     void refreshChats()
     const unsubscribe = subscribeMessaging(
       (text) => {
-        // A friend's new name is kept as it comes, also while their chat is closed (T-216).
+        // A friend's new name is kept as it comes, also while their chat is closed.
         const name = text.fromMe || !text.peerInboxId ? null : readName(text.text)
         if (name !== null && text.peerInboxId) void noteName(text.peerInboxId, name, text.sentAt.getTime())
         later(SETTLE_MS)

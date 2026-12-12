@@ -11,7 +11,7 @@ import {
 import type { TokenPool } from '@/features/market/data-access/token-card'
 import { isIssuerAccount } from '@/features/market/util/regulated-issuers'
 
-// "Details" of a Living Card (P-17): the largest holders, the number of holders over time and the
+// "Details" of a Living Card: the largest holders, the number of holders over time and the
 // locked share of the largest pools, read through Lunko Edge. Holder data at the provider is in
 // beta: an empty answer means "No data", never zero. Holder addresses are dropped right here, so
 // no screen can show one or match it to a LUNKO @name.
@@ -20,7 +20,7 @@ import { isIssuerAccount } from '@/features/market/util/regulated-issuers'
 export type HolderKind = 'wallet' | 'pool' | 'burn' | 'issuer'
 
 /**
- * Why a holder is not an ordinary one, so the top-10 signal leaves it out (A-11): a liquidity pool,
+ * Why a holder is not an ordinary one, so the top-10 signal leaves it out: a liquidity pool,
  * an exchange or custodian holding tokens for many people, a regulated issuer holding its own supply,
  * or a burn address. Every holder the provider does not label stays an ordinary one.
  */
@@ -81,9 +81,9 @@ const GENERIC_WORDS = new Set(
 )
 
 /**
- * A holder's label for the screen (P-17). Known kinds are worded by the screen in the reader's
+ * A holder's label for the screen. Known kinds are worded by the screen in the reader's
  * language; a real exchange or protocol name stays as the provider gives it, without a trailing
- * "Hot Wallet 2"; no raw English word and no address ever reaches the screen (B-09).
+ * "Hot Wallet 2"; no raw English word and no address ever reaches the screen.
  */
 export function holderLabel(label: unknown): HolderLabel {
   const text = textOf(label)?.trim() ?? null
@@ -99,7 +99,7 @@ export function holderLabel(label: unknown): HolderLabel {
 }
 
 /**
- * A holder's role (A-11): a regulated issuer's own account or one of the token's pools by address,
+ * A holder's role: a regulated issuer's own account or one of the token's pools by address,
  * else a pool, a burn address or an exchange by the provider's label; null for an ordinary holder.
  */
 export function holderRole(label: unknown, address: string | null, context: HolderContext): HolderRole | null {

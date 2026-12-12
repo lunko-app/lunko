@@ -33,7 +33,7 @@ import { InfoButton, Sheet } from '@/ui/sheet'
 import { Card, Screen } from '@/ui/surface'
 import { Txt, textStyle } from '@/ui/text'
 
-// Feedback to the LUNKO team (DECISIONS P-24, UX_FLOWS F-16): what does not work, what is awkward, or
+// Feedback to the LUNKO team: what does not work, what is awkward, or
 // an idea, with up to three screenshots the person picks. Before anything goes, the sheet shows all of
 // it; the @name goes only with the switch. Each block keeps at most one small line; the rest is under ⓘ.
 

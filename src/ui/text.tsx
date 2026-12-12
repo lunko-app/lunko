@@ -3,7 +3,7 @@ import { Text, type StyleProp, type TextProps, type TextStyle, useWindowDimensio
 
 import { type Palette, type as typeScale, usePalette } from '@/ui/look'
 
-// One typeface, Onest (B-04), in the weights of the type scale: never thinner than 500, headings
+// One typeface, Onest, in the weights of the type scale: never thinner than 500, headings
 // 800, amounts and prices with tabular figures. Android loads one file per weight, so the weight
 // picks the font file and fontWeight stays unset.
 

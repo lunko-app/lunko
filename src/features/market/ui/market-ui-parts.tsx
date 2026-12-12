@@ -41,7 +41,7 @@ export function MarketUiLogo({
   )
 }
 
-/** A price change with its arrow: up is calm green, down is rainy blue, never coral (L-02). */
+/** A price change with its arrow: up is calm green, down is rainy blue, never coral. */
 /** `compact` drops the arrow for narrow cells: the sign still says up or down, never the colour alone. */
 export function MarketUiChange({
   compact = false,
@@ -119,7 +119,7 @@ export function MarketUiRow({ item, onPress }: { item: MarketItem; onPress: () =
   )
 }
 
-/** "As of 14:02" and the source lines with their links, next to the data (A-10, CLAIMS §10). */
+/** "As of 14:02" and the source lines with their links, next to the data. */
 export function MarketUiSource({
   asOf,
   attribution,

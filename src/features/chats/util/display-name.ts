@@ -1,6 +1,6 @@
 import type { Contact } from '@/features/chats/util/contacts'
 
-// The name a person chose for friends (C-135, T-216). It travels only inside a chat, end-to-end
+// The name a person chose for friends. It travels only inside a chat, end-to-end
 // encrypted, as a hidden service message (`lunko://name?n=…`) that the sender's phone sends to every
 // chat the person accepted, and again when the name changes; no server keeps it. A chat shows the
 // name in place of the @name, but only for a contact whose @name Lunko Edge confirmed: the name is
@@ -11,7 +11,7 @@ import type { Contact } from '@/features/chats/util/contacts'
 const NAME_PREFIX = 'lunko://name?'
 const NAME_MAX_LENGTH = 40
 /**
- * Signs that look like Latin letters, folded back to them: "LUNK0", "Lunkо" with a Cyrillic о or
+ * Signs that look like Latin letters, folded back to them: "LUNK0", "Lunkо" with a Cyrillic "о" or
  * "Міа" in Cyrillic still read as LUNKO and Mia.
  */
 const LOOKALIKES: Record<string, string> = {
@@ -111,7 +111,7 @@ export function passesForUs(name: string): boolean {
   const looks = folded(name, LOOKALIKES)
   return [sounds, looks].some((letters) => letters.includes('lunko') || OURS.has(letters))
 }
-/** Mia, the demo bot: her chat always says who she is (H-03), whatever her inbox sends. */
+/** Mia, the demo bot: her chat always says who she is, whatever her inbox sends. */
 export const MIA_NAME = 'Mia'
 
 /**
@@ -213,7 +213,7 @@ export function peerView(
  * The name a money card in a chat puts inside its sentence ("Wallet address from …", "Share your
  * address with …"): the confirmed @name, as before names came. A name the person chose would need a
  * grammatical case in many languages ("від Олени", "z Oleną"); the @name never does, and money is
- * where the @name matters (C-135). Without a confirmed @name, the chat's own title.
+ * where the @name matters. Without a confirmed @name, the chat's own title.
  */
 export function moneyName(peerHandle: string | undefined, peerName: string): string {
   return peerHandle ? `@${peerHandle}` : peerName

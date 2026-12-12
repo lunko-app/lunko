@@ -1,6 +1,6 @@
 import { USDC_MINT, USDT_MINT } from '@/features/swap/util/swap-sides'
 
-// Shares of the balance under the pay amount (T-219): a quarter, a half, three quarters or all of
+// Shares of the balance under the pay amount: a quarter, a half, three quarters or all of
 // what can be spent. Shares are taken in the token's smallest units, cut and never rounded up, so a
 // share is never more than the person holds. "All" is the spendable balance itself: for SOL that
 // already leaves the reserve for network fees.

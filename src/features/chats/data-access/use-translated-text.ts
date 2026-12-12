@@ -23,7 +23,7 @@ const REACH_TIMEOUT_MS = 4_000
 /**
  * Whether the internet answers now: any answer from Lunko Edge's health check counts. Asked when a
  * message needs a language model the phone does not have, before any tap, so that without the
- * internet the reader sees one plain line instead of a download button (TC-15), and again when the
+ * internet the reader sees one plain line instead of a download button, and again when the
  * reader taps to download. A plain request with no body and no account: nothing about the message.
  */
 async function online(): Promise<boolean> {
@@ -113,7 +113,7 @@ export function useTranslatedText(text: string, enabled: boolean): { translation
         const missing = [source, readerLanguage].filter((code) => !downloaded.includes(code))
         if (missing.length > 0) {
           // Without the internet a model cannot arrive: the original and one plain line instead of
-          // a download button (TC-15). Opening the chat with a network offers the download again.
+          // a download button. Opening the chat with a network offers the download again.
           const canDownload = await reachable()
           if (cancelled) return
           return setTranslation(
@@ -158,7 +158,7 @@ export function useTranslatedText(text: string, enabled: boolean): { translation
         modelsChanged()
       } catch (error) {
         // Without the internet a model cannot arrive: the reader keeps the original and one plain
-        // line (TC-15). Opening the chat again offers the download again.
+        // line. Opening the chat again offers the download again.
         console.warn('[translate] language model not downloaded:', formatError(error))
         setTranslation({ reason: 'The language model could not be downloaded', status: 'unavailable' })
       }

@@ -1,4 +1,4 @@
-// The camera reads QR codes in the app's own window (MOBILE_ARCHITECTURE «Камера, QR»). expo-camera
+// The camera reads QR codes in the app's own window. expo-camera
 // also brings Google's document scanner from Play services unless told otherwise; LUNKO never uses
 // it, so it stays out of the APK.
 const { withGradleProperties } = require('expo/config-plugins')

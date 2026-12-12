@@ -9,7 +9,7 @@ import { InfoButton } from '@/ui/sheet'
 import { Well } from '@/ui/surface'
 import { Txt } from '@/ui/text'
 
-// GT Score by parts in a Living Card's "Details" (P-17). Each part is the provider's own 0–100
+// GT Score by parts in a Living Card's "Details". Each part is the provider's own 0–100
 // figure; a part it does not give reads "No data", never zero. A part is not a risk signal, so
 // every bar has the same colour and borrows no risk colour.
 

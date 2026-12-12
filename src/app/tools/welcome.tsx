@@ -5,7 +5,7 @@ import { isReaderLanguage } from '@/features/chats/util/reader-language'
 import { OnboardingFeature } from '@/features/onboarding/onboarding-feature'
 
 // `lunko://tools/welcome?code=de` shows sign-in in a language without signing out, so a tester sees every interface
-// language's first screen (DECISIONS G-12). Its last button signs up for real: the preview is for looking. Developer
+// language's first screen. Its last button signs up for real: the preview is for looking. Developer
 // mode only.
 
 export default function WelcomePreview() {

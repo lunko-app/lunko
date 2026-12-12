@@ -15,7 +15,7 @@ import {
 import { forgetPracticeVault } from '@/features/practice-vault-gate/gate'
 import { formatError } from '@/features/wallet/util/format-error'
 
-// Account deletion (SOCIAL «Блок, скарга, видалення облікового запису», IDENTITY): Lunko Edge
+// Account deletion: Lunko Edge
 // deletes the @name, the inbox link and the bound wallet first; then this phone wipes everything it
 // keeps for the account — chats and their keys, the device key, the profile, contacts, invite codes,
 // settings, the wallet session, the practice account and, in a build with the optional module, its
@@ -46,7 +46,7 @@ async function step(name: string, work: () => Promise<unknown> | unknown): Promi
     await work()
     return true
   } catch (error) {
-    // The device log names the step only, never what it held (B-09).
+    // The device log names the step only, never what it held.
     console.warn(`[account] deletion step "${name}" failed:`, formatError(error))
     return false
   }

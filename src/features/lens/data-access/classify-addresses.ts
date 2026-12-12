@@ -11,7 +11,7 @@ import { EdgeUnreachableError } from '@/features/account/data-access/edge-accoun
 
 // Before a Living Card opens, the chain says what an address is: a token's mint opens the card,
 // a token account opens its token's card, anything else is said in words. Market data is always
-// mainnet (H-04), and the call goes through Lunko Edge like every RPC call.
+// mainnet, and the call goes through Lunko Edge like every RPC call.
 
 const TOKEN_PROGRAMS = new Set([
   'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA',

@@ -1,6 +1,6 @@
 import type { Catalog } from '@/i18n/catalog'
 
-// Indonesian interface of LUNKO (DECISIONS G-12): translated 1:1 from the English and Ukrainian dictionaries
+// Indonesian interface of LUNKO: translated 1:1 from the English and Ukrainian dictionaries
 // next to the screens; terms from the product glossary. Address form: Anda. Indonesian nouns do not change
 // with a count, so no plural forms are needed.
 

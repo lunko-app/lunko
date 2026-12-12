@@ -6,7 +6,7 @@ import { Icon, type IconName } from '@/ui/icon'
 import { alpha, motion, radius, space, usePalette } from '@/ui/look'
 import { Txt } from '@/ui/text'
 
-// Buttons (DESIGN_SYSTEM "Кнопка"): the main non-money action takes the theme's accent, a money
+// Buttons: the main non-money action takes the theme's accent, a money
 // action takes the money colour that no theme changes. Height ≥ 48, radius 14, a small press.
 
 export type ButtonKind = 'primary' | 'money' | 'secondary' | 'ghost' | 'danger'

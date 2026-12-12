@@ -3,7 +3,7 @@ import { StyleSheet, View } from 'react-native'
 import { type AccentName, alpha, usePalette } from '@/ui/look'
 import { Txt } from '@/ui/text'
 
-// A letter avatar (B-04): one or two letters on a soft accent tint. The colour comes from a stable
+// A letter avatar: one or two letters on a soft accent tint. The colour comes from a stable
 // seed, so a person or an asset keeps its colour on every screen; it never carries meaning.
 
 const AVATAR_ACCENTS: readonly AccentName[] = ['iris', 'pulse', 'lime', 'sun', 'amber', 'coral', 'quiet']

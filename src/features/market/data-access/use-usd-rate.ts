@@ -10,7 +10,7 @@ import {
 import { approxFiat, type FiatCurrency, fiatMinimum } from '@/i18n/currency'
 import type { UiLanguage } from '@/i18n/languages'
 
-// One dollar in the person's currency, from the price of USD Coin in both, from Lunko Edge (A-10). Every
+// One dollar in the person's currency, from the price of USD Coin in both, from Lunko Edge. Every
 // estimate made from a dollar price — a token, a stock, a swap, a chart — goes through it. In dollars
 // nothing is asked: the rate is one.
 

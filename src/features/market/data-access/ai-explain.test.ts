@@ -40,7 +40,7 @@ const SAMPLE_CARD: TokenCardData = {
   volume24hUsd: 1_856_000,
 }
 
-describe('Edge AI explanation gateway client & fallback (T-223, lunko-ai)', () => {
+describe('Edge AI explanation gateway client & fallback', () => {
   it('posts only public CoinGecko metrics + risk signals (never chat text) and preserves ai mark metadata', async () => {
     const captured: { body: Record<string, unknown>; url: string }[] = []
     const assistant = createEdgeAssistant({

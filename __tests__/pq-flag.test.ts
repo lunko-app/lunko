@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, jest } from '@jest/globals'
+import path from 'path'
 
 // The optional module in modules/practice-vault is a build flag (LUNKO_PQ=1, off by default). Without it
 // Metro must not crawl a single file of the module; with it the `*.pq` door wins.
@@ -26,13 +27,17 @@ function metroWith(flag: string | undefined): MetroConfig {
 const blocked = (config: MetroConfig, file: string) =>
   ([] as RegExp[]).concat(config.resolver.blockList).some((re) => re.test(file))
 
+/** A file of this repository, with this machine's separators (backslashes on Windows). */
+const inRepo = (...parts: string[]) => path.join(__dirname, '..', ...parts)
+
 const VAULT_FILES = [
-  'H:\\LUNKO\\app\\src\\app\\(wallet)\\practice-vault\\index.tsx',
+  inRepo('src', 'app', '(wallet)', 'practice-vault', 'index.tsx'),
   '/home/ci/app/src/app/(wallet)/practice-vault/protected.tsx',
   '/home/ci/app/modules/practice-vault/ui/practice-vault-screen.tsx',
   '/home/ci/app/modules/practice-vault/practice-vault-copy.ts',
   '/home/ci/app/src/features/practice-vault-gate/gate.pq.tsx',
-  'H:\\LUNKO\\app\\modules\\practice-vault\\signer.ts',
+  inRepo('modules', 'practice-vault', 'signer.ts'),
+  path.win32.join('C:\\', 'work', 'app', 'modules', 'practice-vault', 'signer.ts'),
 ]
 
 describe('LUNKO_PQ build flag', () => {

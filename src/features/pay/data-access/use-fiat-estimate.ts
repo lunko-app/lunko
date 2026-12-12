@@ -6,8 +6,8 @@ import type { PayCurrency } from '@/features/pay/util/pay-request'
 import type { FiatCurrency } from '@/i18n/currency'
 import { useCurrency } from '@/i18n/currency-store'
 
-// «≈» beside a request or a receipt, in the person's currency (C-139): computed when the person looks,
-// from Lunko Edge, never stored in a message or a receipt (A-10). Assets are CoinGecko coin ids, never tickers.
+// «≈» beside a request or a receipt, in the person's currency: computed when the person looks,
+// from Lunko Edge, never stored in a message or a receipt. Assets are CoinGecko coin ids, never tickers.
 const COIN_IDS: Partial<Record<PayCurrency, string>> = { SKR: 'seeker', SOL: 'solana', USDC: 'usd-coin' }
 
 export type FiatEstimate = FiatAmount

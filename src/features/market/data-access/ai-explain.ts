@@ -17,7 +17,7 @@ import type { UiLanguage } from '@/i18n/languages'
 
 export { validateClientExplanation } from '@/adapters/assistant/edge-assistant'
 
-// 2-sentence plain-language token explanation for a Living Card (T-223, C-143, lunko-ai rule 4).
+// 2-sentence plain-language token explanation for a Living Card.
 // Renders immediately with the deterministic per-flag template (`explainCard`), then upgrades to
 // Lunko Edge `POST /ai/explain` in the reader's own UI language when available.
 

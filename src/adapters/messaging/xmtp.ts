@@ -5,7 +5,7 @@
 // in the secure store, and the SDK keeps its database encrypted (SQLCipher) with that key.
 // The server stores and delivers encrypted envelopes only.
 //
-// Blocking (SOCIAL «Блок, скарга, видалення облікового запису») is XMTP consent: the person's inbox
+// Blocking is XMTP consent: the person's inbox
 // and the chat with them are denied on this account, synced to its other phones. Consent does not stop
 // anyone from sending, so this module hides a blocked person's chat, texts and new chats itself.
 
@@ -89,7 +89,7 @@ export interface MessagingSession {
   chats(local?: boolean): Promise<ChatSummary[]>
   /** The consent of the chat with `peerInboxId`; `unknown` when there is no chat yet. */
   consentOf(peerInboxId: string): Promise<ChatConsent>
-  /** Accepts (`allowed`) or hides (`denied`) the chat with `peerInboxId` (SOCIAL «Запити на листування»). */
+  /** Accepts (`allowed`) or hides (`denied`) the chat with `peerInboxId`. */
   setConsent(peerInboxId: string, consent: Exclude<ChatConsent, 'unknown'>): Promise<void>
   /** Signs `text` with the messaging identity key (EIP-191), so Lunko Edge can link the @name to this inbox. */
   signWithIdentity(text: string): Promise<Uint8Array>

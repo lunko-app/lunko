@@ -20,7 +20,7 @@ import {
 } from '@/features/wallet/util/wallet-tokens'
 import { estimatesOf, listedHoldings, shownAmount } from '@/features/wallet/util/holdings'
 
-// "My money" shows every token the wallet holds (P-03, P-15): USDC and SKR under the token program,
+// "My money" shows every token the wallet holds: USDC and SKR under the token program,
 // a bought stock under Token-2022, each with «≈» in the person's currency. SOL keeps its own line and is tested in format-sol.
 
 jest.mock('@/features/account/data-access/account-store', () => ({ useReaderLanguage: () => 'en' }))

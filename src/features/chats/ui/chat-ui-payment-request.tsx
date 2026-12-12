@@ -50,7 +50,7 @@ export function ChatUiPaymentRequest({
   const [signature, setSignature] = useState<string | null>(null)
   const onPracticeNetwork = cluster.id === 'solana:devnet'
   const busy = stage !== 'idle'
-  // Addresses wait under (i), ready to check and copy; the card names the person (B-09).
+  // Addresses wait under (i), ready to check and copy; the card names the person.
   const details: InfoRow[] = [
     { label: copy.to, value: fromName },
     { label: copy.addressOf(fromName), value: recipient },
@@ -153,7 +153,7 @@ export function ChatUiPaymentRequest({
       {paidSignature ? (
         <PayUiLine text={copy.paid} tone="calm" />
       ) : !onPracticeNetwork ? (
-        // "Practice money" stands under the amount; the button carries the action (B-09, C-135).
+        // "Practice money" stands under the amount; the button carries the action.
         <View style={styles.body}>
           <ClusterUiPracticeFix to="practice" />
         </View>

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, jest } from '@jest/globals'
 
 import { type Invite, inviteUrl } from '@/features/chats/util/invite'
 
-// Where a link from another app lands (src/app/+native-intent.tsx, T-212): the invite screen when the person has an
+// Where a link from another app lands (src/app/+native-intent.tsx): the invite screen when the person has an
 // account, the start screen with the invite kept for after sign-in when not, and never a page we do not have.
 
 let mockStatus = 'ready'

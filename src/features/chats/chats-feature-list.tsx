@@ -30,9 +30,9 @@ import { Row } from '@/ui/row'
 import { Card, Screen, SectionTitle } from '@/ui/surface'
 import { Txt } from '@/ui/text'
 
-// Chats (P-03): one list. Mia, the demo contact, first: every bot chat says it is a demo bot and a
-// conversation with our server (H-03). Then the people, newest first, and the requests from people
-// the person does not know yet (SOCIAL «Запити на листування»). A name shows only once Lunko Edge
+// Chats: one list. Mia, the demo contact, first: every bot chat says it is a demo bot and a
+// conversation with our server. Then the people, newest first, and the requests from people
+// the person does not know yet. A name shows only once Lunko Edge
 // confirmed it for that chat.
 
 export function ChatsFeatureList() {
@@ -132,7 +132,7 @@ function PersonRow({
 }) {
   const copy = useCopy(CHATS_COPY)
   const palette = usePalette()
-  // The list shows the person's name only: the @name waits for the person card (T-216).
+  // The list shows the person's name only: the @name waits for the person card.
   const view = peerView(chat.peerInboxId, contact, copy.newContact, MIA_CHATS, request)
   const at = chat.last?.sentAt ?? chat.createdAt
   return (
@@ -233,7 +233,7 @@ function InvitePill({ label }: { label: string }) {
 type Invited = { step: 'hidden' } | { step: 'ask' } | { step: 'missing' }
 
 /**
- * «Were you invited?» on a fresh account (T-212). The invite page copies the link when the person
+ * «Were you invited?» on a fresh account. The invite page copies the link when the person
  * goes to install LUNKO; after sign-in the app offers to open it. Before the tap it only knows that
  * the clipboard may hold a link: the clipboard is read once, after «Open invitation». Asked once.
  */

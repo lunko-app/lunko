@@ -8,7 +8,7 @@ import { Uniwind } from 'uniwind'
 
 import { TOKENS } from '@/ui/tokens.generated'
 
-// The look of the app (B-02, B-08, B-09): a base — light Daylight or plum Twilight — and a theme
+// The look of the app: a base — light Daylight or plum Twilight — and a theme
 // colour the person picks in "Menu". The theme paints only the accent role: the main non-money
 // button, send, links, selection, focus, the active tab, the outgoing bubble and the Veil light.
 // Money buttons, amounts, states, risk and market colours never change with the theme.
@@ -90,7 +90,7 @@ export interface Palette {
   accentTint: string
   accentFill: string
   glow: string
-  /** Money buttons: the same in every theme (B-09 (4)). */
+  /** Money buttons: the same in every theme. */
   money: string
   onMoney: string
   send: string

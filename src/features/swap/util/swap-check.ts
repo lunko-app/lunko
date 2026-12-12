@@ -4,7 +4,7 @@ import { SOL_MINT } from '@/features/swap/util/swap-sides'
 
 // What a swap does to the person's wallet, read from the network's own answer: a simulation before the
 // wallet opens, or the confirmed transaction afterwards. The provider builds the swap transaction, and
-// LUNKO never lets the wallet sign what the screen did not show (M-07, A-06): the asset given goes down
+// LUNKO never lets the wallet sign what the screen did not show: the asset given goes down
 // no more than shown, the asset received goes up at least by "At least", no other asset of the wallet
 // goes down, a new token account costs no more than opening one does, the network fee is one a swap
 // pays, and nobody else gets a right over the wallet or its token accounts.

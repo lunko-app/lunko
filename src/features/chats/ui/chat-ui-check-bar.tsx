@@ -15,9 +15,9 @@ import { LunkoMark } from '@/ui/mark'
 import { panelStyle } from '@/ui/surface'
 import { Txt } from '@/ui/text'
 
-// Quiet hint bar above the chat composer when typing "Lunko, check …" / "Lunko, перевір …" / "@lunko …"
-// (T-223, C-143). Recognition happens strictly on the phone; only the extracted token query or mint
-// asks Lunko Edge `/market/search`. Selecting a token sends `lunko://asset/solana/<mint>` (T-034).
+// Quiet hint bar above the chat composer when typing "Lunko, check …" / "Lunko, перевір …" / "@lunko …".
+// Recognition happens strictly on the phone; only the extracted token query or mint
+// asks Lunko Edge `/market/search`. Selecting a token sends `lunko://asset/solana/<mint>`.
 
 interface CheckCandidate {
   mint: string
@@ -99,7 +99,7 @@ export function ChatUiCheckBar({
       if (candidates.length >= 3) break
     }
 
-    // If the person pasted a valid Solana mint directly and search finished with no CoinGecko metadata, allow opening its card without exposing raw base58 text (B-09).
+    // If the person pasted a valid Solana mint directly and search finished with no CoinGecko metadata, allow opening its card without exposing raw base58 text.
     if (command.mint && !seen.has(command.mint) && !search.isPending && settled === trimmed) {
       candidates.unshift({
         image: null,

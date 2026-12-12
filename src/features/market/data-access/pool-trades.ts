@@ -10,9 +10,9 @@ import {
 } from '@/features/market/data-access/market-edge'
 import type { TokenCardData, TokenPool } from '@/features/market/data-access/token-card'
 
-// Recent buy/sell pressure on the token's primary pool (T-223, C-143), read through Lunko Edge
+// Recent buy/sell pressure on the token's primary pool, read through Lunko Edge
 // `GET /market/pools/solana/:address/trades?token=:mint`. Trader wallet addresses and tx hashes
-// never leave Edge (B-09, P-05). If Edge is on an older deployment without `/trades`, the card
+// never leave Edge. If Edge is on an older deployment without `/trades`, the card
 // degrades cleanly to the primary pool's 24h buy/sell transaction counts.
 
 export const HEAVY_SELL_SHARE_PERCENT = 65

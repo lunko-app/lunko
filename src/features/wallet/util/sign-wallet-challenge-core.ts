@@ -90,7 +90,7 @@ function toAuthorizedAccounts(accounts: readonly ChallengeRawAccount[]): Authori
 }
 
 /**
- * Signs an Edge SIWS challenge in one MWA session with runtime capability detection (DECISIONS A-06):
+ * Signs an Edge SIWS challenge in one MWA session with runtime capability detection:
  * wallets advertising `solana:signInWithSolana` receive `sign_in_payload` inside `authorize`;
  * wallets without native SIWS (including legacy MWA 1.0 wallets) receive a clean `authorize` followed
  * by `signMessages` with standard base64 over the canonical SIWS message text.

@@ -6,7 +6,7 @@ import { usePalette } from '@/ui/look'
 export type { IconName } from '@/ui/icons.generated'
 
 /**
- * A Phosphor icon (B-04): the bold outline, or the fill weight for a selected state. Icons are
+ * A Phosphor icon: the bold outline, or the fill weight for a selected state. Icons are
  * decoration next to words; give an accessibility label only when the icon stands alone.
  */
 export function Icon({

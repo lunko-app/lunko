@@ -15,8 +15,8 @@ import { alpha, motion, radius, space, usePalette, veil } from '@/ui/look'
 import { InfoBody, InfoButton, Sheet } from '@/ui/sheet'
 import { Txt } from '@/ui/text'
 
-// The pay side's quiet parts (T-219): one small line — what the wallet holds and the amount in the
-// person's currency (C-139) — and the shares of the balance. They replace text, never add it: the figure keeps
+// The pay side's quiet parts: one small line — what the wallet holds and the amount in the
+// person's currency — and the shares of the balance. They replace text, never add it: the figure keeps
 // its source and time under a tap, and why "All" is not the whole balance sits under (i).
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable)
@@ -51,7 +51,7 @@ export function SwapUiBalanceLine({
   )
 }
 
-/** "≈ $75.61", "≈ 69,80 €": an estimate the person looks at; a tap shows its time and source (C-08). */
+/** "≈ $75.61", "≈ 69,80 €": an estimate the person looks at; a tap shows its time and source. */
 export function SwapUiFiat({ amount }: { amount: FiatAmount }) {
   const copy = useCopy(SWAP_COPY)
   const kit = useCopy(KIT_COPY)
@@ -142,7 +142,7 @@ function ShareChip({
       style={[
         styles.chip,
         { backgroundColor: palette.sunken, borderColor: 'transparent' },
-        // A share picks a sum: it is lit in the money colour, which no theme changes (L-05).
+        // A share picks a sum: it is lit in the money colour, which no theme changes.
         active
           ? {
               backgroundColor: palette.dark ? palette.raised : palette.surface,

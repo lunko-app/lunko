@@ -16,9 +16,9 @@ import { radius, space, usePalette } from '@/ui/look'
 import { InfoButton } from '@/ui/sheet'
 import { Txt } from '@/ui/text'
 
-// The tokens beside SOL in "My money" (P-03, P-15): USDC, SKR, a bought stock. They show with the
+// The tokens beside SOL in "My money": USDC, SKR, a bought stock. They show with the
 // rest of the card when its Veil clears, one row each with the amount and «≈», the largest first;
-// a tap opens the token's Living Card, where its risk signals stand (P-17). "As of" and the data
+// a tap opens the token's Living Card, where its risk signals stand. "As of" and the data
 // sources stand once, under the whole card. A token Edge does not price is never named here: anyone
 // can send one, often with a link for a name, so it is only counted in one quiet line.
 

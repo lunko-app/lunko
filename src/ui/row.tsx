@@ -29,7 +29,7 @@ export function Row({
   onPress?: () => void
   subtitle?: string
   subtitleColor?: string
-  /** A line that must be read whole (the bot's server line, H-03) may take two lines. With large
+  /** A line that must be read whole (the bot's server line) may take two lines. With large
    *  text set on the phone every line under a title may take two. 0: as many lines as it needs, never
    *  cut (the Menu, where large text must not lose a word). */
   subtitleLines?: number

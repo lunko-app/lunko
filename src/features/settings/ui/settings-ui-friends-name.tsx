@@ -11,7 +11,7 @@ import { radius, space, usePalette } from '@/ui/look'
 import { InfoButton, Sheet } from '@/ui/sheet'
 import { textStyle, Txt } from '@/ui/text'
 
-// "Name for friends" (T-216, C-135): the name the person's friends see in chats. It changes here and
+// "Name for friends": the name the person's friends see in chats. It changes here and
 // goes at once to every chat they accepted. One field and one button; why no server sees the name
 // waits under (i). An empty field takes the name away, and friends see the @name again.
 

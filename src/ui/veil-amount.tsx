@@ -9,7 +9,7 @@ import { KIT_COPY } from '@/ui/kit-copy'
 import { alpha, motion, type, usePalette, veil } from '@/ui/look'
 import { Txt, type TextVariant } from '@/ui/text'
 
-// A private amount under the Veil (P-11 (12), B-08): until the person taps it, the screen shows a
+// A private amount under the Veil: until the person taps it, the screen shows a
 // frosted smear of a fixed placeholder — never the real digits, so neither a glance nor a screenshot
 // gives the sum away. It clears on a tap and veils itself again when the screen loses focus.
 //

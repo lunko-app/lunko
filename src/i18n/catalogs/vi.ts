@@ -1,6 +1,6 @@
 import type { Catalog } from '@/i18n/catalog'
 
-// Vietnamese interface of LUNKO (DECISIONS G-12): translated 1:1 from the English and Ukrainian dictionaries
+// Vietnamese interface of LUNKO: translated 1:1 from the English and Ukrainian dictionaries
 // next to the screens; terms from the product glossary. Address form: bạn. Vietnamese nouns do not change
 // with a count, so no plural forms are needed. Text is in precomposed Unicode (NFC).
 

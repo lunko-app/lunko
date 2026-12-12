@@ -21,9 +21,9 @@ import { radius, space, usePalette } from '@/ui/look'
 import { Card, Screen } from '@/ui/surface'
 import { Txt, textStyle } from '@/ui/text'
 
-// The Market (P-15, P-17): four sections — crypto, memes, real-world assets and tokenized stocks —
+// The Market: four sections — crypto, memes, real-world assets and tokenized stocks —
 // each with its top list, trending, gainers, losers and volume, and one search over all of them.
-// Data comes from Lunko Edge with its source and "as of" (A-10); Lunko explains, never advises.
+// Data comes from Lunko Edge with its source and "as of"; Lunko explains, never advises.
 
 const MODES: Record<MarketSection, readonly ListMode[]> = {
   crypto: ['cap', 'trending', 'gainers', 'losers', 'volume'],

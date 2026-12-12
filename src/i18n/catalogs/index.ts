@@ -14,7 +14,7 @@ import { ru } from './ru'
 import { tr } from './tr'
 import { vi } from './vi'
 
-// Every interface language besides English and Ukrainian (DECISIONS G-12). The record type makes a
+// Every interface language besides English and Ukrainian. The record type makes a
 // language without a catalog fail the build, and the Catalog type does the same for a missing line.
 // Terms come from the product glossary in each language; lines about privacy, money and risk say
 // what the approved English and Ukrainian lines say, no more.

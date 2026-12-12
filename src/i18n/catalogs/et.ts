@@ -1,8 +1,8 @@
 import type { Catalog } from '@/i18n/catalog'
 import { plural } from '@/i18n/plural'
 
-// Estonian interface of LUNKO (DECISIONS G-12): translated 1:1 from the English and Ukrainian dictionaries
-// next to the screens; terms from the product glossary (docs/i18n/et.json). Address form: «sina».
+// Estonian interface of LUNKO: translated 1:1 from the English and Ukrainian dictionaries
+// next to the screens; terms from the product glossary. Address form: «sina».
 // Names and @handles are never inflected: a sentence says «kasutaja @olya» and inflects «kasutaja».
 
 /** A label inside a sentence starts lower-case. */

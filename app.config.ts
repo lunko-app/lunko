@@ -95,7 +95,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   name: 'LUNKO',
   slug: 'lunko',
   scheme: 'lunko',
-  // Store release 1.0.3 (coordinator, 11.12): versionCode 4 — 14-language pre-use Terms of Use & Privacy Policy links.
+  // Store release 1.0.3: versionCode 4 — 14-language pre-use Terms of Use & Privacy Policy links.
   version: '1.0.3',
   android: {
     ...config.android,
@@ -135,7 +135,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     marketEdgeUrl: readMarketEdgeUrl(),
     identityUri: readIdentityUri(),
     miaInbox: readInboxId('LUNKO_MIA_INBOX') ?? HOSTED_MIA_INBOX,
-    // Mia on our hosted server is Mia in every build, also one that talks to a local Mia (T-216).
+    // Mia on our hosted server is Mia in every build, also one that talks to a local Mia.
     hostedMiaInbox: HOSTED_MIA_INBOX,
     xmtpTestBot: readInboxId('LUNKO_XMTP_TEST_BOT'),
     xmtpUrl: readXmtpUrl(),
@@ -147,8 +147,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     './plugins/with-no-backup.js',
     // Google ML Kit's usage metrics never leave the phone: see plugins/with-no-telemetry.js.
     './plugins/with-no-telemetry.js',
-    // "Share" from other apps opens the Lens: texts and links only. Reading a screenshot is P1 (UX_FLOWS
-    // F-04), so LUNKO does not offer itself for pictures yet.
+    // "Share" from other apps opens the Lens: texts and links only. Reading a screenshot comes later, so LUNKO does not
+    // offer itself for pictures yet.
     ['expo-share-intent', { androidIntentFilters: ['text/*'], disableIOS: true }],
     // The Lens camera reads QR codes in the app's own window; it never records sound.
     [
@@ -183,7 +183,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     ['./plugins/with-store-abi.js', { storePackage: STORE_PACKAGE }],
     // R8 in release builds, with keep rules for Mobile Wallet Adapter and the messaging bridge.
     './plugins/with-release-rules.js',
-    // The wallet may take three minutes, not the adapter's 90 seconds (A-06).
+    // The wallet may take three minutes, not the adapter's 90 seconds.
     './plugins/with-wallet-wait.js',
     ...(process.env.LUNKO_LOCAL_CLEARTEXT?.trim() === '1' ? ['./plugins/with-local-cleartext.js'] : []),
   ],

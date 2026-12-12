@@ -27,7 +27,7 @@ export async function forgetClearedChats(peerInboxIds: string[]): Promise<void> 
 }
 
 /**
- * Delivery timings for the device log (T-151): a message's short id and clock times, never its text.
+ * Delivery timings for the device log: a message's short id and clock times, never its text.
  * Message ids are the same on both phones, so the sender's and the reader's lines pair up.
  */
 function logReceived(text: MessagingText, at: number) {
@@ -61,7 +61,7 @@ export function useConversation(peerInboxId: string) {
     (text: MessagingText) => {
       // The stream carries every conversation; this screen shows the one with the peer.
       if (text.peerInboxId !== peerInboxId) return
-      // A name message is kept as the person's name and never shown (T-216).
+      // A name message is kept as the person's name and never shown.
       const name = text.fromMe ? null : readName(text.text)
       if (name !== null) void noteName(peerInboxId, name, text.sentAt.getTime())
       setTexts((current) =>

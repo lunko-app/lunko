@@ -69,7 +69,7 @@ function finalText(event: ExpoSpeechRecognitionResultEvent) {
 }
 
 /**
- * Device check (voice messages, P1): how long a ten-second Ukrainian voice message takes from
+ * Device check (voice messages): how long a ten-second Ukrainian voice message takes from
  * arrival to translated text, and how many words the phone recognizes correctly. Recognition
  * runs only in on-device mode, so the audio stays on the phone.
  */
@@ -95,7 +95,7 @@ export function VoiceFeatureSpike() {
             ? 'downloadable'
             : 'not offered'
         console.log(
-          `[T-135] on-device recognizer: Ukrainian ${ukrainian}; ` +
+          `[voice-check] on-device recognizer: Ukrainian ${ukrainian}; ` +
             `${locales.length} languages offered, ${installedLocales.length} installed`,
         )
         setSupport((current) => ({ ...current, installedLocales, offeredLocales: locales }))
@@ -123,7 +123,7 @@ export function VoiceFeatureSpike() {
       })
     }
     console.log(
-      `[T-135] ${LOCALE} on device: recognized in ${recognizeMs} ms, translated in ${translateMs ?? '—'} ms; ` +
+      `[voice-check] ${LOCALE} on device: recognized in ${recognizeMs} ms, translated in ${translateMs ?? '—'} ms; ` +
         `words ${accuracy.referenceWords}, errors ${accuracy.errors}, accuracy ${(accuracy.accuracy * 100).toFixed(0)} %`,
     )
     setMeasurement({ accuracy, recognizeMs, transcript, translateMs, translation })

@@ -16,7 +16,7 @@ import {
 } from './execute-payment'
 import { fromBaseUnits } from './pay-request'
 
-/** The sentence for a shortfall, in the asset the person lacks (GLOSSARY «Error 0x1771»). */
+/** The sentence for a shortfall, in the asset the person lacks. */
 export function notEnoughText(error: NotEnoughFunds, words: ProblemWords = PAY_COPY.en.problems): string {
   if (error.currency === 'SOL' && error.balance >= 0n && error.needed - error.balance < 10_000_000n) {
     return words.feeShortfall
@@ -28,7 +28,7 @@ export function notEnoughText(error: NotEnoughFunds, words: ProblemWords = PAY_C
 
 /**
  * The sentence a Verified Request card shows when paying fails. The person reads plain words; the
- * technical reason goes to the device log only (B-09).
+ * technical reason goes to the device log only.
  */
 export function paymentProblem(error: unknown, words: ProblemWords = PAY_COPY.en.problems): string {
   if (error instanceof NotEnoughFunds) return notEnoughText(error, words)

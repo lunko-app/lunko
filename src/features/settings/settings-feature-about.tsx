@@ -11,7 +11,7 @@ import { useCopy, useUiLanguage } from '@/i18n/language'
 import { legalUrl } from '@/i18n/legal-urls'
 
 // The attribution lines and Google's disclaimer are copied word for word from their sources. The
-// disclaimer stays one tap away under (i), as B-09 asks for long text.
+// disclaimer stays one tap away under (i), as every long text does.
 const MARKET_LINKS = [
   { text: 'Data provided by CoinGecko', url: 'https://www.coingecko.com/en/api' },
   { text: 'On-chain data provided by GeckoTerminal', url: 'https://www.geckoterminal.com' },

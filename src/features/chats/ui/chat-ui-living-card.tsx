@@ -38,7 +38,7 @@ import { InfoButton, Sheet } from '@/ui/sheet'
 import { Card, Well } from '@/ui/surface'
 import { Txt } from '@/ui/text'
 
-// The Living Card (A-10, A-11, T-223, C-143): the asset's price in the person's currency (C-139),
+// The Living Card: the asset's price in the person's currency,
 // compact OHLCV mini-chart, Lunko's 2-sentence explanation (via Edge AI gateway with deterministic
 // template fallback), recent pool buy/sell pressure, risk signals, and one-tap Buy / Send actions.
 // The XMTP message carries only the asset id; every reader fetches fresh data through Lunko Edge.
@@ -127,7 +127,7 @@ function LoadedCard({
   const trades = tradesQuery.data ?? null
   const explanation = useCardExplanation(card, signals, trades, lang)
 
-  // Currency-converted face figures (C-139): labels come from `cardFigures`, USD amounts format in `currency`.
+  // Currency-converted face figures: labels come from `cardFigures`, USD amounts format in `currency`.
   const baseFigures = cardFigures(card, lang)
   const liquidityUsd = liquidityOf(card).usd
   const figures: { label: string; value: string }[] = []
@@ -182,7 +182,7 @@ function LoadedCard({
               <Txt numberOfLines={1} style={styles.shrink} variant="title3">
                 {card.name || copy.unnamedToken}
               </Txt>
-              {/* The address and the network live under (i), never on the card itself (B-09). */}
+              {/* The address and the network live under (i), never on the card itself. */}
               <InfoButton
                 rows={[
                   { label: copy.network, value: 'Solana' },
@@ -219,7 +219,7 @@ function LoadedCard({
         <Txt color={tone.text} style={styles.flex} variant="callout">
           {cardStateText(state, lang)}
         </Txt>
-        {/* Terms such as GT Score or honeypot get their plain meaning one tap away (B-09). */}
+        {/* Terms such as GT Score or honeypot get their plain meaning one tap away. */}
         <InfoButton
           body={copy.signalsBody}
           rows={signals.map((signal) => ({ label: signal.label, value: signal.note }))}
@@ -227,7 +227,7 @@ function LoadedCard({
         />
       </View>
 
-      {/* Lunko 2-sentence plain-language explanation (C-143, CLAIMS §5, B-01 mark). */}
+      {/* Lunko 2-sentence plain-language explanation (with the Lunko mark). */}
       <Well style={styles.summaryWell}>
         <View style={styles.summaryHead}>
           <LunkoMark size={16} />
@@ -273,7 +273,7 @@ function LoadedCard({
 
       {trades ? <TradesPressureBar copy={copy} currency={currency} lang={lang} rate={rate} trades={trades} /> : null}
 
-      {/* Signals that need a look stay open; the ones that are OK fold into one line (P-17). */}
+      {/* Signals that need a look stay open; the ones that are OK fold into one line. */}
       <View style={styles.signals}>
         {attention.map((signal) => (
           <SignalRow key={signal.id} signal={signal} />
@@ -327,7 +327,7 @@ function LoadedCard({
         </Button>
       )}
 
-      {/* Checks without a result live here, not on the face of the card (owner, 10.12: less text). */}
+      {/* Checks without a result live here, not on the face of the card. */}
       {details && unchecked.length > 0 ? (
         <View style={styles.signals}>
           {unchecked.map((signal) => (
@@ -351,7 +351,7 @@ function LoadedCard({
         ))}
       </View>
 
-      {/* AI disclosure & 1-tap Report sheet (CLAIMS §5, lunko-ai rule 4). */}
+      {/* AI disclosure & 1-tap Report sheet. */}
       <Sheet onClose={() => setAiInfoOpen(false)} open={aiInfoOpen}>
         <View style={styles.sheetTitleRow}>
           <LunkoMark size={20} />

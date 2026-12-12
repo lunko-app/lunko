@@ -1,8 +1,7 @@
 import type { ReportReason } from '@/features/chats/util/report'
 import type { SourceLanguage } from '@/i18n/language'
 
-// The words of blocking, reporting and account deletion (SOCIAL «Блок, скарга, видалення облікового
-// запису»). No technical text (B-09) and no retention periods: those live in docs/PRIVACY.md only.
+// The words of blocking, reporting and account deletion. No technical text and no retention periods on these screens.
 
 export interface SafetyCopy {
   back: string

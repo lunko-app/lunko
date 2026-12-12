@@ -28,7 +28,7 @@ const FORBIDDEN_PATTERNS: readonly RegExp[] = [
   /\b(?:Anthropic|Claude|Haiku|Sonnet|Opus|OpenAI|GPT)\b/i,
 ]
 
-/** Ensures returned explanation prose obeys B-09 and lunko-ai rule 4 before rendering. */
+/** Ensures returned explanation prose has no technical text, no advice and no safety verdict before rendering. */
 export function validateClientExplanation(raw: unknown): string | null {
   if (typeof raw !== 'string') return null
   const cleaned = raw.replace(/\s+/g, ' ').trim()

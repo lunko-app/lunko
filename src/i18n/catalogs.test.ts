@@ -65,7 +65,7 @@ function call(fn: unknown, arity: number): string | Error {
   }
 }
 /**
- * Words a language writes exactly as English does: checked by hand, one by one (G-12). Anything else equal to the
+ * Words a language writes exactly as English does: checked by hand, one by one. Anything else equal to the
  * English line is a line someone forgot to translate.
  */
 const SAME_AS_ENGLISH: Partial<Record<string, readonly string[]>> = {

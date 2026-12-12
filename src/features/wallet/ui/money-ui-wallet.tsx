@@ -17,8 +17,8 @@ import { Card } from '@/ui/surface'
 import { Txt, useLargeText } from '@/ui/text'
 
 // The connected wallet: its name, the link to the person's @name, the Seeker badge and disconnect.
-// The address waits under (i), ready to copy (B-09). The badge and the `.skr` name are shown only
-// after Edge checked them for this very account (H-07).
+// The address waits under (i), ready to copy. The badge and the `.skr` name are shown only
+// after Edge checked them for this very account.
 
 type Problem = { text: string; tone: 'caution' | 'danger' } | null
 
@@ -40,7 +40,7 @@ export function MoneyUiWallet({ account, disconnect }: { account: Account; disco
     try {
       await disconnect()
     } catch (error) {
-      // The screen gets a plain sentence; the technical reason goes to the device log only (B-09).
+      // The screen gets a plain sentence; the technical reason goes to the device log only.
       console.warn('Wallet disconnect failed:', formatError(error))
       setProblem({ text: copy.disconnectFailed, tone: 'danger' })
     } finally {
@@ -112,7 +112,7 @@ export function MoneyUiWallet({ account, disconnect }: { account: Account; disco
       {isLinked ? (
         seeker?.seeker ? (
           <View style={styles.line}>
-            {/* Shown only after the person's own tap and Edge's check of the Genesis Token (H-07). */}
+            {/* Shown only after the person's own tap and Edge's check of the Genesis Token. */}
             <View style={[styles.pill, { backgroundColor: palette.mood.calm.tint }]}>
               <Icon color={palette.mood.calm.text} filled name="seal-check" size={14} />
               <Txt color={palette.mood.calm.text} variant="caption">

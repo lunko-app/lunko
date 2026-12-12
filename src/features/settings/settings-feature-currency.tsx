@@ -13,7 +13,7 @@ import { space } from '@/ui/look'
 import { Screen } from '@/ui/surface'
 import { Txt } from '@/ui/text'
 
-// Menu › Currency (G-12, C-139): the list looks like the language list. A tap moves every «≈» at once — My
+// Menu › Currency: the list looks like the language list. A tap moves every «≈» at once — My
 // money, requests and receipts, the chart, the swap — and the phone keeps the pick after a restart.
 
 const CHOICES = FIAT_CURRENCIES.map((code) => ({ detail: FIAT_NAME[code], key: code, title: fiatLabel(code) }))

@@ -7,9 +7,9 @@ import Animated, { useAnimatedStyle, useSharedValue, withSpring, withTiming } fr
 import { alpha, layout, motion, type Palette, radius, space, usePalette } from '@/ui/look'
 import { Txt } from '@/ui/text'
 
-// The tab bar (P-03, B-08): four equal tabs and no button in the middle. The active tab gets a
+// The tab bar: four equal tabs and no button in the middle. The active tab gets a
 // filled icon on a tint pill with a soft glow and a coloured label; the others stay quiet. A
-// feature the person switched off has no tab at all (P-14), so the bar only draws what it gets.
+// feature the person switched off has no tab at all, so the bar only draws what it gets.
 // It shows on the tabs' own screens only; a chat or an asset opened from a tab takes the full height.
 
 function useKeyboardShown(): boolean {

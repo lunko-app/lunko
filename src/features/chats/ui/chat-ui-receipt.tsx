@@ -52,7 +52,7 @@ export function ChatUiReceipt({
     if (query.error) console.warn('Reading the receipt failed:', formatError(query.error))
   }, [query.error])
   const time = confirmed?.blockTime ? formatClock(new Date(confirmed.blockTime * 1000).toISOString()) : null
-  // The addresses and the network's record wait under (i); the receipt itself speaks in names (B-09).
+  // The addresses and the network's record wait under (i); the receipt itself speaks in names.
   const details: InfoRow[] = confirmed
     ? [
         { label: copy.from, value: confirmed.source },
@@ -83,12 +83,12 @@ export function ChatUiReceipt({
       </View>
 
       {!onPracticeNetwork ? (
-        // The title already says practice money; the button carries the action (B-09, C-135).
+        // The title already says practice money; the button carries the action.
         <View style={styles.body}>
           <ClusterUiPracticeFix to="practice" />
         </View>
       ) : query.isError ? (
-        // What happened and what to do (B-07, B-09); the reason stays in the device log.
+        // What happened and what to do; the reason stays in the device log.
         <View style={styles.body}>
           <PayUiLine text={copy.receiptFailed} tone="caution" />
           <Button icon="arrow-clockwise" kind="secondary" onPress={() => void query.refetch()} size="small">
@@ -96,7 +96,7 @@ export function ChatUiReceipt({
           </Button>
         </View>
       ) : notFound ? (
-        // The network has not shown the payment for the whole limit: it stops asking until the person checks again (T-209).
+        // The network has not shown the payment for the whole limit: it stops asking until the person checks again.
         <View style={styles.body}>
           <PayUiLine text={copy.receiptNotFound} tone="caution" />
           <Button icon="arrow-clockwise" kind="secondary" onPress={checkAgain} size="small">

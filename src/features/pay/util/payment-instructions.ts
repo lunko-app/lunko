@@ -10,7 +10,7 @@ import {
   type TransactionSigner,
 } from '@solana/kit'
 
-// A payment that a hardware wallet can show instead of asking for blind signing (A-06, W-08):
+// A payment that a hardware wallet can show instead of asking for blind signing:
 // compute budget, create-ATA-idempotent and `TransferChecked` for a token, a plain System transfer
 // for SOL. No lookup tables and no Memo; the Solana Pay `reference` rides on the transfer as a
 // read-only key, so the payment can be found on the chain without trusting the wallet's answer.

@@ -1,6 +1,6 @@
 import { keepable } from '@/features/chats/util/report'
 
-// Feedback to the LUNKO team (DECISIONS P-24): what does not work, what is awkward, or an idea, with
+// Feedback to the LUNKO team: what does not work, what is awkward, or an idea, with
 // up to three screenshots the person picked. The phone builds the very text that goes and shows it
 // before sending; nothing else leaves the phone with it: no logs, no chats, no wallet address. Lunko
 // Edge reads the same format strictly (server/edge/src/feedback.ts) and forwards it to the team's

@@ -1,4 +1,4 @@
-// The interface languages (DECISIONS G-12) and the tag Intl writes each with. Constants only, so
+// The interface languages and the tag Intl writes each with. Constants only, so
 // every i18n module can import them without an import cycle.
 
 /** The languages the dictionaries next to the screens are written in (`*-copy.ts`). */

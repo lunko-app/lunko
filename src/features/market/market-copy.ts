@@ -1,8 +1,8 @@
 import type { SignalLevel } from '@/features/market/util/risk-signals'
 import type { SourceLanguage } from '@/i18n/language'
 
-// The words of the Living Card and its "Details" (P-17). Terms follow the glossary: Living Card,
-// "as of", Details. Market data always names its source and time (A-10).
+// The words of the Living Card and its "Details". Terms follow the glossary: Living Card,
+// "as of", Details. Market data always names its source and time.
 
 export interface MarketCopy {
   thinking: string
@@ -28,7 +28,7 @@ export interface MarketCopy {
   /** `top10All` names the top 10 when the signal above counts only ordinary holders, so the two numbers differ. */
   distribution: { top10: string; top10All: string; top11to20: string; top21to40: string; rest: string }
   largestHolders: string
-  /** A holder without a real name, by kind (P-17). */
+  /** A holder without a real name, by kind. */
   holderKinds: { wallet: string; pool: string; burn: string; issuer: string }
   /** What the top-10 signal leaves out, each on its own line under the distribution (calibration v0.2). */
   excluded: { poolsAndExchanges: string; issuer: string; burned: string }
@@ -55,11 +55,11 @@ export interface MarketCopy {
   marketCap: string
   detailsAsOf: (time: string) => string
   gtScore: string
-  /** GT Score by parts in "Details" (P-17); what each part is lives under (i). */
+  /** GT Score by parts in "Details"; what each part is lives under (i). */
   gtScoreParts: { title: string; info: string; pool: string; transaction: string; holders: string; tokenInfo: string }
   /** A token the provider gives neither a name nor a symbol. */
   unnamedToken: string
-  /** "Lunko, check …" AI summary, recent pool trades pressure & actions (T-223, C-143, CLAIMS §5). */
+  /** "Lunko, check …" AI summary, recent pool trades pressure & actions. */
   check: {
     writtenByAi: string
     aiInfoTitle: string
@@ -166,7 +166,7 @@ const EN: MarketCopy = {
   },
 }
 
-/** "сигнал у нормі", "сигнали в нормі" or "сигналів у нормі" after a number (plural, then у/в). */
+/** "сигнал у нормі", "сигнали в нормі" or "сигналів у нормі" after a number (plural, then "у" or "в"). */
 function calmUk(count: number): string {
   const last = count % 10
   const lastTwo = count % 100

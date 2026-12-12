@@ -5,7 +5,7 @@ import { isRegulatedIssuer } from '@/features/market/util/regulated-issuers'
 import { CATALOGS } from '@/i18n/catalogs'
 import type { SourceLanguage, UiLanguage } from '@/i18n/language'
 
-// The risk engine of a Living Card (A-11): fixed rules, thresholds of proposal v0.2, over GT Score,
+// The risk engine of a Living Card: fixed rules, thresholds of proposal v0.2, over GT Score,
 // the money in the token's pools (SOL, USDC and USDT against it), the honeypot check, issuer rights, holder
 // concentration, the developer's share and the token's age. It runs on the phone over the data every
 // reader fetches. It gives signals, never a verdict, and never calls a token safe. Missing data is
@@ -33,7 +33,7 @@ export interface RiskSignal {
 
 const DAY = 24 * 3_600_000
 
-/** Thresholds of the risk rules (A-11), proposal v0.2, to be calibrated on a sample of tokens. */
+/** Thresholds of the risk rules, proposal v0.2, to be calibrated on a sample of tokens. */
 export const RISK_THRESHOLDS = {
   /** GT Score in whole points, as shown: caution 40–69, danger below 40. */
   score: { caution: 70, danger: 40 },
@@ -177,7 +177,7 @@ const EN: RiskCopy = {
   none: 'None of the checks below shows a notable risk signal.',
   noneWithout: (labels, count) =>
     `None of the checks below shows a notable risk signal, but the ${labels} ${count === 1 ? 'has' : 'have'} no result.`,
-  // What GT Score measures is said once, under (i) of the signals (B-09); the sentence keeps the grade.
+  // What GT Score measures is said once, under (i) of the signals; the sentence keeps the grade.
   score: (shown, level) => {
     const grade = level === 'danger' ? ': low' : level === 'caution' ? ': middling' : ''
     return `GT Score is ${shown} of 100${grade}`
@@ -560,7 +560,7 @@ export function cardState(signals: RiskSignal[]): CardState {
  */
 /**
  * The card's face: what needs a look stays open, danger first; what is OK folds into one line. A check without a
- * result ("No data", not counted) is not on the face: it waits in "Details" and under (i) (owner, 10.12: less text).
+ * result ("No data", not counted) is not on the face: it waits in "Details" and under (i).
  */
 export function signalRows(signals: RiskSignal[]): {
   open: RiskSignal[]
@@ -593,7 +593,7 @@ function listOf(items: string[], and: string): string {
 const sentence = (note: string) => (note.endsWith('.') ? note : `${note}.`)
 
 /**
- * The card's face (owner, 10.12: less text): three figures in place of the first sentence — the money in the pools
+ * The card's face: three figures in place of the first sentence — the money in the pools
  * (the same measure as the liquidity signal), the trading in 24 hours and the holders. A figure the provider does not
  * give is left out. The GT Score is not among them: it has its own signal row.
  */
@@ -609,7 +609,7 @@ export function cardFigures(card: TokenCardData, lang: UiLanguage = 'en'): { lab
 }
 
 /**
- * Two sentences for the reader, built from the same facts as the signals (templates, no AI, A-11). On the card they
+ * Two sentences for the reader, built from the same facts as the signals (templates, no AI). On the card they
  * are what a screen reader says for the row of figures; a card without any figure shows them.
  * The first gives the same liquidity as the signal, the token's trading and its holders; the
  * second names the strongest signal, or what has little data, or says no check shows a signal (and

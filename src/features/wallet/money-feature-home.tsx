@@ -27,9 +27,9 @@ import { Row } from '@/ui/row'
 import { Card, Screen, SectionTitle } from '@/ui/surface'
 import { Txt } from '@/ui/text'
 
-// The Money tab (P-03): "My money" first, then the market colour and the four doors into the
-// Market, then activity and the wallet, and last the Practice money switch (S-15). Swap and the
-// Market follow their switches in My LUNKO (P-14).
+// The Money tab: "My money" first, then the market colour and the four doors into the
+// Market, then activity and the wallet, and last the Practice money switch. Swap and the
+// Market follow their switches in My LUNKO.
 
 export function MoneyFeatureHome() {
   const copy = useCopy(MONEY_COPY)

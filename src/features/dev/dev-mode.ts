@@ -6,7 +6,7 @@ import { DEVICE_TOOLS } from '@/core/config'
 
 // Developer mode: the device check screens (Tools tab, network switch) stay hidden
 // until a tester turns them on with seven quick taps on the version line in Settings, so the app a
-// person sees has no technical screens (owner rule B-09). It is off by default and remembered on
+// person sees has no technical screens. It is off by default and remembered on
 // this phone. A build for people has no developer mode at all: Metro resolves dev-mode.people.ts
 // there (metro.config.js).
 

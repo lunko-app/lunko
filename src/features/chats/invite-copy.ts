@@ -39,7 +39,7 @@ export interface InviteCopy {
   gotIt: string
   /** The question before a chat from a link starts. */
   nameChecked: string
-  /** The one line under the question: how the other person will see me, my name or my @name (T-216). */
+  /** The one line under the question: how the other person will see me, my name or my @name. */
   seenAs: (me: string) => string
 }
 

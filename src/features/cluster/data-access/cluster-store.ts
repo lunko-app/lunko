@@ -36,7 +36,7 @@ interface StoredClusterState {
   clusters?: StoredCluster[]
 }
 
-// Real money is the default (H-04); practice money is a choice the person makes.
+// Real money is the default; practice money is a choice the person makes.
 const DEFAULT_CLUSTER_ID = 'solana:mainnet' as SolanaClusterId
 
 export { DEFAULT_CLUSTERS }

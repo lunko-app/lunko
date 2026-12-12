@@ -1,8 +1,8 @@
 import { type CheckWords, PAY_COPY } from '@/features/pay/pay-copy'
 
-// The checks before a Verified Request can be paid, in the order of FINANCE «Перевірений запит:
-// що перевіряємо до підпису». Each failure has its state and its sentence; colour never carries
-// the meaning alone (P-07). Check 3 (the Seeker badge) is not a failure, and check 7 (sanctions
+// The checks before a Verified Request can be paid, in a fixed order. Each failure has its state and its sentence;
+// colour never carries
+// the meaning alone. Check 3 (the Seeker badge) is not a failure, and check 7 (sanctions
 // screening) waits for a provider, so neither appears here.
 
 export type CheckState = 'quiet' | 'caution' | 'danger'

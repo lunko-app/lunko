@@ -1,6 +1,6 @@
 import type { UiLanguage } from '@/i18n/languages'
 
-// Port of the AI assistant gateway (lunko-ai rules 1–4, DECISIONS A-12, C-143).
+// Port of the AI assistant gateway.
 // Feature screens depend on this port, never on a model vendor SDK. Only `public` market facts and
 // deterministic risk signals cross this port — never encrypted chat messages, handles or keys.
 

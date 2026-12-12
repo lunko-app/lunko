@@ -10,7 +10,7 @@ import { Txt } from '@/ui/text'
 
 /**
  * "Practice money" beside a money screen's title while practice money is on, with its one-line answer
- * under (i): every money screen says which money it shows (F-10 (5)). Nothing on real money.
+ * under (i): every money screen says which money it shows. Nothing on real money.
  */
 export function ClusterUiPracticeTag() {
   const copy = useCopy(MONEY_COPY)

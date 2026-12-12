@@ -3,7 +3,7 @@ import type { SourceLanguage } from '@/i18n/language'
 import type { BaseChoice, ThemeName } from '@/ui/look'
 
 // The words of the Me tab. Terms follow the product glossary (Me, My LUNKO, the three modes,
-// Start tab, Swap & stocks, Theme); the money line follows P-14 (3) and the approved claim
+// Start tab, Swap & stocks, Theme); the money line keeps the fixed claim
 // "keys stay in your wallet".
 
 export interface SettingsCopy {
@@ -13,7 +13,7 @@ export interface SettingsCopy {
   myLunkoInfo: string
   modes: Record<ModeName, { title: string; hint: string }>
   features: Record<FeatureKey, { title: string; hint: string }>
-  /** The sheet that changes the name friends see (T-216): the Menu card opens it. */
+  /** The sheet that changes the name friends see: the Menu card opens it. */
   friendsName: { edit: string; info: string; ours: string; save: string; title: string }
   needsMoney: string
   startTab: string
@@ -26,9 +26,9 @@ export interface SettingsCopy {
   base: Record<BaseChoice, string>
   theme: string
   themes: Record<ThemeName, string>
-  /** Menu's row and screen for the language the person reads and the app speaks (G-12). */
+  /** Menu's row and screen for the language the person reads and the app speaks. */
   language: string
-  /** Menu's row and screen for the currency of every «≈» (G-12, C-139). */
+  /** Menu's row and screen for the currency of every «≈». */
   currency: string
   about: string
   aboutHint: string

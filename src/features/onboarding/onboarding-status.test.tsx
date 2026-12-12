@@ -20,7 +20,7 @@ import {
 } from '@/features/onboarding/onboarding-feature'
 
 // What the sign-in screen says for each answer Lunko Edge gives about a handle: plain words in the
-// person's language, never Edge's code (B-09). react-dom renders the status lines, and these tests
+// person's language, never Edge's code. react-dom renders the status lines, and these tests
 // read that markup.
 
 // React Native's views as tags with every prop written out in full, as in the Veil's test.
@@ -74,7 +74,7 @@ jest.mock('@/features/chats/data-access/use-keyboard-overlap', () => ({
   useKeyboardOverlap: () => ({ onLayout: undefined, overlap: 0, ref: undefined }),
 }))
 jest.mock('@/core/config', () => ({ EDGE_URL: 'http://edge.test' }))
-// The invite that waits for sign-in (T-212) is not what these tests read: no invite waits.
+// The invite that waits for sign-in is not what these tests read: no invite waits.
 jest.mock('@nanostores/react', () => ({ useStore: (store: { get: () => unknown }) => store.get() }))
 jest.mock('@/features/chats/data-access/pending-invite', () => ({ $pendingInvite: { get: () => null } }))
 jest.mock('@/features/wallet/data-access/use-wallet-challenge-signer', () => ({

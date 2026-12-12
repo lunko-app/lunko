@@ -22,7 +22,7 @@ import { Row } from '@/ui/row'
 import { Card, Screen } from '@/ui/surface'
 import { Txt } from '@/ui/text'
 
-// The people blocked on this account (SOCIAL «Блок»), with their confirmed @names. Unblocking brings
+// The people blocked on this account, with their confirmed @names. Unblocking brings
 // their chat back among the chats.
 
 export function SafetyFeatureBlocked() {
@@ -77,7 +77,7 @@ export function SafetyFeatureBlocked() {
       ) : blocked.status === 'ready' ? (
         <Card padded={false} style={styles.list}>
           {blocked.people.map((inboxId) => {
-            // A blocked person keeps the name their chat showed (T-216).
+            // A blocked person keeps the name their chat showed.
             const view = peerView(inboxId, contacts[inboxId], chatsCopy.newContact, MIA_CHATS)
             return (
               <Row

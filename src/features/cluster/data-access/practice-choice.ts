@@ -1,7 +1,7 @@
 import type { SolanaClusterId } from '@wallet-ui/react-native-kit'
 import { createMMKV } from 'react-native-mmkv'
 
-// The person's money (H-04, S-15): real money unless they turned Practice money on in the Menu.
+// The person's money: real money unless they turned Practice money on in the Menu.
 // The choice is its own fact on this phone. A network an older build saved (practice money was its
 // default) or one picked in developer mode is not the person's choice, so the app starts on this.
 
@@ -26,7 +26,7 @@ export function chosenClusterId(): SolanaClusterId {
 
 /**
  * At start and on leaving developer mode: the app goes onto the money the person chose, with the
- * build's addresses, so a network or an address only developer mode can pick never stays behind (B-09).
+ * build's addresses, so a network or an address only developer mode can pick never stays behind.
  * In developer mode nothing moves.
  */
 export function settleOnChosenMoney(resetClusters: (clusterId: SolanaClusterId) => void, developerMode: boolean) {

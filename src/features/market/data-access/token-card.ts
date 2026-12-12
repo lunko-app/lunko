@@ -15,10 +15,10 @@ import { toTopHolders, type TopHolder } from '@/features/market/data-access/toke
 export type { Attribution } from '@/features/market/data-access/market-edge'
 
 // Data for a Living Card, read through Lunko Edge (the provider key lives only there). Market
-// data is always mainnet (H-04) and the asset is named by its contract address, never a ticker.
+// data is always mainnet and the asset is named by its contract address, never a ticker.
 
 export interface TokenPool {
-  /** Used only to ask for the pool's locked liquidity; never shown on a screen (B-09). */
+  /** Used only to ask for the pool's locked liquidity; never shown on a screen. */
   address: string | null
   name: string
   dex: string | null
@@ -83,7 +83,7 @@ export interface TokenCardData {
   /** The developer's holding as a percentage of the total supply. */
   developerSharePercent: number | null
   /**
-   * The largest holders (up to 40) with each one's role, as the top-10 signal reads them (A-11), and
+   * The largest holders (up to 40) with each one's role, as the top-10 signal reads them, and
    * when Edge fetched them. Null when the list did not come in time: then the signal falls back to
    * the provider's own top-10 share, pools and exchanges included.
    */

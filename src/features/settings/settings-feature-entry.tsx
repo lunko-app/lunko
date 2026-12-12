@@ -31,8 +31,8 @@ import { Row } from '@/ui/row'
 import { Card, Screen } from '@/ui/surface'
 import { Txt, useLargeText } from '@/ui/text'
 
-// The Menu tab (P-03, C-97): the person and their QR code, "Invite a friend", "My LUNKO", Practice money while
-// Money is on (S-15), the look, the language and the currency (G-12) and the rest of the settings.
+// The Menu tab: the person and their QR code, "Invite a friend", "My LUNKO", Practice money while
+// Money is on, the look, the language and the currency and the rest of the settings.
 
 export function SettingsFeatureEntry() {
   const copy = useCopy(SETTINGS_COPY)
@@ -57,8 +57,8 @@ export function SettingsFeatureEntry() {
     <Screen title={copy.title}>
       {profile && me ? (
         <Card style={under ? styles.profileUnder : styles.profile}>
-          {/* How friends see me: my name with the @name under it, or the @name once (C-135). A tap
-              changes the name; the pencil says so without a word (T-216). A long name or large text
+          {/* How friends see me: my name with the @name under it, or the @name once. A tap
+              changes the name; the pencil says so without a word. A long name or large text
               goes under the picture, across the card: up to two lines, never "…" (util/profile-card). */}
           <Pressable
             accessibilityLabel={copy.friendsName.edit}
@@ -93,7 +93,7 @@ export function SettingsFeatureEntry() {
               ) : null}
             </View>
           </Pressable>
-          {/* My QR code: a friend scans it and a chat opens at once (SOCIAL «QR при зустрічі»). */}
+          {/* My QR code: a friend scans it and a chat opens at once. */}
           <View style={under ? styles.qrCorner : null}>
             <IconButton
               accessibilityLabel={chatsCopy.myQr}
@@ -107,7 +107,7 @@ export function SettingsFeatureEntry() {
       ) : null}
       {profile ? (
         <Card padded={false} style={styles.links}>
-          {/* The first row of Menu: the same «Invite» as in Chats (T-212). */}
+          {/* The first row of Menu: the same «Invite» as in Chats. */}
           <Row
             chevron
             leading={
@@ -125,7 +125,7 @@ export function SettingsFeatureEntry() {
       {features.money ? <ClusterUiPracticeSwitch /> : null}
       <SettingsUiLook />
       {/* The language chats are translated into and the app speaks, in its own name, and the currency of every
-          «≈» (G-12, C-139). */}
+          «≈». */}
       <Card padded={false} style={styles.links}>
         {profile ? (
           <Row
@@ -192,7 +192,7 @@ export function SettingsFeatureEntry() {
           title={copy.privacyPolicy}
           titleLines={2}
         />
-        {/* Feedback goes signed by the device key of an account, so it needs a @name (P-24). */}
+        {/* Feedback goes signed by the device key of an account, so it needs a @name. */}
         {profile ? (
           <Row
             chevron

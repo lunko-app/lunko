@@ -54,12 +54,12 @@ export const XMTP_URL = (extra.xmtpUrl ?? 'https://lunko-xmtp.fly.dev').replace(
 /** Inbox id of the development test bot, when the build names one. */
 export const XMTP_TEST_BOT: string | undefined = extra.xmtpTestBot
 
-/** Inbox id of Mia, the demo contact: a scripted bot on our server (H-03), when the build names one. */
+/** Inbox id of Mia, the demo contact: a scripted bot on our server, when the build names one. */
 export const MIA_INBOX: string | undefined = extra.miaInbox
 
 /**
  * Every inbox that is Mia: the build's own and the one on our hosted server. A chat with any of them
- * says "Mia" and "Demo bot", never a contact's name (H-03, T-216).
+ * says "Mia" and "Demo bot", never a contact's name.
  */
 export const MIA_INBOXES: ReadonlySet<string> = new Set(
   [extra.miaInbox, extra.hostedMiaInbox].filter((inbox): inbox is string => Boolean(inbox)),

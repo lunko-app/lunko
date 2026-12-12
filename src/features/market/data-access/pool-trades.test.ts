@@ -19,7 +19,7 @@ const ATTRIBUTION = [
   { text: 'On-chain data provided by GeckoTerminal', url: 'https://www.geckoterminal.com/' },
 ]
 
-describe('pool trades & sell-pressure parser (T-223)', () => {
+describe('pool trades & sell-pressure parser', () => {
   it('parses recent pool trade buy/sell volume shares and flags heavy selling at >= 65%', () => {
     const answer: EdgeAnswer = {
       asOf: '2026-12-11T10:00:00.000Z',

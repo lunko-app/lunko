@@ -1,6 +1,6 @@
 import { describe, expect, it, jest } from '@jest/globals'
 
-// The person's currency (G-12, C-139): the list, the phone's country as the default, and how an estimate reads in
+// The person's currency: the list, the phone's country as the default, and how an estimate reads in
 // each interface language. Loaded inside each test, so each says on its own what is missing.
 
 type CurrencyModule = typeof import('@/i18n/currency')

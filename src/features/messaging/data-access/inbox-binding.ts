@@ -6,7 +6,7 @@ import { bindInbox } from '@/features/account/data-access/edge-account'
 import { formatError } from '@/features/wallet/util/format-error'
 
 // Lunko Edge keeps "@name → inbox" so that a friend's phone can check the name of the person it
-// chats with (IDENTITY «Модель облікового запису»). The phone links its own inbox once, after the
+// chats with. The phone links its own inbox once, after the
 // first connection; a new inbox (a new install) links again.
 
 /** `<handle>:<inbox>` of the last link Edge confirmed. */
@@ -35,7 +35,7 @@ export function linkInboxToName(session: MessagingSession): Promise<void> {
     }
   })()
     .catch((error: unknown) => {
-      // The technical reason goes to the device log only (B-09); the next start asks again.
+      // The technical reason goes to the device log only; the next start asks again.
       console.warn('[inbox] link not saved:', formatError(error))
     })
     .finally(() => {

@@ -5,7 +5,7 @@ import { useCopy } from '@/i18n/language'
 import { radius, space, usePalette } from '@/ui/look'
 import { Txt } from '@/ui/text'
 
-/** The "Demo bot" label every bot chat carries (H-03). */
+/** The "Demo bot" label every bot chat carries. */
 export function BotPill() {
   const copy = useCopy(CHATS_COPY)
   const palette = usePalette()

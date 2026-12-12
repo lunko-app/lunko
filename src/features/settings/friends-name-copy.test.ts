@@ -7,7 +7,7 @@ import { CATALOGS } from '@/i18n/catalogs'
 jest.mock('@/features/account/data-access/account-store', () => ({ useReaderLanguage: () => 'en' }))
 
 // A name the sheet refuses passes for LUNKO or for Mia. Mia is LUNKO's own bot, so the caution says the name
-// belongs to LUNKO: "looks like LUNKO" was untrue for "Mia" (T-216).
+// belongs to LUNKO: "looks like LUNKO" was untrue for "Mia".
 const BELONGS_TO_LUNKO = {
   de: 'Dieser Name gehört LUNKO. Wähle einen anderen.',
   en: 'This name belongs to LUNKO. Choose another.',

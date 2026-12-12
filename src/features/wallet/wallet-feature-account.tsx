@@ -22,7 +22,7 @@ export function WalletFeatureAccount({ account, disconnect }: { account: Account
   const [isDisconnecting, setIsDisconnecting] = useState(false)
   const { badge, handle, identity, link, linked } = useWalletLink()
   const isLinked = linked?.address === account.address
-  // The badge and the `.skr` name come from Edge, which checks them on mainnet for the linked wallet (H-07).
+  // The badge and the `.skr` name come from Edge, which checks them on mainnet for the linked wallet.
   const seeker = isLinked ? identity.data : undefined
 
   function showProblem(label: string, description: string, variant: 'danger' | 'warning' = 'danger') {
@@ -36,7 +36,7 @@ export function WalletFeatureAccount({ account, disconnect }: { account: Account
       toast.hide(WALLET_TOAST_ID)
       await disconnect()
     } catch (error) {
-      // The toast gets a plain sentence; the technical reason goes to the device log only (B-09).
+      // The toast gets a plain sentence; the technical reason goes to the device log only.
       console.warn('Wallet disconnect failed:', formatError(error))
       showProblem('Could not disconnect the wallet', 'Please try again in a moment.')
     } finally {
@@ -91,7 +91,7 @@ export function WalletFeatureAccount({ account, disconnect }: { account: Account
       <View className="flex-row items-center gap-2">
         <Ionicons color={tintColor} name="wallet-outline" size={22} />
         <Card.Title className="flex-1 text-xl font-bold">{label}</Card.Title>
-        {/* The address is not shown on the screen: it waits under (i), ready to copy (B-09). */}
+        {/* The address is not shown on the screen: it waits under (i), ready to copy. */}
         <ShellUiInfo
           accessibilityLabel="Wallet address"
           body="Money sent to you arrives at this address."
@@ -126,7 +126,7 @@ export function WalletFeatureAccount({ account, disconnect }: { account: Account
       {isLinked ? (
         seeker?.seeker ? (
           <View className="flex-row items-center gap-3">
-            {/* Shown only after the person's own tap and Edge's check of the Genesis Token (H-07). */}
+            {/* Shown only after the person's own tap and Edge's check of the Genesis Token. */}
             <Chip className="self-start" color="success" size="sm" variant="soft">
               Seeker
             </Chip>

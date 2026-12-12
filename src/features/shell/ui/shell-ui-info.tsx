@@ -16,8 +16,8 @@ export interface ShellUiInfoLink {
 }
 
 /**
- * An (i) button. The explanation a screen needs lives one tap away instead of on the screen
- * (owner rule B-09): a short title, a sentence, and if needed a value to copy or a link.
+ * An (i) button. The explanation a screen needs lives one tap away instead of on the screen:
+ * a short title, a sentence, and if needed a value to copy or a link.
  */
 export function ShellUiInfo({
   accessibilityLabel = 'More information',

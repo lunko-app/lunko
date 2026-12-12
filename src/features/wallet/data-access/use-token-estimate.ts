@@ -15,8 +15,8 @@ import type { FiatCurrency } from '@/i18n/currency'
 import { useCurrency } from '@/i18n/currency-store'
 
 // «≈» for any token the wallet holds, a bought stock included: the token's dollar price from its
-// pools on the network (by mint, never by ticker), times the dollar in the person's currency (C-139).
-// Both come from Lunko Edge and are computed when the person looks, never stored (A-10).
+// pools on the network (by mint, never by ticker), times the dollar in the person's currency.
+// Both come from Lunko Edge and are computed when the person looks, never stored.
 //
 // Anyone can send any token to any address. A token with no price is listed by no name: "My money"
 // counts it in one quiet line, so a gift named "Claim $5000 at …" never reaches the screen.

@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/screenshots/00-hero-banner.png" alt="LUNKO — Private chat. One-tap stocks. Built for Solana Seeker." width="100%" />
+  <img src="docs/screenshots/00-hero-banner.png" alt="LUNKO — Private chat. One-tap stocks. Available first on Solana Seeker." width="100%" />
 </p>
 
 <h1 align="center">LUNKO</h1>
@@ -7,20 +7,21 @@
 <p align="center">
   <strong>Private chat. One-tap stocks.</strong><br />
   <a href="https://github.com/lunko-app/lunko/actions/workflows/ci.yml"><img src="https://github.com/lunko-app/lunko/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
-  <a href="https://github.com/lunko-app/lunko/releases/latest"><img src="https://img.shields.io/badge/Android_APK-v1.0.2_(arm64--v8a)-7C5CFF" alt="Android APK v1.0.2" /></a>
+  <a href="https://github.com/lunko-app/lunko/releases/latest"><img src="https://img.shields.io/badge/Android_APK-v1.0.3_(arm64--v8a)-7C5CFF" alt="Android APK v1.0.3" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-3B82F6" alt="Apache 2.0" /></a>
   <a href="https://lunko.app"><img src="https://img.shields.io/badge/Web-lunko.app-9FE870" alt="lunko.app" /></a>
 </p>
 
 LUNKO is the private messenger with money on Solana. Messages are encrypted on your device using the open MLS standard: our server can't see the text of messages between people. Money is non-custodial: keys stay in your wallet, and we can't move your money. One private app. You decide what it becomes.
 
-Built natively for **Solana Seeker** and Android (`1.0.2`), this repository contains the React Native + Expo mobile app ([src/](src/)), its zero-key proxy and identity server **Lunko Edge** ([server/edge/](server/edge/)), and the self-hosted XMTP 8.0.0 messaging stack with **Mia**, our scripted demo contact ([server/xmtp/](server/xmtp/)).
+LUNKO `1.0.3` is available first on **Solana Seeker** through the Solana dApp Store, and as a signed APK for other Android phones. This repository contains the React Native + Expo mobile app ([src/](src/)), its zero-key proxy and identity server **Lunko Edge** ([server/edge/](server/edge/)), and the self-hosted XMTP 8.0.0 messaging stack with **Mia**, our scripted demo contact ([server/xmtp/](server/xmtp/)).
 
 > **Install on Solana Seeker or Android (`arm64-v8a`):**
-> Download **[`lunko-1.0.2.apk`](https://github.com/lunko-app/lunko/releases/download/v1.0.2/lunko-1.0.2.apk)** from [GitHub Releases](https://github.com/lunko-app/lunko/releases/tag/v1.0.2) · `SHA-256: 1b43bad57a8a8635c3d242eab5e96aa8c7fc0601b07b12ad1ea3f732d750eed0` · Signed with LUNKO's publisher key (`DB:B8:03:56…91:80:01:EE`, verified via [`lunko.app/.well-known/assetlinks.json`](https://lunko.app/.well-known/assetlinks.json)).
+> Download **[`lunko-1.0.3.apk`](https://github.com/lunko-app/lunko/releases/download/v1.0.3/lunko-1.0.3.apk)** from [GitHub Releases](https://github.com/lunko-app/lunko/releases/tag/v1.0.3) · `SHA-256: 91aa2e08ce56bc1ca90e50788d0011440834021762e529da7f952511047c427f` · Signed with LUNKO's publisher key (`DB:B8:03:56…91:80:01:EE`, verified via [`lunko.app/.well-known/assetlinks.json`](https://lunko.app/.well-known/assetlinks.json)).
 
-### Key capabilities in `1.0.2`
+### Key capabilities in `1.0.3`
 
+- **Terms of Use and Privacy Policy before sign-up:** readable in all 14 interface languages on the welcome and `@handle` screens, before an account exists, and later in **Menu** and **About LUNKO**.
 - **Private conversations with no language barrier:** End-to-end encrypted 1:1 chats over IETF MLS (`@xmtp/react-native-sdk` 8.0.0), `@name` onboarding with no phone number, no ads, and no data selling, plus per-reader on-device translation across **14 interface languages** (`de`, `en`, `es`, `et`, `fr`, `id`, `lt`, `lv`, `pl`, `pt`, `ru`, `tr`, `uk`, `vi`) after decryption — everyone reads in their own language, and the original is always one tap away.
 - **`Lunko, check …` in chat & Lens:** Type `Lunko, check SKR` or `Lunko, check NVDAx` right inside any chat composer (or share a link from another app, paste a Solana mint, or scan a QR code on the **Lunko** tab's **Lens**) to share a **Living Card** with live CoinGecko & GeckoTerminal metrics, an OHLCV mini-chart, 8 deterministic on-device risk signals (`Risk signals, not a verdict`), recent pool buy/sell pressure from up to 300 trades, top-40 holder breakdown, and a plain two-sentence summary.
 - **Non-custodial Solana money & one-tap tokenized stocks:** Person-to-person `SOL`, `USDC`, and `SKR` transfers with **Verified Requests** and confirmed on-chain **Receipts** (`Lunko charges nothing for person-to-person transfers. The Solana network fee is shown before you sign.`), plus public Solana swaps and data cards for tokenized stocks via DFlow (`Swaps run through DFlow as ordinary public Solana transactions.`).
@@ -90,7 +91,7 @@ flowchart LR
 
 ---
 
-## Try it in 3 minutes
+## Quick start
 
 You need an Android phone with a Solana wallet that speaks Mobile Wallet Adapter — **Seed Vault Wallet** on Solana Seeker, **Phantom**, or **Solflare** — or an Android emulator with **Fake Wallet** (`npx solana-mobile@latest device install fakewallet`).
 
@@ -108,17 +109,17 @@ You need an Android phone with a Solana wallet that speaks Mobile Wallet Adapter
 
 ---
 
-## How CoinGecko API is used
+## Market data (CoinGecko & GeckoTerminal)
 
 Every market data request flows through **Lunko Edge** ([server/edge/src/coingecko.ts](server/edge/src/coingecko.ts) and [server/edge/src/market.ts](server/edge/src/market.ts)):
 
 - **Zero API keys in the APK:** Lunko Edge holds `COINGECKO_API_KEY` in server memory and attaches `x-cg-pro-api-key` on outbound requests to `https://pro-api.coingecko.com/api/v3`. The mobile app calls only Lunko Edge `/market/*` routes ([src/features/market/data-access/market-edge.ts](src/features/market/data-access/market-edge.ts)).
 - **Bounded TTL caching & resilient fallback:** Responses are cached per normalized query in [server/edge/src/cache.ts](server/edge/src/cache.ts) (60 s to 12 h, strictly capped under 24 hours at 23 h `MAX_AGE_MS`). Upstream `404` responses are negative-cached for 5 minutes as `404 no_data` so screens render `"No data"` (never `0`) without hammering upstream; transient upstream errors serve the last cached payload marked `stale: true` with its original `asOf` timestamp.
-- **Required on-screen attribution & timestamps:** Every Edge market envelope returns `{ data, asOf, cache, attribution }`. Every screen with CoinGecko market data displays `"As of HH:MM"` and links **`Data provided by CoinGecko`** (`https://www.coingecko.com/en/api`); every screen with on-chain pool, holder, score, or trade data also links **`On-chain data provided by GeckoTerminal`** (`https://www.geckoterminal.com`).
+- **On-screen attribution and timestamps:** Every Edge market envelope returns `{ data, asOf, cache, attribution }`. Every screen with CoinGecko market data displays `"As of HH:MM"` and links **`Data provided by CoinGecko`** (`https://www.coingecko.com/en/api`); every screen with on-chain pool, holder, score, or trade data also links **`On-chain data provided by GeckoTerminal`** (`https://www.geckoterminal.com`).
 
-### Complete CoinGecko Pro / Analyst & Onchain (GeckoTerminal) endpoint map
+### Endpoint map
 
-All **20 upstream CoinGecko REST & Onchain endpoints** wired across [server/edge/src/coingecko.ts](server/edge/src/coingecko.ts) and [server/edge/src/market.ts](server/edge/src/market.ts) (exposed via 16 Edge `/market/*` routes in [server/edge/src/app.ts](server/edge/src/app.ts)):
+The **20 CoinGecko REST and on-chain endpoints** LUNKO uses, wired across [server/edge/src/coingecko.ts](server/edge/src/coingecko.ts) and [server/edge/src/market.ts](server/edge/src/market.ts) (exposed via 16 Edge `/market/*` routes in [server/edge/src/app.ts](server/edge/src/app.ts)):
 
 | #   | CoinGecko / Onchain Endpoint                                   | Edge Route & Cache TTL                                             | Product Feature                                                                                                                                                                                      | Edge & App Implementation                                                                                                                                                                                                                                                              |
 | --- | -------------------------------------------------------------- | ------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -143,7 +144,7 @@ All **20 upstream CoinGecko REST & Onchain endpoints** wired across [server/edge
 | 19  | `GET /coins/{id}/market_chart`                                 | `GET /market/coin/:id/chart` (5 min – 6 h)                         | Coin price, volume, and market-cap line series across `1`, `7`, `30`, `90`, `365`, and `max` days                                                                                                    | [server/edge/src/market.ts](server/edge/src/market.ts), [src/features/market/ui/market-ui-price-chart.tsx](src/features/market/ui/market-ui-price-chart.tsx)                                                                                                                           |
 | 20  | `GET /coins/{id}/ohlc`                                         | `GET /market/coin/:id/ohlc` (5 min – 6 h)                          | Coin candlestick OHLC charts across `1`, `7`, `30`, `365`, and `max` days                                                                                                                            | [server/edge/src/market.ts](server/edge/src/market.ts), [src/features/market/ui/market-ui-price-chart.tsx](src/features/market/ui/market-ui-price-chart.tsx)                                                                                                                           |
 
-### Deterministic on-device risk engine
+### Risk signals on the device
 
 Risk signals on every Living Card come from a deterministic rule engine running on the reader's phone ([src/features/market/util/risk-signals.ts](src/features/market/util/risk-signals.ts)):
 
@@ -152,7 +153,7 @@ Risk signals on every Living Card come from a deterministic rule engine running 
 
 ---
 
-## How Solana Mobile is used
+## Solana Mobile integration
 
 | Capability                                                        | How LUNKO implements it                                                                                                                                                                                                                                                                                                                                                                                               | Code paths                                                                                                                                                                                                                                           |
 | ----------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -166,7 +167,7 @@ Risk signals on every Living Card come from a deterministic rule engine running 
 
 ---
 
-## How Lunko AI works (Privacy by Design)
+## How Lunko AI works
 
 Lunko is an AI helper. He only sees what you show him. Lunko explains. He doesn't tell you what to buy.
 
@@ -288,13 +289,15 @@ adb reverse tcp:5050 tcp:5050
 
 ---
 
-## Quality & security checks
+## Tests and checks
 
 Run the full CI pipeline locally ([scripts/ci-local.mjs](scripts/ci-local.mjs) mirrors [.github/workflows/ci.yml](.github/workflows/ci.yml)): TypeScript across all three packages, ESLint, Prettier, app unit tests (Jest), Lunko Edge tests, `gitleaks` across full git history, and `osv-scanner` across all three lockfiles:
 
 ```bash
 npm run ci:local
 ```
+
+At `1.0.3` the suites hold 1222 app tests in 106 Jest suites, 247 Lunko Edge tests and 122 tests for the messaging server and Mia.
 
 To enable the pre-commit secret-scanning hook locally:
 

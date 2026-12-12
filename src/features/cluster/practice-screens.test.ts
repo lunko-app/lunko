@@ -2,7 +2,7 @@ import { describe, expect, it } from '@jest/globals'
 import { readFileSync } from 'fs'
 import { join } from 'path'
 
-// Where Practice money shows (S-15, F-10): the switch in Money and in the Menu, the mark on every money
+// Where Practice money shows: the switch in Money and in the Menu, the mark on every money
 // screen, and the one-tap switch wherever a person cannot go on with this money. These tests
 // read the screens' source: they prove each screen puts the piece in its tree, not how it looks; the
 // look is checked on the device.
@@ -48,7 +48,7 @@ describe('practice money on the screens', () => {
     const text = source(path)
     const at = text.indexOf('<ClusterUiPracticeFix')
     expect(at).toBeGreaterThan(-1)
-    // One fact once (B-09, C-135): the few lines before the switch hold no text of their own.
+    // One fact once: the few lines before the switch hold no text of their own.
     const before = text.slice(0, at).split('\n').slice(-4).join('\n')
     expect(before).not.toMatch(/PayUiLine|<Txt|\{copy\./)
   })
@@ -80,7 +80,7 @@ describe('practice money on the screens', () => {
   })
 
   it.each(['features/chats/ui/chat-ui-payment-request.tsx', 'features/pay/ui/pay-ui-verified-request.tsx'])(
-    '%s carries no bot tag: the chat header says it is a demo bot (H-03)',
+    '%s carries no bot tag: the chat header says it is a demo bot',
     (path) => {
       expect(source(path)).not.toContain('<BotPill')
       expect(source('features/chats/chats-feature-mia.tsx')).toContain('<BotPill />')

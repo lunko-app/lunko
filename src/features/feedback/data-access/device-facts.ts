@@ -4,7 +4,7 @@ import { Platform } from 'react-native'
 import { deviceFacts, type FeedbackDevice } from '@/features/feedback/util/feedback'
 
 // The phone's model, its system, LUNKO's version and the interface language: the only facts about
-// the phone that go with feedback (DECISIONS P-24). Never a serial number, a build fingerprint or
+// the phone that go with feedback. Never a serial number, a build fingerprint or
 // anything else Android lists next to the model.
 
 interface AndroidConstants {

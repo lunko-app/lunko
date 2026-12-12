@@ -6,7 +6,7 @@ import { readHello } from '@/features/chats/util/invite'
 
 // What a person sees in place of a message that carries a link: the chat draws a card, a payment
 // request, a receipt or a wallet piece, and everywhere else the message is named the same way, never
-// by its raw link with addresses inside (B-09). The message itself stays as it was: a report sends
+// by its raw link with addresses inside. The message itself stays as it was: a report sends
 // exactly what the person received.
 
 type LabelCopy = Pick<
@@ -16,7 +16,7 @@ type LabelCopy = Pick<
 
 /**
  * The human name of a message with a link, or null for plain text, which is shown as it is. A name
- * message has none: it says nothing to a person (T-216).
+ * message has none: it says nothing to a person.
  */
 export function messageLabel(text: string, copy: LabelCopy): string | null {
   if (readName(text) !== null) return ''

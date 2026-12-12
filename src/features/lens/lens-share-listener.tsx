@@ -5,7 +5,7 @@ import { useEffect } from 'react'
 import { $lensShare, sharedText } from '@/features/lens/data-access/lens-share'
 
 /**
- * Opens the Lens when another app shares a text or a link with LUNKO (UX_FLOWS F-04). The share is
+ * Opens the Lens when another app shares a text or a link with LUNKO. The share is
  * taken once and cleared, so it never opens twice; only the phone reads it.
  */
 export function LensShareListener() {

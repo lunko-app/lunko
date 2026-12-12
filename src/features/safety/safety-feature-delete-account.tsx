@@ -18,7 +18,7 @@ import { InfoButton } from '@/ui/sheet'
 import { Card, Screen } from '@/ui/surface'
 import { Txt, textStyle } from '@/ui/text'
 
-// Account deletion in the app (SOCIAL «Видалення облікового запису», a store requirement). The
+// Account deletion in the app (a store requirement). The
 // person types their @name to confirm; Lunko Edge deletes the account first, then the phone wipes
 // what it keeps and the app goes back to the welcome screen. The wallet and its funds are the
 // person's own and stay untouched (non-custodial).

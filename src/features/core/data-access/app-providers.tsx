@@ -18,9 +18,9 @@ import { ShellUiThemeStatusBar } from '@/features/shell/ui/shell-ui-theme-status
 const identity: AppIdentity = { icon: 'brand/lunko-apple-touch-icon-180.png', name: 'LUNKO', uri: IDENTITY_URI }
 const queryClient = new QueryClient()
 const clusterConfig = createClusterProps()
-// Outside developer mode the app runs on the money the person chose: real money (H-04) unless they
-// turned Practice money on in the Menu (S-15). A network picked in developer mode does not stay
-// behind once it is turned off (B-09).
+// Outside developer mode the app runs on the money the person chose: real money unless they
+// turned Practice money on in the Menu. A network picked in developer mode does not stay
+// behind once it is turned off.
 settleOnChosenMoney(clusterConfig.store.resetClusters, $developerMode.get())
 
 export function AppProviders({ children }: { children: ReactNode }) {

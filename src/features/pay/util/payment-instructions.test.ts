@@ -48,7 +48,7 @@ async function compile(instructions: Awaited<ReturnType<typeof paymentInstructio
 const u64At = (data: Uint8Array, offset: number) =>
   data.slice(offset, offset + 8).reduceRight((sum, byte) => (sum << 8n) | BigInt(byte), 0n)
 
-describe('payment composition (A-06)', () => {
+describe('payment composition', () => {
   it('pays a token with compute budget, create-ATA-idempotent and TransferChecked carrying the reference', async () => {
     const instructions = await paymentInstructions({
       amount: 5_000_000n,

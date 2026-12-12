@@ -19,9 +19,9 @@ import { InfoButton, Sheet, useSheetPalette } from '@/ui/sheet'
 import { Card } from '@/ui/surface'
 import { Txt } from '@/ui/text'
 
-// Practice money (S-15, F-10; H-04): real money by default, practice money one switch away, in Money
-// and in the Menu. The steps for the wallet sit under the (i) (C-132). Leaving practice money first
-// says what changes (F-10 (4)); turning it on does not, since practice money risks nothing.
+// Practice money: real money by default, practice money one switch away, in Money
+// and in the Menu. The steps for the wallet sit under the (i). Leaving practice money first
+// says what changes; turning it on does not, since practice money risks nothing.
 
 /** The person's practice-money switch, shared by the row and by every one-tap fix. */
 function usePracticeMoney(): { askReal: () => void; practice: boolean; sheet: ReactElement; turnOn: () => void } {
@@ -82,9 +82,9 @@ export function ClusterUiPracticeSwitch() {
 }
 
 /**
- * The switch a request, receipt or swap needs, as one tap (S-15): Practice money on at once, with the
+ * The switch a request, receipt or swap needs, as one tap: Practice money on at once, with the
  * wallet's steps under the (i); real money after the same question as the row asks, with the reason
- * under the (i). No line above repeats what the button or the card already says (B-09, C-135).
+ * under the (i). No line above repeats what the button or the card already says.
  */
 export function ClusterUiPracticeFix({ info, to }: { info?: { body: string; title: string }; to: MoneyKind }) {
   const copy = useCopy(MONEY_COPY)

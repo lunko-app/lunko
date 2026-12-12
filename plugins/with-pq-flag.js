@@ -7,7 +7,7 @@
 // and a native project made for that id (the `storePackage` prop) excludes the module for good: its Gradle
 // run stops if the flag is set later, after prebuild, when app.config.ts no longer runs.
 //
-// A store build carries no private-rings wallet either (modules/private-rings, P-20 "Hidden"): its only screen
+// A store build carries no private-rings wallet either (modules/private-rings): its only screen
 // lives among the device tools, which a build for people does not have, so its native library (Rust, with the
 // TLS and compression crates it brings) stays out of the APK. Development builds keep it for the spike;
 // src/adapters/rings/private-rings.ts answers "unavailable" without it, and account deletion skips its step.

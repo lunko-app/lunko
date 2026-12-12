@@ -21,7 +21,7 @@ import { InfoButton } from '@/ui/sheet'
 import { Card, Screen, SectionTitle } from '@/ui/surface'
 import { Txt } from '@/ui/text'
 
-// An asset page (P-15, P-17): the chart and its readout, buy and sell, the numbers and,
+// An asset page: the chart and its readout, buy and sell, the numbers and,
 // for a Solana token, the Living Card's risk signals. Every number keeps its source and "as of".
 
 /** Wrapped SOL: SOL itself has no issuer, holders or pools to read signals from. */
@@ -93,7 +93,7 @@ function AssetScreen({
         <View style={styles.header}>
           <IconButton accessibilityLabel={copy.back} icon="caret-left" onPress={() => router.back()} />
           <View style={styles.flex} />
-          {/* The address and the network live under (i), never on the page itself (B-09). */}
+          {/* The address and the network live under (i), never on the page itself. */}
           {mint ? (
             <InfoButton
               rows={[
@@ -146,7 +146,7 @@ function CoinBody({
   const fiat = fiatPriceLine(page.priceUsd, rate, currency, lang)
   return (
     <>
-      {/* The big figure is the chart's readout (T-219): the range, the metric and a finger change it. */}
+      {/* The big figure is the chart's readout: the range, the metric and a finger change it. */}
       <MarketUiPriceChart
         asset={{ id, kind: 'coin', mint }}
         dayChange={page.change['24h']}
@@ -218,7 +218,7 @@ function TokenBody({ kind, mint, symbol }: { kind: MarketKind; mint: string; sym
   )
 }
 
-/** Buy and sell open the swap screen; the asset needs a Solana mint, and Swap must be on (P-14 (7)). */
+/** Buy and sell open the swap screen; the asset needs a Solana mint, and Swap must be on. */
 function Trade({ kind, mint, symbol }: { kind: MarketKind; mint: string | null; symbol: string }) {
   const copy = useCopy(MARKET_SCREEN_COPY)
   const router = useRouter()

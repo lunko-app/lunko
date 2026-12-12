@@ -24,7 +24,7 @@ import { radius, space, usePalette } from '@/ui/look'
 import { Sheet } from '@/ui/sheet'
 import { textStyle, Txt } from '@/ui/text'
 
-// "Send money" from a chat (UX_FLOWS F-08 step 1): contact → amount → review → the wallet. The
+// "Send money" from a chat: contact → amount → review → the wallet. The
 // address is the one the person shared in this chat on their own tap; Edge never lists an address
 // by name, so without it the sheet asks for it in the chat. The review is the Verified Request card
 // in its `send` mode: the same checks, fee and wallet path as paying a request.
@@ -41,7 +41,7 @@ function startingCurrency(
     preferredMint === 'So11111111111111111111111111111111111111112' ? 'SOL' : currencyOfMint(payCluster, preferredMint)
   return matched && currencies.includes(matched) ? matched : 'USDC'
 }
-/** USDC first (UX_FLOWS F-08 step 2); SKR only with real money (H-07). */
+/** USDC first; SKR only with real money. */
 function currenciesOn(cluster: PayCluster): PayCurrency[] {
   return (['USDC', 'SOL', 'SKR'] as const).filter((currency) => mintOf(cluster, currency) !== undefined)
 }
@@ -65,7 +65,7 @@ export function PayUiSendSheet({
   open: boolean
   /** The @name Edge confirmed for this chat, without the @. */
   peerHandle: string
-  /** The name the person chose for friends, when they have one besides the @name (T-216). */
+  /** The name the person chose for friends, when they have one besides the @name. */
   peerName?: string
   peerInboxId: string
   /** Optional mint from a Living Card's "Send" action to preselect SOL, USDC or SKR. */
@@ -86,7 +86,7 @@ export function PayUiSendSheet({
   const [asking, setAsking] = useState(false)
   const [asked, setAsked] = useState(false)
   const [askFailed, setAskFailed] = useState(false)
-  // A transfer that went to the wallet before a restart comes back as it was (A-06 rule 5).
+  // A transfer that went to the wallet before a restart comes back as it was.
   const [request, setRequest] = useState<PayRequest | null>(() => sendDrafts.waiting(peerInboxId) ?? null)
 
   const units = toUnits(amountText, DECIMALS[currency])

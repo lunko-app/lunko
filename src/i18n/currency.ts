@@ -1,7 +1,7 @@
 import { decimalMark, groupMark, numberMarks } from '@/i18n/format'
 import type { UiLanguage } from '@/i18n/languages'
 
-// The person's currency (G-12, C-139): every estimate marked "≈" is written in it. The list holds only
+// The person's currency: every estimate marked "≈" is written in it. The list holds only
 // currencies CoinGecko prices in (`vs_currencies`), so Lunko Edge can answer for each. Until the person
 // picks one in Menu, the phone's country chooses: the region of its locale, never its language.
 
@@ -155,7 +155,7 @@ export function formatFiat(value: number, currency: FiatCurrency, language: UiLa
   return pattern.replace('{s}', () => symbol).replace('{n}', () => number)
 }
 
-/** "≈ 205,40 ₴": an estimate, never the amount the person signs (CLAIMS §6). */
+/** "≈ 205,40 ₴": an estimate, never the amount the person signs. */
 export function approxFiat(value: number, currency: FiatCurrency, language: UiLanguage): string {
   return `≈ ${formatFiat(value, currency, language)}`
 }

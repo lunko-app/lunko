@@ -2,7 +2,7 @@ import { describe, expect, it } from '@jest/globals'
 import { readFileSync } from 'fs'
 import { join } from 'path'
 
-// "My money" on the Money screen (P-03, P-11 (12), P-15): every token the wallet holds, under one
+// "My money" on the Money screen: every token the wallet holds, under one
 // Veil. These tests read the card's source: they prove the pieces are in its tree, not how it looks;
 // the look is checked on the device.
 

@@ -1,8 +1,8 @@
 import type { Catalog } from '@/i18n/catalog'
 import { plural } from '@/i18n/plural'
 
-// Lithuanian interface of LUNKO (DECISIONS G-12): translated 1:1 from the English and Ukrainian dictionaries
-// next to the screens; terms from the product glossary (docs/i18n/lt.json) and the Lithuanian site. Address form: «tu».
+// Lithuanian interface of LUNKO: translated 1:1 from the English and Ukrainian dictionaries
+// next to the screens; terms from the product glossary and the Lithuanian site. Address form: «tu».
 // Names and @handles do not decline here: a sentence puts them after a colon or next to a noun that carries the case
 // («naudotojui @mark»).
 

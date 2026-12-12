@@ -73,7 +73,7 @@ export class PaymentUnchecked extends Error {
   }
 }
 
-/** Saved before the wallet opens, so that a restart never invites a second payment (A-06 rule 5). */
+/** Saved before the wallet opens, so that a restart never invites a second payment. */
 export interface PendingPayment {
   requestId: string
   reference: string
@@ -127,7 +127,7 @@ export function walletNeverConnected(error: unknown): boolean {
   return SESSION_NEVER_OPENED.some((mark) => text.includes(mark))
 }
 
-/** SOL, or a token whose decimals and program are read from its mint at run time (A-06). */
+/** SOL, or a token whose decimals and program are read from its mint at run time. */
 export async function resolvePaymentAsset(
   client: SolanaClient,
   request: PayRequest,
@@ -247,7 +247,7 @@ async function checkFunds(
 /**
  * Pays a Verified request: the person signs and sends in the wallet; the app never signs for them.
  * The wallet's sign-and-send is the one method every wallet must offer, so no optional capability is
- * needed (A-06 rule 2).
+ * needed.
  *
  * Some wallets send the payment and never answer the app. So while the wallet is open the app also
  * looks for the request's reference on the chain and takes whichever comes first; when the wallet
@@ -255,7 +255,7 @@ async function checkFunds(
  */
 type Blockhash = Parameters<typeof setTransactionMessageLifetimeUsingBlockhash>[0]
 
-/** The payment as the wallet will see it: compute budget, create-ATA-idempotent, TransferChecked (A-06). */
+/** The payment as the wallet will see it: compute budget, create-ATA-idempotent, TransferChecked. */
 async function paymentMessage(
   signer: TransactionSigner,
   latestBlockhash: Blockhash,
@@ -290,7 +290,7 @@ export interface PaymentQuote {
   /** Base units of the requested asset. */
   units: bigint
   decimals: number
-  /** The network fee in lamports, before signing (FINANCE check 6). */
+  /** The network fee in lamports, before signing. */
   feeLamports: bigint
   /** Lamports the payer adds to open the recipient's token account; 0 when it exists or for SOL. */
   accountLamports: bigint
@@ -452,7 +452,7 @@ export type SignatureVerdict = 'confirmed' | 'failed' | 'expired' | 'waiting'
 
 /**
  * A signature the wallet returned but the network has not confirmed. It can still land until the
- * block height passes the payment's last valid height, and never after (A-06 rule 5): then nothing
+ * block height passes the payment's last valid height, and never after: then nothing
  * was paid, counted with EXPIRY_MARGIN_BLOCKS to spare. The height is read before the status, so a
  * payment that lands between the two reads is still found. Without the height the answer stays
  * 'waiting'.

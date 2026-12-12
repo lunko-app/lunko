@@ -11,11 +11,11 @@ import { PRACTICE_VAULT_COPY } from '../../../modules/practice-vault/practice-va
 // The account store reads the phone's storage; these tests need only the dictionaries.
 jest.mock('@/features/account/data-access/account-store', () => ({ useReaderLanguage: () => 'en' }))
 
-// Where a person cannot go on with this money, the one-tap switch carries the action (S-15). One fact
+// Where a person cannot go on with this money, the one-tap switch carries the action. One fact
 // is said once: the card or the tag already names the money, so the reason a switch to real money
 // needs waits under the (i) beside it, one short fact that never repeats the button and never sends
-// anyone round through the Menu or a setting (B-09, C-135: less text on every screen). The wallet's
-// network name stands only in the steps under the (i) (C-132).
+// anyone round through the Menu or a setting (less text on every screen). The wallet's
+// network name stands only in the steps under the (i).
 
 const SOURCE_LANGUAGES = Object.keys(MONEY_COPY) as (keyof typeof MONEY_COPY)[]
 

@@ -16,7 +16,7 @@ const ON_CAMERA = TOKENS.color.twilight.text.primary
 const CAMERA_FIELD = TOKENS.color.twilight.bg.sunken
 
 /**
- * The QR camera of the Lens: an in-window scanner (MOBILE_ARCHITECTURE «Камера, QR»), never the
+ * The QR camera of the Lens: an in-window scanner, never the
  * Play services scanner. It reads QR codes only, on the phone, and hands over the first one it sees.
  */
 export function LensUiScanner({ onClose, onScanned }: { onClose: () => void; onScanned: (data: string) => void }) {

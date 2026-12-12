@@ -8,7 +8,7 @@ import { AccountUiLanguageList } from '@/features/account/ui/account-ui-language
 import { signInLanguages } from '@/features/chats/util/reader-language'
 import { paletteFor, THEME_NAMES } from '@/ui/look'
 
-// Sign-in is the first thing a person sees, so it wears the Veil like every other screen (B-08): the tokens, the
+// Sign-in is the first thing a person sees, so it wears the Veil like every other screen: the tokens, the
 // canvas and its light, the theme's accent on the main button and on the chosen language. Never the raw colours of a
 // styling library and never a stock button of another kit.
 

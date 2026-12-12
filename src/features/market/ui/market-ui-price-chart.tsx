@@ -50,11 +50,11 @@ import { alpha, motion, radius, space, usePalette } from '@/ui/look'
 import { Card } from '@/ui/surface'
 import { Txt } from '@/ui/text'
 
-// The chart of an asset page (T-219, P-15 (9)). The big figure above the card is the chart's
+// The chart of an asset page. The big figure above the card is the chart's
 // readout: the range, the metric and a finger change it, and nothing inside the card repeats it.
 // Price, market cap (coins) or volume; a line or candles for price, with the volume as bars under
 // it; the highest and lowest point marked with their figures; a change always with its arrow. No
-// order book, leverage or indicators (P-05).
+// order book, leverage or indicators.
 
 /** The drawing area: the same height in every state, so nothing below it jumps. */
 const AREA = 232
@@ -83,7 +83,7 @@ export function MarketUiPriceChart({
   dayChange: number | null
   /** The price now, from the page: the readout at rest. */
   price: number | null
-  /** The price in the person's currency, as words, when there is one worth showing (C-139). */
+  /** The price in the person's currency, as words, when there is one worth showing. */
   fiat: string | null
 }) {
   const copy = useCopy(MARKET_SCREEN_COPY)

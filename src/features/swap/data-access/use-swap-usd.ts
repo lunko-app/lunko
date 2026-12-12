@@ -8,7 +8,7 @@ import {
   objectOf,
 } from '@/features/market/data-access/market-edge'
 
-// The dollar price of a Solana token for the "≈ $" lines of the swap screen (T-219), from Lunko Edge
+// The dollar price of a Solana token for the "≈ $" lines of the swap screen, from Lunko Edge
 // by mint: the same answer the token's facts come from, read more often. An estimate the person
 // looks at, never a figure the swap uses; no price means no dollar line.
 

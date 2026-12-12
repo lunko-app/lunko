@@ -2,8 +2,8 @@ import type { ChartMetric, ChartRange, MarketSection } from '@/features/market/d
 import type { MarketWeather } from '@/features/market/util/market-weather'
 import type { SourceLanguage } from '@/i18n/language'
 
-// The words of the Market screen, asset pages and the market colour (P-15, P-17, L-02). Data lines
-// keep their source and "as of" (CLAIMS §10); a tokenized stock says what it is (CLAIMS §9).
+// The words of the Market screen, asset pages and the market colour. Data lines
+// keep their source and "as of"; a tokenized stock says what it is.
 
 export type ListMode = 'cap' | 'trending' | 'gainers' | 'losers' | 'volume'
 
@@ -52,7 +52,7 @@ export interface MarketScreenCopy {
   /** The line and candle switch, for screen readers. */
   chartLine: string
   chartCandles: string
-  /** What the chart draws (T-219); market cap is shown for coins only. */
+  /** What the chart draws; market cap is shown for coins only. */
   metrics: Record<ChartMetric, string>
   /** Under the volume of a range: "разом за місяць", from `rangeLong`. */
   volumeTotal: (period: string) => string

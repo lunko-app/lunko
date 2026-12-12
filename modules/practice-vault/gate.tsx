@@ -26,7 +26,7 @@ export function PracticeVaultEntry() {
         }
         onPress={() => router.push('/practice-vault')}
         subtitle={copy.entrySubtitle}
-        // The practice line is read whole (CLAIMS.md): no limit, a long one takes a third line.
+        // The practice line is read whole: no limit, a long one takes a third line.
         subtitleLines={0}
         title={copy.title}
       />

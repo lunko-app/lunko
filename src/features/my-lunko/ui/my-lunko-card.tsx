@@ -21,8 +21,8 @@ import { InfoButton, Sheet, useSheetPalette } from '@/ui/sheet'
 import { Card, SectionTitle } from '@/ui/surface'
 import { textStyle, Txt, useLargeText } from '@/ui/text'
 
-// "My LUNKO" in the Me tab (P-14): three ready modes, a switch per feature and the start tab.
-// Switching Money off first says what happens to the funds (P-14 (3)).
+// "My LUNKO" in the Me tab: three ready modes, a switch per feature and the start tab.
+// Switching Money off first says what happens to the funds.
 
 const FEATURE_ICONS: Record<FeatureKey, IconName> = {
   helper: 'smiley-wink',
@@ -198,7 +198,7 @@ const SMALLEST_TITLE = 0.75
 /**
  * A mode name in its tile. A third of the phone's width is narrow, and some languages have one long word there
  * ("мессенджер", "komunikator", "Arkadaşlar"): rather than break such a word in the middle, the title steps down in
- * size until every line ends between words (DECISIONS G-12). Never below three quarters of the callout size.
+ * size until every line ends between words. Never below three quarters of the callout size.
  */
 function ModeTitle({ children, color }: { children: string; color: string }) {
   const [scale, setScale] = useState(1)

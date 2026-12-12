@@ -2,10 +2,10 @@ import { decimalMark, groupMark } from '@/i18n/format'
 import type { SourceLanguage, UiLanguage } from '@/i18n/language'
 
 // The words of money cards in a chat: the Verified Request, the practice payment request and the
-// receipt (GLOSSARY «Перевірений запит», «Квитанція», «Тренувальні гроші»; CLAIMS §6). Error
-// sentences say what happened and what to do; the technical reason stays in the device log (B-09).
+// receipt. Error
+// sentences say what happened and what to do; the technical reason stays in the device log.
 
-/** The sentences of the checks before paying (FINANCE «Перевірений запит: що перевіряємо до підпису»). */
+/** The sentences of the checks before paying. */
 export interface CheckWords {
   expired: string
   proof: (name: string) => string
@@ -44,7 +44,7 @@ export interface PayCopy {
   paymentRequest: string
   receipt: string
   practiceShort: string
-  /** Under the card's (i): the amount line names practice money only (B-09, C-135). */
+  /** Under the card's (i): the amount line names practice money only. */
   practiceValue: string
   network: string
   networkFee: string
@@ -77,7 +77,7 @@ export interface PayCopy {
   openAccount: (currency: string, name: string, sol: string) => string
   knowRecipient: (name: string) => string
   walletShows: string
-  /** Under the facts of the review (UX_FLOWS F-08 step 3). */
+  /** Under the facts of the review. */
   noUndo: string
   connectToPay: string
   connectWallet: string
@@ -89,7 +89,7 @@ export interface PayCopy {
   confirmedAt: (time: string) => string
   readingReceipt: string
   receiptFailed: string
-  /** The network has not shown the payment for the whole time a receipt looks for it (T-209). */
+  /** The network has not shown the payment for the whole time a receipt looks for it. */
   receiptNotFound: string
   notLunko: string
   connectClosed: string
@@ -97,7 +97,7 @@ export interface PayCopy {
   connectFailed: string
   checks: CheckWords
   problems: ProblemWords
-  /** Sending money to a person in a chat (UX_FLOWS F-08 step 1). */
+  /** Sending money to a person in a chat. */
   send: SendWords
 }
 

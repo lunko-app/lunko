@@ -78,7 +78,7 @@ const agedCard = (ageMs: number): TokenCardData => ({
   pools: [pool({ createdAt: new Date(Date.parse(AS_OF) - ageMs).toISOString() })],
 })
 
-describe('risk engine (A-11, thresholds v0.2)', () => {
+describe('risk engine (thresholds v0.2)', () => {
   it('gives the eight documented signals in the documented order', () => {
     expect(riskSignals(calm).map((item) => item.id)).toEqual([
       'score',

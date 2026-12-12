@@ -37,7 +37,7 @@ import { motion, radius, space } from '@/ui/look'
 import { InfoButton, Sheet, useSheetPalette } from '@/ui/sheet'
 import { Txt } from '@/ui/text'
 
-// «Invite to LUNKO» (T-212): one tap and the link is in a conversation. The messengers on this
+// «Invite to LUNKO»: one tap and the link is in a conversation. The messengers on this
 // phone come first with their own icons, then SMS, e-mail, copy, the QR code and the system's
 // share menu; one person can be picked from the contacts. The link opens a chat with the inviter,
 // or the page to install LUNKO on a phone without it.
@@ -77,7 +77,7 @@ function useMyInviteLink(active: boolean): { link: Link; retry: () => void } {
           setLink({ status: 'ready', url: inviteUrl({ code, handle, inboxId: session.inboxId }, language) })
       })
       .catch((error: unknown) => {
-        // The technical reason goes to the device log only (B-09).
+        // The technical reason goes to the device log only.
         console.warn('[invite] link not made:', formatError(error))
         if (!cancelled) setLink({ status: 'failed' })
       })

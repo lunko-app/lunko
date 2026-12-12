@@ -5,7 +5,7 @@ import { saveAccount, useAccount } from '@/features/account/data-access/account-
 import { cleanDisplayName } from '@/features/account/util/profile'
 import { refreshChats } from '@/features/chats/data-access/chat-directory'
 
-// `lunko://tools/name?n=Olena` sets the name friends see (T-216), and with the next refresh it goes to
+// `lunko://tools/name?n=Olena` sets the name friends see, and with the next refresh it goes to
 // every accepted chat; an empty `n` takes the name away. A tester checks a name and its change without
 // signing up again. Developer mode only: the build for people has no tool routes at all
 // (metro.config.js). No state of its own, like the language link.

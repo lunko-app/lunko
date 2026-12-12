@@ -1,7 +1,7 @@
 import type { Catalog } from '@/i18n/catalog'
 
-// Turkish interface of LUNKO (DECISIONS G-12): translated 1:1 from the English and Ukrainian dictionaries next to the
-// screens; terms from the product glossary (docs/i18n/tr.json). The person is addressed with the polite «siz».
+// Turkish interface of LUNKO: translated 1:1 from the English and Ukrainian dictionaries next to the
+// screens; terms from the product glossary. The person is addressed with the polite «siz».
 // Turkish nouns stay singular after a number, so no count word needs plural forms here. Names and handles are put
 // after a colon or before a postposition so that no case suffix is glued to a value the screen passes in.
 

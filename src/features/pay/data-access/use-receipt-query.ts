@@ -3,7 +3,7 @@ import { useCallback } from 'react'
 
 import { receiptGaveUp, receiptPause } from '@/features/pay/util/receipt-polling'
 
-// The one way a receipt reads its payment from the network, in a chat and in Money (T-209): it looks
+// The one way a receipt reads its payment from the network, in a chat and in Money: it looks
 // again only while the payment is still unknown, with growing pauses, and stops at the limit.
 
 type Status = { status: string }

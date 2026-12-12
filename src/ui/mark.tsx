@@ -4,7 +4,7 @@ import { usePalette } from '@/ui/look'
 import { MARK_PATHS, MARK_VIEWBOX } from '@/ui/mark.generated'
 
 /**
- * The "Chat-Coil" mark in one colour (B-01): its eye stays as a shape, a closed part of the one path that
+ * The "Chat-Coil" mark in one colour: its eye stays as a shape, a closed part of the one path that
  * `evenodd` fills again. For small places such as the Lunko tab. It is painted with the text colour,
  * never with a theme's accent, because a theme never recolours the logo; `quiet` gives the secondary
  * text colour of a tab that is not selected.

@@ -19,7 +19,7 @@ import { TOKENS } from '@/ui/tokens.generated'
 const ON_CAMERA = TOKENS.color.twilight.text.primary
 const CAMERA_FIELD = TOKENS.color.twilight.bg.sunken
 
-// The camera for a friend's QR code (SOCIAL «QR при зустрічі»). It reads QR codes in the app's own
+// The camera for a friend's QR code. It reads QR codes in the app's own
 // window, on the phone, and opens only our own invite links; anything else is named and left alone.
 
 export function ChatsFeatureScan() {

@@ -8,7 +8,7 @@ import { radius, space, usePalette } from '@/ui/look'
 import { panelStyle } from '@/ui/surface'
 import { Txt } from '@/ui/text'
 
-// The four doors into the Market (P-15): crypto, memes, real-world assets and tokenized stocks.
+// The four doors into the Market: crypto, memes, real-world assets and tokenized stocks.
 
 export const SECTION_ICON: Record<MarketSection, IconName> = {
   crypto: 'coins',
@@ -39,7 +39,7 @@ export function MarketUiSections({ onOpen }: { onOpen: (section: MarketSection) 
               <Txt numberOfLines={1} variant="bodyStrong">
                 {title}
               </Txt>
-              {/* Two lines: "Moedas meme da Solana" or "Solana’daki meme coinler" do not fit half a phone (G-12). */}
+              {/* Two lines: "Moedas meme da Solana" or "Solana’daki meme coinler" do not fit half a phone. */}
               <Txt numberOfLines={2} tone="secondary" variant="footnote">
                 {hint}
               </Txt>

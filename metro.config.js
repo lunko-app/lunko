@@ -13,7 +13,7 @@ const uniwindConfig = withUniwindConfig(config, {
   dtsFile: './src/uniwind-types.d.ts',
 })
 
-// A build for people (LUNKO_DEVICE_TOOLS=0) carries no device check tools (owner rule B-09): the tool
+// A build for people (LUNKO_DEVICE_TOOLS=0) carries no device check tools: the tool
 // routes are not crawled, so expo-router never sees them, and `*.people.ts(x)` files replace the
 // modules that link to the tools (src/features/dev/dev-gate.people.tsx).
 const PEOPLE_BUILD = process.env.LUNKO_DEVICE_TOOLS?.trim() === '0'

@@ -4,7 +4,7 @@ import { useCallback } from 'react'
 import type { SkrOwnershipProof, WalletChallenge } from '@/features/account/data-access/edge-account'
 import { runSignWalletChallenge } from '@/features/wallet/util/sign-wallet-challenge-core'
 
-/** Signs an Edge SIWS challenge with runtime capability detection (DECISIONS A-06) and saves local MWA auth. */
+/** Signs an Edge SIWS challenge with runtime capability detection and saves local MWA auth. */
 export function useWalletChallengeSigner() {
   const wallet = useMobileWallet()
 

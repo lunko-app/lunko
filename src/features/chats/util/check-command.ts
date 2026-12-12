@@ -1,10 +1,10 @@
 import { readLensInput } from '@/features/lens/util/lens-input'
 import type { MarketKind } from '@/features/market/data-access/market-screen'
 
-// Local on-device command recognition for "Lunko, check …" in the chat composer (T-223, C-143).
+// Local on-device command recognition for "Lunko, check …" in the chat composer.
 // Runs strictly on the phone: normal chat drafts never match and never trigger any network call.
 // Only when a check command is explicitly typed does the extracted ticker, name or Solana mint
-// query Lunko Edge; the outgoing XMTP message carries ONLY `lunko://asset/solana/<mint>` (T-034).
+// query Lunko Edge; the outgoing XMTP message carries ONLY `lunko://asset/solana/<mint>`.
 
 export const CHECK_EXAMPLES = ['SKR', 'NVDAx', 'SOL'] as const
 

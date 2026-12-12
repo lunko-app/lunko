@@ -5,7 +5,7 @@ import type { StyleProp, ViewStyle } from 'react-native'
 import { KIT_COPY } from '@/ui/kit-copy'
 import { VeilAmount } from '@/ui/veil-amount'
 
-// The Veil's promise (P-11 (12)): until the person taps the amount, nothing the app draws or keeps in
+// The Veil's promise: until the person taps the amount, nothing the app draws or keeps in
 // its view tree carries it — not its digits, not its length. react-dom renders the amount the way it
 // first comes on the screen, veiled, and these tests read that markup.
 

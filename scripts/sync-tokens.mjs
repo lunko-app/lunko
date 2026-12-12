@@ -16,13 +16,16 @@ if (!source) {
 
 const tokens = JSON.parse(readFileSync(source, 'utf8'))
 
-/** Drops the token file's notes ("$note", "$use", …): they are for people, not for the app. */
+/**
+ * Drops the token file's notes: "$note", "$use" and the like, and a "status" line written as a
+ * sentence. They are for people, not for the app.
+ */
 function clean(value) {
   if (Array.isArray(value)) return value.map(clean)
   if (value && typeof value === 'object') {
     return Object.fromEntries(
       Object.entries(value)
-        .filter(([key]) => !key.startsWith('$'))
+        .filter(([key, item]) => !key.startsWith('$') && !(key === 'status' && typeof item === 'string'))
         .map(([key, item]) => [key, clean(item)]),
     )
   }

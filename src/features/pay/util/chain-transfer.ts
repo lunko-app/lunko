@@ -4,7 +4,7 @@ import type { SolanaClient } from '@/features/cluster/data-access/create-solana-
 
 import { fromBaseUnits } from './pay-request'
 
-// What a confirmed transaction moved, read from the chain: the facts a Receipt shows (A-10) and
+// What a confirmed transaction moved, read from the chain: the facts a Receipt shows and
 // the test that a transaction found by its reference is the requested payment.
 
 export interface ChainTransfer {

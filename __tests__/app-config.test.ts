@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it } from '@jest/globals'
 import type { ConfigContext, ExpoConfig } from 'expo/config'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 
 import appConfig from '../app.config'
 
@@ -18,6 +20,16 @@ describe('app.config', () => {
 
     expect(config.android?.package).toBe('app.lunko.dev')
     expect(config.extra?.identityUri).toBe('https://lunko.app')
+  })
+
+  it('carries one version: package.json says what the app says', () => {
+    const root = join(__dirname, '..')
+    const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as { name: string; version: string }
+    const lock = JSON.parse(readFileSync(join(root, 'package-lock.json'), 'utf8')) as { name: string; version: string }
+
+    expect(pkg.name).toBe('lunko')
+    expect(pkg.version).toBe(appConfig(base).version)
+    expect([lock.name, lock.version]).toEqual([pkg.name, pkg.version])
   })
 
   it('keeps only the origin of the identity uri', () => {

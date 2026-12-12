@@ -16,8 +16,8 @@ export interface ReviewFact {
 }
 
 /**
- * The check before every signature (M-07): what it does, the amount, where it goes, what it takes from
- * the wallet, the network fee and the network. One action, in the dark room of Twilight (B-08).
+ * The check before every signature: what it does, the amount, where it goes, what it takes from
+ * the wallet, the network fee and the network. One action, in the dark room of Twilight.
  */
 export function PracticeVaultReview({
   facts,

@@ -7,7 +7,7 @@ import { copyIn, UI_LANGUAGES, type UiLanguage } from '@/i18n/language'
 // The account store reads the phone's storage; this test needs only the dictionaries.
 jest.mock('@/features/account/data-access/account-store', () => ({ useReaderLanguage: () => 'en' }))
 
-// Less text in a chat (owner, 10.12): one fact once, the explanation under (i). The card's footer no longer adds
+// Less text in a chat: one fact once, the explanation under (i). The card's footer no longer adds
 // "Risk signals, not a verdict" to "as of": that sentence opens the (i) text of the signals in every language.
 const NOT_VERDICT: Record<UiLanguage, string> = {
   de: 'Risikosignale, kein Urteil',

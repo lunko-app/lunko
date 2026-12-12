@@ -29,7 +29,7 @@ describe('what a failed step of the vault says', () => {
     for (const copy of [en, uk]) {
       const { networkHint, ...rest } = copy
       expect(networkHint.title).not.toMatch(/devnet/i)
-      // The network's name stands nowhere else among the vault's words (B-09, C-132).
+      // The network's name stands nowhere else among the vault's words.
       expect(JSON.stringify(rest)).not.toMatch(/devnet/i)
     }
   })

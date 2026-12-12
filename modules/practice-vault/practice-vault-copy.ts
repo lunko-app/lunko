@@ -1,5 +1,5 @@
 // Words of the practice vault, English and Ukrainian. The claims (the vault's promise, the post-quantum
-// lines under (i) and "What is protected today") are the studio's approved wording, word for word.
+// lines under (i) and "What is protected today") are fixed wording: keep them word for word.
 
 export interface ProtectedLine {
   label: string
@@ -61,7 +61,7 @@ export interface PracticeVaultCopy {
     noSigner: string
     tooEarly: string
   }
-  /** The (i) beside the wallet's refusal. `Devnet` is the wallet's own menu item, and stands only here (C-132). */
+  /** The (i) beside the wallet's refusal. `Devnet` is the wallet's own menu item, and stands only here. */
   networkHint: { title: string; body: string }
 }
 

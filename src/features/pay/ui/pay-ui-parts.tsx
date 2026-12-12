@@ -28,7 +28,7 @@ const LINE_ICON: Record<LineTone, IconName> = {
   quiet: 'clock',
 }
 
-/** One state of a card: a mood colour, always with its icon and words (P-07). */
+/** One state of a card: a mood colour, always with its icon and words. */
 export function PayUiLine({ icon, text, tone }: { icon?: IconName; text: string; tone: LineTone }) {
   const palette = usePalette()
   const look =
@@ -45,14 +45,14 @@ export function PayUiLine({ icon, text, tone }: { icon?: IconName; text: string;
   )
 }
 
-/** One review fact; a fact that needs a word of explanation carries it under an info icon (B-09). */
+/** One review fact; a fact that needs a word of explanation carries it under an info icon. */
 export interface PayUiFact {
   label: string
   value: string
   info?: { title: string; body: string }
 }
 
-/** The review facts before signing (M-07): label on the left, the value on the right. */
+/** The review facts before signing: label on the left, the value on the right. */
 export function PayUiFacts({ rows }: { rows: PayUiFact[] }) {
   return (
     <Well style={styles.facts}>
@@ -109,7 +109,7 @@ export function PayUiCheckbox({
   )
 }
 
-/** The estimate in the person's currency with "as of" and its source, computed when it is looked at (A-10). */
+/** The estimate in the person's currency with "as of" and its source, computed when it is looked at. */
 export function PayUiFiatLine({ amount, currency }: { amount: string; currency: PayCurrency }) {
   const fiat = useFiatEstimate(currency, amount)
   const lang = useUiLanguage()

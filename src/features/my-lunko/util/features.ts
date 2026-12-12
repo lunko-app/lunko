@@ -1,4 +1,4 @@
-// The switches of "My LUNKO" (P-14) for the features this build has. The core — chats, calls,
+// The switches of "My LUNKO" for the features this build has. The core — chats, calls,
 // security — has no switch. A feature that is off disappears completely and makes no network calls.
 
 export type FeatureKey = 'money' | 'swap' | 'lens' | 'translate' | 'helper'
@@ -16,7 +16,7 @@ export interface Features {
   translate: boolean
   /** Lunko the helper: the character's stills and hints. */
   helper: boolean
-  /** The tab the app opens on (P-14 (9)). */
+  /** The tab the app opens on. */
   startTab: StartTab
 }
 
@@ -31,7 +31,7 @@ export const ALL_ON: Features = {
   translate: true,
 }
 
-/** The three ready modes (P-14 (8), C-81). None of them touches the core. */
+/** The three ready modes. None of them touches the core. */
 export const MODES: Record<ModeName, Omit<Features, 'startTab'> & { startTab: StartTab }> = {
   friends: { helper: false, lens: false, money: true, startTab: 'chats', swap: false, translate: true },
   market: { ...ALL_ON, startTab: 'money' },
@@ -41,7 +41,7 @@ export const MODES: Record<ModeName, Omit<Features, 'startTab'> & { startTab: St
 export const MODE_NAMES: readonly ModeName[] = ['messenger', 'friends', 'market']
 
 /** The mode the switches match exactly, if any. */
-/** The ready mode whose switches match; the start tab is a choice of its own (P-14 (9)). */
+/** The ready mode whose switches match; the start tab is a choice of its own. */
 export function currentMode(features: Features): ModeName | null {
   return MODE_NAMES.find((mode) => FEATURE_KEYS.every((key) => MODES[mode][key] === features[key])) ?? null
 }

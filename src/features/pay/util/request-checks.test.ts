@@ -20,7 +20,7 @@ const clean: RequestCheckInput = {
 
 const checks = (overrides: Partial<RequestCheckInput>) => checkRequest({ ...clean, ...overrides })
 
-describe('Verified Request checks (FINANCE 1–8)', () => {
+describe('Verified Request checks', () => {
   it('passes a signed request to a bound address that this phone paid before', () => {
     expect(checks({})).toEqual([])
     expect(strongestState(checks({}))).toBeNull()
@@ -35,7 +35,7 @@ describe('Verified Request checks (FINANCE 1–8)', () => {
     expect(checks({ bound: null })[0]).toMatchObject({ blocks: true, check: 'unchecked', state: 'caution' })
   })
 
-  // Seeker, 08.12 (TC-11): offline, the request said "try again in a minute" without naming the cause.
+  // Seeker, 08.12: offline, the request said "try again in a minute" without naming the cause.
   it('names the missing internet and what to do when the phone is offline', () => {
     expect(checks({ bound: null, offline: true })[0]).toMatchObject({
       blocks: true,

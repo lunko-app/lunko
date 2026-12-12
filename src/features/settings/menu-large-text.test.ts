@@ -244,7 +244,7 @@ describe('the Menu with large text on a narrow phone', () => {
   })
 })
 
-// The card of the person at the top of Menu (T-216). Beside the picture: the 48 dp QR button and the
+// The card of the person at the top of Menu. Beside the picture: the 48 dp QR button and the
 // 56 dp picture with 16 dp after each. Under the picture: the card's whole width. The name keeps a
 // 16 dp pencil 8 dp after it; the @name runs alone.
 const QR = 48

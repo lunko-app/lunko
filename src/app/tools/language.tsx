@@ -4,8 +4,8 @@ import { useEffect } from 'react'
 import { saveAccount, useAccount } from '@/features/account/data-access/account-store'
 import { isReaderLanguage } from '@/features/chats/util/reader-language'
 
-// `lunko://tools/language?code=de` changes the language the person reads in, and with it the interface (DECISIONS
-// G-12), so a tester walks every interface language without signing in again. Developer mode only: the build for
+// `lunko://tools/language?code=de` changes the language the person reads in, and with it the interface, so a tester
+// walks every interface language without signing in again. Developer mode only: the build for
 // people has no tool routes at all (metro.config.js). No state of its own: the Tools tab keeps this screen, and the next
 // link only changes its code.
 

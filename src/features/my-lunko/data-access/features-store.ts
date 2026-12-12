@@ -11,8 +11,8 @@ import {
   type StartTab,
 } from '@/features/my-lunko/util/features'
 
-// "My LUNKO" (P-14): which features beyond the core this phone shows. The choice lives only on
-// this device and never leaves it; everything is on at first launch, money too (C-76).
+// "My LUNKO": which features beyond the core this phone shows. The choice lives only on
+// this device and never leaves it; everything is on at first launch, money too.
 
 const storage = createMMKV({ id: 'lunko-features' })
 const STORE_KEY = 'features'
@@ -28,7 +28,7 @@ export function setFeature(key: FeatureKey, on: boolean) {
   save({ ...$features.get(), [key]: on })
 }
 
-/** One tap sets a whole mode; every switch can change on its own afterwards (P-14 (8)). */
+/** One tap sets a whole mode; every switch can change on its own afterwards. */
 export function applyMode(mode: ModeName) {
   save({ ...$features.get(), ...MODES[mode] })
 }

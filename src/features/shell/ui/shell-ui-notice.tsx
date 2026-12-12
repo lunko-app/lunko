@@ -5,7 +5,7 @@ import { useDeveloperMode } from '@/features/dev/dev-mode'
 import { ShellUiInfo } from '@/features/shell/ui/shell-ui-info'
 
 /**
- * A short notice in plain words: what happened and what to do, never an error code (B-09). The
+ * A short notice in plain words: what happened and what to do, never an error code. The
  * technical reason goes to the device log, and developer mode also shows it under (i).
  */
 export function ShellUiNotice({

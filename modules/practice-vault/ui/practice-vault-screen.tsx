@@ -323,7 +323,7 @@ export function PracticeVaultScreen() {
       : problem
         ? copy.problem[problem]
         : connection.problem
-  // The wallet's refusal may be its other network: one tap says where to switch it (B-09, C-132).
+  // The wallet's refusal may be its other network: one tap says where to switch it.
   const networkHint = practice && !otherWallet && withNetworkHint(problem)
 
   function press() {
@@ -384,7 +384,7 @@ export function PracticeVaultScreen() {
           {networkHint ? <InfoButton body={copy.networkHint.body} title={copy.networkHint.title} /> : null}
         </View>
       ) : null}
-      {/* On real money the vault cannot go on: the switch is one tap under its line (S-15). */}
+      {/* On real money the vault cannot go on: the switch is one tap under its line. */}
       {practice ? null : <ClusterUiPracticeFix to="practice" />}
 
       {/* Connecting a wallet looks and reads as it does in Money; the steps that sign are money buttons. */}
