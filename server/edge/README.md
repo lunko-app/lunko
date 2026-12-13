@@ -10,6 +10,14 @@ This file is the contract. A route is described here before it is built, and the
 
 One line per change, newest first.
 
+- 2026-12-13 · v0.3.11 · `POST /rpc/:cluster` (see «Solana RPC»): while the provider refuses for its rate
+  limit or its credits (`429`, `402`), light reads go to the cluster's public endpoint, within a limit of
+  our own. A payment found is kept in the instance's memory (a finalized one a day), and the same requests
+  of one item on their way at once share one call, never a lookup of a payment. Answers keep every number
+  exact (a u64 such as `rentEpoch` used to lose precision); one put together from memory stays within the
+  same 4 MiB as one from the provider (`502 upstream_too_large`), and one with neither `result` nor
+  `error` is `502 upstream_unavailable`. The full `/health` report counts the calls, the items, the public
+  endpoint and the memory (`rpc`). `npm run replay:rpc` replays a day of the app's RPC traffic.
 - 2026-12-11 · v0.3.9 · `.skr` claim in the app while site reservations are off: `POST /seeker/challenge`
   answers for `{ "kind": "device", "publicKey" }` (`400 invalid_for` for any reservation kind while
   `RESERVATIONS=off`), so a wallet that owns `<name>.skr` on Solana mainnet can sign in and claim `@name`
@@ -1287,12 +1295,67 @@ the 7 days up to this one and how many accounts sent them. No inbox, key, messag
 leaves Edge here. `unverified`: the server cannot prove the messages are real (MLS has no message
 franking); the panel says so on every page. `400 invalid_cursor`, `400 invalid_limit`.
 
+## Solana RPC
+
+`POST /rpc/:cluster` takes a JSON-RPC request or a batch of up to 20 for `devnet` or `mainnet`, with
+allow-listed methods only (`src/rpc.ts`; airdrops on devnet only). A batch of N costs N against the
+client limit, whether its answers come from memory or not. Every call to the provider spends its
+credits, so a payment found is kept in each instance's memory (`src/rpc-cache.ts`):
+
+| Answer                                        | Kept                                                                                |
+| --------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `getTransaction`, its block finalized         | a day: a finalized transaction never changes                                        |
+| `getTransaction`, found but not finalized yet | 5 seconds; a day once the finalized slot reaches its block                          |
+| `getTransaction`, not found (yet)             | not kept: the next look asks the network                                            |
+| every other read                              | not kept: while a stock order fills, for one, the app reads the balance every 1.5 s |
+
+- An answer belongs to its cluster, method and params, whatever the order of the keys; the JSON-RPC id
+  is not part of it, and every answer carries the asker's own id. Errors are never kept.
+- A request of one item that is the same as one on its way shares its answer, except `sendTransaction`,
+  `requestAirdrop` and the lookups of a payment (`getTransaction`, `getSignatureStatuses`,
+  `getSignaturesForAddress`): the app reads the block height and then looks for the payment, and an
+  answer that left the network before that read could show a payment that landed in between as never
+  sent. A batch shares nothing: it fails as a whole.
+- The finalized slot comes from the answers that pass (a signature listed or reported as `finalized`,
+  `getSlot` for finalized data); when a kept answer waits for it, Edge reads it itself, at most every
+  10 seconds.
+- The memory holds at most 64 MiB, 50 000 answers and 512 KiB per answer; the answer used least
+  recently leaves first. Each instance keeps its own: a new instance starts empty.
+
+When the provider refuses for its rate limit or its credits (`429`, `402`), the light reads —
+`getAccountInfo`, `getBalance`, `getLatestBlockhash`, `getTokenAccountsByOwner` — go to the cluster's
+public endpoint for the next 30 seconds, at most 40 calls per 10 seconds per instance (its published
+limits are 100 per 10 s per address and 40 per 10 s per method); after a `429` of its own it is left
+alone for 10 seconds. There is no such fallback when the provider is the public endpoint itself. Every
+other method still goes to the provider alone, and its refusal reaches the app as
+`503 upstream_unavailable` (`502` after a `402`). Never `getSignatureStatuses`: the app reads the block
+height and the status in two requests, and a public node that lags or keeps no history would show a
+payment that landed as missing past its last valid height.
+
+- Our own limit counts calls, not the items in them: a batch of light reads is one call, however many
+  items it holds.
+- While the provider rests, a light read that the public endpoint fails (other than with its own `429`)
+  is tried on the provider, and when the provider refuses again, on the public endpoint once more: two
+  public calls for one request.
+
+Answers pass with every number in its exact text. No answer passed on is larger than 4 MiB, whether it
+comes from the provider or is put together from memory: a larger one is `502 upstream_too_large` (the
+platform's own limit on a response is 4.5 MB). An answer with neither `result` nor `error` is
+`502 upstream_unavailable`. The full `/health` report shows `rpc: { calls, items, failures,
+publicEndpoint: { calls, failures, refused }, cache: { entries, bytes, hits, shared, sent } }`, per
+cluster where it applies: `items` is what the provider bills.
+
+`npm run replay:rpc` (`scripts/rpc-replay.ts`) replays a day of the app's RPC traffic through this Edge
+against a fake chain and counts what reaches the provider, by method: `--instances 3` spreads it over
+three instances, `--restart-every 60` starts them again empty every hour, `--edge <src>` runs another
+build to compare.
+
 ## Other routes
 
 | Route                                                                                                   | What                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `GET /health`                                                                                           | `{ status, version }` for everyone. With `Authorization: Bearer <CRON_SECRET>` the full report: whether it runs as production, the reservation switch and open wave, the stores, whether the Telegram bot is `ready` and the sweep `scheduled`, the `.skr` hold and when it ends, whether the operator panel is on and can show traffic (`admin: { on, traffic }`), counters, the model calls left today; no secrets, no addresses                                                                                 |
-| `POST /rpc/:cluster`                                                                                    | Solana JSON-RPC for `devnet` or `mainnet`, allow-listed methods                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `POST /rpc/:cluster`                                                                                    | Solana JSON-RPC for `devnet` or `mainnet`, allow-listed methods; what is kept, and where light reads go while the provider refuses: «Solana RPC»                                                                                                                                                                                                                                                                                                                                                                   |
 | `POST /spr/:cluster/rpc`, `POST /spr/:cluster/indexer/:method`, `GET /spr/keys/proving-keys/:set/:file` | Private-ring practice money on devnet                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `POST /auth/challenge`                                                                                  | Device challenge (120 s)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | `POST /names`                                                                                           | The app claims a @name: `{ "handle", "publicKey", "nonce", "signature", "skr"? }` (`skr`: a sign-in from `POST /seeker/challenge` asked for this name with `for.kind: device`), signature over `LUNKO name claim v1\nhandle: <name>\nnonce: <nonce>`. `201`/`200 { "handle", "status": "claimed" \| "already_yours" }` (a key's own name comes back `already_yours` without the `.skr` check); `409 taken`, `reserved`, `look_alike`, `held_for_skr`, `key_has_name` (with `handle`); `503 name_check_unavailable` |

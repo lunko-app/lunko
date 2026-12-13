@@ -507,8 +507,8 @@ describe('Lunko Edge · /health', () => {
     }
   })
 
-  it('runs version 0.3.10', () => {
-    assert.equal(VERSION, '0.3.10')
+  it('runs version 0.3.11', () => {
+    assert.equal(VERSION, '0.3.11')
   })
 })
 

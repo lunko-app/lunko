@@ -96,12 +96,34 @@ export async function readJsonBody(req: IncomingMessage, maxBytes = 64 * 1024): 
   }
 }
 
-/** `JSON.rawJSON` (Node 21 and later): a value that `JSON.stringify` writes as the given text. */
-const rawJson = (JSON as unknown as { rawJSON: (text: string) => unknown }).rawJSON
+/** `JSON.rawJSON` and `JSON.isRawJSON` (Node 21 and later): a number kept as its exact source text. */
+const exactJson = JSON as unknown as {
+  rawJSON: (text: string) => unknown
+  isRawJSON: (value: unknown) => value is { rawJSON: string }
+}
 
 /** Keeps every number as its exact source text, so that a u64 above 2^53 survives a round trip. */
 function keepNumberText(_key: string, value: unknown, context?: { source?: string }): unknown {
-  return typeof value === 'number' && typeof context?.source === 'string' ? rawJson(context.source) : value
+  return typeof value === 'number' && typeof context?.source === 'string' ? exactJson.rawJSON(context.source) : value
+}
+
+/**
+ * JSON whose numbers stay their exact source text: `JSON.stringify` of the value writes them back
+ * unchanged, and `numberOf` reads one as a number. Throws on text that is not JSON.
+ */
+export function parseJsonExact(text: string): unknown {
+  return JSON.parse(text, keepNumberText)
+}
+
+/** A number of a value read by `parseJsonExact` (or a plain number); NaN for anything else. */
+export function numberOf(value: unknown): number {
+  if (typeof value === 'number') return value
+  return exactJson.isRawJSON(value) ? Number(value.rawJSON) : Number.NaN
+}
+
+/** Whether `value` is a number kept as its exact text by `parseJsonExact`. */
+export function isExactNumber(value: unknown): value is { rawJSON: string } {
+  return exactJson.isRawJSON(value)
 }
 
 /**
@@ -112,7 +134,7 @@ function keepNumberText(_key: string, value: unknown, context?: { source?: strin
 export async function readJsonBodyExact(req: IncomingMessage, maxBytes = 64 * 1024): Promise<unknown> {
   const raw = await readBodyBytes(req, maxBytes)
   try {
-    return JSON.parse(raw.toString('utf8'), keepNumberText)
+    return parseJsonExact(raw.toString('utf8'))
   } catch {
     throw new HttpError(400, 'invalid_json', 'body is not valid JSON')
   }

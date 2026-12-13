@@ -72,7 +72,7 @@ import { telegramReady, telegramRoutes } from './telegram.ts'
 import { inboxIdOf, parseInboxId, signerAddress } from './xmtp-identity.ts'
 import { createTokenIssuer } from './xmtp-tokens.ts'
 
-export const VERSION = '0.3.10'
+export const VERSION = '0.3.11'
 
 /**
  * "Is this inbox @handle's?" per account (a device key with a @name, or a service key), on top of the
@@ -200,7 +200,7 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
   const market = new CoinGeckoClient(config.coingecko, deps.fetchImpl, now)
   const dflow = new DflowClient(config.dflow, deps.fetchImpl, now)
   const screen = new MarketScreen(market, dflow)
-  const rpc = new RpcProxy(config.rpc, deps.fetchImpl)
+  const rpc = new RpcProxy(config.rpc, deps.fetchImpl, now)
   const spr = new SprProxy(config.spr, deps.fetchImpl, log)
   const ai = new AiGateway(config.ai, deps.fetchImpl, log, now)
   const tokens = createTokenIssuer(config.xmtpTokens, now)
@@ -329,7 +329,7 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
             staleServed: market.cache.staleServed,
           },
           swap: { mode: dflow.mode, calls: dflow.calls, failures: dflow.failures },
-          rpc: { calls: rpc.calls, failures: rpc.failures },
+          rpc: rpc.report(),
           privateRings: { configured: spr.configured, calls: spr.calls, failures: spr.failures },
           messagingTokens: { kid: tokens.kid, devIssuance: config.xmtpTokens.devIssuance },
           names: {
@@ -589,7 +589,8 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
         const extra = requestCount(validateRpcBody(body, cluster)) - 1
         const network = networkOf(req)
         if (extra > 0 && !limiter.take(network, extra)) throw limited(limiter, network, 'too many requests')
-        sendJson(res, 200, await rpc.forward(cluster, body))
+        // Bytes as the answers came: a u64 such as `rentEpoch` keeps its exact value.
+        sendJsonBytes(res, 200, await rpc.forward(cluster, body))
       },
     },
     {
