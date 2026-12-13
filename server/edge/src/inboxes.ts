@@ -8,8 +8,7 @@
 // never "whose is this inbox?", never a list. In Postgres a binding goes with its name. Spent binding
 // challenges are kept until they expire, plus a few minutes, as wallet sign-ins are.
 
-import postgres from 'postgres'
-
+import { connect, type Database } from './postgres.ts'
 import { SPENT_GRACE_MS } from './reservations.ts'
 
 export interface InboxBinding {
@@ -92,14 +91,8 @@ const UNIQUE_VIOLATION = '23505'
  * Bindings in Postgres (tables `edge.inboxes` and `edge.inbox_nonces`, outside the schemas the data
  * API exposes), reached through the transaction pooler like the name registry.
  */
-export function createPostgresInboxStore(databaseUrl: string, now: () => number = Date.now): InboxStore {
-  const sql = postgres(databaseUrl, {
-    connect_timeout: 10,
-    idle_timeout: 20,
-    max: 1,
-    prepare: false,
-    ssl: 'require',
-  })
+export function createPostgresInboxStore(databaseUrl: Database | string, now: () => number = Date.now): InboxStore {
+  const sql = connect(databaseUrl)
   type Row = { inbox_id: string; bound_at: Date }
   const toBinding = (row: Row): InboxBinding => ({ inboxId: row.inbox_id, boundAt: row.bound_at.toISOString() })
   return {

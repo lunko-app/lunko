@@ -810,6 +810,7 @@ export const id: Catalog = {
       saved: 'Tersimpan',
     },
     card: {
+      linkNotOpened: 'Tautan tidak dapat dibuka. LUNKO hanya membuka halaman dengan koneksi aman.',
       noSavedPrice: 'Disimpan luring',
       openAsset: 'Buka kartu',
       openLink: 'Buka tautan',
@@ -1076,9 +1077,9 @@ export const id: Catalog = {
     tabs: { chats: 'Chat', money: 'Uang', lunko: 'Lunko', menu: 'Menu' },
     myLunko: 'LUNKO Saya',
     myLunkoInfo:
-      'Matikan yang tidak Anda perlukan: fitur itu hilang dari tab, chat, dan notifikasi. Chat, panggilan, dan keamanan selalu tetap ada. Pilihan Anda tersimpan di ponsel ini.',
+      'Matikan yang tidak Anda perlukan: fitur itu hilang dari tab, chat, dan notifikasi. Chat dan keamanan selalu tetap ada. Pilihan Anda tersimpan di ponsel ini.',
     modes: {
-      messenger: { title: 'Hanya messenger', hint: 'Hanya chat dan panggilan' },
+      messenger: { title: 'Hanya messenger', hint: 'Hanya chat' },
       friends: { title: 'Teman & perjalanan', hint: 'Chat, transfer, terjemahan' },
       market: { title: 'Pasar & analitik', hint: 'Semua aktif, Pasar lebih dulu' },
       wallet: { title: 'Hanya dompet', hint: 'Uang dan Pasar lebih dulu, Chat di Menu' },
@@ -1281,7 +1282,14 @@ export const id: Catalog = {
     seekerFailed: 'Lencana tidak dapat diperiksa. Tunggu sebentar, lalu coba lagi.',
   },
 
-  kit: { close: 'Tutup', ok: 'OK', reveal: 'Tampilkan jumlah', hide: 'Sembunyikan', hidden: 'Jumlah tersembunyi' },
+  kit: {
+    amountUnclear: 'Jumlah tidak dapat dibaca. Ketik secara manual.',
+    close: 'Tutup',
+    ok: 'OK',
+    reveal: 'Tampilkan jumlah',
+    hide: 'Sembunyikan',
+    hidden: 'Jumlah tersembunyi',
+  },
 
   // After «ke bahasa …» in the chats: the name without the word for language.
   safety: {

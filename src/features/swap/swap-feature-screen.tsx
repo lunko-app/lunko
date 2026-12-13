@@ -48,6 +48,7 @@ import {
 } from '@/features/swap/data-access/use-swap-token'
 import { SWAP_COPY, type SwapCopy } from '@/features/swap/swap-copy'
 import { SwapUiPicker } from '@/features/swap/ui/swap-ui-picker'
+import { useAmountEdit } from '@/features/swap/ui/use-amount-edit'
 import { SwapUiBalanceLine, SwapUiFiat, SwapUiShares } from '@/features/swap/ui/swap-ui-shares'
 import { type RiskTick, tickFor } from '@/features/swap/util/risk-tick'
 import { cleanAmountInput, formatUnits, toUnits, unitsToInput } from '@/features/swap/util/swap-amount'
@@ -75,6 +76,7 @@ import { useCurrency } from '@/i18n/currency-store'
 import { type UiLanguage, useCopy, useUiLanguage } from '@/i18n/language'
 import { Button, IconButton } from '@/ui/button'
 import { Icon } from '@/ui/icon'
+import { KIT_COPY } from '@/ui/kit-copy'
 import { radius, space, usePalette } from '@/ui/look'
 import { InfoButton } from '@/ui/sheet'
 import { Card, Screen } from '@/ui/surface'
@@ -139,6 +141,7 @@ function riskView(watch: boolean, card: { data?: TokenCardData; isError: boolean
 
 export function SwapFeatureScreen() {
   const copy = useCopy(SWAP_COPY)
+  const kitCopy = useCopy(KIT_COPY)
   const lang = useUiLanguage()
   const router = useRouter()
   const queryClient = useQueryClient()
@@ -160,6 +163,8 @@ export function SwapFeatureScreen() {
   const [inputInFiat, setInputInFiat] = useState(false)
   /** The share chip that filled the amount; typing by hand puts its light out. */
   const [share, setShare] = useState<SwapShare | null>(null)
+  /** A pasted amount the field did not take: it reads two ways in the person's language. */
+  const [pasteRefused, setPasteRefused] = useState(false)
   const [picking, setPicking] = useState<'from' | 'to' | null>(null)
   const [stage, setStage] = useState<Stage>('idle')
   const [problem, setProblem] = useState<Problem | null>(null)
@@ -294,6 +299,7 @@ export function SwapFeatureScreen() {
 
   function switchSides() {
     setUserTypedAmount(true)
+    setPasteRefused(false)
     setFromMint(toMint)
     setToMint(fromMint)
     setAmountText('')
@@ -303,7 +309,9 @@ export function SwapFeatureScreen() {
     setProblem(null)
   }
 
-  function typeAmount(text: string) {
+  function typeAmount(text: string, refused: boolean) {
+    setPasteRefused(refused)
+    if (refused) return
     setUserTypedAmount(true)
     if (fiatMode) {
       setFiatText(text)
@@ -316,6 +324,7 @@ export function SwapFeatureScreen() {
   function toggleFiatMode() {
     if (!from || !canToggleFiat) return
     setUserTypedAmount(true)
+    setPasteRefused(false)
     if (fiatMode) {
       setAmountText(units !== null ? unitsToInput(units, from.decimals, lang) : '')
       setInputInFiat(false)
@@ -329,6 +338,7 @@ export function SwapFeatureScreen() {
 
   function pickShare(next: SwapShare) {
     setUserTypedAmount(true)
+    setPasteRefused(false)
     const shareOf = shareUnits(spendable, next)
     if (!from || shareOf === null) return
     setAmountText(unitsToInput(shareOf, from.decimals, lang))
@@ -652,6 +662,7 @@ export function SwapFeatureScreen() {
         </Card>
       </View>
 
+      {pasteRefused ? <PayUiLine live text={kitCopy.amountUnclear} tone="caution" /> : null}
       {fromMint === toMint ? <PayUiLine text={copy.sameAsset} tone="caution" /> : null}
       {tooMuch ? <PayUiLine text={copy.notEnough} tone="caution" /> : null}
       {quote.isError && units !== null ? <PayUiLine text={quoteProblem(quote.error, copy)} tone="caution" /> : null}
@@ -861,11 +872,13 @@ function AmountField({
   editable: boolean
   label: string
   lang: UiLanguage
-  onChange: (value: string) => void
+  /** The field's next text, and whether a paste was refused because it reads two ways. */
+  onChange: (value: string, refused: boolean) => void
   prefix?: string | null
   value: string
 }) {
   const palette = usePalette()
+  const onChangeText = useAmountEdit(value, decimals, lang, onChange)
   return (
     <View style={styles.amountWrap}>
       {prefix ? (
@@ -878,7 +891,7 @@ function AmountField({
         editable={editable}
         inputMode="decimal"
         keyboardType="decimal-pad"
-        onChangeText={(text) => onChange(cleanAmountInput(text, decimals, lang))}
+        onChangeText={onChangeText}
         placeholder="0"
         placeholderTextColor={palette.text3}
         selectionColor={palette.accent}

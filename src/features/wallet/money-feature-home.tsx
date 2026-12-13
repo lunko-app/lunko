@@ -71,7 +71,7 @@ export function MoneyFeatureHome() {
       await link.mutateAsync()
     } catch (error) {
       if (!(error instanceof WalletLinkUnfinished)) throw error
-      console.warn('Wallet link unfinished:', formatError(error.cause))
+      if (__DEV__) console.warn('Wallet link unfinished:', formatError(error.cause))
       // Edge did not answer before the wallet opened: connect without the link, and offer it again.
       if (error.stage === 'challenge') await connect()
       setLinkUnfinished(true)
@@ -88,7 +88,7 @@ export function MoneyFeatureHome() {
         await wallet.deauthorizeSession(session as unknown as Parameters<typeof wallet.deauthorizeSession>[0])
       })
     } catch (error) {
-      console.warn('Wallet did not revoke access:', formatError(error))
+      if (__DEV__) console.warn('Wallet did not revoke access:', formatError(error))
     }
     await wallet.disconnect()
     setLinkUnfinished(false)

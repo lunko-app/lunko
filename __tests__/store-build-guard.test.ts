@@ -63,9 +63,18 @@ describe('store build guard in app.config.ts', () => {
     expect(config.extra?.marketEdgeUrl).toBeUndefined()
   })
 
-  it('takes LUNKO_DEVICE_TOOLS=0 and the community flag in a store build', () => {
-    const config = configWith({ ...STORE, LUNKO_COMMUNITY: '1', LUNKO_DEVICE_TOOLS: '0' })
-    expect(config.extra?.buildFlags).toMatchObject({ community: true, deviceTools: false })
+  it('takes LUNKO_DEVICE_TOOLS=0 and LUNKO_COMMUNITY=0 in a store build', () => {
+    const config = configWith({ ...STORE, LUNKO_COMMUNITY: '0', LUNKO_DEVICE_TOOLS: '0' })
+    expect(config.extra?.buildFlags).toMatchObject({ community: false, deviceTools: false })
+  })
+
+  it('stops a store build that asks for the community preview', () => {
+    expect(() => configWith({ ...STORE, LUNKO_COMMUNITY: '1' })).toThrow(
+      'LUNKO_COMMUNITY=1 cannot go into a store build',
+    )
+    expect(() => configWith({ LUNKO_ANDROID_PACKAGE: ' app.lunko ', LUNKO_COMMUNITY: ' 1 ' })).toThrow('store build')
+    // Another id keeps the preview.
+    expect(configWith({ LUNKO_COMMUNITY: '1' }).extra?.buildFlags).toMatchObject({ community: true })
   })
 
   it('stops a store build that asks for the device tools', () => {
@@ -151,6 +160,25 @@ describe('store build guard in app.config.ts', () => {
     expect(people.extra?.deviceTools).toBe(false)
     expect(hasSpeech(people)).toBe(false)
   })
+
+  it('turns every setting of the development client off in a store build only', () => {
+    // app.json's plugins reach app.config.ts as the config it extends.
+    const menu = ['expo-dev-client', { showMenuAtLaunch: false, skipOnboarding: true }]
+    const withClient = {
+      config: { android: {}, name: 'base', plugins: [menu, 'expo-router'], slug: 'base' },
+    } as unknown as ConfigContext
+    const clientWith = (env: Env) => {
+      for (const name of BUILD_VARIABLES) delete process.env[name]
+      Object.assign(process.env, env)
+      const plugins = appConfig(withClient).plugins ?? []
+      expect(plugins).toContain('expo-router')
+      return plugins.filter((plugin) => (Array.isArray(plugin) ? plugin[0] : plugin) === 'expo-dev-client')
+    }
+    // Kept, not dropped: without it in the config, expo prebuild applies it by itself with the launcher scheme.
+    expect(clientWith(STORE)).toEqual([['expo-dev-client', { addGeneratedScheme: false }]])
+    expect(clientWith({})).toEqual([menu])
+    expect(clientWith({ LUNKO_ANDROID_PACKAGE: 'app.lunko.preview', LUNKO_DEVICE_TOOLS: '0' })).toEqual([menu])
+  })
 })
 
 describe('store build decision', () => {
@@ -164,7 +192,9 @@ describe('store build decision', () => {
   })
 
   it('finds no problem for other ids, whatever they carry', () => {
-    expect(storeBuildProblems({ LUNKO_DEVICE_TOOLS: '1', LUNKO_EDGE_URL: 'http://x', LUNKO_PQ: '1' })).toEqual([])
+    expect(
+      storeBuildProblems({ LUNKO_COMMUNITY: '1', LUNKO_DEVICE_TOOLS: '1', LUNKO_EDGE_URL: 'http://x', LUNKO_PQ: '1' }),
+    ).toEqual([])
     expect(storeBuildProblems({ LUNKO_ANDROID_PACKAGE: 'app.lunko' })).toEqual([])
   })
 })

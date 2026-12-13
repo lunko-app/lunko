@@ -13,9 +13,8 @@
 
 import { createHmac } from 'node:crypto'
 
-import postgres from 'postgres'
-
 import { HttpError } from './http.ts'
+import { connect, type Database } from './postgres.ts'
 import { neverSent } from './telegram.ts'
 
 const DAY_MS = 86_400_000
@@ -334,14 +333,11 @@ export class MemoryFeedbackStore implements FeedbackStore {
  * every instance; everyone's count has no lock of its own, so two accounts at the same moment may each
  * pass it by one.
  */
-export function createPostgresFeedbackStore(databaseUrl: string, now: () => number = Date.now): FeedbackStore {
-  const sql = postgres(databaseUrl, {
-    connect_timeout: 10,
-    idle_timeout: 20,
-    max: 1,
-    prepare: false,
-    ssl: 'require',
-  })
+export function createPostgresFeedbackStore(
+  databaseUrl: Database | string,
+  now: () => number = Date.now,
+): FeedbackStore {
+  const sql = connect(databaseUrl)
   return {
     kind: 'postgres',
     async take(counter, bytes) {
@@ -392,8 +388,8 @@ export function createPostgresFeedbackStore(databaseUrl: string, now: () => numb
 }
 
 /** The counters beside the stores Edge runs with: Postgres with a database, memory without. */
-export function createFeedbackStore(databaseUrl: string | undefined, now: () => number): FeedbackStore {
-  return databaseUrl ? createPostgresFeedbackStore(databaseUrl, now) : new MemoryFeedbackStore(now)
+export function createFeedbackStore(database: Database | undefined, now: () => number): FeedbackStore {
+  return database ? createPostgresFeedbackStore(database, now) : new MemoryFeedbackStore(now)
 }
 
 /**

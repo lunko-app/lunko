@@ -822,6 +822,7 @@ export const es: Catalog = {
       saved: 'Guardado',
     },
     card: {
+      linkNotOpened: 'No se pudo abrir el enlace. LUNKO solo abre páginas con conexión segura.',
       noSavedPrice: 'Guardado sin conexión',
       openAsset: 'Abrir tarjeta',
       openLink: 'Abrir enlace',
@@ -1107,7 +1108,7 @@ export const es: Catalog = {
     modes: {
       friends: { hint: 'Chats, transferencias, traducción', title: 'Amigos y viajes' },
       market: { hint: 'Todo activado, Mercado primero', title: 'Mercado y análisis' },
-      messenger: { hint: 'Solo chats y llamadas', title: 'Solo mensajería' },
+      messenger: { hint: 'Solo chats', title: 'Solo mensajería' },
       wallet: { hint: 'Dinero y Mercado primero, Chats en Menú', title: 'Solo billetera' },
     },
     moneyOffBody:
@@ -1117,7 +1118,7 @@ export const es: Catalog = {
     moneyOffTitle: '¿Desactivar Dinero?',
     myLunko: 'Mi LUNKO',
     myLunkoInfo:
-      'Desactiva lo que no necesites: desaparece de las pestañas, los chats y las notificaciones. Los chats, las llamadas y la seguridad siempre se quedan. Tu elección se queda en este teléfono.',
+      'Desactiva lo que no necesites: desaparece de las pestañas, los chats y las notificaciones. Los chats y la seguridad siempre se quedan. Tu elección se queda en este teléfono.',
     needsMoney: 'Requiere Dinero',
     privacy: 'Privacidad',
     privacyHint: 'Sin número de teléfono, bajo un seudónimo',
@@ -1295,7 +1296,14 @@ export const es: Catalog = {
     walletInfo: 'El dinero que te envían llega a esta dirección.',
   },
 
-  kit: { close: 'Cerrar', hidden: 'Importe oculto', hide: 'Ocultar', ok: 'Entendido', reveal: 'Mostrar importe' },
+  kit: {
+    amountUnclear: 'No se pudo leer el importe. Escríbelo a mano.',
+    close: 'Cerrar',
+    hidden: 'Importe oculto',
+    hide: 'Ocultar',
+    ok: 'Entendido',
+    reveal: 'Mostrar importe',
+  },
 
   safety: {
     back: 'Atrás',

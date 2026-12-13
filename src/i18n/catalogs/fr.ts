@@ -826,6 +826,7 @@ export const fr: Catalog = {
       saved: 'Enregistré',
     },
     card: {
+      linkNotOpened: 'Impossible d’ouvrir ce lien. LUNKO n’ouvre que les pages à connexion sécurisée.',
       noSavedPrice: 'Enregistré hors ligne',
       openAsset: 'Ouvrir la carte',
       openLink: 'Ouvrir le lien',
@@ -1115,7 +1116,7 @@ export const fr: Catalog = {
     modes: {
       friends: { hint: 'Discussions, transferts, traduction', title: 'Amis et voyages' },
       market: { hint: 'Tout activé, Marché en premier', title: 'Marché et analyses' },
-      messenger: { hint: 'Discussions et appels uniquement', title: 'Messagerie seule' },
+      messenger: { hint: 'Discussions uniquement', title: 'Messagerie seule' },
       wallet: { hint: 'Argent et Marché d’abord, Discussions au Menu', title: 'Portefeuille seul' },
     },
     moneyOffBody:
@@ -1125,7 +1126,7 @@ export const fr: Catalog = {
     moneyOffTitle: 'Désactiver Argent ?',
     myLunko: 'Mon LUNKO',
     myLunkoInfo:
-      'Désactivez ce dont vous n’avez pas besoin : cela disparaît des onglets, des discussions et des notifications. Les discussions, les appels et la sécurité restent toujours. Votre choix reste sur ce téléphone.',
+      'Désactivez ce dont vous n’avez pas besoin : cela disparaît des onglets, des discussions et des notifications. Les discussions et la sécurité restent toujours. Votre choix reste sur ce téléphone.',
     needsMoney: 'Nécessite Argent',
     privacy: 'Confidentialité',
     privacyHint: 'Sans numéro de téléphone, sous pseudonyme',
@@ -1305,7 +1306,14 @@ export const fr: Catalog = {
     walletInfo: 'L’argent qu’on vous envoie arrive à cette adresse.',
   },
 
-  kit: { close: 'Fermer', hidden: 'Montant masqué', hide: 'Masquer', ok: 'OK', reveal: 'Afficher le montant' },
+  kit: {
+    amountUnclear: 'Impossible de lire ce montant. Saisissez-le à la main.',
+    close: 'Fermer',
+    hidden: 'Montant masqué',
+    hide: 'Masquer',
+    ok: 'OK',
+    reveal: 'Afficher le montant',
+  },
 
   safety: {
     back: 'Retour',

@@ -840,6 +840,8 @@ export class AiGateway {
   readonly cache: TtlCache<CachedExplanation>
   calls = 0
   fallbacks = 0
+  /** Requests that waited for the same model call as another one instead of making their own. */
+  shared = 0
   private readonly config: AiConfig
   /** The UTC day the model calls below were counted on, and how many there were. */
   private budgetDay = ''
@@ -847,6 +849,8 @@ export class AiGateway {
   private readonly fetchImpl: Fetch
   private readonly log: (line: string) => void
   private readonly now: () => number
+  /** The model calls on their way, by cache key: an equal request at the same time waits for the same one. */
+  private readonly inflight = new Map<string, Promise<string | null>>()
 
   constructor(
     config: AiConfig,
@@ -891,7 +895,14 @@ export class AiGateway {
       }
     }
 
-    const generated = await this.callAnthropic(input)
+    let pending = this.inflight.get(key)
+    if (pending) {
+      this.shared += 1
+    } else {
+      pending = this.callAnthropic(input).finally(() => this.inflight.delete(key))
+      this.inflight.set(key, pending)
+    }
+    const generated = await pending
     if (!generated) {
       this.fallbacks += 1
       return {

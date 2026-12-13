@@ -1,6 +1,6 @@
 const { describe, expect, it, jest } = require('@jest/globals')
 
-const { addExclusion } = require('./with-pq-flag')
+const { addExclusion, STORE_EXCLUDED } = require('./with-pq-flag')
 
 const SETTINGS = `pluginManagement {
   includeBuild(reactNativeGradlePlugin)
@@ -47,7 +47,7 @@ describe('with-pq-flag', () => {
     expect(out).not.toContain(LINE)
     const guard = "if (System.getenv('LUNKO_PQ')?.trim() == '1') throw new GradleException("
     expect(out).toContain(guard)
-    expect(out).toContain("expoAutolinking.exclude = ['practice-vault', 'private-rings']\n")
+    expect(out).toContain(`expoAutolinking.exclude = [${STORE_EXCLUDED.map((name) => `'${name}'`).join(', ')}]\n`)
     expect(out.indexOf(guard)).toBeLessThan(out.indexOf('autolinkLibrariesFromCommand'))
     expect(out.match(/expoAutolinking\.exclude/g)).toHaveLength(1)
   })
@@ -85,6 +85,16 @@ describe('with-pq-flag', () => {
 
   it('keeps the private-rings wallet in a development project, for the spike', () => {
     expect(addExclusion(SETTINGS)).not.toContain('private-rings')
+  })
+
+  it('leaves the development client and the voice check out of a store project only', () => {
+    const client = ['expo-dev-client', 'expo-dev-launcher', 'expo-dev-menu', 'expo-dev-menu-interface']
+    const onlyItsOwn = ['expo-json-utils', 'expo-manifests', 'expo-updates-interface']
+    expect(STORE_EXCLUDED).toEqual(expect.arrayContaining([...client, ...onlyItsOwn, 'expo-speech-recognition']))
+    for (const name of [...client, ...onlyItsOwn, 'expo-speech-recognition']) {
+      expect(addExclusion(SETTINGS, true)).toContain(`'${name}'`)
+      expect(addExclusion(SETTINGS)).not.toContain(`'${name}'`)
+    }
   })
 
   it('switches a native project between the two kinds in place, never doubling the lines', () => {

@@ -5,6 +5,8 @@ import { after, before, describe, it } from 'node:test'
 
 import { createEdgeApp } from '../src/app.ts'
 import { loadConfig } from '../src/config.ts'
+import { HttpError } from '../src/http.ts'
+import { SprProxy } from '../src/spr.ts'
 import { REPORT_ENV, REPORT_HEADERS } from './health-report.ts'
 
 const FAKE_KEY = 'helius-test-key-not-real-0000000000'
@@ -194,5 +196,141 @@ describe('Lunko Edge · private rings · failures', () => {
   it('refuses plaintext upstreams outside this machine', () => {
     assert.throws(() => loadConfig({ SPR_DEVNET_RPC_URL: 'http://rpc.example/' }), /SPR_DEVNET_RPC_URL must use https/)
     assert.throws(() => loadConfig({ SPR_PROVING_KEY_SET: '../keys' }), /SPR_PROVING_KEY_SET/)
+  })
+})
+
+describe('Lunko Edge · private rings under the per-minute limit', () => {
+  const batch = (n: number) =>
+    JSON.stringify(
+      Array.from({ length: n }, (_, id) => ({ jsonrpc: '2.0', id, method: 'getMultipleAccounts', params: [] })),
+    )
+
+  it('charges a batch of N as N requests, before anything goes out', async () => {
+    const edge = await startEdge({ HELIUS_API_KEY: FAKE_KEY, RATE_LIMIT_PER_MINUTE: '8' }, () => ({
+      status: 200,
+      body: RPC_ANSWER,
+    }))
+    try {
+      assert.equal((await post(`${edge.base}/spr/devnet/rpc`, batch(5))).status, 200)
+      const refused = await post(`${edge.base}/spr/devnet/rpc`, batch(5))
+      assert.equal(refused.status, 429, 'five more do not fit in what is left of eight')
+      assert.ok(Number(refused.headers.get('retry-after')) >= 1)
+      assert.equal(edge.calls.length, 1, 'the refused batch never reached the provider')
+      // The refused batch took only its own request: two single ones still fit.
+      assert.equal((await post(`${edge.base}/spr/devnet/rpc`, rpcBody('getSlot'))).status, 200)
+      assert.equal((await post(`${edge.base}/spr/devnet/rpc`, rpcBody('getSlot'))).status, 200)
+      assert.equal((await post(`${edge.base}/spr/devnet/rpc`, rpcBody('getSlot'))).status, 429)
+      assert.equal(edge.calls.length, 3)
+    } finally {
+      edge.server.close()
+    }
+  })
+
+  it('takes no batch on the indexer route: one request for the method in the path', async () => {
+    const edge = await startEdge({ HELIUS_API_KEY: FAKE_KEY }, () => ({ status: 200, body: '{}' }))
+    try {
+      const body = `[${indexerBody('getUserRecords')},${indexerBody('getUserRecords')}]`
+      const refused = await post(`${edge.base}/spr/devnet/indexer/getUserRecords`, body)
+      assert.equal(refused.status, 400)
+      assert.equal(((await refused.json()) as { error?: string }).error, 'method_mismatch')
+      assert.equal(edge.calls.length, 0)
+    } finally {
+      edge.server.close()
+    }
+  })
+})
+
+describe('Lunko Edge · proving-key downloads that hang', () => {
+  const FILE = 'transfer_confidential_1_2.zopro'
+  const TIMEOUTS = { headersMs: 200, stallMs: 200 }
+
+  /** A key host that answers through `body`, and stops (as fetch does) when Edge gives up on it. */
+  async function keyHost(answer: (signal: AbortSignal) => Promise<Response>) {
+    const config = loadConfig({ HELIUS_API_KEY: FAKE_KEY })
+    const fetchImpl = (async (_input: string | URL | Request, init?: RequestInit) =>
+      answer(init?.signal as AbortSignal)) as typeof fetch
+    const proxy = new SprProxy(config.spr, fetchImpl, () => undefined, TIMEOUTS)
+    // As Edge answers: an error before the headers is a status; after them the connection is cut.
+    const server = createServer((req, res) => {
+      proxy.provingKey(config.spr.provingKeys.set, FILE, req.headers.range, res).catch((error: unknown) => {
+        if (!res.headersSent) res.writeHead(error instanceof HttpError ? error.status : 500).end()
+      })
+    })
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+    const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/key`
+    return { proxy, server, url }
+  }
+
+  /** A body that sends `chunks` parts `everyMs` apart, then ends or, with `stall`, goes quiet. */
+  function slowBody(signal: AbortSignal, chunks: number, everyMs: number, stall = false) {
+    let timer: NodeJS.Timeout | undefined
+    return new ReadableStream<Uint8Array>({
+      start(controller) {
+        signal.addEventListener('abort', () => {
+          clearTimeout(timer)
+          controller.error(new DOMException('This operation was aborted', 'AbortError'))
+        })
+        let sent = 0
+        const next = () => {
+          if (sent === chunks) {
+            if (!stall) controller.close()
+            return
+          }
+          controller.enqueue(new Uint8Array(10).fill(sent))
+          sent += 1
+          timer = setTimeout(next, everyMs)
+        }
+        next()
+      },
+    })
+  }
+
+  it('answers 504 when the key host does not start to answer in time', async () => {
+    const host = await keyHost(
+      (signal) =>
+        new Promise((_, reject) =>
+          signal.addEventListener('abort', () => reject(new DOMException('This operation was aborted', 'AbortError'))),
+        ),
+    )
+    try {
+      const started = performance.now()
+      const response = await fetch(host.url)
+      assert.equal(response.status, 504)
+      assert.ok(performance.now() - started < 2000)
+      assert.equal(host.proxy.failures.keys, 1)
+    } finally {
+      host.server.close()
+    }
+  })
+
+  it('lets a download take longer than either bound while bytes keep coming, and cuts one that stops', async () => {
+    let stall = false
+    const host = await keyHost(
+      async (signal) =>
+        new Response(slowBody(signal, 6, 60, stall), {
+          status: 200,
+          headers: { 'content-type': 'application/octet-stream' },
+        }),
+    )
+    try {
+      const started = performance.now()
+      const whole = await fetch(host.url)
+      assert.equal(whole.status, 200)
+      assert.equal(Buffer.from(await whole.arrayBuffer()).length, 60)
+      assert.ok(performance.now() - started > TIMEOUTS.stallMs, 'longer than the stall bound in all')
+      assert.equal(host.proxy.failures.keys, 0)
+
+      stall = true
+      const cut = await fetch(host.url)
+      assert.equal(cut.status, 200)
+      await assert.rejects(cut.arrayBuffer(), 'the connection is cut once no byte came for the stall bound')
+      // Edge counts the failure once its side of the pipe has closed too.
+      for (let wait = 0; wait < 50 && host.proxy.failures.keys === 0; wait += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 10))
+      }
+      assert.equal(host.proxy.failures.keys, 1)
+    } finally {
+      host.server.close()
+    }
   })
 })

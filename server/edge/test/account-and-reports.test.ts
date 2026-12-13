@@ -17,6 +17,7 @@ import { keySubject, SIGNED_MESSAGE } from '../src/auth.ts'
 import { loadConfig } from '../src/config.ts'
 import { MemoryInboxStore } from '../src/inboxes.ts'
 import { MemoryNameStore } from '../src/names.ts'
+import { NETWORK_LIMITS, secondsToMidnight } from '../src/network-limits.ts'
 import { MemoryReservationStore } from '../src/reservations.ts'
 import {
   MemoryReportStore,
@@ -561,6 +562,43 @@ describe('Lunko Edge · report limits, counted with the reports', () => {
       assert.equal(retryAfter(answer), Math.ceil((DAY_MS - (REPORTS_PER_DAY_ALL - 1)) / 1000))
     } finally {
       busy.close()
+    }
+  })
+})
+
+describe('Lunko Edge · reports from one network', () => {
+  it('counts reports a UTC day per network too, so new accounts do not lift the limit', async () => {
+    const edge = await startEdge()
+    try {
+      const { address } = NETWORK_LIMITS.report
+      // Each account sends its own daily share; the network stops them all at its limit.
+      const reporters = await Promise.all(
+        Array.from({ length: Math.ceil(address / REPORTS_PER_DAY) + 1 }, (_, n) => person(edge, `reporter_${n}x`)),
+      )
+      let stored = 0
+      for (const reporter of reporters) {
+        for (let n = 0; n < REPORTS_PER_DAY && stored < address; n += 1) {
+          assert.equal((await report(edge, reporter.device, reportAbout(hex(32)))).status, 201)
+          stored += 1
+        }
+      }
+      const last = reporters.at(-1) as Person
+      const answer = await report(edge, last.device, reportAbout(hex(32)))
+      await refused(answer, 429, 'rate_limited')
+      assert.equal(retryAfter(answer), secondsToMidnight(edge.clock.now))
+      // A report refused by the account's own limit counts nothing in the network.
+      edge.clock.now += DAY_MS
+      const first = reporters[0] as Person
+      for (let n = 0; n < REPORTS_PER_DAY; n += 1) {
+        assert.equal((await report(edge, first.device, reportAbout(hex(32)))).status, 201)
+      }
+      for (let n = 0; n < 3; n += 1)
+        await refused(await report(edge, first.device, reportAbout(hex(32))), 429, 'rate_limited')
+      for (let n = REPORTS_PER_DAY; n < address; n += 1) {
+        assert.equal((await report(edge, last.device, reportAbout(hex(32)))).status, 201, `report ${n} of the day`)
+      }
+    } finally {
+      edge.close()
     }
   })
 })

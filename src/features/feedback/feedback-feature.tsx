@@ -178,7 +178,7 @@ export function FeedbackFeature() {
             </View>
             <View style={styles.shots}>
               {shots.map((shot, index) => (
-                <View key={shot.uri} style={[styles.tile, { borderColor: palette.border }]}>
+                <View key={shot.id} style={[styles.tile, { borderColor: palette.border }]}>
                   <Image resizeMode="cover" source={{ uri: shot.uri }} style={styles.tileImage} />
                   <Pressable
                     accessibilityLabel={copy.removeShot}
@@ -252,7 +252,7 @@ export function FeedbackFeature() {
                 <View style={styles.minis}>
                   {shots.map((shot) => (
                     <Image
-                      key={shot.uri}
+                      key={shot.id}
                       resizeMode="cover"
                       source={{ uri: shot.uri }}
                       style={[styles.mini, { borderColor: palette.border }]}

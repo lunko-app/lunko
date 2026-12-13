@@ -54,11 +54,13 @@ import {
   forwardFeedback,
   parseFeedback,
 } from './feedback.ts'
-import { RateLimiter } from './rate-limit.ts'
+import { RateLimiter, type LimitKey } from './rate-limit.ts'
 import { createReportStore, parseReport, REPORT_KEEP_MS, REPORT_MAX_BYTES, type ReportStore } from './reports.ts'
 import { createPostgresNameStore, MemoryNameStore, parseHandle, type NameStore } from './names.ts'
-import { limitKey } from './network.ts'
+import { admitCount, giveBack, networkCounters } from './network-limits.ts'
+import { limitKeys } from './network.ts'
 import { createOperatorStore, operatorRoutes, TrafficClient, type OperatorStore } from './operator.ts'
+import type { Database } from './postgres.ts'
 import { registryRoutes, skrHoldOn } from './reservation-routes.ts'
 import { createPostgresReservationStore, MemoryReservationStore, type ReservationStore } from './reservations.ts'
 import type { Route } from './route.ts'
@@ -72,7 +74,7 @@ import { telegramReady, telegramRoutes } from './telegram.ts'
 import { inboxIdOf, parseInboxId, signerAddress } from './xmtp-identity.ts'
 import { createTokenIssuer } from './xmtp-tokens.ts'
 
-export const VERSION = '0.3.10'
+export const VERSION = '0.3.12'
 
 /**
  * "Is this inbox @handle's?" per account (a device key with a @name, or a service key), on top of the
@@ -200,29 +202,27 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
   const market = new CoinGeckoClient(config.coingecko, deps.fetchImpl, now)
   const dflow = new DflowClient(config.dflow, deps.fetchImpl, now)
   const screen = new MarketScreen(market, dflow)
-  const rpc = new RpcProxy(config.rpc, deps.fetchImpl)
+  const rpc = new RpcProxy(config.rpc, deps.fetchImpl, now)
   const spr = new SprProxy(config.spr, deps.fetchImpl, log)
   const ai = new AiGateway(config.ai, deps.fetchImpl, log, now)
   const tokens = createTokenIssuer(config.xmtpTokens, now)
   const limiter = new RateLimiter(config.rateLimitPerMinute, 60_000, now)
   const aiLimiter = new RateLimiter(config.ai.ratePerMinute, 60_000, now)
-  const names =
-    deps.names ??
-    (config.names.databaseUrl ? createPostgresNameStore(config.names.databaseUrl) : new MemoryNameStore(now))
-  const reservations = deps.reservations ?? createReservationStore(config, names, now)
-  const wallets =
-    deps.wallets ??
-    (config.names.databaseUrl ? createPostgresWalletStore(config.names.databaseUrl, now) : new MemoryWalletStore(now))
-  const inboxes =
-    deps.inboxes ??
-    (config.names.databaseUrl ? createPostgresInboxStore(config.names.databaseUrl, now) : new MemoryInboxStore(now))
-  const accounts = deps.accounts ?? createAccountStore(config.names.databaseUrl, { inboxes, names, wallets }, now)
-  const reports = deps.reports ?? createReportStore(config.names.databaseUrl, { inboxes, names }, now)
-  const feedback = deps.feedback ?? createFeedbackStore(config.names.databaseUrl, now)
+  // One registry for every store; its certificate is checked when its CA is given (src/postgres.ts).
+  const database: Database | undefined = config.names.databaseUrl
+    ? { url: config.names.databaseUrl, ca: config.names.databaseCa ?? null }
+    : undefined
+  const names = deps.names ?? (database ? createPostgresNameStore(database) : new MemoryNameStore(now))
+  const reservations = deps.reservations ?? createReservationStore(database, names, now)
+  const wallets = deps.wallets ?? (database ? createPostgresWalletStore(database, now) : new MemoryWalletStore(now))
+  const inboxes = deps.inboxes ?? (database ? createPostgresInboxStore(database, now) : new MemoryInboxStore(now))
+  const accounts = deps.accounts ?? createAccountStore(database, { inboxes, names, wallets }, now)
+  const reports = deps.reports ?? createReportStore(database, { inboxes, names }, now)
+  const feedback = deps.feedback ?? createFeedbackStore(database, now)
   // The operator panel exists only with a wallet that may open it (README «Operator panel»).
   const adminOn = config.admin.wallets.size > 0
   const operator = adminOn
-    ? (deps.operator ?? createOperatorStore(config.names.databaseUrl, { names, reservations, wallets, inboxes }))
+    ? (deps.operator ?? createOperatorStore(database, { names, reservations, wallets, inboxes }))
     : null
   const traffic = new TrafficClient(config.admin.traffic, deps.fetchImpl, now, log)
   const inboxChecksMinute = new RateLimiter(INBOX_CHECKS_PER_MINUTE, 60_000, now)
@@ -243,9 +243,9 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
   }
 
   /**
-   * Spends a device challenge, so a signed request acts once. `/account/delete` and `/reports` keep their
-   * spent challenges beside those of `/inbox/bind`: every challenge is random, and every signed text
-   * names its purpose, so one list serves them all.
+   * Spends a device challenge, so a signed request acts once. Every signed route spends its challenge
+   * here but `POST /names/inbox`, which the app asks again with one challenge for up to 90 s: every
+   * challenge is random, and every signed text names its purpose, so one list serves them all.
    */
   async function spendChallenge(nonce: string): Promise<void> {
     if (!(await inboxes.spendNonce(nonce, challengeExpiresAt(nonce)))) {
@@ -254,9 +254,7 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
   }
 
   /** Answers only "is this the address @name bound?", never the address itself. */
-  async function walletBound(rawHandle: unknown, address: unknown): Promise<{ handle: string; bound: boolean }> {
-    const handle = parseHandle(rawHandle)
-    if (!isWalletAddress(address)) throw new HttpError(400, 'invalid_address', 'address: a Solana address')
+  async function walletBound(handle: string, address: string): Promise<{ handle: string; bound: boolean }> {
     const subject = await names.ownerOf(handle)
     const binding = subject ? await wallets.get(subject) : null
     return { handle, bound: binding?.address === address }
@@ -298,14 +296,20 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
     })
   }
 
-  /** The client's network, the key of every per-address limit in memory. */
-  const networkOf = (req: IncomingMessage) => limitKey(clientIp(req, config.trustProxy))
+  /** The client's keys in every per-address limit in memory: its network, and an IPv6 client's /48. */
+  const networkOf = (req: IncomingMessage) => limitKeys(clientIp(req, config.trustProxy))
 
-  /** A `429` for `key` from `limit`, with the seconds until its window starts over. */
-  function limited(limit: RateLimiter, key: string, message: string): HttpError {
+  /** A `429` for `keys` from `limit`, with the seconds until their windows start over. */
+  function limited(limit: RateLimiter, keys: readonly LimitKey[], message: string): HttpError {
     return new HttpError(429, 'rate_limited', message, {
-      headers: { 'retry-after': String(Math.max(1, Math.ceil(limit.resetInMs(key) / 1000))) },
+      headers: { 'retry-after': String(Math.max(1, Math.ceil(limit.resetInMs(keys) / 1000))) },
     })
+  }
+
+  /** Counts `action` for the client's networks a UTC day in the registry: `429 rate_limited` past a limit. */
+  function countNetwork(req: IncomingMessage, action: 'wallet_check' | 'report' | 'feedback', message: string) {
+    const counters = networkCounters(config.auth.challengeSecret, action, clientIp(req, config.trustProxy), now())
+    return admitCount(reservations, counters, now(), { code: 'rate_limited', message })
   }
 
   const routes: Route[] = [
@@ -329,7 +333,7 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
             staleServed: market.cache.staleServed,
           },
           swap: { mode: dflow.mode, calls: dflow.calls, failures: dflow.failures },
-          rpc: { calls: rpc.calls, failures: rpc.failures },
+          rpc: rpc.report(),
           privateRings: { configured: spr.configured, calls: spr.calls, failures: spr.failures },
           messagingTokens: { kid: tokens.kid, devIssuance: config.xmtpTokens.devIssuance },
           names: {
@@ -372,6 +376,7 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
             tier: 'frontier_cloud',
             model: config.ai.model,
             calls: ai.calls,
+            shared: ai.shared,
             fallbacks: ai.fallbacks,
             callsLeftToday: ai.callsLeftToday,
           },
@@ -589,7 +594,8 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
         const extra = requestCount(validateRpcBody(body, cluster)) - 1
         const network = networkOf(req)
         if (extra > 0 && !limiter.take(network, extra)) throw limited(limiter, network, 'too many requests')
-        sendJson(res, 200, await rpc.forward(cluster, body))
+        // Bytes as the answers came: a u64 such as `rentEpoch` keeps its exact value.
+        sendJsonBytes(res, 200, await rpc.forward(cluster, body))
       },
     },
     {
@@ -598,7 +604,12 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
       pattern: /^\/spr\/([a-z]+)\/rpc$/,
       handler: async ({ req, res, params }) => {
         const cluster = parseSprCluster(params[0])
-        const answer = await spr.rpc(cluster, await readJsonBodyExact(req))
+        // A batch of N costs N, as on /rpc: the general limit took one, the rest is taken once the
+        // batch is checked, all or none, before anything goes out.
+        const network = networkOf(req)
+        const answer = await spr.rpc(cluster, await readJsonBodyExact(req), (count) => {
+          if (count > 1 && !limiter.take(network, count - 1)) throw limited(limiter, network, 'too many requests')
+        })
         sendJsonBytes(res, answer.status, answer.body)
       },
     },
@@ -626,15 +637,34 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
     },
     // Lookups of another person carry the handle (and the address or inbox) in a JSON body: a path or
     // a query sits in the hosting provider's request log beside the caller's IP, and would show who
-    // looks up whom. The path forms below stay only until the app, Mia and the site send these; then
-    // they go.
+    // looks up whom. There is no path form of any of them.
     {
+      // "Is this the wallet @name bound?", yes or no. An account asks with its device key over a fresh
+      // challenge (SIGNED_MESSAGE.walletCheck); a check nobody signed is answered too while
+      // NAME_WALLET_CHECK is `open`, for the apps that do not sign it yet. Either way it counts a UTC
+      // day per network in the registry, so pairs cannot be tried at scale.
       method: 'POST',
       name: '/names/wallet',
       pattern: /^\/names\/wallet$/,
       handler: async ({ req, res }) => {
-        const body = await handleBody(req)
-        sendJson(res, 200, await walletBound(body.handle, body.address))
+        const body = (await readJsonBody(req, 1024)) as (SignedBody & { handle?: unknown; address?: unknown }) | null
+        const fields = body !== null && typeof body === 'object' ? body : {}
+        const handle = parseHandle(fields.handle)
+        const address = fields.address
+        if (!isWalletAddress(address)) throw new HttpError(400, 'invalid_address', 'address: a Solana address')
+        if (fields.publicKey !== undefined || fields.nonce !== undefined || fields.signature !== undefined) {
+          const { publicKey, hex, nonce } = signedKey(fields, (challenge) =>
+            SIGNED_MESSAGE.walletCheck(handle, address, challenge),
+          )
+          if (!config.auth.serviceKeys.has(hex) && (await names.nameOf(keySubject(publicKey))) === null) {
+            throw new HttpError(403, 'no_name', 'claim a @name first')
+          }
+          await spendChallenge(nonce)
+        } else if (config.names.walletCheck === 'signed') {
+          throw new HttpError(401, 'signature_required', 'sign the check with the device key over a fresh challenge')
+        }
+        await countNetwork(req, 'wallet_check', 'too many wallet checks from this network today')
+        sendJson(res, 200, await walletBound(handle, address))
       },
     },
     {
@@ -663,31 +693,6 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
         const binding = owner ? await inboxes.get(owner) : null
         sendJson(res, 200, { handle, bound: binding?.inboxId === inboxId })
       },
-    },
-    {
-      // Path form of POST /names/wallet: the address is in the body, the handle still in the path.
-      method: 'POST',
-      name: '/names/:handle/wallet',
-      pattern: /^\/names\/([^/]{1,64})\/wallet$/,
-      handler: async ({ req, res, params }) => {
-        const body = (await readJsonBody(req, 256)) as { address?: unknown }
-        sendJson(res, 200, await walletBound(params[0], body?.address))
-      },
-    },
-    {
-      // Query form of POST /names/wallet: both the handle and the address sit in the request log.
-      method: 'GET',
-      name: '/names/:handle/wallet',
-      pattern: /^\/names\/([^/]{1,64})\/wallet$/,
-      handler: async ({ res, params, url }) =>
-        sendJson(res, 200, await walletBound(params[0], url.searchParams.get('address'))),
-    },
-    {
-      // Path form of POST /names/seeker.
-      method: 'GET',
-      name: '/names/:handle/seeker',
-      pattern: /^\/names\/([^/]{1,64})\/seeker$/,
-      handler: async ({ res, params }) => sendJson(res, 200, await seekerOf(params[0])),
     },
     {
       method: 'POST',
@@ -758,7 +763,8 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
       pattern: /^\/wallet\/unbind$/,
       handler: async ({ req, res }) => {
         const body = (await readJsonBody(req, 2048)) as SignedBody
-        const { publicKey } = signedKey(body, SIGNED_MESSAGE.walletUnbind)
+        const { publicKey, nonce } = signedKey(body, SIGNED_MESSAGE.walletUnbind)
+        await spendChallenge(nonce)
         sendJson(res, 200, { unbound: await wallets.unbind(keySubject(publicKey)) })
       },
     },
@@ -770,7 +776,8 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
         const body = (await readJsonBody(req, 2048)) as SignedBody & { show?: unknown }
         if (typeof body.show !== 'boolean') throw new HttpError(400, 'invalid_show', 'show: true or false')
         const show = body.show
-        const { publicKey } = signedKey(body, (nonce) => SIGNED_MESSAGE.seekerBadge(show, nonce))
+        const { publicKey, nonce } = signedKey(body, (challenge) => SIGNED_MESSAGE.seekerBadge(show, challenge))
+        await spendChallenge(nonce)
         const subject = keySubject(publicKey)
         const binding = await wallets.get(subject)
         if (!binding) throw new HttpError(409, 'no_wallet', 'link a wallet first')
@@ -804,6 +811,7 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
       clientIp: (req) => clientIp(req, config.trustProxy),
       log,
       signedKey,
+      spendChallenge,
     }),
     ...telegramRoutes({ config, reservations, log }),
     {
@@ -848,9 +856,15 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
           throw new HttpError(400, 'own_inbox', 'a report names another person')
         }
         await spendChallenge(nonce)
-        // The limits live with the reports (src/reports.ts): every instance counts the same.
-        const added = await reports.add(subject, report)
+        // New accounts do not lift the limit: a network counts its reports a day too (README «Limits»).
+        const count = await countNetwork(req, 'report', 'too many reports from this network today')
+        // The limits of each account live with the reports (src/reports.ts): every instance counts the same.
+        const added = await reports.add(subject, report).catch(async (error: unknown) => {
+          await giveBack(reservations, count, log)
+          throw error
+        })
         if (added.status === 'stored') return sendJson(res, 201, { received: true })
+        await giveBack(reservations, count, log)
         const headers = { 'retry-after': String(Math.max(1, Math.ceil(added.retryAfterMs / 1000))) }
         if (added.status === 'repeat') {
           throw new HttpError(409, 'already_reported', 'this account reported this inbox in the last 24 hours', {
@@ -878,17 +892,24 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
         // The feedback travels as a JSON string inside the body: base64 needs no escaping, the text little.
         const body = (await readJsonBody(req, FEEDBACK_MAX_BYTES + 32 * 1024)) as SignedBody & { feedback?: unknown }
         const text = typeof body?.feedback === 'string' ? body.feedback : ''
-        const said = parseFeedback(text)
         const digest = createHash('sha256').update(text, 'utf8').digest('hex')
         const { publicKey, nonce } = signedKey(body, (challenge) => SIGNED_MESSAGE.feedback(digest, challenge))
         const subject = keySubject(publicKey)
         const handle = await names.nameOf(subject)
         if (handle === null) throw new HttpError(403, 'no_name', 'claim a @name first')
+        // The screenshots are decoded and checked only for an account's own signed feedback.
+        const said = parseFeedback(text)
         await spendChallenge(nonce)
+        // New accounts do not lift the limit: a network counts its feedback a day too (README «Limits»).
+        const count = await countNetwork(req, 'feedback', 'too much feedback from this network today')
         const counter = feedbackCounter(config.auth.challengeSecret, subject)
         const bytes = Buffer.byteLength(text, 'utf8')
-        const taken = await feedback.take(counter, bytes)
+        const taken = await feedback.take(counter, bytes).catch(async (error: unknown) => {
+          await giveBack(reservations, count, log)
+          throw error
+        })
         if (taken.status !== 'taken') {
+          await giveBack(reservations, count, log)
           const headers = { 'retry-after': String(Math.max(1, Math.ceil(taken.retryAfterMs / 1000))) }
           if (taken.status === 'limited') {
             throw new HttpError(429, 'rate_limited', 'too much feedback from this account today', { headers })
@@ -900,6 +921,7 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
         if (delivery === 'not_sent') {
           // It is surely not in the operator's chat: the person may send it again, and it counts once.
           await feedback.giveBack(counter, bytes, taken.day).catch(() => log('feedback give_back failed'))
+          await giveBack(reservations, count, log)
           throw new HttpError(503, 'feedback_unavailable', 'the feedback could not be delivered; try again later', {
             headers: { 'retry-after': '60' },
           })
@@ -930,12 +952,13 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
       pattern: /^\/auth\/messaging-token$/,
       handler: async ({ req, res }) => {
         const body = (await readJsonBody(req, 2048)) as SignedBody
-        const { publicKey, hex } = signedKey(body, SIGNED_MESSAGE.messagingToken)
+        const { publicKey, hex, nonce } = signedKey(body, SIGNED_MESSAGE.messagingToken)
         const subject = keySubject(publicKey)
         // Messaging is for accounts: a device key with a @name, or one of our own services.
         if (!config.auth.serviceKeys.has(hex) && (await names.nameOf(subject)) === null) {
           throw new HttpError(403, 'no_name', 'claim a @name first')
         }
+        await spendChallenge(nonce)
         sendJson(res, 200, await tokens.issue(subject))
       },
     },
@@ -1026,7 +1049,8 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
         // Answered below, after the per-address limit.
       }
       const path = parsed?.pathname ?? ''
-      // Counted per network: an IPv4 address, an IPv6 /64, one shared bucket for an unreadable address.
+      // Counted per network: an IPv4 address, an IPv6 /64 and its /48, one shared bucket for an
+      // unreadable address.
       const network = networkOf(req)
       const secretRoute = SECRET_ROUTE.test(path) && liveRoutes.some((route) => route.pattern.test(path))
       if (!secretRoute && !limiter.take(network)) throw limited(limiter, network, 'too many requests')
@@ -1092,10 +1116,8 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
 }
 
 /** Reservations share the registry: in Postgres the same database, in memory the same name store. */
-function createReservationStore(config: EdgeConfig, names: NameStore, now: () => number): ReservationStore {
-  if (config.names.databaseUrl && names.kind === 'postgres') {
-    return createPostgresReservationStore(config.names.databaseUrl, now)
-  }
+function createReservationStore(database: Database | undefined, names: NameStore, now: () => number): ReservationStore {
+  if (database && names.kind === 'postgres') return createPostgresReservationStore(database, now)
   if (names instanceof MemoryNameStore) return new MemoryReservationStore(names, now)
   throw new Error('reservations need the registry they share names with')
 }

@@ -813,6 +813,7 @@ export const lv: Catalog = {
       saved: 'Saglabāts',
     },
     card: {
+      linkNotOpened: 'Neizdevās atvērt saiti. LUNKO atver tikai lapas ar drošu savienojumu.',
       noSavedPrice: 'Saglabāts bezsaistē',
       openAsset: 'Atvērt kartīti',
       openLink: 'Atvērt saiti',
@@ -1098,7 +1099,7 @@ export const lv: Catalog = {
     modes: {
       friends: { hint: 'Tērzēšanas, pārskaitījumi, tulkošana', title: 'Draugi & braucieni' },
       market: { hint: 'Viss ieslēgts, Tirgus pirmais', title: 'Tirgus & analītika' },
-      messenger: { hint: 'Tikai tērzēšanas un zvani', title: 'Tikai saziņa' },
+      messenger: { hint: 'Tikai tērzēšanas', title: 'Tikai saziņa' },
       wallet: { hint: 'Nauda un Tirgus pirmie, Tērzēšanas Izvēlnē', title: 'Tikai maks' },
     },
     moneyOffBody:
@@ -1108,7 +1109,7 @@ export const lv: Catalog = {
     moneyOffTitle: 'Izslēgt Naudu?',
     myLunko: 'Mans LUNKO',
     myLunkoInfo:
-      'Izslēdz to, kas tev nav vajadzīgs: tas pazūd no cilnēm, tērzēšanām un paziņojumiem. Tērzēšanas, zvani un drošība paliek vienmēr. Tava izvēle paliek šajā tālrunī.',
+      'Izslēdz to, kas tev nav vajadzīgs: tas pazūd no cilnēm, tērzēšanām un paziņojumiem. Tērzēšanas un drošība paliek vienmēr. Tava izvēle paliek šajā tālrunī.',
     needsMoney: 'Vajag Naudu',
     privacy: 'Privātums',
     privacyHint: 'Bez tālruņa numura, ar pseidonīmu',
@@ -1282,7 +1283,14 @@ export const lv: Catalog = {
     walletInfo: 'Uz šo adresi nonāk nauda, ko tev sūta.',
   },
 
-  kit: { close: 'Aizvērt', hidden: 'Slēpta summa', hide: 'Paslēpt', ok: 'OK', reveal: 'Rādīt summu' },
+  kit: {
+    amountUnclear: 'Neizdevās nolasīt summu. Ievadi to manuāli.',
+    close: 'Aizvērt',
+    hidden: 'Slēpta summa',
+    hide: 'Paslēpt',
+    ok: 'OK',
+    reveal: 'Rādīt summu',
+  },
 
   // Genitive forms: chats.translating reads «Tulko <name> valodā».
   safety: {

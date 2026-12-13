@@ -809,6 +809,7 @@ export const tr: Catalog = {
       saved: 'Kaydedildi',
     },
     card: {
+      linkNotOpened: 'Bağlantı açılamadı. LUNKO yalnızca güvenli bağlantılı sayfaları açar.',
       noSavedPrice: 'Çevrimdışı kaydedildi',
       openAsset: 'Kartı aç',
       openLink: 'Bağlantıyı aç',
@@ -1094,7 +1095,7 @@ export const tr: Catalog = {
     modes: {
       friends: { hint: 'Sohbetler, transferler, çeviri', title: 'Arkadaşlar ve geziler' },
       market: { hint: 'Her şey açık, önce Piyasa', title: 'Piyasa ve analiz' },
-      messenger: { hint: 'Yalnızca sohbetler ve aramalar', title: 'Yalnızca mesajlaşma' },
+      messenger: { hint: 'Yalnızca sohbetler', title: 'Yalnızca mesajlaşma' },
       wallet: { hint: 'Önce Para ve Piyasa, Sohbetler Menüde', title: 'Yalnızca cüzdan' },
     },
     moneyOffBody:
@@ -1104,7 +1105,7 @@ export const tr: Catalog = {
     moneyOffTitle: 'Para kapatılsın mı?',
     myLunko: 'LUNKO’m',
     myLunkoInfo:
-      'Gerekmeyeni kapatın: sekmelerden, sohbetlerden ve bildirimlerden kalkar. Sohbetler, aramalar ve güvenlik her zaman kalır. Seçiminiz bu telefonda kalır.',
+      'Gerekmeyeni kapatın: sekmelerden, sohbetlerden ve bildirimlerden kalkar. Sohbetler ve güvenlik her zaman kalır. Seçiminiz bu telefonda kalır.',
     needsMoney: 'Para gerektirir',
     privacy: 'Gizlilik',
     privacyHint: 'Telefon numarası olmadan, takma adla',
@@ -1278,7 +1279,14 @@ export const tr: Catalog = {
     walletInfo: 'Size gönderilen para bu adrese gelir.',
   },
 
-  kit: { close: 'Kapat', hidden: 'Gizli tutar', hide: 'Gizle', ok: 'Tamam', reveal: 'Tutarı göster' },
+  kit: {
+    amountUnclear: 'Tutar okunamadı. Lütfen elle girin.',
+    close: 'Kapat',
+    hidden: 'Gizli tutar',
+    hide: 'Gizle',
+    ok: 'Tamam',
+    reveal: 'Tutarı göster',
+  },
 
   safety: {
     back: 'Geri',

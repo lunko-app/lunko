@@ -7,11 +7,10 @@
 // from the inbox bindings in the same statement that stores the report, so nobody can ask Edge whose
 // an inbox is. The answer to the person who reports is the same whoever the inbox belongs to.
 
-import postgres from 'postgres'
-
 import { HttpError } from './http.ts'
 import { MemoryInboxStore } from './inboxes.ts'
 import { MemoryNameStore } from './names.ts'
+import { connect, type Database } from './postgres.ts'
 
 const DAY_MS = 86_400_000
 
@@ -314,14 +313,8 @@ export class MemoryReportStore implements ReportStore {
  * instance. The count for everyone has no lock of its own: two accounts at the same moment may each
  * pass it by one.
  */
-export function createPostgresReportStore(databaseUrl: string, now: () => number = Date.now): ReportStore {
-  const sql = postgres(databaseUrl, {
-    connect_timeout: 10,
-    idle_timeout: 20,
-    max: 1,
-    prepare: false,
-    ssl: 'require',
-  })
+export function createPostgresReportStore(databaseUrl: Database | string, now: () => number = Date.now): ReportStore {
+  const sql = connect(databaseUrl)
   type Row = {
     id: string
     received_at: Date
@@ -430,11 +423,11 @@ export function createPostgresReportStore(databaseUrl: string, now: () => number
 
 /** Reports beside the stores Edge runs with: in Postgres the same database, in memory the same registry. */
 export function createReportStore(
-  databaseUrl: string | undefined,
+  database: Database | undefined,
   stores: { names: { kind: 'memory' | 'postgres' }; inboxes: { kind: 'memory' | 'postgres' } },
   now: () => number,
 ): ReportStore {
-  if (databaseUrl && stores.names.kind === 'postgres') return createPostgresReportStore(databaseUrl, now)
+  if (database && stores.names.kind === 'postgres') return createPostgresReportStore(database, now)
   const { names, inboxes } = stores
   if (names instanceof MemoryNameStore && inboxes instanceof MemoryInboxStore) {
     return new MemoryReportStore({ inboxes, names }, now)

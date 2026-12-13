@@ -21,6 +21,7 @@ import postgres from 'postgres'
 import { HttpError } from './http.ts'
 import { clientNetwork, clientNetworks, type NetworkBucket } from './network.ts'
 import { MemoryNameStore, skeleton } from './names.ts'
+import { connect, type Database } from './postgres.ts'
 
 /**
  * The colours a card may take: brand accents from the token file, all but amber (the caution
@@ -356,6 +357,8 @@ export function clientBuckets(
   ip: string,
   now: number,
   limits: Record<'address' | 'v4Cap' | 'v4Net24' | 'v6Net56' | 'v6Net48', number>,
+  /** The key of a network's counter: a reservation's by default; other actions count apart (src/network-limits.ts). */
+  hashOf: (network: string) => string = (network) => networkDayHash(secret, network, now),
 ): ClientBucket[] {
   const rules: Record<NetworkBucket, { limit: number; rampFrom: number | null }> = {
     v4: { limit: limits.v4Cap, rampFrom: limits.address },
@@ -367,7 +370,7 @@ export function clientBuckets(
   }
   return clientNetworks(ip).map(({ bucket, network }) => {
     const rule = rules[bucket]
-    return { bucket, hash: networkDayHash(secret, network, now), ...rule, rampStep: rule.rampFrom ?? 1 }
+    return { bucket, hash: hashOf(network), ...rule, rampStep: rule.rampFrom ?? 1 }
   })
 }
 
@@ -1002,14 +1005,11 @@ class Outcome<T> {
  * single-use proof lives exactly as long as Edge said, however far the database's clock drifts.
  * The database's own clock only stamps when something happened.
  */
-export function createPostgresReservationStore(databaseUrl: string, now: () => number = Date.now): ReservationStore {
-  const sql = postgres(databaseUrl, {
-    connect_timeout: 10,
-    idle_timeout: 20,
-    max: 1,
-    prepare: false,
-    ssl: 'require',
-  })
+export function createPostgresReservationStore(
+  databaseUrl: Database | string,
+  now: () => number = Date.now,
+): ReservationStore {
+  const sql = connect(databaseUrl)
   const at = () => new Date(now())
   const telegramOf = sql`exists (select 1 from edge.telegram_waits w where w.key_subject = r.key_subject) as telegram`
   const columns = sql`r.handle, r.key_subject, r.key_kind, r.member_no, r.color, r.card, r.invites, r.seeker_verified_at,

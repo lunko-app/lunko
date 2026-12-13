@@ -53,8 +53,8 @@ function parseBooleanFlag(value: unknown, fallback: boolean): boolean {
 
 /**
  * Resolves and validates build flags from `app.config.ts` `extra.buildFlags` or raw environment values.
- * With the store application id `app.lunko`, `pq` is refused and `deviceTools` is always false; the
- * `desktop` surface implies the `'desktop'` flavor when no explicit flavor overrides it.
+ * With the store application id `app.lunko`, `pq` is refused and `deviceTools` and `community` are
+ * always false; the `desktop` surface implies the `'desktop'` flavor when no explicit flavor overrides it.
  */
 export function resolveBuildFlags(input: RawBuildFlagsInput = {}): BuildFlags {
   const desktop = parseBooleanFlag(input.desktop, false)
@@ -63,7 +63,8 @@ export function resolveBuildFlags(input: RawBuildFlagsInput = {}): BuildFlags {
   const pkg = typeof input.androidPackage === 'string' ? input.androidPackage.trim() : undefined
   const store = pkg === STORE_PACKAGE
   const deviceTools = store ? false : parseBooleanFlag(input.deviceTools, true)
-  const community = parseBooleanFlag(input.community, false)
+  // The community screens are samples: a store build never shows them (app.config.ts refuses the flag).
+  const community = store ? false : parseBooleanFlag(input.community, false)
 
   const rawFlavor = typeof input.flavor === 'string' ? input.flavor.trim().toLowerCase() : undefined
   let flavor: BuildFlavor
@@ -79,7 +80,7 @@ export function resolveBuildFlags(input: RawBuildFlagsInput = {}): BuildFlags {
   const normalizedDesktop = desktop || flavor === 'desktop'
   if (pq && store) {
     throw new Error(
-      `LUNKO_PQ=1 cannot go into a store build: ${STORE_PACKAGE} is the store's application id. Build the optional module with app.lunko.dev.`,
+      `LUNKO_PQ=1 cannot go into a store build: ${STORE_PACKAGE} is the store's application id. Build the optional module with the development id.`,
     )
   }
 

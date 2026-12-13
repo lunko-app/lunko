@@ -1,10 +1,11 @@
 // Edge configuration comes only from the environment. Secrets (provider keys, keyed RPC
 // URLs, the token signing key) are read here and never logged or returned by any route.
 
-import { randomBytes } from 'node:crypto'
+import { randomBytes, X509Certificate } from 'node:crypto'
 
 import { readAiModel, type AiConfig } from './ai.ts'
 import type { FeedbackConfig } from './feedback.ts'
+import { hostOf } from './postgres.ts'
 import { isWalletAddress } from './solana-identity.ts'
 
 export interface EdgeConfig {
@@ -57,6 +58,17 @@ export interface EdgeConfig {
   names: {
     /** Postgres URL of the @name registry. Absent: names live in memory (development). */
     databaseUrl: string | undefined
+    /**
+     * The CA certificate (PEM) the registry's server certificate must chain to, with its host name
+     * checked. Absent: the connection is encrypted but the certificate is not checked (README «Database»).
+     */
+    databaseCa: string | undefined
+    /** New @names a UTC day from one network before the work grows or a claim is refused (README «Names»). */
+    claimsPerDay: number
+    /** `optional`: a claim's proof of work is checked when it comes; `required`: a claim without one is refused. */
+    pow: 'optional' | 'required'
+    /** `open`: `POST /names/wallet` also answers a check nobody signed; `signed`: only an account's own. */
+    walletCheck: 'open' | 'signed'
   }
   wallet: {
     /** Wallet sign-in (SIWS): the app's identity URI and its host, the same values the app sends. */
@@ -386,6 +398,26 @@ function readRpId(value: string | undefined): string {
   return rpId
 }
 
+/** One of `choices`; unset means the first, anything else stops Edge at start. */
+function readChoice<T extends string>(name: string, value: string | undefined, choices: readonly [T, ...T[]]): T {
+  const raw = value?.trim()
+  if (!raw) return choices[0]
+  if ((choices as readonly string[]).includes(raw)) return raw as T
+  throw new Error(`${name} must be ${choices.join(' or ')}`)
+}
+
+/** A CA certificate in PEM, its line breaks as they are or written as `\n`; never echoed in an error. */
+function readCertificate(name: string, value: string | undefined): string | undefined {
+  const pem = value?.replace(/\\n/g, '\n').trim()
+  if (!pem) return undefined
+  try {
+    if (!new X509Certificate(pem).ca) throw new Error('not a CA')
+  } catch {
+    throw new Error(`${name} must be the CA certificate of the database, in PEM`)
+  }
+  return pem
+}
+
 /** `on` or `off`; unset means `fallback`, anything else stops Edge at start. */
 function readSwitch(name: string, value: string | undefined, fallback: boolean): boolean {
   const raw = value?.trim()
@@ -436,6 +468,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): EdgeConfig {
     throw new Error('EDGE_JWT_PRIVATE_KEY is required in production')
   }
   const databaseUrl = env.NAMES_DATABASE_URL?.trim() || undefined
+  const databaseCa = readCertificate('NAMES_DATABASE_CA', env.NAMES_DATABASE_CA)
+  if (databaseCa && databaseUrl && !hostOf(databaseUrl)) {
+    // The certificate is checked against the one host of the URL (src/postgres.ts).
+    throw new Error('NAMES_DATABASE_CA needs NAMES_DATABASE_URL to name one host')
+  }
   const dflowKey = env.DFLOW_API_KEY?.trim() || undefined
   const telegram = readTelegram(env)
   if (production && !databaseUrl) {
@@ -487,7 +524,15 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): EdgeConfig {
       challengeSecret: readChallengeSecret(env.AUTH_CHALLENGE_SECRET, production),
       serviceKeys: readServiceKeys(env.SERVICE_KEYS),
     },
-    names: { databaseUrl },
+    names: {
+      databaseUrl,
+      databaseCa,
+      // 50 while no released app sends a proof of work (`GET /names/pow`); the app release that solves
+      // it brings this back to 20.
+      claimsPerDay: readInteger('NAME_CLAIMS_PER_DAY', env.NAME_CLAIMS_PER_DAY, 50, 1, 100_000),
+      pow: readChoice('NAME_POW', env.NAME_POW, ['optional', 'required']),
+      walletCheck: readChoice('NAME_WALLET_CHECK', env.NAME_WALLET_CHECK, ['open', 'signed']),
+    },
     wallet: { signIn: readSignInSite(env.WALLET_SIGN_IN_URI) },
     dflow: {
       apiKey: dflowKey,

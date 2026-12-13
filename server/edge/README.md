@@ -10,6 +10,25 @@ This file is the contract. A route is described here before it is built, and the
 
 One line per change, newest first.
 
+- 2026-12-13 · v0.3.12 · Limits that new accounts and other instances do not lift (see «Limits»): new
+  @names (`POST /names`), wallet checks, reports and feedback count a UTC day per client network in the
+  database, so every instance counts the same. A new @name may carry a proof of work (`GET /names/pow`);
+  without one an IPv4 address stops at `NAME_CLAIMS_PER_DAY` (`429 limit_reached`). `POST /names/wallet`
+  takes a check the asking account signed (`NAME_WALLET_CHECK=signed` refuses one nobody signed). Every
+  device challenge works once, the inbox check aside. The path forms of the lookups are gone (`404`). A
+  batch on `/spr/:cluster/rpc` costs one per item, the indexer takes no batch, and a proving key waits
+  10 s for its headers and is cut after 10 s without a byte. The per-minute limit counts the IPv6 /48 too
+  (16 times the limit) and clears ended windows every minute. Edge reads a market or swap answer up to a
+  size (4 MiB, 2 MiB); the same AI explanation asked at once makes one model call. With
+  `NAMES_DATABASE_CA` the database's certificate and its host are checked (`npm run check:database`).
+- 2026-12-13 · v0.3.11 · `POST /rpc/:cluster` (see «Solana RPC»): while the provider refuses for its rate
+  limit or its credits (`429`, `402`), light reads go to the cluster's public endpoint, within a limit of
+  our own. A payment found is kept in the instance's memory (a finalized one a day), and the same requests
+  of one item on their way at once share one call, never a lookup of a payment. Answers keep every number
+  exact (a u64 such as `rentEpoch` used to lose precision); one put together from memory stays within the
+  same 4 MiB as one from the provider (`502 upstream_too_large`), and one with neither `result` nor
+  `error` is `502 upstream_unavailable`. The full `/health` report counts the calls, the items, the public
+  endpoint and the memory (`rpc`). `npm run replay:rpc` replays a day of the app's RPC traffic.
 - 2026-12-11 · v0.3.9 · `.skr` claim in the app while site reservations are off: `POST /seeker/challenge`
   answers for `{ "kind": "device", "publicKey" }` (`400 invalid_for` for any reservation kind while
   `RESERVATIONS=off`), so a wallet that owns `<name>.skr` on Solana mainnet can sign in and claim `@name`
@@ -156,20 +175,20 @@ One line per change, newest first.
 
 ## Conventions
 
-| Topic             | Rule                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Base URL          | `https://lunko-edge.vercel.app` (later `https://api.lunko.app`); local `http://127.0.0.1:8787`                                                                                                                                                                                                                                                                                                                                                                                          |
-| Format            | JSON in and out; a request body needs `content-type: application/json`. A body over its route's limit answers `413`, counted as it arrives, with a `content-length` or without one                                                                                                                                                                                                                                                                                                      |
-| Errors            | `{ "error": "<code>", "message": "<English, for developers>" }`, sometimes with extra fields named per route. Screens never show `message` or the code: they map `error` to their own human text                                                                                                                                                                                                                                                                                        |
-| Codes             | 400 bad input · 401 bad or expired proof · 403 not allowed · 404 no such thing · 405 wrong method · 409 conflict · 413 body too large · 415 not JSON · 422 the provider refused the request · 429 too many requests · 502/503/504 a provider is unavailable or too slow                                                                                                                                                                                                                 |
-| Provider failures | `502 upstream_unavailable`, `503` when the provider is rate limiting us, `504 upstream_timeout` when it does not answer in time. The message never names the provider, its URL, status or body                                                                                                                                                                                                                                                                                          |
-| Paths             | An unknown path answers `404 not_found`; a path no URL parser can read (such as `//`) answers `400 invalid_path`                                                                                                                                                                                                                                                                                                                                                                        |
-| Rate limit        | 120 requests per minute per client network on every route (`RATE_LIMIT_PER_MINUTE`): an IPv4 address, or an IPv6 /64, read from the proxy's header after trimming brackets, port and zone id (an IPv4 address mapped into IPv6 counts as itself; an address that cannot be read counts in one shared bucket). Counted in memory per instance; `429 rate_limited` with `retry-after` in seconds. A JSON-RPC batch of N on `/rpc/:cluster` costs N. Some routes add their own limit below |
-| CDN caching       | Successful `200` GET answers of the public market routes carry `cache-control: public, max-age=0, s-maxage=<S>, stale-while-revalidate=<W>` and `vary: origin`: prices, global, a token and its info, pools and holders, pools and trades 10/20 s; list, trending, search, a coin and `/swap/equities` 30/60 s; charts, candles and holder history 60/300 s. Every answer carries its own `asOf`. Every other route, every error and every other method answer `no-store`               |
-| CORS              | Only `https://lunko.app` and, outside production, the site's local addresses `http://127.0.0.1:4180`, `:4181`, `:5180` and the same ports on `localhost` (`CORS_ORIGINS`). Preflight `OPTIONS` from another origin gets `403 origin_not_allowed`. The app sends no `Origin` and is not affected                                                                                                                                                                                         |
-| Logs              | One line per request: method, route template, status, time. Never a @name, a key, an address, a code, a message text or a body                                                                                                                                                                                                                                                                                                                                                          |
-| Lookups           | A @name, an address, an inbox or a watch token goes in a JSON body, never in a path or a query: the hosting provider's request log keeps the path and the query beside the caller's address, and would show who looks up whom. Each such route is a `POST`; the older path forms below stay only until the app, Mia and the site send the `POST`, then go. A public card (`GET /cards/:code`) is a link made to be shared and stays                                                     |
-| Signing           | Edge never signs a transaction and never holds funds or keys of people. Every money transaction is signed by the person's wallet                                                                                                                                                                                                                                                                                                                                                        |
+| Topic             | Rule                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Base URL          | `https://lunko-edge.vercel.app` (later `https://api.lunko.app`); local `http://127.0.0.1:8787`                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| Format            | JSON in and out; a request body needs `content-type: application/json`. A body over its route's limit answers `413`, counted as it arrives, with a `content-length` or without one                                                                                                                                                                                                                                                                                                                                                                                          |
+| Errors            | `{ "error": "<code>", "message": "<English, for developers>" }`, sometimes with extra fields named per route. Screens never show `message` or the code: they map `error` to their own human text                                                                                                                                                                                                                                                                                                                                                                            |
+| Codes             | 400 bad input · 401 bad or expired proof · 403 not allowed · 404 no such thing · 405 wrong method · 409 conflict · 413 body too large · 415 not JSON · 422 the provider refused the request · 429 too many requests · 502/503/504 a provider is unavailable or too slow                                                                                                                                                                                                                                                                                                     |
+| Provider failures | `502 upstream_unavailable`, `503` when the provider is rate limiting us, `504 upstream_timeout` when it does not answer in time. The message never names the provider, its URL, status or body                                                                                                                                                                                                                                                                                                                                                                              |
+| Paths             | An unknown path answers `404 not_found`; a path no URL parser can read (such as `//`) answers `400 invalid_path`                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| Rate limit        | 120 requests per minute per client network on every route (`RATE_LIMIT_PER_MINUTE`): an IPv4 address, or an IPv6 /64 and, at 16 times the limit, the /48 around it, read from the proxy's header after trimming brackets, port and zone id (an IPv4 address mapped into IPv6 counts as itself; an address that cannot be read counts in one shared bucket). Counted in memory per instance; `429 rate_limited` with `retry-after` in seconds. A JSON-RPC batch of N on `/rpc/:cluster` or `/spr/:cluster/rpc` costs N. Some actions also count a day per network («Limits») |
+| CDN caching       | Successful `200` GET answers of the public market routes carry `cache-control: public, max-age=0, s-maxage=<S>, stale-while-revalidate=<W>` and `vary: origin`: prices, global, a token and its info, pools and holders, pools and trades 10/20 s; list, trending, search, a coin and `/swap/equities` 30/60 s; charts, candles and holder history 60/300 s. Every answer carries its own `asOf`. Every other route, every error and every other method answer `no-store`                                                                                                   |
+| CORS              | Only `https://lunko.app` and, outside production, the site's local addresses `http://127.0.0.1:4180`, `:4181`, `:5180` and the same ports on `localhost` (`CORS_ORIGINS`). Preflight `OPTIONS` from another origin gets `403 origin_not_allowed`. The app sends no `Origin` and is not affected                                                                                                                                                                                                                                                                             |
+| Logs              | One line per request: method, route template, status, time. Never a @name, a key, an address, a code, a message text or a body                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| Lookups           | A @name, an address, an inbox or a watch token goes in a JSON body, never in a path or a query: the hosting provider's request log keeps the path and the query beside the caller's address, and would show who looks up whom. Each such route is a `POST`; the old path forms answer `404`. A public card (`GET /cards/:code`) is a link made to be shared and stays                                                                                                                                                                                                       |
+| Signing           | Edge never signs a transaction and never holds funds or keys of people. Every money transaction is signed by the person's wallet                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 
 ### Proofs
 
@@ -178,10 +197,34 @@ joined with `\n`, no trailing newline, and always name their purpose.
 
 | Proof                        | Body field                                                                        | How                                                                                                                                                                                                                                                                                                                  |
 | ---------------------------- | --------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Challenge                    | —                                                                                 | `POST /auth/challenge` → `{ "nonce", "expiresAt" }`, valid 120 s                                                                                                                                                                                                                                                     |
+| Challenge                    | —                                                                                 | `POST /auth/challenge` → `{ "nonce", "expiresAt" }`, valid 120 s. It works once (`409 nonce_used`), on every route but the inbox check (see «@name ↔ inbox»)                                                                                                                                                         |
 | Device signature             | `publicKey` (64 lowercase hex), `nonce`, `signature` (128 lowercase hex)          | Ed25519 over the route's message                                                                                                                                                                                                                                                                                     |
 | Messaging identity signature | `identitySignature` (130 lowercase hex: `r‖s‖v`, `v` 27 or 28, 0 or 1 also)       | The phone's XMTP identity key (secp256k1) signs the same text as an Ethereum personal message (EIP-191), as the SDK's `LocalSigningKey.sign({ text })` does. Edge recovers the address and derives the inbox from it; a high `s` is refused                                                                          |
 | Wallet sign-in               | `wallet: { "address", "message", "signature" }` (message and signature in base64) | The fields from `POST /wallet/challenge` or `POST /seeker/challenge`, signed with wallet-standard `signIn`, or the same text built with `createSignInMessageText` and signed with `signMessage` (Seed Vault has no `signIn`). Edge accepts only the exact text it issued; each nonce works once and lives 10 minutes |
+
+## Limits
+
+Every route counts against the per-minute limit (see Conventions), in each instance's memory: it keeps at
+most 100 000 networks, clears the windows that ended every minute, and when it is full of live ones a new
+network shares one bucket until windows end. Some actions also count a UTC day per client network, in the
+database, so that every instance counts the same and new accounts do not lift the limit:
+
+| Action                                            | From an address (IPv4, IPv6 /64)                                       | From its wider network (IPv4 /24; IPv6 /56, /48)                        | Past it             |
+| ------------------------------------------------- | ---------------------------------------------------------------------- | ----------------------------------------------------------------------- | ------------------- |
+| New @name (`POST /names`), no proof of work       | p                                                                      | /24: 5p; /56: 2p; /48: 10p                                              | `429 limit_reached` |
+| New @name with a proof of work (`GET /names/pow`) | IPv4: 15p, the work doubling every p past p (at most 16 times); /64: p | never refused: the work doubles past 5p, 2p and 10p, every as many more | `429 limit_reached` |
+| Wallet check (`POST /names/wallet`)               | 200                                                                    | 1 000                                                                   | `429 rate_limited`  |
+| Report (`POST /reports`)                          | 40                                                                     | 120                                                                     | `429 rate_limited`  |
+| Feedback (`POST /feedback`)                       | 15                                                                     | 50                                                                      | `429 rate_limited`  |
+
+p is `NAME_CLAIMS_PER_DAY` (default 50). Every address that cannot be read counts as one and the same.
+Every refusal carries `retry-after` until midnight UTC, and counts nothing. Each count is a row of
+`edge.reservation_limits` under a keyed hash of the action, Edge's UTC day and the network (HMAC-SHA-256
+with `AUTH_CHALLENGE_SECRET`): it holds no address, and one day's rows match nothing of another day's;
+rows older than a week go with the next count. A count whose action then does not happen gives it back:
+a name already taken, a report or a feedback that its account's own limit refuses, a feedback that surely
+did not reach the operator. The accounts' own limits come on top (see «Account deletion and reports»,
+«Feedback»).
 
 ## Market
 
@@ -206,7 +249,8 @@ Edge. Every market answer has the same envelope:
 | `attribution` | Lines the screen shows next to the data                                                                          |
 
 `404 no_data` means the provider has no data for that asset: the screen says "No data", never zero.
-Edge remembers a `no_data` answer for 5 minutes.
+Edge remembers a `no_data` answer for 5 minutes. It reads at most 4 MiB of a provider's answer: a larger
+one counts as the provider failing (`502 upstream_unavailable`, or the last good copy with `stale`).
 
 ### Market item
 
@@ -494,28 +538,26 @@ another action).
 
 ### Routes
 
-| Route                                  | Proof                                                    | Answer                                                                     |
-| -------------------------------------- | -------------------------------------------------------- | -------------------------------------------------------------------------- |
-| `POST /names/check`                    | —                                                        | Is the name free?                                                          |
-| `GET /names/:handle`                   | —                                                        | The same, by path: goes once the app and the site send `POST /names/check` |
-| `GET /reservations/pow`                | —                                                        | Proof-of-work challenge                                                    |
-| `POST /reservations/passkey/options`   | —                                                        | Options to create a passkey                                                |
-| `POST /reservations/passkey/challenge` | —                                                        | Options to use a passkey for one action                                    |
-| `POST /reservations`                   | key or new passkey                                       | Reserve                                                                    |
-| `POST /reservations/status`            | any but code                                             | The reservation and a 10-minute session                                    |
-| `POST /reservations/delete`            | key or passkey, fresh                                    | Delete; the name is free at once                                           |
-| `POST /reservations/backup-key`        | fresh passkey, plus the backup key's signature           | Add, replace or remove the backup Name Key of a passkey reservation        |
-| `POST /reservations/transfer-code`     | key or fresh passkey                                     | One-time QR code to move the name, 2 minutes                               |
-| `POST /reservations/handoff`           | —                                                        | What became of the QR?                                                     |
-| `GET /reservations/handoff/:watch`     | —                                                        | The same, by path: goes once the site sends `POST /reservations/handoff`   |
-| `POST /reservations/transfer`          | key, passkey or transfer code, plus the device signature | Move the name to the device key (by code: once the page confirms)          |
-| `POST /reservations/transfer/confirm`  | key or passkey                                           | The page confirms or declines the phone that scanned its QR                |
-| `GET /cards/:code`                     | —                                                        | The public card that the person shares                                     |
+| Route                                  | Proof                                                    | Answer                                                              |
+| -------------------------------------- | -------------------------------------------------------- | ------------------------------------------------------------------- |
+| `POST /names/check`                    | —                                                        | Is the name free?                                                   |
+| `GET /reservations/pow`                | —                                                        | Proof-of-work challenge                                             |
+| `POST /reservations/passkey/options`   | —                                                        | Options to create a passkey                                         |
+| `POST /reservations/passkey/challenge` | —                                                        | Options to use a passkey for one action                             |
+| `POST /reservations`                   | key or new passkey                                       | Reserve                                                             |
+| `POST /reservations/status`            | any but code                                             | The reservation and a 10-minute session                             |
+| `POST /reservations/delete`            | key or passkey, fresh                                    | Delete; the name is free at once                                    |
+| `POST /reservations/backup-key`        | fresh passkey, plus the backup key's signature           | Add, replace or remove the backup Name Key of a passkey reservation |
+| `POST /reservations/transfer-code`     | key or fresh passkey                                     | One-time QR code to move the name, 2 minutes                        |
+| `POST /reservations/handoff`           | —                                                        | What became of the QR?                                              |
+| `POST /reservations/transfer`          | key, passkey or transfer code, plus the device signature | Move the name to the device key (by code: once the page confirms)   |
+| `POST /reservations/transfer/confirm`  | key or passkey                                           | The page confirms or declines the phone that scanned its QR         |
+| `GET /cards/:code`                     | —                                                        | The public card that the person shares                              |
 
 #### `POST /names/check`
 
-Body `{ "handle" }`, at most 256 bytes; the name as typed (`@Dmytro` reads as `dmytro`). `GET
-/names/:handle` answers the same. `200 { "handle": "dmytro", "available": true }` or
+Body `{ "handle" }`, at most 256 bytes; the name as typed (`@Dmytro` reads as `dmytro`).
+`200 { "handle": "dmytro", "available": true }` or
 `200 { "handle": "dmytro", "available": false, "reason": "taken" | "reserved" | "look_alike" | "held_for_skr" }`.
 `taken` covers both reservations and app names. `reserved` comes with the name's `group` (see the
 name rules), before the registry or mainnet is asked:
@@ -676,8 +718,8 @@ The QR shows `url`; the app reads the code after `#`. `409 wave_not_open`.
 
 #### `POST /reservations/handoff`
 
-Body `{ "watch" }`, at most 256 bytes; `GET /reservations/handoff/:watch` answers the same. `404
-not_found` for a watch token Edge does not know (or no longer keeps).
+Body `{ "watch" }`, at most 256 bytes. `404 not_found` for a watch token Edge does not know (or no
+longer keeps).
 `200 { "state": "waiting" | "confirm" | "used" | "declined" | "expired", "usedAt": "…",
 "device": "<8 hex>", "expiresAt": "…" }` — for the page that shows a QR (or a Telegram link).
 `waiting`: nobody scanned it yet; `confirm`: a phone scanned it and the page should ask "Is this your
@@ -884,6 +926,8 @@ the secret or the texts.
 Swaps of any Solana token and buying or selling tokenized stocks go through DFlow. Edge adds the key
 and returns the transaction for the person's wallet to sign; it never signs and never holds funds.
 A swap is public on Solana like any transfer: no field or text of these answers calls it private.
+Edge reads at most 2 MiB of a DFlow answer, and 64 KiB of a sent order's answer or of a refusal: a larger
+one is `502 upstream_unavailable`.
 
 | Route                     | What                                                                                                                                                    |
 | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -1103,11 +1147,13 @@ Edge adds one fact of its own, in the statement that stores the report: the @nam
 then (`edge.inboxes`), so it never answers whose an inbox is. `201 { "received": true }` whoever
 the inbox belongs to. The challenge works once. The limits are counted from the reports Edge keeps, in
 the transaction that stores the report, so every instance counts the same: one report of an inbox from one
-account in 24 hours, 20 reports from one account in 24 hours, 1 000 from everyone together. Refusals:
-`400 invalid_report` (with the field; the inbox too), `400 own_inbox`, `403 no_name` (the key holds no
-@name), `409 nonce_used`, `409 already_reported` (this account reported this inbox in the last 24 hours:
-after a lost answer, the same report again), `429 rate_limited` (20 from this account), `503
-reports_busy` (1 000 from everyone), the last three with `retry-after`; the device proof's `400`/`401`.
+account in 24 hours, 20 reports from one account in 24 hours, 1 000 from everyone together. A client
+network counts its reports a UTC day too, whichever accounts send them: 40 from an address, 120 from its
+wider network (see «Limits»). Refusals: `400 invalid_report` (with the field; the inbox too), `400
+own_inbox`, `403 no_name` (the key holds no @name), `409 nonce_used`, `409 already_reported` (this
+account reported this inbox in the last 24 hours: after a lost answer, the same report again), `429
+rate_limited` (20 from this account, or the network's day), `503 reports_busy` (1 000 from everyone), the
+last three with `retry-after`; the device proof's `400`/`401`.
 A report is kept 30 days (`REPORT_KEEP_MS`), also when either account is
 deleted sooner, then the sweep removes it. The log never holds a report's text, reason, name or inbox.
 
@@ -1287,22 +1333,119 @@ the 7 days up to this one and how many accounts sent them. No inbox, key, messag
 leaves Edge here. `unverified`: the server cannot prove the messages are real (MLS has no message
 franking); the panel says so on every page. `400 invalid_cursor`, `400 invalid_limit`.
 
+## Solana RPC
+
+`POST /rpc/:cluster` takes a JSON-RPC request or a batch of up to 20 for `devnet` or `mainnet`, with
+allow-listed methods only (`src/rpc.ts`; airdrops on devnet only). A batch of N costs N against the
+client limit, whether its answers come from memory or not. Every call to the provider spends its
+credits, so a payment found is kept in each instance's memory (`src/rpc-cache.ts`):
+
+| Answer                                        | Kept                                                                                |
+| --------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `getTransaction`, its block finalized         | a day: a finalized transaction never changes                                        |
+| `getTransaction`, found but not finalized yet | 5 seconds; a day once the finalized slot reaches its block                          |
+| `getTransaction`, not found (yet)             | not kept: the next look asks the network                                            |
+| every other read                              | not kept: while a stock order fills, for one, the app reads the balance every 1.5 s |
+
+- An answer belongs to its cluster, method and params, whatever the order of the keys; the JSON-RPC id
+  is not part of it, and every answer carries the asker's own id. Errors are never kept.
+- A request of one item that is the same as one on its way shares its answer, except `sendTransaction`,
+  `requestAirdrop` and the lookups of a payment (`getTransaction`, `getSignatureStatuses`,
+  `getSignaturesForAddress`): the app reads the block height and then looks for the payment, and an
+  answer that left the network before that read could show a payment that landed in between as never
+  sent. A batch shares nothing: it fails as a whole.
+- The finalized slot comes from the answers that pass (a signature listed or reported as `finalized`,
+  `getSlot` for finalized data); when a kept answer waits for it, Edge reads it itself, at most every
+  10 seconds.
+- The memory holds at most 64 MiB, 50 000 answers and 512 KiB per answer; the answer used least
+  recently leaves first. Each instance keeps its own: a new instance starts empty.
+
+When the provider refuses for its rate limit or its credits (`429`, `402`), the light reads —
+`getAccountInfo`, `getBalance`, `getLatestBlockhash`, `getTokenAccountsByOwner` — go to the cluster's
+public endpoint for the next 30 seconds, at most 40 calls per 10 seconds per instance (its published
+limits are 100 per 10 s per address and 40 per 10 s per method); after a `429` of its own it is left
+alone for 10 seconds. There is no such fallback when the provider is the public endpoint itself. Every
+other method still goes to the provider alone, and its refusal reaches the app as
+`503 upstream_unavailable` (`502` after a `402`). Never `getSignatureStatuses`: the app reads the block
+height and the status in two requests, and a public node that lags or keeps no history would show a
+payment that landed as missing past its last valid height.
+
+- Our own limit counts calls, not the items in them: a batch of light reads is one call, however many
+  items it holds.
+- While the provider rests, a light read that the public endpoint fails (other than with its own `429`)
+  is tried on the provider, and when the provider refuses again, on the public endpoint once more: two
+  public calls for one request.
+
+Answers pass with every number in its exact text. No answer passed on is larger than 4 MiB, whether it
+comes from the provider or is put together from memory: a larger one is `502 upstream_too_large` (the
+platform's own limit on a response is 4.5 MB). An answer with neither `result` nor `error` is
+`502 upstream_unavailable`. The full `/health` report shows `rpc: { calls, items, failures,
+publicEndpoint: { calls, failures, refused }, cache: { entries, bytes, hits, shared, sent } }`, per
+cluster where it applies: `items` is what the provider bills.
+
+`npm run replay:rpc` (`scripts/rpc-replay.ts`) replays a day of the app's RPC traffic through this Edge
+against a fake chain and counts what reaches the provider, by method: `--instances 3` spreads it over
+three instances, `--restart-every 60` starts them again empty every hour, `--edge <src>` runs another
+build to compare.
+
 ## Other routes
 
-| Route                                                                                                   | What                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `GET /health`                                                                                           | `{ status, version }` for everyone. With `Authorization: Bearer <CRON_SECRET>` the full report: whether it runs as production, the reservation switch and open wave, the stores, whether the Telegram bot is `ready` and the sweep `scheduled`, the `.skr` hold and when it ends, whether the operator panel is on and can show traffic (`admin: { on, traffic }`), counters, the model calls left today; no secrets, no addresses                                                                                 |
-| `POST /rpc/:cluster`                                                                                    | Solana JSON-RPC for `devnet` or `mainnet`, allow-listed methods                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| `POST /spr/:cluster/rpc`, `POST /spr/:cluster/indexer/:method`, `GET /spr/keys/proving-keys/:set/:file` | Private-ring practice money on devnet                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| `POST /auth/challenge`                                                                                  | Device challenge (120 s)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| `POST /names`                                                                                           | The app claims a @name: `{ "handle", "publicKey", "nonce", "signature", "skr"? }` (`skr`: a sign-in from `POST /seeker/challenge` asked for this name with `for.kind: device`), signature over `LUNKO name claim v1\nhandle: <name>\nnonce: <nonce>`. `201`/`200 { "handle", "status": "claimed" \| "already_yours" }` (a key's own name comes back `already_yours` without the `.skr` check); `409 taken`, `reserved`, `look_alike`, `held_for_skr`, `key_has_name` (with `handle`); `503 name_check_unavailable` |
-| `POST /names/wallet`                                                                                    | Body `{ "handle", "address" }` (at most 256 bytes): `{ "handle", "bound": true \| false }` — never the address. `400 invalid_handle`, `400 invalid_address`                                                                                                                                                                                                                                                                                                                                                        |
-| `POST /names/:handle/wallet`, `GET /names/:handle/wallet?address=`                                      | The same answer, with the name in the path (and the address in the query). Kept only until Mia and the app send `POST /names/wallet`, then removed                                                                                                                                                                                                                                                                                                                                                                 |
-| `POST /names/seeker`                                                                                    | Body `{ "handle" }` (at most 256 bytes): `{ "handle", "seeker", "skr", "checkedAt" }`, checked on mainnet within the last minute                                                                                                                                                                                                                                                                                                                                                                                   |
-| `GET /names/:handle/seeker`                                                                             | The same answer by path, until the app sends `POST /names/seeker`                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| `POST /wallet/challenge`, `/wallet/bind`, `/wallet/unbind`, `/wallet/seeker-badge`                      | Wallet binding of an app account (SIWS) and its Seeker badge                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| `POST /inbox/bind`, `POST /names/inbox`                                                                 | The account's messaging inbox and the yes-or-no check of it (see «@name ↔ inbox»)                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| `POST /auth/messaging-token`, `GET /.well-known/jwks.json`                                              | Messaging-server tokens for accounts with a @name                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| Route                                                                                                   | What                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| ------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /health`                                                                                           | `{ status, version }` for everyone. With `Authorization: Bearer <CRON_SECRET>` the full report: whether it runs as production, the reservation switch and open wave, the stores, whether the Telegram bot is `ready` and the sweep `scheduled`, the `.skr` hold and when it ends, whether the operator panel is on and can show traffic (`admin: { on, traffic }`), counters, the model calls left today; no secrets, no addresses |
+| `POST /rpc/:cluster`                                                                                    | Solana JSON-RPC for `devnet` or `mainnet`, allow-listed methods; what is kept, and where light reads go while the provider refuses: «Solana RPC»                                                                                                                                                                                                                                                                                   |
+| `POST /spr/:cluster/rpc`, `POST /spr/:cluster/indexer/:method`, `GET /spr/keys/proving-keys/:set/:file` | Private-ring practice money on devnet. A batch of N on `/spr/:cluster/rpc` costs N; the indexer takes one request, never a batch (`400 method_mismatch`); a proving key waits at most 10 s for its host's headers (`504 upstream_timeout`) and is cut after 10 s without a byte                                                                                                                                                    |
+| `POST /auth/challenge`                                                                                  | Device challenge (120 s)                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `POST /names`                                                                                           | The app claims a @name for its device key: «New @names» below                                                                                                                                                                                                                                                                                                                                                                      |
+| `GET /names/pow`                                                                                        | The proof of work of a new @name: «New @names» below                                                                                                                                                                                                                                                                                                                                                                               |
+| `POST /names/wallet`                                                                                    | Is this the wallet @name bound? Yes or no, never the address: «Wallet checks» below                                                                                                                                                                                                                                                                                                                                                |
+| `POST /names/seeker`                                                                                    | Body `{ "handle" }` (at most 256 bytes): `{ "handle", "seeker", "skr", "checkedAt" }`, checked on mainnet within the last minute                                                                                                                                                                                                                                                                                                   |
+| `POST /wallet/challenge`, `/wallet/bind`, `/wallet/unbind`, `/wallet/seeker-badge`                      | Wallet binding of an app account (SIWS) and its Seeker badge                                                                                                                                                                                                                                                                                                                                                                       |
+| `POST /inbox/bind`, `POST /names/inbox`                                                                 | The account's messaging inbox and the yes-or-no check of it (see «@name ↔ inbox»)                                                                                                                                                                                                                                                                                                                                                  |
+| `POST /auth/messaging-token`, `GET /.well-known/jwks.json`                                              | Messaging-server tokens for accounts with a @name                                                                                                                                                                                                                                                                                                                                                                                  |
+
+### New @names
+
+`POST /names` gives a @name to the device key that signs for it: body `{ "handle", "publicKey", "nonce",
+"signature", "skr"?, "pow"? }`, at most 8 KB, the signature over
+`LUNKO name claim v1\nhandle: <name>\nnonce: <nonce>`. `skr` is a sign-in from `POST /seeker/challenge`
+that asked for this name with `for.kind: device`; `pow` is the payload of a solved `GET /names/pow`, as
+the site sends a reservation's. Edge checks, in this order:
+
+1. The device proof; the challenge works once (`409 nonce_used`).
+2. A key that holds a name: `200 { "handle", "status": "already_yours" }` for that name,
+   `409 key_has_name` (with `handle`) for another; nothing is checked on mainnet or counted.
+3. The proof of work, when it comes: `403 bot_check_failed` for one that is wrong, expired or spent, or
+   lighter by more than one doubling than the count asks now. With `NAME_POW=required` a claim without
+   one is `403 bot_check_failed` too.
+4. The name rules and the `.skr` hold: `409 reserved`, `409 held_for_skr`.
+5. The day's count of the client's networks (see «Limits»): `429 limit_reached` with `retry-after`.
+6. The registry: `201 { "handle", "status": "claimed" }`, `409 taken`, `409 look_alike`,
+   `503 name_check_unavailable`. A claim that makes no new name gives its count back.
+
+Service keys (`SERVICE_KEYS`) need no proof of work, are not counted and may claim the kept-back names.
+`GET /names/pow` is an ALTCHA challenge like `GET /reservations/pow`, as hard as the client's networks'
+count asks today: the usual work, twice as much once an IPv4 address made `NAME_CLAIMS_PER_DAY` names,
+and so on.
+
+### Wallet checks
+
+`POST /names/wallet` tells a payer whether the wallet they are about to pay is the one @name bound: body
+`{ "handle", "address" }`, at most 1 024 bytes; `200 { "handle", "bound": true | false }`, never the
+address. The asking account may sign the check, adding `publicKey`, `nonce` and `signature` over
+
+```text
+LUNKO wallet check v1
+handle: <the @name asked about: lowercase, without @>
+address: <address>
+nonce: <nonce>
+```
+
+A signed check needs a key that holds a @name or a service key (`403 no_name`), and its challenge works
+once (`409 nonce_used`). With `NAME_WALLET_CHECK=signed` a check nobody signed is
+`401 signature_required`; by default it is answered too. Checks count a UTC day per client network (see
+«Limits»): `429 rate_limited` with `retry-after`. `400 invalid_handle`, `400 invalid_address`, the device
+proof's `400`/`401`.
 
 ## Feedback
 
@@ -1341,14 +1484,17 @@ sha256: <hex SHA-256 of the feedback text, UTF-8>
 nonce: <nonce>
 ```
 
-The key must hold a @name (`403 no_name`). With `"reply": true` Edge adds `Відповісти: @<name>`, the
-name it reads for the signing key itself; the app cannot name anyone. The operator gets one plain-text
+The key must hold a @name (`403 no_name`); only then are the screenshots decoded and checked. With
+`"reply": true` Edge adds `Відповісти: @<name>`, the name it reads for the signing key itself; the app
+cannot name anyone. The operator gets one plain-text
 message: the kind, the text, `<model> · <os> · LUNKO <app> · <language>`, and that line. Without
 screenshots it is a `sendMessage`; with one, a `sendPhoto`; with two or three, a `sendMediaGroup`, the
 message as the caption. A message longer than a caption (1 024) goes first on its own, and the
 screenshots follow as an answer to it.
 
-Limits, per UTC day: 5 from one account, 300 from everyone together, 256 MB from everyone together.
+Limits, per UTC day: 5 from one account, 300 from everyone together, 256 MB from everyone together, and
+from one client network 15 from an address and 50 from its wider network, whichever accounts send them
+(see «Limits»).
 Counted in `edge.feedback_counts` before the forward (one row per account under `f1_<HMAC-SHA-256 of its
 key subject with AUTH_CHALLENGE_SECRET>`, one row `all`); the feedbacks of one account go one at a time.
 `201 { "received": true }` once Telegram took it, or when Telegram's answer did not come in time or was a
@@ -1356,10 +1502,10 @@ server error (it may be there; never sent twice). When it surely did not get the
 `4xx`: a wrong token, a gone chat), the count is given back and Edge answers `503 feedback_unavailable`
 with `retry-after: 60`. Refusals: `503 feedback_off` (the bot or the chat is not set), `400
 invalid_feedback` (with the field), `403 no_name`, `409 nonce_used`, `429 rate_limited` (5 from this
-account today), `503 feedback_busy` (everyone's day is full), the last two with `retry-after` until the
-end of the UTC day; the device proof's `400`/`401`. The log holds `feedback <sent|unsure|not_sent>
-images=<n>` only: never the text, the kind, the name, the phone, the chat or the token. The sweep deletes a
-day's counters once the next day is over.
+account today, or the network's day), `503 feedback_busy` (everyone's day is full), the last two with
+`retry-after` until the end of the UTC day; the device proof's `400`/`401`. The log holds
+`feedback <sent|unsure|not_sent> images=<n>` only: never the text, the kind, the name, the phone, the chat
+or the token. The sweep deletes a day's counters once the next day is over.
 
 Feedback goes through the name bot of `TELEGRAM_BOT_TOKEN`, or through a bot of its own when
 `TELEGRAM_FEEDBACK_BOT_TOKEN` is set; either way only to the chat of `TELEGRAM_FEEDBACK_CHAT_ID`, the operator's
@@ -1380,6 +1526,10 @@ range, stops the start and names the variable; an empty one takes the default.
 | `DFLOW_API_KEY`                                                                     | Swap. Without it development uses DFlow's developer endpoints, which have no stock list (`/swap/equities` then answers `502`), and production answers `503 swap_unavailable`                                                                                                                                                                                                                                                             |
 | `RPC_MAINNET_URL`, `RPC_DEVNET_URL`                                                 | Solana RPC upstreams; mainnet also checks Seeker and `.skr`. `RPC_MAINNET_URL` is required in production (a keyed provider URL, `https`); development falls back to the public endpoints                                                                                                                                                                                                                                                 |
 | `NAMES_DATABASE_URL`                                                                | Postgres of the registry (schema `edge`); required in production                                                                                                                                                                                                                                                                                                                                                                         |
+| `NAMES_DATABASE_CA`                                                                 | The database's CA certificate in PEM (one line with `\n` works too). Set: the database's certificate must chain to it and name the host of `NAMES_DATABASE_URL`, which then names one host. Unset: encrypted, the certificate not checked (see «Database»)                                                                                                                                                                               |
+| `NAME_CLAIMS_PER_DAY`                                                               | New @names a UTC day per client network without a proof of work (see «Limits»): an integer 1–100 000, default 50 (20 once the app sends a proof of work)                                                                                                                                                                                                                                                                                 |
+| `NAME_POW`                                                                          | `optional` (default) or `required`: whether a new @name needs a proof of work (`GET /names/pow`)                                                                                                                                                                                                                                                                                                                                         |
+| `NAME_WALLET_CHECK`                                                                 | `open` (default) or `signed`: whether `POST /names/wallet` answers a check nobody signed                                                                                                                                                                                                                                                                                                                                                 |
 | `AUTH_CHALLENGE_SECRET`                                                             | HMAC key of challenges, sessions, codes and keyed hashes; required in production. Never rotate it while the waves run: the stored network hashes then match nothing (an invite from the card's own network counts again) and every spent Genesis Token can open wave 1 once more                                                                                                                                                         |
 | `PASSKEY_RP_ID`, `PASSKEY_ORIGINS`                                                  | WebAuthn relying party (default `lunko.app`) and accepted origins (default `https://lunko.app`; add the app's `android:apk-key-hash:…`). Local passkeys need `localhost`, never `127.0.0.1`                                                                                                                                                                                                                                              |
 | `CORS_ORIGINS`                                                                      | Origins allowed to call Edge from a browser                                                                                                                                                                                                                                                                                                                                                                                              |
@@ -1398,9 +1548,9 @@ range, stops the start and names the variable; an empty one takes the default.
 | `EDGE_SWEEP_SCHEDULE`                                                               | Build time only (`npm run build:vercel`): the cron of `GET /cron/sweep`, default `*/5 * * * *`. A plan that runs crons once a day takes a daily one                                                                                                                                                                                                                                                                                      |
 | `POW_COST`, `POW_COUNTER_MAX`                                                       | Proof-of-work difficulty (defaults 5000 and 600)                                                                                                                                                                                                                                                                                                                                                                                         |
 | `POW_RAMP_FROM`, `POW_RAMP_STEP`                                                    | Past `POW_RAMP_FROM` reservations of the day (default 5000), every `POW_RAMP_STEP` more (5000) doubles the counter; with the network ramps, the hardest counts, ×16 in all at most                                                                                                                                                                                                                                                       |
-| `RATE_LIMIT_PER_MINUTE`                                                             | Requests per client network (an IPv4 address, an IPv6 /64) a minute: an integer 1–1 000 000, default 120                                                                                                                                                                                                                                                                                                                                 |
+| `RATE_LIMIT_PER_MINUTE`                                                             | Requests per client network (an IPv4 address, an IPv6 /64; its /48 16 times as many) a minute: an integer 1–1 000 000, default 120                                                                                                                                                                                                                                                                                                       |
 | `AI_RATE_LIMIT_PER_MINUTE`                                                          | Explanations per client network a minute on `POST /ai/explain`, on top of `RATE_LIMIT_PER_MINUTE`: an integer 1–1 000 000, default 10                                                                                                                                                                                                                                                                                                    |
-| `AI_DAILY_CALLS`                                                                    | Model calls per instance a UTC day: an integer 0–10 000 000, default 2000. Cached answers are free; once spent, `POST /ai/explain` answers with the template, in the shape of an answer without a model, until UTC midnight                                                                                                                                                                                                              |
+| `AI_DAILY_CALLS`                                                                    | Model calls per instance a UTC day: an integer 0–10 000 000, default 2000. Cached answers are free; once spent, `POST /ai/explain` answers with the template, in the shape of an answer without a model, until UTC midnight. The same explanation asked while one is on its way shares its call (`ai.shared` in the full `/health` report)                                                                                               |
 | `XMTP_JWT_TTL_SECONDS`                                                              | Lifetime of a messaging token: an integer 60–86 400, default 600                                                                                                                                                                                                                                                                                                                                                                         |
 | `SERVICE_KEYS`                                                                      | Device keys (hex, comma-separated) of our own services, which may claim kept-back names such as `mia_demo`                                                                                                                                                                                                                                                                                                                               |
 | `TRUST_PROXY`                                                                       | `1` behind a proxy that sets the client address (always on Vercel)                                                                                                                                                                                                                                                                                                                                                                       |
@@ -1413,6 +1563,14 @@ The schema is in `sql/`. Each file is one transaction that stops at its first er
 and then leaves nothing behind: apply it with `psql -v ON_ERROR_STOP=1 -f <file>`, or send it whole
 as one batch, never statement by statement. Each waits at most 5 s for its locks and ends itself when
 its client goes quiet for 10 s, so it never holds Edge's queries for long.
+
+The connection is always encrypted. With `NAMES_DATABASE_CA` (the database's CA certificate in PEM) the
+database's certificate must also chain to that CA and name the host of `NAMES_DATABASE_URL`, an IP
+address included, so nobody on the way can stand in for the database; that URL then names one host.
+Without it the certificate is not checked. `npm run check:database` connects the same way with those two
+variables and prints only `ok` or the error's code (such as `UNABLE_TO_VERIFY_LEAF_SIGNATURE` or
+`ERR_TLS_CERT_ALTNAME_INVALID`), never the URL or the certificate: run it before the CA goes into
+production.
 
 | Folder          | What                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -1433,6 +1591,7 @@ npm install
 npm run dev          # http://127.0.0.1:8787, reads .env
 npm test             # node --test; the Postgres stores are skipped without a database
 npm run test:db      # the same against a local database: before every deploy
+npm run check:database # one query to NAMES_DATABASE_URL, checked as Edge checks it
 npm run typecheck
 npm run build:vercel # one Node function for Vercel (fra1)
 ```

@@ -8,7 +8,7 @@
 // Spent sign-in nonces are kept until they expire, plus a few minutes: a nonce replayed at the
 // very moment it expires still finds itself spent. Edge's clock decides, never the database's.
 
-import postgres from 'postgres'
+import { connect, type Database } from './postgres.ts'
 import { SPENT_GRACE_MS } from './reservations.ts'
 
 export interface WalletBinding {
@@ -98,14 +98,8 @@ const UNIQUE_VIOLATION = '23505'
  * Bindings in Postgres (tables `edge.wallets` and `edge.wallet_nonces`, outside the schemas the
  * data API exposes), reached through the transaction pooler like the name registry.
  */
-export function createPostgresWalletStore(databaseUrl: string, now: () => number = Date.now): WalletStore {
-  const sql = postgres(databaseUrl, {
-    connect_timeout: 10,
-    idle_timeout: 20,
-    max: 1,
-    prepare: false,
-    ssl: 'require',
-  })
+export function createPostgresWalletStore(databaseUrl: Database | string, now: () => number = Date.now): WalletStore {
+  const sql = connect(databaseUrl)
   type Row = { address: string; bound_at: Date; sgt_mint: string | null }
   const toBinding = (row: Row): WalletBinding => ({
     address: row.address,

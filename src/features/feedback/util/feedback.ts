@@ -92,7 +92,9 @@ export function buildFeedback(input: FeedbackInput): string {
 
 /** A screenshot as it goes: re-encoded on the phone, so the picture's own metadata is gone. */
 export interface Screenshot {
-  /** The re-encoded file, for the thumbnail. */
+  /** Names the shot on the screen while it is picked. */
+  id: string
+  /** The re-encoded picture as a data address, for the thumbnail: no file of it stays on the phone. */
   uri: string
   base64: string
   width: number

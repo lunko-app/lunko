@@ -7,8 +7,8 @@ import { cacheKeyOf, parseExplainRequest } from '../src/ai.ts'
 import { CDN_CACHE, createEdgeApp, VERSION } from '../src/app.ts'
 import { defaultCorsOrigins, loadConfig } from '../src/config.ts'
 import { MemoryNameStore } from '../src/names.ts'
-import { limitKey, normalizeAddress, UNPARSED_NETWORK } from '../src/network.ts'
-import { MAX_LIMITER_KEYS, RateLimiter } from '../src/rate-limit.ts'
+import { IPV6_48_SCALE, limitKey, limitKeys, normalizeAddress, UNPARSED_NETWORK } from '../src/network.ts'
+import { MAX_LIMITER_KEYS, PRUNE_EVERY_MS, RateLimiter } from '../src/rate-limit.ts'
 
 const MINT = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v'
 const ANTHROPIC_KEY = 'sk-ant-test-not-real-0000000000'
@@ -169,6 +169,74 @@ describe('Lunko Edge · rate limiter', () => {
     assert.equal(limiter.take('g'), true, 'the windows that are over are gone, g has a window of its own')
     assert.equal(limiter.size, 1)
     assert.ok(MAX_LIMITER_KEYS >= 50_000)
+  })
+
+  it('takes under every key or none: a refused request adds no key', () => {
+    const limiter = new RateLimiter(1, 60_000, () => 0)
+    assert.equal(limiter.take('a'), true)
+    assert.equal(
+      limiter.take([
+        { key: 'a', scale: 1 },
+        { key: 'b', scale: 1 },
+      ]),
+      false,
+    )
+    assert.equal(limiter.size, 1, 'b was never added')
+    assert.equal(limiter.take('b'), true, 'and b has all of its limit')
+  })
+
+  it('counts the /64s of one IPv6 /48 together, so one network cannot fill the map', () => {
+    const limiter = new RateLimiter(2, 60_000, () => 0)
+    const client = (n: number) => limitKeys(`2001:db8:7:${n.toString(16)}::1`)
+    assert.deepEqual(client(1), [
+      { key: '2001:db8:7::/48', scale: IPV6_48_SCALE },
+      { key: '2001:db8:7:1::/64', scale: 1 },
+    ])
+    let passed = 0
+    for (let n = 0; n < 40; n += 1) {
+      for (let attempt = 0; attempt < 3; attempt += 1) if (limiter.take(client(n))) passed += 1
+    }
+    assert.equal(passed, 2 * IPV6_48_SCALE, 'two for each /64, and sixteen times that for the whole /48')
+    assert.equal(limiter.size, 1 + IPV6_48_SCALE, 'the /48 and the /64s it let in: the others added no key')
+    assert.equal(limiter.take(limitKeys('2001:db8:8::1')), true, 'another /48 has a limit of its own')
+    // An IPv4 address and an unreadable one stay one key each.
+    assert.deepEqual(limitKeys('203.0.113.9'), [{ key: '203.0.113.9', scale: 1 }])
+    assert.deepEqual(limitKeys('not-an-address'), [{ key: UNPARSED_NETWORK, scale: 1 }])
+    assert.deepEqual(limitKeys('::ffff:203.0.113.9'), [{ key: '203.0.113.9', scale: 1 }])
+  })
+
+  it('drops the windows that are over within a minute, however long the window', () => {
+    const DAY_MS = 86_400_000
+    let now = 0
+    const daily = new RateLimiter(5, DAY_MS, () => now)
+    now = 1000
+    for (let n = 0; n < 100; n += 1) daily.take(`account-${n}`)
+    // A sweep before those windows are over keeps them.
+    now = DAY_MS
+    daily.take('evening')
+    assert.equal(daily.size, 101)
+    // A minute after they are over they are gone, not a day later.
+    now = DAY_MS + PRUNE_EVERY_MS + 1000
+    daily.take('morning')
+    assert.equal(daily.size, 2, 'only the windows that are not over stay')
+  })
+
+  it('sweeps a full map before a new key goes to the overflow bucket, at most once a second', () => {
+    let now = 0
+    const limiter = new RateLimiter(2, 120_000, () => now, 3)
+    limiter.take('a')
+    now = 70_000
+    limiter.take('b')
+    limiter.take('c')
+    // The map is full and a's window is over; the next scheduled sweep is not due yet.
+    now = 120_000
+    assert.equal(limiter.take('d'), true)
+    assert.equal(limiter.size, 3, 'a went to make room for d')
+    assert.equal(limiter.take('e'), true)
+    assert.equal(limiter.size, 4, 'e shares the overflow bucket: the next sweep of a full map is a second away')
+    now = 121_000
+    assert.equal(limiter.take('f'), true)
+    assert.equal(limiter.size, 4, 'nothing else is over: f shares the overflow bucket with e')
   })
 })
 
@@ -507,8 +575,8 @@ describe('Lunko Edge · /health', () => {
     }
   })
 
-  it('runs version 0.3.10', () => {
-    assert.equal(VERSION, '0.3.10')
+  it('runs version 0.3.12', () => {
+    assert.equal(VERSION, '0.3.12')
   })
 })
 

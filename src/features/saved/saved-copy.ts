@@ -61,6 +61,8 @@ export interface SavedCopy {
     noSavedPrice: string
     openAsset: string
     openLink: string
+    /** A saved link that did not open: what happened, in plain words. */
+    linkNotOpened: string
     photoLabel: string
   }
   empty: {
@@ -111,6 +113,7 @@ const EN: SavedCopy = {
     saved: 'Saved',
   },
   card: {
+    linkNotOpened: 'Couldn’t open this link. LUNKO opens only pages with a secure connection.',
     noSavedPrice: 'Saved offline',
     openAsset: 'Open card',
     openLink: 'Open link',
@@ -206,6 +209,7 @@ const UK: SavedCopy = {
     saved: 'Збережено',
   },
   card: {
+    linkNotOpened: 'Не вдалося відкрити посилання. LUNKO відкриває лише сторінки із захищеним з’єднанням.',
     noSavedPrice: 'Збережено офлайн',
     openAsset: 'Відкрити картку',
     openLink: 'Відкрити посилання',

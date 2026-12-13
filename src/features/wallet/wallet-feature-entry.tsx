@@ -22,7 +22,7 @@ export function WalletFeatureEntry() {
       await link.mutateAsync()
     } catch (error) {
       if (!(error instanceof WalletLinkUnfinished)) throw error
-      console.warn('Wallet link unfinished:', formatError(error.cause))
+      if (__DEV__) console.warn('Wallet link unfinished:', formatError(error.cause))
       // Edge did not answer before the wallet opened: connect without the link, and offer it again later.
       if (error.stage === 'challenge') await connect()
       toast.show({

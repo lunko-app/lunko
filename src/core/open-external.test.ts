@@ -5,7 +5,7 @@ jest.mock('react-native', () => ({ Linking: { openURL: (url: string) => mockOpen
 
 // Loaded after the mock above is in place.
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-const { externalUrl, openExternal } = require('./open-external') as typeof import('./open-external')
+const { externalUrl, openExternal, openPersonalLink } = require('./open-external') as typeof import('./open-external')
 
 describe('openExternal', () => {
   beforeEach(() => {
@@ -80,6 +80,24 @@ describe('openExternal', () => {
   it('returns false instead of throwing when the system cannot open the page', async () => {
     mockOpenURL.mockRejectedValue(new Error('no browser'))
     await expect(openExternal('https://example.org')).resolves.toBe(false)
+  })
+
+  it('opens a saved plain http link as its https page', async () => {
+    expect(await openPersonalLink('http://example.org/menu?day=1')).toBe(true)
+    expect(mockOpenURL).toHaveBeenLastCalledWith('https://example.org/menu?day=1')
+    expect(await openPersonalLink('HTTP://Example.org')).toBe(true)
+    expect(mockOpenURL).toHaveBeenLastCalledWith('https://Example.org')
+    expect(await openPersonalLink('https://lunko.app')).toBe(true)
+    expect(mockOpenURL).toHaveBeenLastCalledWith('https://lunko.app')
+  })
+
+  it('says when a saved link cannot open, so the screen can tell the person', async () => {
+    for (const url of ['http://localhost:8080', 'http://user@example.org', 'http://exa mple.org', 'ftp://x.org']) {
+      expect(await openPersonalLink(url)).toBe(false)
+    }
+    expect(mockOpenURL).not.toHaveBeenCalled()
+    mockOpenURL.mockRejectedValue(new Error('no browser'))
+    await expect(openPersonalLink('http://example.org')).resolves.toBe(false)
   })
 
   it('refuses values that are not strings', () => {

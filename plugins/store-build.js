@@ -45,6 +45,11 @@ function storeBuildProblems(env = process.env) {
         'Build the optional module with app.lunko.dev.',
     )
   }
+  if (trimmed(env.LUNKO_COMMUNITY) === '1') {
+    problems.push(
+      'LUNKO_COMMUNITY=1 cannot go into a store build: the community screens are samples, not a working feature yet.',
+    )
+  }
   if (trimmed(env.LUNKO_MARKET_EDGE_URL) !== '') {
     problems.push('LUNKO_MARKET_EDGE_URL cannot go into a store build: it is for development only.')
   }

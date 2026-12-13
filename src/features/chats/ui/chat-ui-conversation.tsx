@@ -200,7 +200,7 @@ export function ChatUiConversation({
     })
   }, [canSendMoney, peer])
 
-  const moneyCommand = !request ? parseMoneyCommand(draft) : null
+  const moneyCommand = !request ? parseMoneyCommand(draft, lang) : null
   const showMoneyBar = moneyCommand !== null && dismissedDraft !== draft
   const checkCommand =
     !request && !moneyCommand && features.lens && lunkoPosition !== 'off' ? parseCheckCommand(draft) : null
