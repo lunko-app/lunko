@@ -1094,7 +1094,7 @@ export const lt: Catalog = {
     modes: {
       friends: { hint: 'Pokalbiai, pervedimai, vertimas', title: 'Draugai ir kelionės' },
       market: { hint: 'Viskas įjungta, pirmiausia Rinka', title: 'Rinka ir analitika' },
-      messenger: { hint: 'Tik pokalbiai ir skambučiai', title: 'Tik pokalbiai' },
+      messenger: { hint: 'Pokalbiai ir Meniu', title: 'Tik pokalbiai' },
       wallet: { hint: 'Pinigai ir Rinka pirmiausia, Pokalbiai Meniu', title: 'Tik piniginė' },
     },
     moneyOffBody:
@@ -1104,7 +1104,7 @@ export const lt: Catalog = {
     moneyOffTitle: 'Išjungti Pinigus?',
     myLunko: 'Mano LUNKO',
     myLunkoInfo:
-      'Išjunk tai, ko nereikia: tai dings iš skirtukų, pokalbių ir pranešimų. Pokalbiai, skambučiai ir saugumas lieka visada. Tavo pasirinkimas lieka šiame telefone.',
+      'Išjunk tai, ko nereikia: tai dings iš skirtukų, pokalbių ir pranešimų. Pokalbiai ir saugumas lieka visada. Tavo pasirinkimas lieka šiame telefone.',
     needsMoney: 'Reikia „Pinigų“',
     privacy: 'Privatumas',
     privacyHint: 'Be telefono numerio, su slapyvardžiu',

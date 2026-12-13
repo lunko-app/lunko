@@ -33,7 +33,7 @@ import { SAVED_COPY } from '@/features/saved/saved-copy'
 import { SaveAssetSheet } from '@/features/saved/ui/save-asset-sheet'
 import { useCurrency } from '@/i18n/currency-store'
 import { useCopy, useUiLanguage } from '@/i18n/language'
-import { Button, IconButton } from '@/ui/button'
+import { Button } from '@/ui/button'
 import { Icon } from '@/ui/icon'
 import { KIT_COPY } from '@/ui/kit-copy'
 import { radius, space, usePalette } from '@/ui/look'
@@ -46,6 +46,10 @@ import { Txt } from '@/ui/text'
 // compact OHLCV mini-chart, Lunko's 2-sentence explanation (via Edge AI gateway with deterministic
 // template fallback), recent pool buy/sell pressure, risk signals, and one-tap Buy / Send actions.
 // The XMTP message carries only the asset id; every reader fetches fresh data through Lunko Edge.
+
+// The (i) above keeps its 14 dp slop; the bookmark's own reaches up only 2 dp, so a tap takes the
+// icon whose half it lands in.
+const SAVE_SLOP = { bottom: 14, left: 12, right: 12, top: 2 }
 
 const WIDTH = {
   asset: { width: '100%' },
@@ -189,11 +193,18 @@ function LoadedCard({
         <View style={styles.header}>
           <MarketUiLogo image={card.imageUrl ?? null} seed={card.mint} size={44} symbol={card.symbol || card.name} />
           <View style={styles.title}>
-            <View style={styles.row}>
-              <Txt numberOfLines={1} style={styles.shrink} variant="title3">
+            <View style={styles.titleText}>
+              <Txt numberOfLines={1} variant="title3">
                 {card.name || copy.unnamedToken}
               </Txt>
-              {/* The address and the network live under (i), never on the card itself. */}
+              <Txt numberOfLines={1} tone="secondary" variant="footnote">
+                {showSymbol ? `${card.symbol} · Solana` : 'Solana'}
+              </Txt>
+            </View>
+            {/* The address and the network live under (i), never on the card itself. Saving the card sits
+                right under the (i): the action row keeps its room for whole labels, and the name keeps the
+                width it had, so a long price ($0,000001886) never squeezes it to one letter. */}
+            <View style={styles.titleTools}>
               <InfoButton
                 rows={[
                   { label: copy.network, value: 'Solana' },
@@ -202,10 +213,23 @@ function LoadedCard({
                 size={18}
                 title={copy.aboutToken}
               />
+              {canBuy || canTapSend ? (
+                <Pressable
+                  accessibilityLabel={existingSaved ? savedCopy.actions.saved : savedCopy.actions.saveCard}
+                  accessibilityRole="button"
+                  hitSlop={SAVE_SLOP}
+                  onPress={() => setSaveSheetOpen(true)}
+                  style={styles.saveTap}
+                >
+                  <Icon
+                    color={existingSaved ? palette.accentText : palette.text3}
+                    filled={Boolean(existingSaved)}
+                    name="bookmark-simple"
+                    size={18}
+                  />
+                </Pressable>
+              ) : null}
             </View>
-            <Txt numberOfLines={1} tone="secondary" variant="footnote">
-              {showSymbol ? `${card.symbol} · Solana` : 'Solana'}
-            </Txt>
           </View>
           <View style={styles.price}>
             <Txt tabular variant="title3">
@@ -308,13 +332,15 @@ function LoadedCard({
 
       {canBuy || canTapSend ? (
         <View style={styles.actions}>
+          {/* Every label stays whole: a row that does not fit wraps to a second line, and a label longer than
+              the whole row (Latvian "Hide details" in large type) takes a second line inside its button. */}
           {canBuy ? (
-            <Button icon="plus" kind="money" onPress={handleBuy} size="small" style={styles.flex}>
+            <Button icon="plus" kind="money" onPress={handleBuy} size="small" style={styles.action} wrap>
               {screenCopy.buy}
             </Button>
           ) : null}
           {canTapSend ? (
-            <Button kind="secondary" onPress={handleSend} size="small" style={styles.flex}>
+            <Button kind="secondary" onPress={handleSend} size="small" style={styles.action} wrap>
               {chatsCopy.send}
             </Button>
           ) : null}
@@ -323,17 +349,11 @@ function LoadedCard({
             kind="secondary"
             onPress={() => setDetails((value) => !value)}
             size="small"
+            style={styles.action}
+            wrap
           >
             {details ? copy.hideDetails : copy.details}
           </Button>
-          {header ? (
-            <IconButton
-              accessibilityLabel={existingSaved ? savedCopy.actions.saved : savedCopy.actions.saveCard}
-              icon="bookmark-simple"
-              onPress={() => setSaveSheetOpen(true)}
-              tinted={Boolean(existingSaved)}
-            />
-          ) : null}
         </View>
       ) : (
         <Button
@@ -536,7 +556,8 @@ function SignalRow({ signal }: { signal: RiskSignal }) {
 }
 
 const styles = StyleSheet.create({
-  actions: { flexDirection: 'row', gap: space[2] },
+  action: { flexGrow: 1 },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: space[2] },
   aiPill: {
     borderRadius: radius.pill,
     paddingHorizontal: space[2],
@@ -563,7 +584,7 @@ const styles = StyleSheet.create({
   row: { alignItems: 'center', flexDirection: 'row', gap: space[1] },
   sheetButtons: { flexDirection: 'row', gap: space[2] },
   sheetTitleRow: { alignItems: 'center', flexDirection: 'row', gap: space[2] },
-  shrink: { flexShrink: 1 },
+  saveTap: { alignItems: 'center', height: 20, justifyContent: 'center', width: 24 },
   signal: { alignItems: 'center', flexDirection: 'row', gap: space[2], minHeight: 36 },
   signals: { gap: space[1] },
   state: {
@@ -576,7 +597,9 @@ const styles = StyleSheet.create({
   },
   summaryHead: { alignItems: 'center', flexDirection: 'row', gap: space[1] + 2 },
   summaryWell: { gap: space[1] + 2, paddingHorizontal: space[3], paddingVertical: space[2] + 2 },
-  title: { flex: 1, gap: 2 },
+  title: { alignItems: 'center', flex: 1, flexDirection: 'row', gap: space[1] },
+  titleText: { flexShrink: 1, gap: 2 },
+  titleTools: { alignItems: 'center', alignSelf: 'stretch', gap: 2 },
   tradesFill: { borderRadius: radius.pill, height: 7 },
   tradesLabels: { alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' },
   tradesTrack: {

@@ -1094,7 +1094,7 @@ export const fr: Catalog = {
     modes: {
       friends: { hint: 'Discussions, transferts, traduction', title: 'Amis et voyages' },
       market: { hint: 'Tout activé, Marché en premier', title: 'Marché et analyses' },
-      messenger: { hint: 'Discussions et appels uniquement', title: 'Messagerie seule' },
+      messenger: { hint: 'Discussions uniquement', title: 'Messagerie seule' },
       wallet: { hint: 'Argent et Marché d’abord, Discussions au Menu', title: 'Portefeuille seul' },
     },
     moneyOffBody:
@@ -1104,7 +1104,7 @@ export const fr: Catalog = {
     moneyOffTitle: 'Désactiver Argent ?',
     myLunko: 'Mon LUNKO',
     myLunkoInfo:
-      'Désactivez ce dont vous n’avez pas besoin : cela disparaît des onglets, des discussions et des notifications. Les discussions, les appels et la sécurité restent toujours. Votre choix reste sur ce téléphone.',
+      'Désactivez ce dont vous n’avez pas besoin : cela disparaît des onglets, des discussions et des notifications. Les discussions et la sécurité restent toujours. Votre choix reste sur ce téléphone.',
     needsMoney: 'Nécessite Argent',
     privacy: 'Confidentialité',
     privacyHint: 'Sans numéro de téléphone, sous pseudonyme',

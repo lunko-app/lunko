@@ -1077,7 +1077,7 @@ export const pl: Catalog = {
     modes: {
       friends: { hint: 'Czaty, przelewy, tłumaczenie', title: 'Znajomi i wyjazdy' },
       market: { hint: 'Wszystko włączone, Rynek na początku', title: 'Rynek i analityka' },
-      messenger: { hint: 'Tylko czaty i połączenia', title: 'Tylko komunikator' },
+      messenger: { hint: 'Tylko czaty', title: 'Tylko komunikator' },
       wallet: { hint: 'Pieniądze i Rynek na początku, Czaty w Menu', title: 'Tylko portfel' },
     },
     moneyOffBody:
@@ -1087,7 +1087,7 @@ export const pl: Catalog = {
     moneyOffTitle: 'Wyłączyć Pieniądze?',
     myLunko: 'Mój LUNKO',
     myLunkoInfo:
-      'Wyłącz to, czego nie potrzebujesz: zniknie z zakładek, czatów i powiadomień. Czaty, połączenia i bezpieczeństwo zostają zawsze. Twój wybór zostaje na tym telefonie.',
+      'Wyłącz to, czego nie potrzebujesz: zniknie z zakładek, czatów i powiadomień. Czaty i bezpieczeństwo zostają zawsze. Twój wybór zostaje na tym telefonie.',
     needsMoney: 'Wymaga Pieniędzy',
     privacy: 'Prywatność',
     privacyHint: 'Bez numeru telefonu, pod pseudonimem',

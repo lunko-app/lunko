@@ -292,7 +292,7 @@ function SpaceChannelPayReviewInner({
         if (walletSentNothing(walletError)) {
           forgetPendingChannelPayment(item.conversationId)
           setPhase({ step: 'ready' })
-          setProblem(paymentProblem(walletError, payCopy.problems))
+          setProblem(paymentProblem(walletError, payCopy.problems, lang))
           return
         }
         setPhase(unknownNow())
@@ -331,7 +331,7 @@ function SpaceChannelPayReviewInner({
       }
       // Nothing reached the wallet, so nothing was paid.
       setPhase({ step: 'ready' })
-      setProblem(paymentProblem(error, payCopy.problems))
+      setProblem(paymentProblem(error, payCopy.problems, lang))
     }
   }
 

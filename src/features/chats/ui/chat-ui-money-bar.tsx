@@ -243,7 +243,8 @@ export function ChatUiMoneyBar({
             <Txt numberOfLines={1} tabular variant="subhead" weight={700}>
               {actionLabel}
             </Txt>
-            <Txt numberOfLines={1} tabular tone="secondary" variant="caption">
+            {/* A reason is never cut: what went wrong and what to do stay whole, in large type too. */}
+            <Txt tabular tone="secondary" variant="caption">
               {subtitle}
             </Txt>
           </View>
@@ -430,7 +431,8 @@ function SendActionRow({
         <Txt numberOfLines={1} tabular variant="subhead" weight={700}>
           {label}
         </Txt>
-        <Txt numberOfLines={1} tone="secondary" variant="caption">
+        {/* A reason is never cut: what went wrong and what to do stay whole, in large type too. */}
+        <Txt tone="secondary" variant="caption">
           {subtitle}
         </Txt>
       </View>

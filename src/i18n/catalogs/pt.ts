@@ -1080,7 +1080,7 @@ export const pt: Catalog = {
     modes: {
       friends: { hint: 'Conversas, transferências, tradução', title: 'Amigos e viagens' },
       market: { hint: 'Tudo ativado, Mercado primeiro', title: 'Mercado e análises' },
-      messenger: { hint: 'Só conversas e chamadas', title: 'Só mensagens' },
+      messenger: { hint: 'Só conversas', title: 'Só mensagens' },
       wallet: { hint: 'Dinheiro e Mercado primeiro, Conversas no Menu', title: 'Só carteira' },
     },
     moneyOffBody:
@@ -1090,7 +1090,7 @@ export const pt: Catalog = {
     moneyOffTitle: 'Desativar Dinheiro?',
     myLunko: 'Meu LUNKO',
     myLunkoInfo:
-      'Desative o que não for necessário: some das abas, das conversas e das notificações. Conversas, chamadas e segurança ficam sempre. Sua escolha fica neste celular.',
+      'Desative o que não for necessário: some das abas, das conversas e das notificações. Conversas e segurança ficam sempre. Sua escolha fica neste celular.',
     needsMoney: 'Precisa de Dinheiro',
     privacy: 'Privacidade',
     privacyHint: 'Sem número de telefone, com um pseudônimo',

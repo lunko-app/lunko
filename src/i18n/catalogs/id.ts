@@ -1055,9 +1055,9 @@ export const id: Catalog = {
     tabs: { chats: 'Chat', money: 'Uang', lunko: 'Lunko', menu: 'Menu' },
     myLunko: 'LUNKO Saya',
     myLunkoInfo:
-      'Matikan yang tidak Anda perlukan: fitur itu hilang dari tab, chat, dan notifikasi. Chat, panggilan, dan keamanan selalu tetap ada. Pilihan Anda tersimpan di ponsel ini.',
+      'Matikan yang tidak Anda perlukan: fitur itu hilang dari tab, chat, dan notifikasi. Chat dan keamanan selalu tetap ada. Pilihan Anda tersimpan di ponsel ini.',
     modes: {
-      messenger: { title: 'Hanya messenger', hint: 'Hanya chat dan panggilan' },
+      messenger: { title: 'Hanya messenger', hint: 'Hanya chat' },
       friends: { title: 'Teman & perjalanan', hint: 'Chat, transfer, terjemahan' },
       market: { title: 'Pasar & analitik', hint: 'Semua aktif, Pasar lebih dulu' },
       wallet: { title: 'Hanya dompet', hint: 'Uang dan Pasar lebih dulu, Chat di Menu' },

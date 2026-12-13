@@ -1079,7 +1079,7 @@ export const et: Catalog = {
     modes: {
       friends: { hint: 'Vestlused, rahaülekanded, tõlge', title: 'Sõbrad ja reisid' },
       market: { hint: 'Kõik sees, Turg esimesena', title: 'Turg ja analüütika' },
-      messenger: { hint: 'Ainult vestlused ja kõned', title: 'Ainult sõnumiäpp' },
+      messenger: { hint: 'Ainult vestlused', title: 'Ainult sõnumiäpp' },
       wallet: { hint: 'Raha ja Turg esimesena, Vestlused Menüüs', title: 'Ainult rahakott' },
     },
     moneyOffBody: 'Raha jääb Solana võrku ja võtmed sinu rahakotti. Lülita Raha uuesti sisse ja kõik on nagu enne.',
@@ -1088,7 +1088,7 @@ export const et: Catalog = {
     moneyOffTitle: 'Kas lülitada Raha välja?',
     myLunko: 'Minu LUNKO',
     myLunkoInfo:
-      'Lülita välja see, mida ei vaja: see kaob vahekaartidelt, vestlustest ja teavitustest. Vestlused, kõned ja turve jäävad alati. Sinu valik jääb sellesse telefoni.',
+      'Lülita välja see, mida ei vaja: see kaob vahekaartidelt, vestlustest ja teavitustest. Vestlused ja turve jäävad alati. Sinu valik jääb sellesse telefoni.',
     needsMoney: 'Vajab Raha',
     privacy: 'Privaatsus',
     privacyHint: 'Ilma telefoninumbrita, pseudonüümi all',

@@ -1048,9 +1048,9 @@ export const vi: Catalog = {
     tabs: { chats: 'Trò chuyện', money: 'Tiền', lunko: 'Lunko', menu: 'Menu' },
     myLunko: 'LUNKO của tôi',
     myLunkoInfo:
-      'Tắt những gì bạn không cần: chúng biến mất khỏi các tab, cuộc trò chuyện và thông báo. Trò chuyện, cuộc gọi và bảo mật luôn được giữ lại. Lựa chọn của bạn được lưu trên điện thoại này.',
+      'Tắt những gì bạn không cần: chúng biến mất khỏi các tab, cuộc trò chuyện và thông báo. Trò chuyện và bảo mật luôn được giữ lại. Lựa chọn của bạn được lưu trên điện thoại này.',
     modes: {
-      messenger: { title: 'Chỉ nhắn tin', hint: 'Chỉ trò chuyện và cuộc gọi' },
+      messenger: { title: 'Chỉ nhắn tin', hint: 'Chỉ trò chuyện' },
       friends: { title: 'Bạn bè & chuyến đi', hint: 'Trò chuyện, chuyển tiền, dịch' },
       market: { title: 'Thị trường & phân tích', hint: 'Bật tất cả, Thị trường trước tiên' },
       wallet: { title: 'Chỉ ví', hint: 'Tiền và Thị trường trước tiên, Trò chuyện trong Menu' },

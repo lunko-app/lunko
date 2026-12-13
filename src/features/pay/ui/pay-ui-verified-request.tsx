@@ -156,7 +156,7 @@ function PayUiVerifiedRequestInner({
     staleTime: 20_000,
   })
   const quoteProblem = quote.data?.notEnough
-    ? notEnoughText(quote.data.notEnough, copy.problems)
+    ? notEnoughText(quote.data.notEnough, copy.problems, lang)
     : quote.data?.simulationError
       ? copy.simulationFailed
       : quote.isError
@@ -247,7 +247,7 @@ function PayUiVerifiedRequestInner({
         request,
       })
     } catch (error) {
-      setProblem(paymentProblem(error, copy.problems))
+      setProblem(paymentProblem(error, copy.problems, lang))
       setStage('idle')
       return
     }

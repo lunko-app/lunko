@@ -1077,7 +1077,7 @@ export const lv: Catalog = {
     modes: {
       friends: { hint: 'Tērzēšanas, pārskaitījumi, tulkošana', title: 'Draugi & braucieni' },
       market: { hint: 'Viss ieslēgts, Tirgus pirmais', title: 'Tirgus & analītika' },
-      messenger: { hint: 'Tikai tērzēšanas un zvani', title: 'Tikai saziņa' },
+      messenger: { hint: 'Tikai tērzēšanas', title: 'Tikai saziņa' },
       wallet: { hint: 'Nauda un Tirgus pirmie, Tērzēšanas Izvēlnē', title: 'Tikai maks' },
     },
     moneyOffBody:
@@ -1087,7 +1087,7 @@ export const lv: Catalog = {
     moneyOffTitle: 'Izslēgt Naudu?',
     myLunko: 'Mans LUNKO',
     myLunkoInfo:
-      'Izslēdz to, kas tev nav vajadzīgs: tas pazūd no cilnēm, tērzēšanām un paziņojumiem. Tērzēšanas, zvani un drošība paliek vienmēr. Tava izvēle paliek šajā tālrunī.',
+      'Izslēdz to, kas tev nav vajadzīgs: tas pazūd no cilnēm, tērzēšanām un paziņojumiem. Tērzēšanas un drošība paliek vienmēr. Tava izvēle paliek šajā tālrunī.',
     needsMoney: 'Vajag Naudu',
     privacy: 'Privātums',
     privacyHint: 'Bez tālruņa numura, ar pseidonīmu',

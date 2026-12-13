@@ -24,6 +24,7 @@ export function Button({
   onPress,
   size = 'large',
   style,
+  wrap = false,
 }: {
   accessibilityHint?: string
   accessibilityLabel?: string
@@ -35,6 +36,8 @@ export function Button({
   onPress?: () => void
   size?: 'large' | 'small'
   style?: StyleProp<ViewStyle>
+  /** The label takes more lines instead of ending in "…": a row of actions whose labels must stay whole. */
+  wrap?: boolean
 }) {
   const palette = usePalette()
   const scale = useSharedValue(1)
@@ -78,11 +81,11 @@ export function Button({
         <View style={styles.inner}>
           {icon ? <Icon color={look.fg} name={icon} size={size === 'small' ? 18 : 22} /> : null}
           <Txt
-            adjustsFontSizeToFit={size === 'large'}
+            adjustsFontSizeToFit={size === 'large' && !wrap}
             color={look.fg}
-            minimumFontScale={size === 'large' ? 0.84 : undefined}
-            numberOfLines={1}
-            style={size === 'large' ? styles.label : undefined}
+            minimumFontScale={size === 'large' && !wrap ? 0.84 : undefined}
+            numberOfLines={wrap ? undefined : 1}
+            style={wrap ? styles.wrapLabel : size === 'large' ? styles.label : undefined}
             variant={size === 'small' ? 'subhead' : 'bodyStrong'}
           >
             {children}
@@ -157,4 +160,5 @@ const styles = StyleSheet.create({
   large: { minHeight: 52, paddingHorizontal: space[6] },
   link: { alignItems: 'center', flexDirection: 'row', gap: space[1], minHeight: 32 },
   small: { minHeight: 40, paddingHorizontal: space[4] },
+  wrapLabel: { flexShrink: 1, textAlign: 'center' },
 })
