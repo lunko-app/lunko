@@ -80,7 +80,7 @@ export function resolveBuildFlags(input: RawBuildFlagsInput = {}): BuildFlags {
   const normalizedDesktop = desktop || flavor === 'desktop'
   if (pq && store) {
     throw new Error(
-      `LUNKO_PQ=1 cannot go into a store build: ${STORE_PACKAGE} is the store's application id. Build the optional module with app.lunko.dev.`,
+      `LUNKO_PQ=1 cannot go into a store build: ${STORE_PACKAGE} is the store's application id. Build the optional module with the development id.`,
     )
   }
 

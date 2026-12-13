@@ -160,6 +160,25 @@ describe('store build guard in app.config.ts', () => {
     expect(people.extra?.deviceTools).toBe(false)
     expect(hasSpeech(people)).toBe(false)
   })
+
+  it('turns every setting of the development client off in a store build only', () => {
+    // app.json's plugins reach app.config.ts as the config it extends.
+    const menu = ['expo-dev-client', { showMenuAtLaunch: false, skipOnboarding: true }]
+    const withClient = {
+      config: { android: {}, name: 'base', plugins: [menu, 'expo-router'], slug: 'base' },
+    } as unknown as ConfigContext
+    const clientWith = (env: Env) => {
+      for (const name of BUILD_VARIABLES) delete process.env[name]
+      Object.assign(process.env, env)
+      const plugins = appConfig(withClient).plugins ?? []
+      expect(plugins).toContain('expo-router')
+      return plugins.filter((plugin) => (Array.isArray(plugin) ? plugin[0] : plugin) === 'expo-dev-client')
+    }
+    // Kept, not dropped: without it in the config, expo prebuild applies it by itself with the launcher scheme.
+    expect(clientWith(STORE)).toEqual([['expo-dev-client', { addGeneratedScheme: false }]])
+    expect(clientWith({})).toEqual([menu])
+    expect(clientWith({ LUNKO_ANDROID_PACKAGE: 'app.lunko.preview', LUNKO_DEVICE_TOOLS: '0' })).toEqual([menu])
+  })
 })
 
 describe('store build decision', () => {

@@ -27,7 +27,8 @@ import { assertStoreBuild, isPeopleBuild, STORE_PACKAGE } from './plugins/store-
 // LUNKO_ANDROID_PACKAGE application id. Development builds use the `.dev` id so that they
 //                       can sit next to a release build on the same phone. `app.lunko` is the id
 //                       of a build for a store: every store build carries it, and it alone makes
-//                       a build for people (no device tools, see below). With it this file stops
+//                       a build for people (no device tools, see below) without the development
+//                       client (its scheme, menu and native modules). With it this file stops
 //                       on LUNKO_DEVICE_TOOLS=1, LUNKO_LOCAL_CLEARTEXT=1, LUNKO_PQ=1,
 //                       LUNKO_MARKET_EDGE_URL, LUNKO_XMTP_TEST_BOT, LUNKO_MIA_INBOX or a server
 //                       address that is not https, also when the value comes from a .env file
@@ -55,6 +56,8 @@ import { assertStoreBuild, isPeopleBuild, STORE_PACKAGE } from './plugins/store-
 //                       plugins/with-local-cleartext.js). Never for a build that leaves our hands:
 //                       refused with the store's id.
 const DEFAULT_IDENTITY_URI = 'https://lunko.app'
+/** The development client: app.json lists its plugin, with its menu settings, for development builds. */
+const DEV_CLIENT_PLUGIN = 'expo-dev-client'
 const DEVELOPMENT_PACKAGE = 'app.lunko.dev'
 const BUILD_FLAVORS = ['seeker', 'play', 'ios', 'desktop'] as const
 type BuildFlavor = (typeof BUILD_FLAVORS)[number]
@@ -103,6 +106,16 @@ function readInboxId(name: 'LUNKO_XMTP_TEST_BOT' | 'LUNKO_MIA_INBOX'): string | 
   return value
 }
 
+type ConfigPlugin = NonNullable<ExpoConfig['plugins']>[number]
+
+const pluginName = (plugin: ConfigPlugin) => (Array.isArray(plugin) ? plugin[0] : plugin)
+
+/**
+ * A store build's development client plugin: every setting off, so it adds no launcher scheme and no menu
+ * settings. Left out, `expo prebuild` would apply it by itself, with the launcher scheme on.
+ */
+const STORE_DEV_CLIENT_PLUGIN: ConfigPlugin = [DEV_CLIENT_PLUGIN, { addGeneratedScheme: false }]
+
 function readBuildFlags(androidPackage: string) {
   // The store's id is a build for people without any variable; metro.config.js reads it the same way.
   const deviceTools = !isPeopleBuild({ ...process.env, LUNKO_ANDROID_PACKAGE: androidPackage })
@@ -143,14 +156,16 @@ export default ({ config }: ConfigContext): ExpoConfig => {
   const androidPackage = readAndroidPackage()
   const buildFlags = readBuildFlags(androidPackage)
   const deviceTools = buildFlags.deviceTools
+  const store = androidPackage === STORE_PACKAGE
 
   return {
     ...config,
     name: 'LUNKO',
     slug: 'lunko',
     scheme: 'lunko',
-    // Release 1.0.3, versionCode 4: Terms of Use and Privacy Policy links before first use, in 14 languages.
-    version: '1.0.3',
+    // Release 1.1.0, versionCode 5: My LUNKO (looks, layouts and features), Saved, a stock as money, amounts
+    // in the person's own currency and money commands in chats.
+    version: '1.1.0',
     android: {
       ...config.android,
       // No backups or device transfers of app data: see plugins/with-no-backup.js.
@@ -180,7 +195,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
         },
       ],
       package: androidPackage,
-      versionCode: 4,
+      versionCode: 5,
     },
     extra: {
       ...config.extra,
@@ -196,7 +211,10 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       xmtpUrl: readXmtpUrl(),
     },
     plugins: [
-      ...(config.plugins ?? []),
+      // A store build has no development client: its native modules stay out of the store project
+      // (plugins/with-pq-flag.js), and its plugin runs with every setting off.
+      ...(store ? [STORE_DEV_CLIENT_PLUGIN] : []),
+      ...(config.plugins ?? []).filter((plugin) => !store || pluginName(plugin) !== DEV_CLIENT_PLUGIN),
       // The secure store's own backup rules are replaced by plugins/with-no-backup.js.
       ['expo-secure-store', { configureAndroidBackup: false }],
       './plugins/with-no-backup.js',
@@ -234,8 +252,12 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       // The optional module's native signer is linked only with LUNKO_PQ=1, read when Gradle runs; never
       // into a native project made for the store's id.
       ['./plugins/with-pq-flag.js', { storePackage: STORE_PACKAGE }],
-      // A store project builds for arm64 phones only (plugins/with-store-abi.js).
+      // A store project builds for arm64 phones only (plugins/with-store-abi.js), packs its native libraries
+      // compressed, for half the download (plugins/with-store-packaging.js), and leaves its release APK unsigned
+      // for the publisher, with a bundle made afresh (plugins/with-store-release.js).
       ['./plugins/with-store-abi.js', { storePackage: STORE_PACKAGE }],
+      ['./plugins/with-store-packaging.js', { storePackage: STORE_PACKAGE }],
+      ['./plugins/with-store-release.js', { storePackage: STORE_PACKAGE }],
       // R8 in release builds, with keep rules for Mobile Wallet Adapter and the messaging bridge.
       './plugins/with-release-rules.js',
       // The wallet may take three minutes, not the adapter's 90 seconds.

@@ -25,11 +25,23 @@ describe('app.config', () => {
   it('carries one version: package.json says what the app says', () => {
     const root = join(__dirname, '..')
     const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as { name: string; version: string }
-    const lock = JSON.parse(readFileSync(join(root, 'package-lock.json'), 'utf8')) as { name: string; version: string }
+    const lock = JSON.parse(readFileSync(join(root, 'package-lock.json'), 'utf8')) as {
+      name: string
+      packages: Record<string, { name?: string; version?: string }>
+      version: string
+    }
 
     expect(pkg.name).toBe('lunko')
     expect(pkg.version).toBe(appConfig(base).version)
     expect([lock.name, lock.version]).toEqual([pkg.name, pkg.version])
+    expect([lock.packages['']?.name, lock.packages['']?.version]).toEqual([pkg.name, pkg.version])
+  })
+
+  it('gives each store release a version code above the one before', () => {
+    // The store refuses an update whose version code is not higher; 4 was 1.0.3, the last one published.
+    const versionCode = appConfig(base).android?.versionCode
+    expect(Number.isInteger(versionCode)).toBe(true)
+    expect(versionCode).toBeGreaterThan(4)
   })
 
   it('keeps only the origin of the identity uri', () => {
