@@ -4,7 +4,7 @@ import { Pressable, StyleSheet, View } from 'react-native'
 
 import { CHATS_COPY } from '@/features/chats/chats-copy'
 import { $chatList, $contacts } from '@/features/chats/data-access/chat-directory'
-import { formatCommandAmount, type ParsedMoneyCommand } from '@/features/chats/util/money-command'
+import { commandAmountFor, formatCommandAmount, type ParsedMoneyCommand } from '@/features/chats/util/money-command'
 import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
 import { type MarketKind, useMarketSearch } from '@/features/market/data-access/market-screen'
 import { useUsdRate } from '@/features/market/data-access/use-usd-rate'
@@ -12,7 +12,7 @@ import { MarketUiLogo } from '@/features/market/ui/market-ui-parts'
 import { formatCardPrice } from '@/features/market/util/card-currency'
 import { setFeature, useFeatures } from '@/features/my-lunko/data-access/features-store'
 import { swapVisible } from '@/features/my-lunko/util/features'
-import { mintOf } from '@/features/pay/util/pay-assets'
+import { mintOf, PAY_DECIMALS } from '@/features/pay/util/pay-assets'
 import type { PayCluster, PayCurrency } from '@/features/pay/util/pay-request'
 import { targetToPayInput } from '@/features/swap/util/swap-share'
 import { SOL_MINT, startingMints, USDC_MINT } from '@/features/swap/util/swap-sides'
@@ -21,6 +21,7 @@ import { useCurrency } from '@/i18n/currency-store'
 import { useCopy, useUiLanguage } from '@/i18n/language'
 import { Button } from '@/ui/button'
 import { Icon } from '@/ui/icon'
+import { KIT_COPY } from '@/ui/kit-copy'
 import { radius, space, usePalette } from '@/ui/look'
 import { LunkoMark } from '@/ui/mark'
 import { panelStyle } from '@/ui/surface'
@@ -32,6 +33,8 @@ import { Txt } from '@/ui/text'
 //   nothing executes without reviewing price & fees and signing in the wallet.
 // - When Swap or Money is switched off in My LUNKO, zero network calls are made and the bar
 //   offers a 1-tap "Switch on" action.
+// - An amount that reads two ways in the person's language is not filled in: the bar says so, and the
+//   card opens empty for the person to type it in.
 
 export interface SwapCommandOpenParams {
   readonly side: 'buy' | 'sell'
@@ -73,6 +76,7 @@ export function ChatUiMoneyBar({
   onPickRecipient?: (handle: string) => void
 }) {
   const copy = useCopy(CHATS_COPY)
+  const kitCopy = useCopy(KIT_COPY)
   const lang = useUiLanguage()
   const palette = usePalette()
   const features = useFeatures()
@@ -190,7 +194,9 @@ export function ChatUiMoneyBar({
           : null
       const unitLine = trade.priceUsd !== null ? formatCardPrice(trade.priceUsd, currency, rate, lang) : null
       const kindLabel = trade.kind === 'stock' ? copy.check.tokenizedStock : 'Solana'
-      const subtitle = [estLocal ?? unitLine, kindLabel].filter(Boolean).join(' · ')
+      const subtitle = command.amountUnclear
+        ? kitCopy.amountUnclear
+        : [estLocal ?? unitLine, kindLabel].filter(Boolean).join(' · ')
 
       return (
         <Pressable
@@ -257,7 +263,7 @@ export function ChatUiMoneyBar({
       (code) => code === 'SOL' || mintOf(payCluster, code) !== undefined,
     )
     const requestedCode = (command.preset?.symbol ?? command.assetQuery).toUpperCase() as PayCurrency
-    if (!supportedCurrencies.includes(requestedCode) || !command.amount || !formattedAmount) {
+    if (!supportedCurrencies.includes(requestedCode) || (!formattedAmount && !command.amountUnclear)) {
       return (
         <Txt tone="secondary" variant="footnote">
           {copy.moneyCommand.supportedSendAssets(supportedCurrencies.join(', '))}
@@ -266,8 +272,14 @@ export function ChatUiMoneyBar({
     }
 
     const preferredMint = requestedCode === 'SOL' ? SOL_MINT : (mintOf(payCluster, requestedCode) ?? null)
-    const amountPhrase = `${formattedAmount} ${requestedCode}`
-    const sendAmount = command.amount
+    // An amount that reads two ways, or has more places than the currency, opens the transfer card
+    // empty, and the bar says why, for the person to type it in.
+    const sendable = commandAmountFor(command, PAY_DECIMALS[requestedCode])
+    const amountPhrase = sendable.amount
+      ? `${formatCommandAmount(sendable.amount, lang)} ${requestedCode}`
+      : requestedCode
+    const sendAmount = sendable.amount ?? ''
+    const unclearLine = sendable.unclear ? kitCopy.amountUnclear : null
     const acceptedContacts =
       chatList.status === 'ready'
         ? chatList.chats
@@ -291,7 +303,7 @@ export function ChatUiMoneyBar({
             label={label}
             openLabel={copy.moneyCommand.openCard}
             onPress={() => onOpenSendHere(preferredMint, sendAmount)}
-            subtitle={`@${currentPeerHandle}`}
+            subtitle={unclearLine ?? `@${currentPeerHandle}`}
           />
         )
       }
@@ -304,7 +316,7 @@ export function ChatUiMoneyBar({
             label={label}
             openLabel={copy.moneyCommand.openCard}
             onPress={() => onOpenSendToContact(matched.inboxId, preferredMint, sendAmount)}
-            subtitle={`@${matched.handle}`}
+            subtitle={unclearLine ?? `@${matched.handle}`}
           />
         )
       }
@@ -323,7 +335,7 @@ export function ChatUiMoneyBar({
           label={label}
           openLabel={copy.moneyCommand.openCard}
           onPress={() => onOpenSendHere(preferredMint, sendAmount)}
-          subtitle={`@${currentPeerHandle}`}
+          subtitle={unclearLine ?? `@${currentPeerHandle}`}
         />
       )
     }

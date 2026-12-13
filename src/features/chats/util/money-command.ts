@@ -2,7 +2,7 @@ import { CHECK_PRESETS, type CheckPreset } from '@/features/chats/util/check-com
 import { readLensInput } from '@/features/lens/util/lens-input'
 import type { MarketKind } from '@/features/market/data-access/market-screen'
 import { STOCK_SYMBOL_BY_MINT } from '@/features/spaces/util/channel-pay'
-import { cleanAmountInput, toUnits } from '@/features/swap/util/swap-amount'
+import { cleanAmountInput, readWrittenAmount, toUnits } from '@/features/swap/util/swap-amount'
 import type { UiLanguage } from '@/i18n/language'
 
 // Local on-device recognition of money commands in the chat composer:
@@ -10,6 +10,9 @@ import type { UiLanguage } from '@/i18n/language'
 // - Never executes a transaction: tapping the above-keyboard chip only opens the pre-filled Buy / Sell / Send
 //   review card with price & fees, where the person signs in their wallet.
 // - Pressing the composer's Send button still sends the typed words as ordinary encrypted chat text.
+// - The amount reads the way the interface language and the verb's language write numbers ("send 1,500 USDC"
+//   is 1500 in English, "надішли 1,500 USDC" is 1.5 in Ukrainian); one that reads two ways, in one of them or
+//   between them, is not filled in, and the card asks for it instead.
 
 export type MoneyCommandKind = 'buy' | 'sell' | 'send'
 
@@ -24,8 +27,16 @@ export interface MoneyCommandPreset {
 
 export interface ParsedMoneyCommand {
   readonly kind: MoneyCommandKind
-  /** Canonical dot-decimal positive amount (e.g. `"0.1"`, `"5"`), or `null` for `<buy|sell> <asset>` without an amount. */
+  /**
+   * Canonical dot-decimal positive amount (e.g. `"0.1"`, `"5"`), or `null` for `<buy|sell> <asset>` without an
+   * amount and for an amount that reads two ways in the person's language.
+   */
   readonly amount: string | null
+  /**
+   * An amount was written but reads two ways: in the interface language ("1.500" in Ukrainian), or between it
+   * and the verb's language ("надішли 1,500" in an English interface). The card asks for it.
+   */
+  readonly amountUnclear: boolean
   /** Clean token query (symbol, alias, or base58 mint). */
   readonly assetQuery: string
   /** Validated base58 Solana mint when pasted directly or matched to a built-in preset / tokenized stock. */
@@ -91,142 +102,96 @@ const KNOWN_LOWERCASE_TICKERS = new Set<string>([
   'wif',
 ])
 
-// Explicit buy / sell / send verbs across LUNKO's 14 UI languages:
-// en, uk, ru, pl, lt, lv, et, de, fr, es, pt, tr, id, vi.
-const BUY_VERBS = [
-  'buy',
-  'купи',
-  'купити',
-  'придбай',
-  'придбати',
-  'купить',
-  'kup',
-  'kupić',
-  'kupic',
-  'pirk',
-  'pirkti',
-  'nupirk',
-  'pērc',
-  'perc',
-  'pirkt',
-  'nopērc',
-  'noperc',
-  'osta',
-  'kaufe',
-  'kauf',
-  'kaufen',
-  'achète',
-  'achete',
-  'acheter',
-  'compra',
-  'comprar',
-  'compre',
-  'satın\\s+al',
-  'satin\\s+al',
-  'al',
-  'beli',
-  'mua',
-].join('|')
+/** Verbs of one kind in each of LUNKO's 14 UI languages; a verb two languages share stands under both. */
+type VerbsByLanguage = Readonly<Record<UiLanguage, readonly string[]>>
 
-const SELL_VERBS = [
-  'sell',
-  'продай',
-  'продати',
-  'продать',
-  'sprzedaj',
-  'sprzedać',
-  'sprzedac',
-  'parduok',
-  'parduoti',
-  'pārdod',
-  'pardod',
-  'pārdot',
-  'pardot',
-  'müü',
-  'muu',
-  'müüa',
-  'verkaufe',
-  'verkauf',
-  'verkaufen',
-  'vends',
-  'vendre',
-  'vende',
-  'vender',
-  'venda',
-  'sat',
-  'jual',
-  'bán',
-  'ban',
-].join('|')
+// Explicit buy / sell / send verbs, each under its language: a command's amount reads the way its
+// verb's language writes numbers as well as the way the interface language does.
+const BUY_BY_LANGUAGE: VerbsByLanguage = {
+  de: ['kaufe', 'kauf', 'kaufen'],
+  en: ['buy'],
+  es: ['compra', 'comprar', 'compre'],
+  et: ['osta'],
+  fr: ['achète', 'achete', 'acheter'],
+  id: ['beli'],
+  lt: ['pirk', 'pirkti', 'nupirk'],
+  lv: ['pērc', 'perc', 'pirkt', 'nopērc', 'noperc'],
+  pl: ['kup', 'kupić', 'kupic'],
+  pt: ['compra', 'comprar', 'compre'],
+  ru: ['купи', 'купить'],
+  tr: ['satın\\s+al', 'satin\\s+al', 'al'],
+  uk: ['купи', 'купити', 'придбай', 'придбати'],
+  vi: ['mua'],
+}
 
-const SEND_VERBS = [
-  'send',
-  'pay',
-  'transfer',
-  'надішли',
-  'надіслати',
-  'відправ',
-  'відправити',
-  'перекажи',
-  'переказати',
-  'скинь',
-  'отправь',
-  'отправить',
-  'переведи',
-  'перевести',
-  'пришли',
-  'wyślij',
-  'wyslij',
-  'wysłać',
-  'prześlij',
-  'przeslij',
-  'przelej',
-  'išsiųsk',
-  'issiusk',
-  'siųsk',
-  'siusk',
-  'pervesk',
-  'pervesti',
-  'nosūti',
-  'nosuti',
-  'sūti',
-  'suti',
-  'pārskaiti',
-  'parskaiti',
-  'saada',
-  'kanna',
-  'sende',
-  'senden',
-  'schick',
-  'schicke',
-  'schicken',
-  'überweise',
-  'ueberweise',
-  'envoie',
-  'envoyer',
-  'envía',
-  'envia',
-  'enviar',
-  'manda',
-  'mandar',
-  'envie',
-  'gönder',
-  'gonder',
-  'yolla',
-  'kirim',
-  'kirimkan',
-  'gửi',
-  'gui',
-  'chuyển',
-  'chuyen',
-].join('|')
+const SELL_BY_LANGUAGE: VerbsByLanguage = {
+  de: ['verkaufe', 'verkauf', 'verkaufen'],
+  en: ['sell'],
+  es: ['vende', 'vender', 'venda'],
+  et: ['müü', 'muu', 'müüa'],
+  fr: ['vends', 'vendre'],
+  id: ['jual'],
+  lt: ['parduok', 'parduoti'],
+  lv: ['pārdod', 'pardod', 'pārdot', 'pardot'],
+  pl: ['sprzedaj', 'sprzedać', 'sprzedac'],
+  pt: ['vende', 'vender', 'venda'],
+  ru: ['продай', 'продать'],
+  tr: ['sat'],
+  uk: ['продай', 'продати'],
+  vi: ['bán', 'ban'],
+}
+
+const SEND_BY_LANGUAGE: VerbsByLanguage = {
+  de: ['sende', 'senden', 'schick', 'schicke', 'schicken', 'überweise', 'ueberweise'],
+  en: ['send', 'pay', 'transfer'],
+  es: ['envía', 'envia', 'enviar', 'envie', 'manda', 'mandar'],
+  et: ['saada', 'kanna'],
+  fr: ['envoie', 'envoyer'],
+  id: ['kirim', 'kirimkan'],
+  lt: ['išsiųsk', 'issiusk', 'siųsk', 'siusk', 'pervesk', 'pervesti'],
+  lv: ['nosūti', 'nosuti', 'sūti', 'suti', 'pārskaiti', 'parskaiti'],
+  pl: ['wyślij', 'wyslij', 'wysłać', 'prześlij', 'przeslij', 'przelej'],
+  pt: ['envia', 'enviar', 'envie', 'manda', 'mandar'],
+  ru: ['скинь', 'отправь', 'отправить', 'переведи', 'перевести', 'пришли'],
+  tr: ['gönder', 'gonder', 'yolla'],
+  uk: ['надішли', 'надіслати', 'відправ', 'відправити', 'перекажи', 'переказати', 'скинь'],
+  vi: ['gửi', 'gui', 'chuyển', 'chuyen'],
+}
+
+/** Every verb of `verbs` as one regex alternation. */
+function verbAlternation(verbs: VerbsByLanguage): string {
+  return [...new Set(Object.values(verbs).flat())].join('|')
+}
+
+const BUY_VERBS = verbAlternation(BUY_BY_LANGUAGE)
+const SELL_VERBS = verbAlternation(SELL_BY_LANGUAGE)
+const SEND_VERBS = verbAlternation(SEND_BY_LANGUAGE)
+
+type VerbStart = readonly [UiLanguage, RegExp]
+
+/** For each language, a test of whether a command starts with one of its verbs of these kinds. */
+function verbStarts(...kinds: readonly VerbsByLanguage[]): readonly VerbStart[] {
+  return (Object.keys(BUY_BY_LANGUAGE) as UiLanguage[]).map((code): VerbStart => [
+    code,
+    new RegExp(`^(?:${kinds.flatMap((verbs) => verbs[code]).join('|')})\\s`, 'iu'),
+  ])
+}
+
+const TRADE_VERB_STARTS = verbStarts(BUY_BY_LANGUAGE, SELL_BY_LANGUAGE)
+const SEND_VERB_STARTS = verbStarts(SEND_BY_LANGUAGE)
+
+/** The languages whose verb begins the command: «купи» names Ukrainian and Russian, «send» English. */
+function verbLanguages(line: string, starts: readonly VerbStart[]): UiLanguage[] {
+  return starts.filter(([, start]) => start.test(line)).map(([code]) => code)
+}
 
 const TO_PREPOSITIONS = '(?:to|for|для|до|к|do|dla|į|i|uz|an|à|a|para|ke|kepada|cho)'
 
 const OPTIONAL_LUNKO_LEAD = /^(?:@lunko|(?:lunko|лунко)\s*[,:;-]?)\s+/iu
 const TRAILING_PUNCT = /[.!?]+$/u
 
-const AMOUNT_TOKEN = '(\\d{1,12}(?:[.,]\\d{1,9})?)'
+// Plain ("1500", "0,1") or with thousands groups ("1,500", "1.500.000", "1,500.25"); the reader decides.
+const AMOUNT_TOKEN = '(\\d{1,3}(?:[.,]\\d{3})+(?:[.,]\\d{1,9})?|\\d{1,12}(?:[.,]\\d{1,9})?)'
 const ASSET_TOKEN = '(\\$?[A-Za-z0-9]{2,48})'
 // Handle allows optional Turkish dative suffix (`@ali'ye`, `@olena'ya`) while capturing only the handle.
 const HANDLE_TOKEN = "@([A-Za-z0-9_]{3,20})(?:['’][A-Za-zçğıöşüÇĞİÖŞÜ]{1,4})?"
@@ -253,15 +218,31 @@ const TURKISH_SOV_SEND_A = new RegExp(
 
 const BUY_VERB_EXACT = new RegExp(`^(?:${BUY_VERBS})$`, 'iu')
 
-function normalizePositiveAmount(raw: string | undefined): string | null {
-  if (!raw) return null
-  const normalized = raw.trim().replace(',', '.')
-  const units = toUnits(normalized, 9)
-  if (units === null || units <= 0n) return null
-  const [whole = '0', fraction = ''] = normalized.split('.')
-  const cleanWhole = whole.replace(/^0+(?=\d)/, '') || '0'
-  const cleanFraction = fraction.replace(/0+$/, '')
+/** The written amount as a canonical dot-decimal positive number ("1500", "0.1"), read in one language. */
+function canonicalAmount(raw: string, lang: UiLanguage): string | 'unclear' | null {
+  const read = readWrittenAmount(raw, lang, 9)
+  if (read === null || read === 'unclear') return read
+  const cleanWhole = read.whole.replace(/^0+(?=\d)/, '') || '0'
+  const cleanFraction = read.fraction.replace(/0+$/, '')
+  if (cleanWhole === '0' && cleanFraction === '') return null
   return cleanFraction ? `${cleanWhole}.${cleanFraction}` : cleanWhole
+}
+
+/**
+ * The written amount read in each language the command may be written in — the interface language and
+ * the verb's: the canonical number when they all read it the same, `'unclear'` when it reads two ways
+ * ("1,500" after «надішли» in an English interface), null when it is no positive amount.
+ */
+function normalizePositiveAmount(raw: string | undefined, languages: readonly UiLanguage[]): string | 'unclear' | null {
+  if (!raw) return null
+  const readings = new Set([...new Set(languages)].map((code) => canonicalAmount(raw, code)))
+  if (readings.size !== 1 || readings.has('unclear')) return 'unclear'
+  return [...readings][0] ?? null
+}
+
+/** The amount fields of a parsed command: a written amount, or none because it reads two ways. */
+function amountFields(amount: string | 'unclear' | null): { amount: string | null; amountUnclear: boolean } {
+  return amount === 'unclear' ? { amount: null, amountUnclear: true } : { amount, amountUnclear: false }
 }
 
 export function findMoneyPreset(rawAsset: string): MoneyCommandPreset | null {
@@ -328,6 +309,21 @@ function resolveAssetToken(
   return null
 }
 
+/**
+ * The amount a command fills in for a currency with `decimals` places. None when it reads two ways or
+ * carries more places than the currency has ("send 1.1234567 USDC"): then `unclear`, and the card asks
+ * the person for it.
+ */
+export function commandAmountFor(
+  command: ParsedMoneyCommand,
+  decimals: number,
+): { readonly amount: string | null; readonly unclear: boolean } {
+  if (command.amountUnclear) return { amount: null, unclear: true }
+  if (command.amount === null) return { amount: null, unclear: false }
+  if (toUnits(command.amount, decimals) === null) return { amount: null, unclear: true }
+  return { amount: command.amount, unclear: false }
+}
+
 /** Formats a canonical amount (`"0.1"`) using the active UI language's decimal mark (`"0,1"` in `uk`, `"0.1"` in `en`). */
 export function formatCommandAmount(amount: string, lang: UiLanguage): string {
   return cleanAmountInput(amount, 9, lang)
@@ -335,9 +331,10 @@ export function formatCommandAmount(amount: string, lang: UiLanguage): string {
 
 /**
  * Pure on-device recognizer for money commands typed in the chat composer across all 14 UI languages.
- * Returns `null` for ordinary chat prose.
+ * The amount reads in the interface language `lang` and in the language of the command's verb; when
+ * they read it differently it is unclear. Returns `null` for ordinary chat prose.
  */
-export function parseMoneyCommand(draft: string): ParsedMoneyCommand | null {
+export function parseMoneyCommand(draft: string, lang: UiLanguage): ParsedMoneyCommand | null {
   if (!draft || draft.length > 140 || draft.includes('\n')) return null
 
   const singleLine = draft
@@ -348,15 +345,17 @@ export function parseMoneyCommand(draft: string): ParsedMoneyCommand | null {
     .trim()
 
   if (!singleLine) return null
+  const sendLanguages = (): UiLanguage[] => [lang, ...verbLanguages(singleLine, SEND_VERB_STARTS)]
+  const tradeLanguages = (): UiLanguage[] => [lang, ...verbLanguages(singleLine, TRADE_VERB_STARTS)]
 
   // 1. Send commands (`надішли 5 USDC @ім'я`, `send 5 USDC @handle`, `send 0.1 SOL`, `@ali'ye 5 USDC gönder`).
   const sendA = SEND_AMOUNT_FIRST.exec(singleLine)
   if (sendA) {
-    const amount = normalizePositiveAmount(sendA[1])
+    const amount = normalizePositiveAmount(sendA[1], sendLanguages())
     const asset = amount ? resolveAssetToken(sendA[2] ?? '', true) : null
     if (amount && asset) {
       return {
-        amount,
+        ...amountFields(amount),
         assetQuery: asset.assetQuery,
         kind: 'send',
         mint: asset.mint,
@@ -368,11 +367,11 @@ export function parseMoneyCommand(draft: string): ParsedMoneyCommand | null {
 
   const sendB = SEND_HANDLE_FIRST.exec(singleLine)
   if (sendB) {
-    const amount = normalizePositiveAmount(sendB[2])
+    const amount = normalizePositiveAmount(sendB[2], sendLanguages())
     const asset = amount ? resolveAssetToken(sendB[3] ?? '', true) : null
     if (amount && asset && sendB[1]) {
       return {
-        amount,
+        ...amountFields(amount),
         assetQuery: asset.assetQuery,
         kind: 'send',
         mint: asset.mint,
@@ -385,11 +384,11 @@ export function parseMoneyCommand(draft: string): ParsedMoneyCommand | null {
   const sendTr = TURKISH_SOV_SEND_A.exec(singleLine)
   if (sendTr) {
     const handle = sendTr[1] || sendTr[4] || null
-    const amount = normalizePositiveAmount(sendTr[2])
+    const amount = normalizePositiveAmount(sendTr[2], [lang, 'tr'])
     const asset = amount ? resolveAssetToken(sendTr[3] ?? '', true) : null
     if (amount && asset && !(sendTr[1] && sendTr[4])) {
       return {
-        amount,
+        ...amountFields(amount),
         assetQuery: asset.assetQuery,
         kind: 'send',
         mint: asset.mint,
@@ -403,11 +402,11 @@ export function parseMoneyCommand(draft: string): ParsedMoneyCommand | null {
   const tradeA = TRADE_AMOUNT_FIRST.exec(singleLine)
   if (tradeA) {
     const verb = tradeA[1] ?? ''
-    const amount = normalizePositiveAmount(tradeA[2])
+    const amount = normalizePositiveAmount(tradeA[2], tradeLanguages())
     const asset = amount ? resolveAssetToken(tradeA[3] ?? '', true) : null
     if (amount && asset) {
       return {
-        amount,
+        ...amountFields(amount),
         assetQuery: asset.assetQuery,
         kind: BUY_VERB_EXACT.test(verb) ? 'buy' : 'sell',
         mint: asset.mint,
@@ -421,12 +420,12 @@ export function parseMoneyCommand(draft: string): ParsedMoneyCommand | null {
   if (tradeB) {
     const verb = tradeB[1] ?? ''
     const rawAmount = tradeB[3]
-    const amount = rawAmount !== undefined ? normalizePositiveAmount(rawAmount) : null
+    const amount = rawAmount !== undefined ? normalizePositiveAmount(rawAmount, tradeLanguages()) : null
     if (rawAmount !== undefined && amount === null) return null
     const asset = resolveAssetToken(tradeB[2] ?? '', amount !== null)
     if (asset) {
       return {
-        amount,
+        ...amountFields(amount),
         assetQuery: asset.assetQuery,
         kind: BUY_VERB_EXACT.test(verb) ? 'buy' : 'sell',
         mint: asset.mint,
@@ -439,13 +438,13 @@ export function parseMoneyCommand(draft: string): ParsedMoneyCommand | null {
   const tradeTr = TURKISH_SOV_TRADE.exec(singleLine)
   if (tradeTr) {
     const rawAmount = tradeTr[1]
-    const amount = rawAmount !== undefined ? normalizePositiveAmount(rawAmount) : null
+    const amount = rawAmount !== undefined ? normalizePositiveAmount(rawAmount, [lang, 'tr']) : null
     if (rawAmount !== undefined && amount === null) return null
     const verb = tradeTr[3] ?? ''
     const asset = resolveAssetToken(tradeTr[2] ?? '', amount !== null)
     if (asset) {
       return {
-        amount,
+        ...amountFields(amount),
         assetQuery: asset.assetQuery,
         kind: BUY_VERB_EXACT.test(verb) ? 'buy' : 'sell',
         mint: asset.mint,

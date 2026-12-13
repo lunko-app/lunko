@@ -9,12 +9,13 @@ jest.mock('expo-secure-store', () => ({
   setItemAsync: async () => undefined,
 }))
 jest.mock('@/core/config', () => ({ EDGE_URL: 'https://edge.test' }))
+jest.mock('@/adapters/cache/app-cache', () => ({ clearAppCache: () => undefined }))
 jest.mock('react-native-mmkv', () => ({ createMMKV: () => ({ clearAll: () => undefined }) }))
 jest.mock('@/features/account/data-access/account-store', () => ({ forgetAccount: () => undefined }))
 jest.mock('@/features/account/data-access/device-key', () => ({ forgetDeviceKey: async () => undefined }))
 jest.mock('@/features/account/data-access/edge-account', () => ({ deleteAccountOnEdge: async () => undefined }))
 jest.mock('@/features/chats/data-access/chat-directory', () => ({ forgetChatsOnDevice: () => undefined }))
-jest.mock('@/features/chats/data-access/use-conversation', () => ({ forgetClearedChats: () => undefined }))
+jest.mock('@/features/chats/data-access/cleared-chats', () => ({ forgetClearedChats: () => undefined }))
 jest.mock('@/features/messaging/data-access/inbox-binding', () => ({ forgetInboxLink: () => undefined }))
 jest.mock('@/features/messaging/data-access/shared-messaging', () => ({
   endMessagingErase: () => undefined,

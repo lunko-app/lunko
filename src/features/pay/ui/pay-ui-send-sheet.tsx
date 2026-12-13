@@ -7,7 +7,7 @@ import { pendingPayments, sendDrafts } from '@/features/pay/data-access/pending-
 import { PAY_COPY } from '@/features/pay/pay-copy'
 import { PayUiFiatLine, PayUiLine } from '@/features/pay/ui/pay-ui-parts'
 import { PayUiVerifiedRequest } from '@/features/pay/ui/pay-ui-verified-request'
-import { currencyOfMint, mintOf } from '@/features/pay/util/pay-assets'
+import { currencyOfMint, mintOf, PAY_DECIMALS } from '@/features/pay/util/pay-assets'
 import {
   fromBaseUnits,
   newReference,
@@ -16,10 +16,12 @@ import {
   type PayCurrency,
   type PayRequest,
 } from '@/features/pay/util/pay-request'
+import { useAmountEdit } from '@/features/swap/ui/use-amount-edit'
 import { cleanAmountInput, toUnits } from '@/features/swap/util/swap-amount'
 import { useCopy, useUiLanguage } from '@/i18n/language'
 import { Button } from '@/ui/button'
 import { Segmented } from '@/ui/controls'
+import { KIT_COPY } from '@/ui/kit-copy'
 import { radius, space, usePalette } from '@/ui/look'
 import { Sheet } from '@/ui/sheet'
 import { textStyle, Txt } from '@/ui/text'
@@ -28,8 +30,6 @@ import { textStyle, Txt } from '@/ui/text'
 // address is the one the person shared in this chat on their own tap; Edge never lists an address
 // by name, so without it the sheet asks for it in the chat. The review is the Verified Request card
 // in its `send` mode: the same checks, fee and wallet path as paying a request.
-
-const DECIMALS: Record<PayCurrency, number> = { SKR: 6, SOL: 9, USDC: 6 }
 
 function startingCurrency(
   payCluster: PayCluster,
@@ -77,6 +77,7 @@ export function PayUiSendSheet({
   sharedAddress: string | null
 }) {
   const copy = useCopy(PAY_COPY)
+  const kitCopy = useCopy(KIT_COPY)
   const lang = useUiLanguage()
   const palette = usePalette()
   const { cluster } = useAppCluster()
@@ -85,9 +86,18 @@ export function PayUiSendSheet({
   const name = `@${peerHandle}`
   const startCurrency = startingCurrency(payCluster, currencies, preferredMint)
   const [currency, setCurrency] = useState<PayCurrency>(startCurrency)
+  // A chat money command's amount fills the field only when the currency carries it exactly.
   const [amountText, setAmountText] = useState(() =>
-    initialAmount ? cleanAmountInput(initialAmount, DECIMALS[startCurrency], lang) : '',
+    initialAmount && toUnits(initialAmount, PAY_DECIMALS[startCurrency]) !== null
+      ? cleanAmountInput(initialAmount, PAY_DECIMALS[startCurrency], lang)
+      : '',
   )
+  /** A pasted amount the field did not take: it reads two ways in the person's language. */
+  const [pasteRefused, setPasteRefused] = useState(false)
+  const onAmountText = useAmountEdit(amountText, PAY_DECIMALS[currency], lang, (text, refused) => {
+    setPasteRefused(refused)
+    setAmountText(text)
+  })
   const [tried, setTried] = useState(false)
   const [asking, setAsking] = useState(false)
   const [asked, setAsked] = useState(false)
@@ -98,12 +108,11 @@ export function PayUiSendSheet({
     const waiting = sendDrafts.waiting(peerInboxId)
     if (waiting) return waiting
     if (!open || !initialAmount || !sharedAddress) return null
-    const cleaned = cleanAmountInput(initialAmount, DECIMALS[startCurrency], lang)
-    const startUnits = toUnits(cleaned, DECIMALS[startCurrency])
+    const startUnits = toUnits(initialAmount, PAY_DECIMALS[startCurrency])
     const startMint = mintOf(payCluster, startCurrency)
     if (startUnits === null || startUnits <= 0n || startMint === undefined) return null
     const made: PayRequest = {
-      amount: fromBaseUnits(startUnits, DECIMALS[startCurrency]),
+      amount: fromBaseUnits(startUnits, PAY_DECIMALS[startCurrency]),
       cluster: payCluster,
       currency: startCurrency,
       handle: peerHandle,
@@ -117,8 +126,8 @@ export function PayUiSendSheet({
     return made
   })
 
-  const units = toUnits(amountText, DECIMALS[currency])
-  const amount = units !== null && units > 0n ? fromBaseUnits(units, DECIMALS[currency]) : null
+  const units = toUnits(amountText, PAY_DECIMALS[currency])
+  const amount = units !== null && units > 0n ? fromBaseUnits(units, PAY_DECIMALS[currency]) : null
   // A shared address replaced in the chat since the draft was made is not this person's anymore.
   const draftStale = request !== null && sharedAddress !== null && request.recipient !== sharedAddress
   const waitingInWallet = request !== null && pendingPayments.get(request.requestId) !== undefined
@@ -225,7 +234,8 @@ export function PayUiSendSheet({
               items={currencies.map((id) => ({ id, label: id }))}
               onSelect={(id) => {
                 setCurrency(id)
-                setAmountText((text) => cleanAmountInput(text, DECIMALS[id], lang))
+                setPasteRefused(false)
+                setAmountText((text) => cleanAmountInput(text, PAY_DECIMALS[id], lang))
               }}
               selected={currency}
             />
@@ -236,7 +246,7 @@ export function PayUiSendSheet({
               autoFocus
               inputMode="decimal"
               keyboardType="decimal-pad"
-              onChangeText={(text) => setAmountText(cleanAmountInput(text, DECIMALS[currency], lang))}
+              onChangeText={onAmountText}
               placeholder="0"
               placeholderTextColor={palette.text3}
               selectionColor={palette.accent}
@@ -254,6 +264,7 @@ export function PayUiSendSheet({
           ) : amount ? (
             <PayUiFiatLine amount={amount} currency={currency} />
           ) : null}
+          {pasteRefused ? <PayUiLine live text={kitCopy.amountUnclear} tone="caution" /> : null}
           {tried && !amount ? <PayUiLine text={copy.send.amountInvalid} tone="caution" /> : null}
           <Button disabled={!amount} onPress={next}>
             {copy.send.next}

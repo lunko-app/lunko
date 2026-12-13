@@ -60,7 +60,7 @@ export function SpaceGroupChatView({ onBack, space: item }: { onBack: () => void
   const [sendFailed, setSendFailed] = useState(false)
   const [dismissedDraft, setDismissedDraft] = useState<string | null>(null)
   const [showOriginalIds, setShowOriginalIds] = useState<Record<string, boolean>>({})
-  const moneyCommand = parseMoneyCommand(draft)
+  const moneyCommand = parseMoneyCommand(draft, lang)
   const showMoneyBar = moneyCommand !== null && dismissedDraft !== draft
 
   const ownVerdict = evaluateSeekerGate(

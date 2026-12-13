@@ -51,9 +51,9 @@ export function WalletUiConnectButton({
       await connect()
     } catch (error) {
       const isCanceled = isWalletConnectionCanceled(error)
-      // The toast gets a plain sentence; the technical reason goes to the device log only.
+      // The toast gets a plain sentence; the technical reason goes to the device log of a development build only.
       const reason = formatError(error)
-      if (!isCanceled) console.warn('Wallet connection failed:', reason)
+      if (__DEV__ && !isCanceled) console.warn('Wallet connection failed:', reason)
 
       toast.show({
         actionLabel: 'Try again',

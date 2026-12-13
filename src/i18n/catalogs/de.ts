@@ -809,6 +809,7 @@ export const de: Catalog = {
       saved: 'Gespeichert',
     },
     card: {
+      linkNotOpened: 'Der Link ließ sich nicht öffnen. LUNKO öffnet nur Seiten mit sicherer Verbindung.',
       noSavedPrice: 'Offline gespeichert',
       openAsset: 'Karte öffnen',
       openLink: 'Link öffnen',
@@ -1283,7 +1284,14 @@ export const de: Catalog = {
     walletInfo: 'Geld, das dir gesendet wird, kommt an dieser Adresse an.',
   },
 
-  kit: { close: 'Schließen', hidden: 'Betrag verborgen', hide: 'Ausblenden', ok: 'OK', reveal: 'Betrag zeigen' },
+  kit: {
+    amountUnclear: 'Der Betrag ließ sich nicht lesen. Gib ihn von Hand ein.',
+    close: 'Schließen',
+    hidden: 'Betrag verborgen',
+    hide: 'Ausblenden',
+    ok: 'OK',
+    reveal: 'Betrag zeigen',
+  },
 
   // The name after «ins …» in `chats.translating`: «Übersetze auf diesem Handy ins Deutsche…».
   safety: {

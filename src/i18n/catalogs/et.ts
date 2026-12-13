@@ -794,6 +794,7 @@ export const et: Catalog = {
       saved: 'Salvestatud',
     },
     card: {
+      linkNotOpened: 'Linki ei õnnestunud avada. LUNKO avab ainult turvalise ühendusega lehti.',
       noSavedPrice: 'Salvestatud võrguühenduseta',
       openAsset: 'Ava kaart',
       openLink: 'Ava link',
@@ -1261,7 +1262,14 @@ export const et: Catalog = {
     walletInfo: 'Raha, mida sulle saadetakse, tuleb sellele aadressile.',
   },
 
-  kit: { close: 'Sulge', hidden: 'Summa on peidetud', hide: 'Peida', ok: 'Selge', reveal: 'Näita summat' },
+  kit: {
+    amountUnclear: 'Summat ei õnnestunud lugeda. Sisesta see käsitsi.',
+    close: 'Sulge',
+    hidden: 'Summa on peidetud',
+    hide: 'Peida',
+    ok: 'Selge',
+    reveal: 'Näita summat',
+  },
 
   // The form `chats.translating` needs: «Tõlgin … inglise keelde».
   safety: {

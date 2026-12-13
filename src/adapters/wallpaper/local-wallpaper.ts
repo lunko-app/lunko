@@ -1,8 +1,11 @@
 // Local-only chat wallpaper photo:
 // Picked through the system photo picker (zero storage permission), resized locally on the phone
 // and stored inside the app's private document folder. Never uploaded, never sent to a peer, and
-// wiped whenever replaced, reset or when the account is deleted. Native modules are loaded lazily
-// so tests and older dev-client binaries run cleanly.
+// wiped whenever replaced, reset or when the account is deleted. The picker's copy and the resized
+// file in the cache folder go once the wallpaper is stored. Native modules are loaded lazily so tests
+// and older dev-client binaries run cleanly.
+
+import { dropCacheFiles } from '@/adapters/cache/app-cache'
 
 const WALLPAPER_DIR_NAME = 'my-lunko-wallpaper'
 const MAX_WALLPAPER_WIDTH = 1280
@@ -72,12 +75,17 @@ export async function pickLocalWallpaperPhoto(): Promise<string | null> {
   if (picked.canceled || picked.assets.length === 0) return null
 
   const asset = picked.assets[0]
-  const sourceUri = await resizeLocallyIfAvailable(asset.uri, asset.width)
-
-  forgetLocalWallpaper()
-  const dir = new fs.Directory(fs.Paths.document, WALLPAPER_DIR_NAME)
-  dir.create({ idempotent: true })
-  const target = new fs.File(dir, `wallpaper-${Date.now()}.jpg`)
-  await new fs.File(sourceUri).copy(target)
-  return target.uri
+  if (!asset) return null
+  let sourceUri: string | null = null
+  try {
+    sourceUri = await resizeLocallyIfAvailable(asset.uri, asset.width)
+    forgetLocalWallpaper()
+    const dir = new fs.Directory(fs.Paths.document, WALLPAPER_DIR_NAME)
+    dir.create({ idempotent: true })
+    const target = new fs.File(dir, `wallpaper-${Date.now()}.jpg`)
+    await new fs.File(sourceUri).copy(target)
+    return target.uri
+  } finally {
+    dropCacheFiles(asset.uri, sourceUri)
+  }
 }

@@ -25,11 +25,13 @@ import {
   pickAndSavePhoto,
 } from './saved-store'
 
-const mockPhoto = { copied: [] as string[], reencode: true }
+const mockPhoto = { copied: [] as string[], dropped: [] as string[], reencode: true }
+const PICKED = 'file:///cache/ImagePicker/original.jpg'
+const CLEANED = 'file:///cache/ImageManipulator/clean.jpg'
 
 jest.mock('expo-image-picker', () => ({
   launchImageLibraryAsync: async () => ({
-    assets: [{ uri: 'file:///picked/original.jpg', width: 4000 }],
+    assets: [{ uri: 'file:///cache/ImagePicker/original.jpg', width: 4000 }],
     canceled: false,
   }),
 }))
@@ -42,7 +44,7 @@ jest.mock('expo-image-manipulator', () => ({
         release: () => undefined,
         renderAsync: async () => ({
           release: () => undefined,
-          saveAsync: async () => ({ uri: 'file:///cache/clean.jpg' }),
+          saveAsync: async () => ({ uri: 'file:///cache/ImageManipulator/clean.jpg' }),
         }),
         resize: () => undefined,
       }
@@ -59,17 +61,22 @@ jest.mock('expo-file-system', () => {
   }
   class File {
     readonly uri: string
-    exists = false
     constructor(...parts: unknown[]) {
       const last = parts[parts.length - 1]
       this.uri = typeof last === 'string' ? last : 'file:///unknown'
     }
+    /** The picker's and the re-encoder's files sit in the cache folder until the app drops them. */
+    get exists() {
+      return this.uri.startsWith('file:///cache/') && !mockPhoto.dropped.includes(this.uri)
+    }
     async copy(target: { uri: string }) {
       mockPhoto.copied.push(`${this.uri} -> ${target.uri}`)
     }
-    delete() {}
+    delete() {
+      mockPhoto.dropped.push(this.uri)
+    }
   }
-  return { Directory, File, Paths: { document: 'file:///documents' } }
+  return { Directory, File, Paths: { cache: { uri: 'file:///cache/' }, document: 'file:///documents' } }
 })
 
 /** A key store held in the test, standing in for the OS keystore. */
@@ -259,23 +266,28 @@ describe('Saved personal encrypted space', () => {
 
   it('does not save a photo that could not be re-encoded on the phone', async () => {
     mockPhoto.copied = []
+    mockPhoto.dropped = []
     mockPhoto.reencode = false
     await ensureSavedLoaded()
     const before = $savedVault.get().items.length
 
     await expect(pickAndSavePhoto({ folderId: null })).rejects.toBeInstanceOf(SavedPhotoNotCleaned)
     expect($savedVault.get().items).toHaveLength(before)
-    // The original, which may still carry its location, is never copied in.
+    // The original, which may still carry its location, is never copied in, and the picker's copy goes.
     expect(mockPhoto.copied).toEqual([])
+    expect(mockPhoto.dropped).toEqual([PICKED])
   })
 
   it('saves only the re-encoded copy of a photo', async () => {
     mockPhoto.copied = []
+    mockPhoto.dropped = []
     mockPhoto.reencode = true
     const saved = await pickAndSavePhoto({ folderId: null })
 
     expect(saved?.kind).toBe('photo')
     expect(mockPhoto.copied).toHaveLength(1)
-    expect(mockPhoto.copied[0]?.startsWith('file:///cache/clean.jpg -> ')).toBe(true)
+    expect(mockPhoto.copied[0]?.startsWith(`${CLEANED} -> `)).toBe(true)
+    // Nothing of the photo stays in the cache folder: the picker's copy and the re-encoded file go.
+    expect(mockPhoto.dropped).toEqual([PICKED, CLEANED])
   })
 })

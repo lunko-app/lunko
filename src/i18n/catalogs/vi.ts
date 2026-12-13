@@ -785,6 +785,7 @@ export const vi: Catalog = {
       saved: 'Đã lưu',
     },
     card: {
+      linkNotOpened: 'Không mở được liên kết. LUNKO chỉ mở các trang có kết nối an toàn.',
       noSavedPrice: 'Đã lưu ngoại tuyến',
       openAsset: 'Mở thẻ',
       openLink: 'Mở liên kết',
@@ -1251,7 +1252,14 @@ export const vi: Catalog = {
     seekerFailed: 'Không kiểm tra được huy hiệu. Hãy chờ một chút, rồi thử lại.',
   },
 
-  kit: { close: 'Đóng', ok: 'OK', reveal: 'Hiện số tiền', hide: 'Ẩn', hidden: 'Số tiền đã ẩn' },
+  kit: {
+    amountUnclear: 'Không đọc được số tiền. Hãy nhập thủ công.',
+    close: 'Đóng',
+    ok: 'OK',
+    reveal: 'Hiện số tiền',
+    hide: 'Ẩn',
+    hidden: 'Số tiền đã ẩn',
+  },
 
   // After «sang tiếng …» in the chats: the name without the word for language.
   safety: {

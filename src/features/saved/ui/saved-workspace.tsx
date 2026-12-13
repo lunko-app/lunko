@@ -2,7 +2,7 @@ import { useRouter } from 'expo-router'
 import { useState } from 'react'
 import { Image, Pressable, Share, StyleSheet, TextInput, View } from 'react-native'
 
-import { openExternal } from '@/core/open-external'
+import { openPersonalLink } from '@/core/open-external'
 import { useCoinPage } from '@/features/market/data-access/market-screen'
 import { useTokenCard } from '@/features/market/data-access/token-card'
 import { useUsdRate } from '@/features/market/data-access/use-usd-rate'
@@ -394,6 +394,7 @@ function SavedEntryCardRow({
   const copy = useCopy(SAVED_COPY)
   const palette = usePalette()
   const dateStr = shortDate(item.updatedAtMs)
+  const [linkFailed, setLinkFailed] = useState(false)
 
   return (
     <Card style={styles.itemCard}>
@@ -401,7 +402,7 @@ function SavedEntryCardRow({
         accessibilityRole="button"
         onPress={() => {
           if (item.kind === 'link') {
-            void openExternal(item.url)
+            void openPersonalLink(item.url).then((opened) => setLinkFailed(!opened))
           } else {
             onEdit()
           }
@@ -433,6 +434,11 @@ function SavedEntryCardRow({
             {item.note ? (
               <Txt numberOfLines={4} tone="secondary" variant="subhead">
                 {item.note}
+              </Txt>
+            ) : null}
+            {linkFailed ? (
+              <Txt accessibilityLiveRegion="polite" tone="secondary" variant="footnote">
+                {copy.card.linkNotOpened}
               </Txt>
             ) : null}
           </>

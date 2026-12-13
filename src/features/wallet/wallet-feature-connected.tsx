@@ -27,7 +27,7 @@ export function WalletFeatureConnected({
         await wallet.deauthorizeSession(session as unknown as Parameters<typeof wallet.deauthorizeSession>[0])
       })
     } catch (error) {
-      console.warn('Wallet did not revoke access:', formatError(error))
+      if (__DEV__) console.warn('Wallet did not revoke access:', formatError(error))
     }
     await wallet.disconnect()
   }

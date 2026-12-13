@@ -796,6 +796,7 @@ export const ru: Catalog = {
       saved: 'Сохранено',
     },
     card: {
+      linkNotOpened: 'Не удалось открыть ссылку. LUNKO открывает только страницы с защищённым соединением.',
       noSavedPrice: 'Сохранено офлайн',
       openAsset: 'Открыть карточку',
       openLink: 'Открыть ссылку',
@@ -1268,7 +1269,14 @@ export const ru: Catalog = {
     walletInfo: 'Деньги, которые тебе отправляют, приходят на этот адрес.',
   },
 
-  kit: { close: 'Закрыть', hidden: 'Сумма скрыта', hide: 'Скрыть', ok: 'Понятно', reveal: 'Показать сумму' },
+  kit: {
+    amountUnclear: 'Не удалось прочитать сумму. Введи её вручную.',
+    close: 'Закрыть',
+    hidden: 'Сумма скрыта',
+    hide: 'Скрыть',
+    ok: 'Понятно',
+    reveal: 'Показать сумму',
+  },
 
   // The form `chats.translating` needs: «Перевожу … на английский».
   safety: {

@@ -787,6 +787,7 @@ export const tr: Catalog = {
       saved: 'Kaydedildi',
     },
     card: {
+      linkNotOpened: 'Bağlantı açılamadı. LUNKO yalnızca güvenli bağlantılı sayfaları açar.',
       noSavedPrice: 'Çevrimdışı kaydedildi',
       openAsset: 'Kartı aç',
       openLink: 'Bağlantıyı aç',
@@ -1256,7 +1257,14 @@ export const tr: Catalog = {
     walletInfo: 'Size gönderilen para bu adrese gelir.',
   },
 
-  kit: { close: 'Kapat', hidden: 'Gizli tutar', hide: 'Gizle', ok: 'Tamam', reveal: 'Tutarı göster' },
+  kit: {
+    amountUnclear: 'Tutar okunamadı. Lütfen elle girin.',
+    close: 'Kapat',
+    hidden: 'Gizli tutar',
+    hide: 'Gizle',
+    ok: 'Tamam',
+    reveal: 'Tutarı göster',
+  },
 
   safety: {
     back: 'Geri',

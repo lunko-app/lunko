@@ -1,12 +1,13 @@
 import { createMMKV } from 'react-native-mmkv'
 
+import { clearAppCache } from '@/adapters/cache/app-cache'
 import { privateRings } from '@/adapters/rings/private-rings'
 import { forgetLocalWallpaper } from '@/adapters/wallpaper/local-wallpaper'
 import { forgetAccount } from '@/features/account/data-access/account-store'
 import { forgetDeviceKey } from '@/features/account/data-access/device-key'
 import { deleteAccountOnEdge } from '@/features/account/data-access/edge-account'
 import { forgetChatsOnDevice } from '@/features/chats/data-access/chat-directory'
-import { forgetClearedChats } from '@/features/chats/data-access/use-conversation'
+import { forgetClearedChats } from '@/features/chats/data-access/cleared-chats'
 import { forgetInboxLink } from '@/features/messaging/data-access/inbox-binding'
 import {
   endMessagingErase,
@@ -23,9 +24,10 @@ import { resetLook } from '@/ui/look'
 
 // Account deletion: Lunko Edge deletes the @name, the inbox link and the bound wallet first; then
 // this phone wipes everything it keeps for the account — chats and their keys, the device key, the
-// profile, contacts, invite codes, settings, the wallet session, the practice account and, in a build
-// with the optional module, its key. Without Edge's yes nothing on the phone changes, so the person
-// never ends up with a name that is still theirs and a phone that forgot it.
+// profile, contacts, invite codes, settings, the wallet session, the practice account, the cache
+// folder (copies of picked photos among other things) and, in a build with the optional module, its
+// key. Without Edge's yes nothing on the phone changes, so the person never ends up with a name that
+// is still theirs and a phone that forgot it.
 
 /**
  * Every key-value store of the app (react-native-mmkv ids), wiped whole. A test reads every store id
@@ -80,11 +82,11 @@ export async function deleteAccount(handle: string, hooks: DeletionHooks): Promi
   await openSharedMessaging().catch(() => null)
   await deleteAccountOnEdge(handle)
 
-  let peers: string[] = []
+  // The people of the chats, named before the erase: their marks go even when the erase fails.
+  const peers: string[] = []
   const results = [
-    await step('messaging', async () => {
-      peers = await eraseSharedMessaging()
-    }),
+    await step('messaging', () => eraseSharedMessaging(peers)),
+    // Before the contacts: the marks of cleared chats are found through them too.
     await step('cleared chats', () => forgetClearedChats(peers)),
     await step('contacts', forgetChatsOnDevice),
     await step('saved', forgetSavedOnDevice),
@@ -94,6 +96,7 @@ export async function deleteAccount(handle: string, hooks: DeletionHooks): Promi
     await step('module key', forgetPracticeVault),
     await step('wallpaper', forgetLocalWallpaper),
     await step('wallet', hooks.forgetWallet),
+    await step('cache', clearAppCache),
     ...(await Promise.all(PHONE_STORES.map((id) => step(`store ${id}`, () => createMMKV({ id }).clearAll())))),
     await step('look defaults', () => {
       resetLook()

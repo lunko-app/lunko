@@ -103,6 +103,12 @@ describe('Build flags (safe, pq, desktop, flavor, community)', () => {
     expect(resolveBuildFlags({ community: 'yes' }).community).toBe(false)
   })
 
+  it('never shows the community preview in a build with the store application id', () => {
+    expect(resolveBuildFlags({ androidPackage: 'app.lunko', community: true }).community).toBe(false)
+    expect(resolveBuildFlags({ androidPackage: ' app.lunko ', community: '1' }).community).toBe(false)
+    expect(resolveBuildFlags({ androidPackage: 'app.lunko.dev', community: '1' }).community).toBe(true)
+  })
+
   it('never resolves device tools for the store application id, whatever the inputs say', () => {
     expect(resolveBuildFlags({ androidPackage: 'app.lunko' }).deviceTools).toBe(false)
     expect(resolveBuildFlags({ androidPackage: ' app.lunko ', deviceTools: true }).deviceTools).toBe(false)

@@ -791,6 +791,7 @@ export const pl: Catalog = {
       saved: 'Zapisano',
     },
     card: {
+      linkNotOpened: 'Nie udało się otworzyć linku. LUNKO otwiera tylko strony z bezpiecznym połączeniem.',
       noSavedPrice: 'Zapisano offline',
       openAsset: 'Otwórz kartę',
       openLink: 'Otwórz link',
@@ -1263,7 +1264,14 @@ export const pl: Catalog = {
     walletInfo: 'Pieniądze wysłane do ciebie trafiają na ten adres.',
   },
 
-  kit: { close: 'Zamknij', hidden: 'Ukryta kwota', hide: 'Ukryj', ok: 'Rozumiem', reveal: 'Pokaż kwotę' },
+  kit: {
+    amountUnclear: 'Nie udało się odczytać kwoty. Wpisz ją ręcznie.',
+    close: 'Zamknij',
+    hidden: 'Ukryta kwota',
+    hide: 'Ukryj',
+    ok: 'Rozumiem',
+    reveal: 'Pokaż kwotę',
+  },
 
   safety: {
     back: 'Wstecz',

@@ -8,8 +8,10 @@
 //   that does not decrypt is never treated as empty, so it is never overwritten.
 // - Local photos are re-encoded on device (which drops their metadata), resized, and stored in
 //   `Paths.document/saved-media` (untouched by cache clear, wiped on account deletion). They are not
-//   encrypted. When re-encoding fails, the photo is not saved.
+//   encrypted. When re-encoding fails, the photo is not saved. The picker's copy and the re-encoder's
+//   file in the cache folder go as soon as the photo is kept or dropped.
 
+import { dropCacheFiles } from '@/adapters/cache/app-cache'
 import { fromHex, toHex } from '@/features/account/util/ed25519'
 
 const CIPHER_SEED_SLOT = 'saved.seed.v1'
@@ -276,12 +278,18 @@ export async function pickLocalSavedPhoto(): Promise<string | null> {
 
   const asset = picked.assets[0]
   if (!asset) return null
-  const cleanUri = await resizePhotoLocally(asset.uri, asset.width)
-  const dir = new fs.Directory(fs.Paths.document, SAVED_MEDIA_DIR)
-  dir.create({ idempotent: true })
-  const target = new fs.File(dir, `saved-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`)
-  await new fs.File(cleanUri).copy(target)
-  return target.uri
+  let cleanUri: string | null = null
+  try {
+    cleanUri = await resizePhotoLocally(asset.uri, asset.width)
+    const dir = new fs.Directory(fs.Paths.document, SAVED_MEDIA_DIR)
+    dir.create({ idempotent: true })
+    const target = new fs.File(dir, `saved-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`)
+    await new fs.File(cleanUri).copy(target)
+    return target.uri
+  } finally {
+    // The picker's copy may keep the photo's place and camera; the re-encoded one now lives in saved-media.
+    dropCacheFiles(asset.uri, cleanUri)
+  }
 }
 
 /** Deletes a single saved local photo file when its note is removed. */

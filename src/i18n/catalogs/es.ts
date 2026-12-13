@@ -800,6 +800,7 @@ export const es: Catalog = {
       saved: 'Guardado',
     },
     card: {
+      linkNotOpened: 'No se pudo abrir el enlace. LUNKO solo abre páginas con conexión segura.',
       noSavedPrice: 'Guardado sin conexión',
       openAsset: 'Abrir tarjeta',
       openLink: 'Abrir enlace',
@@ -1273,7 +1274,14 @@ export const es: Catalog = {
     walletInfo: 'El dinero que te envían llega a esta dirección.',
   },
 
-  kit: { close: 'Cerrar', hidden: 'Importe oculto', hide: 'Ocultar', ok: 'Entendido', reveal: 'Mostrar importe' },
+  kit: {
+    amountUnclear: 'No se pudo leer el importe. Escríbelo a mano.',
+    close: 'Cerrar',
+    hidden: 'Importe oculto',
+    hide: 'Ocultar',
+    ok: 'Entendido',
+    reveal: 'Mostrar importe',
+  },
 
   safety: {
     back: 'Atrás',

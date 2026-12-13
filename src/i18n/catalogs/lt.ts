@@ -806,6 +806,7 @@ export const lt: Catalog = {
       saved: 'Išsaugota',
     },
     card: {
+      linkNotOpened: 'Nepavyko atidaryti nuorodos. LUNKO atidaro tik puslapius su saugiu ryšiu.',
       noSavedPrice: 'Išsaugota be ryšio',
       openAsset: 'Atidaryti kortelę',
       openLink: 'Atidaryti nuorodą',
@@ -1281,7 +1282,14 @@ export const lt: Catalog = {
     walletInfo: 'Tau siunčiami pinigai ateina šiuo adresu.',
   },
 
-  kit: { close: 'Uždaryti', hidden: 'Suma paslėpta', hide: 'Slėpti', ok: 'Gerai', reveal: 'Rodyti sumą' },
+  kit: {
+    amountUnclear: 'Nepavyko perskaityti sumos. Įvesk ją ranka.',
+    close: 'Uždaryti',
+    hidden: 'Suma paslėpta',
+    hide: 'Slėpti',
+    ok: 'Gerai',
+    reveal: 'Rodyti sumą',
+  },
 
   // The word before «kalbą» in `chats.translating`: «Verčiama šiame telefone į lietuvių kalbą…».
   safety: {

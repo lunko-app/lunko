@@ -791,6 +791,7 @@ export const lv: Catalog = {
       saved: 'Saglabāts',
     },
     card: {
+      linkNotOpened: 'Neizdevās atvērt saiti. LUNKO atver tikai lapas ar drošu savienojumu.',
       noSavedPrice: 'Saglabāts bezsaistē',
       openAsset: 'Atvērt kartīti',
       openLink: 'Atvērt saiti',
@@ -1260,7 +1261,14 @@ export const lv: Catalog = {
     walletInfo: 'Uz šo adresi nonāk nauda, ko tev sūta.',
   },
 
-  kit: { close: 'Aizvērt', hidden: 'Slēpta summa', hide: 'Paslēpt', ok: 'OK', reveal: 'Rādīt summu' },
+  kit: {
+    amountUnclear: 'Neizdevās nolasīt summu. Ievadi to manuāli.',
+    close: 'Aizvērt',
+    hidden: 'Slēpta summa',
+    hide: 'Paslēpt',
+    ok: 'OK',
+    reveal: 'Rādīt summu',
+  },
 
   // Genitive forms: chats.translating reads «Tulko <name> valodā».
   safety: {

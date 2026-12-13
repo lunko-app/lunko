@@ -41,3 +41,12 @@ export async function openExternal(url: string): Promise<boolean> {
     return false
   }
 }
+
+/**
+ * Opens a link the person saved or typed: a plain http address opens as its https page, since the
+ * app opens no plain-HTTP page. Returns whether it opened, so the screen can say when it did not.
+ */
+export async function openPersonalLink(url: string): Promise<boolean> {
+  const plain = /^http:\/\//i.exec(url)
+  return openExternal(plain ? `https://${url.slice(plain[0].length)}` : url)
+}

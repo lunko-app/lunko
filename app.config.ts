@@ -48,7 +48,8 @@ import { assertStoreBuild, isPeopleBuild, STORE_PACKAGE } from './plugins/store-
 //                       forcing the device role to `companion_no_money_keys`.
 // LUNKO_COMMUNITY       `1` shows the community preview: sample spaces and channels, the voice room
 //                       and the Moments strip. Off by default: a build without it shows none of
-//                       them, because they are samples and not yet a working feature.
+//                       them, because they are samples and not yet a working feature. Never in a
+//                       store build: refused with the store's id.
 // LUNKO_LOCAL_CLEARTEXT `1` lets a release build reach Edge and the messaging server on a
 //                       computer over `adb reverse` (plain HTTP to localhost only; see
 //                       plugins/with-local-cleartext.js). Never for a build that leaves our hands:

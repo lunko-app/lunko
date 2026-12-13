@@ -17,7 +17,7 @@ import {
   LocalSigningKey,
   type Message,
 } from '@xmtp/react-native-sdk'
-import { Directory } from 'expo-file-system'
+import { Directory, Paths } from 'expo-file-system'
 import * as SecureStore from 'expo-secure-store'
 
 import {
@@ -88,6 +88,16 @@ async function loadOrCreateSigner(): Promise<LocalSigningKey> {
 export async function forgetMessagingKeys(): Promise<void> {
   await SecureStore.deleteItemAsync(IDENTITY_KEY)
   await SecureStore.deleteItemAsync(DATABASE_KEY)
+}
+
+/**
+ * Account deletion on a phone whose session did not open: the keys go, and so does the SDK's whole
+ * folder of databases (`<files>/xmtp_db`), named after the inbox and useless without the key.
+ */
+export async function forgetMessagingOnDevice(): Promise<void> {
+  await forgetMessagingKeys()
+  const folder = new Directory(Paths.document, DATABASE_ROOT)
+  if (folder.exists) folder.delete()
 }
 
 async function loadOrCreateDatabaseKey(): Promise<Uint8Array> {
