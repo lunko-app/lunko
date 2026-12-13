@@ -9,8 +9,8 @@
 //   browser's protection, weaker than the system's, and only for running the same build in a browser.
 // - Memory: tests.
 
-import { idbDelete, idbGet, idbPut, openIdb } from './idb'
-import { assertSecureKey, LocalStoreUnavailable, type SecureKV, SECURE_VALUE_MAX_BYTES } from './port'
+import { idbClear, idbDelete, idbGet, idbPut, openIdb } from './idb'
+import { assertSecureKey, LocalStoreSealed, LocalStoreUnavailable, type SecureKV, SECURE_VALUE_MAX_BYTES } from './port'
 
 export type TauriInvoke = (command: string, args: Record<string, unknown>) => Promise<unknown>
 
@@ -21,16 +21,27 @@ function assertValue(value: string): void {
   }
 }
 
+/** The shell's one word for a value Windows no longer opens for this account (see secure_kv.rs). */
+const SEALED_ANSWER = 'sealed'
+
 /** SecureKV over the desktop shell's commands (Windows DPAPI). */
 export function createTauriSecureKV(invoke: TauriInvoke): SecureKV {
   return {
+    async clear() {
+      await invoke('secure_kv_clear', {})
+    },
     async deleteItem(key) {
       assertSecureKey(key)
       await invoke('secure_kv_delete', { key })
     },
     async getItem(key) {
       assertSecureKey(key)
-      const value = await invoke('secure_kv_get', { key })
+      let value: unknown
+      try {
+        value = await invoke('secure_kv_get', { key })
+      } catch (error) {
+        throw error === SEALED_ANSWER ? new LocalStoreSealed() : error
+      }
       return typeof value === 'string' ? value : null
     },
     async setItem(key, value) {
@@ -87,6 +98,10 @@ export function createBrowserSecureKV(factory: IDBFactory = globalThis.indexedDB
   const key = () => (wrapKey ??= loadWrapKey())
 
   return {
+    async clear() {
+      await idbClear(await database(), BROWSER_STORE)
+      wrapKey = null
+    },
     async deleteItem(name) {
       assertSecureKey(name)
       await idbDelete(await database(), BROWSER_STORE, name)
@@ -122,6 +137,9 @@ export function createBrowserSecureKV(factory: IDBFactory = globalThis.indexedDB
 export function createMemorySecureKV(seed: Record<string, string> = {}): SecureKV & { dump(): Map<string, string> } {
   const values = new Map(Object.entries(seed))
   return {
+    async clear() {
+      values.clear()
+    },
     async deleteItem(name) {
       assertSecureKey(name)
       values.delete(name)

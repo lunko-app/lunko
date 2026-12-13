@@ -17,6 +17,8 @@ export interface SecureKV {
   setItem(key: string, value: string): Promise<void>
   /** Removes `key`; nothing happens when it is absent. */
   deleteItem(key: string): Promise<void>
+  /** Removes every value, sealed or not: starting over on this computer. */
+  clear(): Promise<void>
 }
 
 /** One value of an EncryptedKV store, with the type it was written with (as MMKV keeps it). */
@@ -50,6 +52,8 @@ export interface KVRecordStore {
   readAll(): Promise<KVRecord[]>
   put(record: KVRecord): Promise<void>
   delete(id: string): Promise<void>
+  /** Removes every record: starting over on this computer. */
+  clear(): Promise<void>
 }
 
 /** SecureKV keys follow expo-secure-store: letters, digits, `.`, `-` and `_`, at most 128 characters. */
@@ -69,5 +73,16 @@ export class LocalStoreUnavailable extends Error {
   constructor(cause?: unknown) {
     super('The local store on this computer cannot be opened.', { cause })
     this.name = 'LocalStoreUnavailable'
+  }
+}
+
+/**
+ * The system keeps a value but no longer opens it for this account: on Windows, what DPAPI sealed
+ * before a Windows password reset. Trying again does not help; only starting over does.
+ */
+export class LocalStoreSealed extends LocalStoreUnavailable {
+  constructor() {
+    super()
+    this.name = 'LocalStoreSealed'
   }
 }

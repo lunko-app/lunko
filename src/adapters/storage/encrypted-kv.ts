@@ -380,6 +380,9 @@ export function createEncryptedKVHub({
 export function createMemoryRecordStore(): KVRecordStore & { snapshot(): KVRecord[] } {
   const records = new Map<string, KVRecord>()
   return {
+    async clear() {
+      records.clear()
+    },
     async delete(id) {
       records.delete(id)
     },

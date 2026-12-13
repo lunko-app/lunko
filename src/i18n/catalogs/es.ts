@@ -9,7 +9,7 @@ const upper = (text: string) => `${text.charAt(0).toUpperCase()}${text.slice(1)}
 
 export const es: Catalog = {
   desktop: {
-    failedBody: 'Reinicia LUNKO y vuelve a intentarlo.',
+    failedBody: 'Los datos de esta computadora no se abrieron. No se cambió nada.',
     failedTitle: 'LUNKO no se abrió',
     pickAsset: 'Elige un activo de la lista',
     saved: {
@@ -17,6 +17,18 @@ export const es: Catalog = {
       failed: 'Guardados no se abrió. Reinicia LUNKO y vuelve a intentarlo.',
       privateNotePlaceholder: 'Por qué guardaste este activo…',
     },
+    sealed: {
+      body: 'Windows los bloquea con tu cuenta. Tras restablecer la contraseña de Windows, ese bloqueo ya no se abre.',
+      cancel: 'Cancelar',
+      confirm: 'Empezar de nuevo',
+      confirmBody:
+        'LUNKO olvida lo que guardaba en esta computadora: Guardados y tus ajustes. En tu teléfono no cambia nada.',
+      confirmTitle: '¿Empezar de nuevo?',
+      startOver: 'Empezar de nuevo en esta computadora',
+      startOverFailed: 'No se pudo empezar de nuevo. Vuelve a intentarlo.',
+      title: 'LUNKO no puede abrir sus datos aquí',
+    },
+    tryAgain: 'Reintentar',
   },
   chats: {
     previewWallet: 'Dirección de billetera',

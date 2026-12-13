@@ -27,6 +27,7 @@ describe('the desktop shell', () => {
     expect(capabilities.windows).toEqual(['main'])
     expect(identifiers.sort()).toEqual(
       [
+        'allow-secure-kv-clear',
         'allow-secure-kv-delete',
         'allow-secure-kv-get',
         'allow-secure-kv-set',

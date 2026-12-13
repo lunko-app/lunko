@@ -7,6 +7,7 @@
     "allow-secure-kv-get",
     "allow-secure-kv-set",
     "allow-secure-kv-delete",
+    "allow-secure-kv-clear",
     {
       "identifier": "http:default",
       "allow": [{ "url": "https://lunko-edge.vercel.app/*" }]

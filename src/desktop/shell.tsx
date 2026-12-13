@@ -1,11 +1,17 @@
+import { useStore } from '@nanostores/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { useFonts } from 'expo-font'
 import { Slot, usePathname, useRouter } from 'expo-router'
-import { Suspense, useEffect } from 'react'
+import { Suspense, useEffect, useState } from 'react'
 import { Pressable, type PressableStateCallbackType, StyleSheet, View } from 'react-native'
 
-import { flushLocalStore, insideDesktopShell } from '@/adapters/storage/local-store'
+import {
+  $localStoreSealed,
+  flushLocalStore,
+  insideDesktopShell,
+  startOverOnThisComputer,
+} from '@/adapters/storage/local-store'
 import { DESKTOP_COPY } from '@/desktop/desktop-copy'
 import { loadDeviceLanguage } from '@/desktop/device-language'
 import { type DesktopPlace, placeHref, placeOf } from '@/desktop/routes'
@@ -13,9 +19,11 @@ import { MARKET_SCREEN_COPY } from '@/features/market/market-screen-copy'
 import { SAVED_COPY } from '@/features/saved/saved-copy'
 import { SETTINGS_COPY } from '@/features/settings/settings-copy'
 import { useCopy } from '@/i18n/language'
+import { Button } from '@/ui/button'
 import { Icon, type IconName } from '@/ui/icon'
 import { layout, radius, space, usePalette, useSystemBackground } from '@/ui/look'
 import { LunkoColorMark } from '@/ui/mark'
+import { Sheet } from '@/ui/sheet'
 import { FONT_FILES, Txt } from '@/ui/text'
 
 // The computer's window: a rail with the logo and the places on the left, the place itself on the
@@ -36,8 +44,11 @@ export default function DesktopShell({ storeFailed }: { storeFailed: boolean }) 
   const [fontsLoaded, fontError] = useFonts(FONT_FILES)
   useSystemBackground(palette)
   useFlushOnClose()
+  // Set by any read that meets a value Windows no longer opens, at start or later (Saved opens later).
+  const sealed = useStore($localStoreSealed)
 
   if (!fontsLoaded && !fontError) return <View style={[styles.fill, { backgroundColor: palette.canvas }]} />
+  if (sealed) return <StoreSealed />
   if (storeFailed) return <StoreFailed />
 
   return (
@@ -98,7 +109,7 @@ function RailItem({
     <Pressable
       accessibilityLabel={label}
       accessibilityRole="tab"
-      accessibilityState={{ selected: focused }}
+      aria-selected={focused}
       onPress={onPress}
       style={(state) => {
         const { hovered, pressed } = state as PressableStateCallbackType & { hovered?: boolean }
@@ -117,19 +128,95 @@ function RailItem({
   )
 }
 
+/** Opens the window again from the start: the store is opened anew, as at launch. */
+function reopenWindow() {
+  globalThis.location.reload()
+}
+
 /** The window could not open its local store: it says so and shows nothing else, so nothing is written. */
 function StoreFailed() {
   const copy = useCopy(DESKTOP_COPY)
   const palette = usePalette()
   return (
     <View style={[styles.failed, { backgroundColor: palette.canvas }]}>
-      <LunkoColorMark size={space[12]} />
-      <Txt accessibilityRole="header" align="center" variant="title2">
-        {copy.failedTitle}
-      </Txt>
-      <Txt align="center" tone="secondary" variant="body">
-        {copy.failedBody}
-      </Txt>
+      <View style={styles.failedColumn}>
+        <LunkoColorMark size={space[12]} />
+        <Txt accessibilityRole="header" align="center" variant="title2">
+          {copy.failedTitle}
+        </Txt>
+        <Txt align="center" tone="secondary" variant="body">
+          {copy.failedBody}
+        </Txt>
+        <Button onPress={reopenWindow} style={styles.failedAction}>
+          {copy.tryAgain}
+        </Button>
+      </View>
+    </View>
+  )
+}
+
+/**
+ * The store is there, but Windows no longer opens it for this account (after a Windows password
+ * reset): trying again cannot help, so the one way on is to start over on this computer, after a
+ * confirmation. A quiet "try again" stays for a failure that only looked like this one.
+ */
+function StoreSealed() {
+  const copy = useCopy(DESKTOP_COPY)
+  const palette = usePalette()
+  const [asking, setAsking] = useState(false)
+  const [working, setWorking] = useState(false)
+  const [problem, setProblem] = useState<string | null>(null)
+
+  const startOver = () => {
+    setWorking(true)
+    setProblem(null)
+    startOverOnThisComputer().then(reopenWindow, () => {
+      setWorking(false)
+      setProblem(copy.sealed.startOverFailed)
+    })
+  }
+
+  return (
+    <View style={[styles.failed, { backgroundColor: palette.canvas }]}>
+      <View style={styles.failedColumn}>
+        <LunkoColorMark size={space[12]} />
+        <Txt accessibilityRole="header" align="center" variant="title2">
+          {copy.sealed.title}
+        </Txt>
+        <Txt align="center" tone="secondary" variant="body">
+          {copy.sealed.body}
+        </Txt>
+        <Button
+          onPress={() => {
+            setProblem(null)
+            setAsking(true)
+          }}
+          style={styles.failedAction}
+        >
+          {copy.sealed.startOver}
+        </Button>
+        <Button kind="ghost" onPress={reopenWindow}>
+          {copy.tryAgain}
+        </Button>
+      </View>
+      <Sheet onClose={() => setAsking(false)} open={asking} title={copy.sealed.confirmTitle}>
+        <View style={styles.sheetBody}>
+          <Txt tone="secondary" variant="body">
+            {copy.sealed.confirmBody}
+          </Txt>
+          {problem ? (
+            <Txt color={palette.danger} variant="footnote">
+              {problem}
+            </Txt>
+          ) : null}
+          <Button kind="danger" loading={working} onPress={startOver}>
+            {copy.sealed.confirm}
+          </Button>
+          <Button disabled={working} kind="secondary" onPress={() => setAsking(false)}>
+            {copy.sealed.cancel}
+          </Button>
+        </View>
+      </Sheet>
     </View>
   )
 }
@@ -155,7 +242,9 @@ function useFlushOnClose() {
 }
 
 const styles = StyleSheet.create({
-  failed: { alignItems: 'center', flex: 1, gap: space[3], justifyContent: 'center', padding: space[8] },
+  failed: { alignItems: 'center', flex: 1, justifyContent: 'center', padding: space[8] },
+  failedAction: { alignSelf: 'stretch', marginTop: space[3] },
+  failedColumn: { alignItems: 'center', gap: space[3], maxWidth: 520, width: '100%' },
   fill: { flex: 1 },
   item: {
     alignItems: 'center',
@@ -168,6 +257,7 @@ const styles = StyleSheet.create({
   },
   mark: { alignItems: 'center', paddingBottom: space[4] },
   pressed: { opacity: 0.86 },
+  sheetBody: { gap: space[3] },
   rail: {
     borderRightWidth: StyleSheet.hairlineWidth,
     gap: space[1],

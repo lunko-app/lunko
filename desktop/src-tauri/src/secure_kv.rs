@@ -23,13 +23,16 @@ const FOLDER: &str = "secure";
 /// What the window learns when a call fails: one word, never a path or a system message.
 const UNAVAILABLE: &str = "unavailable";
 const INVALID: &str = "invalid";
+/// A value is there, but Windows no longer opens it for this account: after a Windows password
+/// reset the account's DPAPI keys are new, and what was sealed before stays sealed for good.
+const SEALED: &str = "sealed";
 
 fn valid_key(key: &str) -> bool {
     !key.is_empty()
         && key.len() <= MAX_KEY_BYTES
-        && key
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'.' || byte == b'-' || byte == b'_')
+        && key.bytes().all(|byte| {
+            byte.is_ascii_alphanumeric() || byte == b'.' || byte == b'-' || byte == b'_'
+        })
 }
 
 /// The file of a key. Windows file names ignore case and reserve names such as `CON`, so the name
@@ -58,7 +61,10 @@ fn wipe(bytes: &mut [u8]) {
 }
 
 #[tauri::command]
-pub async fn secure_kv_get<R: Runtime>(app: AppHandle<R>, key: String) -> Result<Option<String>, String> {
+pub async fn secure_kv_get<R: Runtime>(
+    app: AppHandle<R>,
+    key: String,
+) -> Result<Option<String>, String> {
     if !valid_key(&key) {
         return Err(INVALID.to_string());
     }
@@ -68,14 +74,24 @@ pub async fn secure_kv_get<R: Runtime>(app: AppHandle<R>, key: String) -> Result
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(_) => return Err(UNAVAILABLE.to_string()),
     };
-    let mut plain = dpapi::unprotect(&sealed, ENTROPY).map_err(|_| UNAVAILABLE.to_string())?;
-    let value = String::from_utf8(plain.clone()).map_err(|_| UNAVAILABLE.to_string());
+    open_sealed(&sealed).map(Some).map_err(str::to_string)
+}
+
+/// Opens one sealed value. A value Windows will not open, or opens to something that is not ours,
+/// is `SEALED`: trying again does not change it.
+fn open_sealed(sealed: &[u8]) -> Result<String, &'static str> {
+    let mut plain = dpapi::unprotect(sealed, ENTROPY).map_err(|_| SEALED)?;
+    let value = String::from_utf8(plain.clone()).map_err(|_| SEALED);
     wipe(&mut plain);
-    value.map(Some)
+    value
 }
 
 #[tauri::command]
-pub async fn secure_kv_set<R: Runtime>(app: AppHandle<R>, key: String, value: String) -> Result<(), String> {
+pub async fn secure_kv_set<R: Runtime>(
+    app: AppHandle<R>,
+    key: String,
+    value: String,
+) -> Result<(), String> {
     if !valid_key(&key) || value.len() > MAX_VALUE_BYTES {
         return Err(INVALID.to_string());
     }
@@ -107,6 +123,40 @@ pub async fn secure_kv_delete<R: Runtime>(app: AppHandle<R>, key: String) -> Res
     }
 }
 
+/// Starting over on this computer: every value of this store goes, sealed or not. Only the store's
+/// own files are touched (a SHA-256 name and `.dpapi`, or a half-written `.dpapi.tmp`).
+#[tauri::command]
+pub async fn secure_kv_clear<R: Runtime>(app: AppHandle<R>) -> Result<(), String> {
+    clear_folder(&folder(&app)?).map_err(|_| UNAVAILABLE.to_string())
+}
+
+fn is_store_file(name: &str) -> bool {
+    let stem = name
+        .strip_suffix(".dpapi.tmp")
+        .or_else(|| name.strip_suffix(".dpapi"));
+    stem.is_some_and(|stem| {
+        stem.len() == 64
+            && stem
+                .bytes()
+                .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
+    })
+}
+
+fn clear_folder(folder: &Path) -> std::io::Result<()> {
+    for entry in fs::read_dir(folder)? {
+        let entry = entry?;
+        let name = entry.file_name();
+        if entry.file_type()?.is_file() && name.to_str().is_some_and(is_store_file) {
+            match fs::remove_file(entry.path()) {
+                Ok(()) => {}
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                Err(error) => return Err(error),
+            }
+        }
+    }
+    Ok(())
+}
+
 #[cfg(windows)]
 mod dpapi {
     use std::ptr;
@@ -117,14 +167,18 @@ mod dpapi {
     };
 
     fn input(data: &[u8]) -> CRYPT_INTEGER_BLOB {
-        CRYPT_INTEGER_BLOB { cbData: data.len() as u32, pbData: data.as_ptr() as *mut u8 }
+        CRYPT_INTEGER_BLOB {
+            cbData: data.len() as u32,
+            pbData: data.as_ptr() as *mut u8,
+        }
     }
 
     fn take(output: CRYPT_INTEGER_BLOB) -> Vec<u8> {
         if output.pbData.is_null() {
             return Vec::new();
         }
-        let bytes = unsafe { std::slice::from_raw_parts(output.pbData, output.cbData as usize) }.to_vec();
+        let bytes =
+            unsafe { std::slice::from_raw_parts(output.pbData, output.cbData as usize) }.to_vec();
         unsafe {
             // DPAPI allocates the output with LocalAlloc: zero it before it goes back.
             ptr::write_bytes(output.pbData, 0, output.cbData as usize);
@@ -137,7 +191,10 @@ mod dpapi {
     pub fn protect(plain: &[u8], entropy: &[u8]) -> Result<Vec<u8>, ()> {
         let data = input(plain);
         let extra = input(entropy);
-        let mut output = CRYPT_INTEGER_BLOB { cbData: 0, pbData: ptr::null_mut() };
+        let mut output = CRYPT_INTEGER_BLOB {
+            cbData: 0,
+            pbData: ptr::null_mut(),
+        };
         let ok = unsafe {
             CryptProtectData(
                 &data,
@@ -159,7 +216,10 @@ mod dpapi {
     pub fn unprotect(sealed: &[u8], entropy: &[u8]) -> Result<Vec<u8>, ()> {
         let data = input(sealed);
         let extra = input(entropy);
-        let mut output = CRYPT_INTEGER_BLOB { cbData: 0, pbData: ptr::null_mut() };
+        let mut output = CRYPT_INTEGER_BLOB {
+            cbData: 0,
+            pbData: ptr::null_mut(),
+        };
         let ok = unsafe {
             CryptUnprotectData(
                 &data,
@@ -208,7 +268,11 @@ mod tests {
     #[test]
     fn file_names_never_carry_the_key() {
         let folder = Path::new("store");
-        let name = slot_path(folder, "CON").file_name().unwrap().to_string_lossy().to_string();
+        let name = slot_path(folder, "CON")
+            .file_name()
+            .unwrap()
+            .to_string_lossy()
+            .to_string();
         assert_eq!(name.len(), 64 + ".dpapi".len());
         assert!(!name.contains("CON"));
         assert_ne!(slot_path(folder, "Foo"), slot_path(folder, "foo"));
@@ -218,8 +282,45 @@ mod tests {
     #[test]
     fn dpapi_round_trip_and_entropy() {
         let sealed = dpapi::protect(b"secret value", ENTROPY).expect("protect");
-        assert!(!sealed.windows(b"secret value".len()).any(|window| window == b"secret value"));
-        assert_eq!(dpapi::unprotect(&sealed, ENTROPY).expect("unprotect"), b"secret value");
+        assert!(!sealed
+            .windows(b"secret value".len())
+            .any(|window| window == b"secret value"));
+        assert_eq!(
+            dpapi::unprotect(&sealed, ENTROPY).expect("unprotect"),
+            b"secret value"
+        );
         assert!(dpapi::unprotect(&sealed, b"another program").is_err());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_value_windows_no_longer_opens_is_sealed() {
+        // Sealed with other entropy: CryptUnprotectData refuses it, as it refuses every value
+        // sealed before a Windows password reset.
+        let other = dpapi::protect(b"0123", b"another program").expect("protect");
+        assert_eq!(open_sealed(&other), Err(SEALED));
+        assert_eq!(open_sealed(b"not a sealed value"), Err(SEALED));
+        let ours = dpapi::protect(b"0123", ENTROPY).expect("protect");
+        assert_eq!(open_sealed(&ours), Ok("0123".to_string()));
+    }
+
+    #[test]
+    fn starting_over_clears_only_the_store_files() {
+        let dir = std::env::temp_dir().join(format!("lunko-secure-kv-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join("nested")).unwrap();
+        let ours = slot_path(&dir, "lunko.local-store.key.v1");
+        let half = slot_path(&dir, "saved.seed.v1").with_extension("dpapi.tmp");
+        fs::write(&ours, b"sealed").unwrap();
+        fs::write(&half, b"half").unwrap();
+        fs::write(dir.join("notes.txt"), b"not ours").unwrap();
+        fs::write(dir.join("ABCDEF.dpapi"), b"not ours either").unwrap();
+        clear_folder(&dir).unwrap();
+        assert!(!ours.exists());
+        assert!(!half.exists());
+        assert!(dir.join("notes.txt").exists());
+        assert!(dir.join("ABCDEF.dpapi").exists());
+        assert!(dir.join("nested").is_dir());
+        fs::remove_dir_all(&dir).unwrap();
     }
 }

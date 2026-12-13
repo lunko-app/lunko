@@ -19,7 +19,7 @@ const nouns = (labels: string) =>
 
 export const de: Catalog = {
   desktop: {
-    failedBody: 'Starte LUNKO neu und versuch es noch mal.',
+    failedBody: 'Die Daten auf diesem Computer ließen sich nicht öffnen. Nichts wurde geändert.',
     failedTitle: 'LUNKO ließ sich nicht öffnen',
     pickAsset: 'Wähle ein Asset aus der Liste',
     saved: {
@@ -27,6 +27,18 @@ export const de: Catalog = {
       failed: '„Gespeichert“ ließ sich nicht öffnen. Starte LUNKO neu und versuch es noch mal.',
       privateNotePlaceholder: 'Warum du dieses Asset gespeichert hast…',
     },
+    sealed: {
+      body: 'Windows sperrt sie mit deinem Konto. Nach dem Zurücksetzen des Windows-Passworts lässt sich diese Sperre nicht mehr öffnen.',
+      cancel: 'Abbrechen',
+      confirm: 'Neu beginnen',
+      confirmBody:
+        'LUNKO vergisst, was es auf diesem Computer aufbewahrt hat: „Gespeichert“ und deine Einstellungen. Auf deinem Handy ändert sich nichts.',
+      confirmTitle: 'Neu beginnen?',
+      startOver: 'Auf diesem Computer neu beginnen',
+      startOverFailed: 'Neu beginnen hat nicht geklappt. Versuch es noch mal.',
+      title: 'LUNKO kann seine Daten hier nicht öffnen',
+    },
+    tryAgain: 'Erneut versuchen',
   },
   chats: {
     previewWallet: 'Wallet-Adresse',

@@ -17,7 +17,7 @@ const signalsOk = (count: number) =>
 
 export const ru: Catalog = {
   desktop: {
-    failedBody: 'Перезапусти LUNKO и попробуй ещё раз.',
+    failedBody: 'Данные на этом компьютере не открылись. Ничего не изменено.',
     failedTitle: 'LUNKO не открылся',
     pickAsset: 'Выбери актив в списке',
     saved: {
@@ -25,6 +25,18 @@ export const ru: Catalog = {
       failed: '«Сохранённое» не открылось. Перезапусти LUNKO и попробуй ещё раз.',
       privateNotePlaceholder: 'Почему ты сохранил этот актив…',
     },
+    sealed: {
+      body: 'Windows запирает их под твоей учётной записью. После сброса пароля Windows этот замок уже не открыть.',
+      cancel: 'Отмена',
+      confirm: 'Начать заново',
+      confirmBody:
+        'LUNKO забудет всё, что хранил на этом компьютере: «Сохранённое» и настройки. На телефоне ничего не изменится.',
+      confirmTitle: 'Начать заново?',
+      startOver: 'Начать заново на этом компьютере',
+      startOverFailed: 'Не удалось начать заново. Попробуй ещё раз.',
+      title: 'LUNKO не может открыть свои данные',
+    },
+    tryAgain: 'Попробовать ещё',
   },
   chats: {
     previewWallet: 'Адрес кошелька',

@@ -1,7 +1,7 @@
 import { describe, expect, it } from '@jest/globals'
 
 import { createEncryptedKVHub, createMemoryRecordStore, LOCAL_STORE_KEY_SLOT } from './encrypted-kv'
-import { type KVRecord, LocalStoreUnavailable, type SecureKV } from './port'
+import { type KVRecord, LocalStoreSealed, LocalStoreUnavailable, type SecureKV } from './port'
 import { createMemorySecureKV } from './secure-kv'
 
 const MARKER = 'note-marker-7f3a: the meeting is at nine'
@@ -188,6 +188,7 @@ describe('EncryptedKV', () => {
 
   it('stays closed and writes nothing when the system store fails', async () => {
     const failing: SecureKV = {
+      clear: async () => undefined,
       deleteItem: async () => undefined,
       getItem: async () => {
         throw new Error('no answer')
@@ -206,8 +207,29 @@ describe('EncryptedKV', () => {
     expect(hub.store('s').getString('late')).toBe('y')
   })
 
+  it('says the key is sealed, not just unavailable, and writes nothing', async () => {
+    const sealed: SecureKV = {
+      clear: async () => undefined,
+      deleteItem: async () => undefined,
+      getItem: async () => {
+        throw new LocalStoreSealed()
+      },
+      setItem: async () => {
+        throw new Error('a sealed key is never replaced')
+      },
+    }
+    const records = createMemoryRecordStore()
+    const hub = createEncryptedKVHub({ records, secureKV: sealed })
+    await expect(hub.open()).rejects.toBeInstanceOf(LocalStoreSealed)
+    expect(hub.state).toBe('unavailable')
+    hub.store('s').set('k', 'v')
+    await hub.flush()
+    expect(records.snapshot()).toHaveLength(0)
+  })
+
   it('stays closed when the system store does not keep the key', async () => {
     const forgetful: SecureKV = {
+      clear: async () => undefined,
       deleteItem: async () => undefined,
       getItem: async () => null,
       setItem: async () => undefined,

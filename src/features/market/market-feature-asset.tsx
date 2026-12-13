@@ -9,6 +9,7 @@ import { useTokenCard } from '@/features/market/data-access/token-card'
 import { fiatPriceLine, useUsdRate } from '@/features/market/data-access/use-usd-rate'
 import { MARKET_COPY } from '@/features/market/market-copy'
 import { MARKET_SCREEN_COPY } from '@/features/market/market-screen-copy'
+import { selectionKey, useReportShownQuote } from '@/features/market/ui/market-selection'
 import { MarketUiLogo, MarketUiSource } from '@/features/market/ui/market-ui-parts'
 import { MarketUiPriceChart } from '@/features/market/ui/market-ui-price-chart'
 import { StockAsMoneyCard } from '@/features/market/ui/stock-as-money-card'
@@ -85,6 +86,7 @@ export function MarketFeatureAsset({
         />
       ) : mint ? (
         <TokenBody
+          id={id}
           image={params.image ?? null}
           kind={kind}
           mint={mint}
@@ -180,6 +182,8 @@ function CoinBody({
   const currency = useCurrency()
   const rate = useUsdRate(currency)
   const answer = coin.data
+  // Beside the list, the coin's row shows these very figures: one price on the screen.
+  useReportShownQuote(selectionKey('coin', id), answer?.data.priceUsd ?? null, answer?.data.change['24h'] ?? null)
   if (!answer) {
     if (coin.isError || coin.data === null) return <Unavailable onRetry={() => void coin.refetch()} />
     return <PriceSkeleton />
@@ -227,6 +231,7 @@ function CoinBody({
 }
 
 function TokenBody({
+  id,
   image,
   kind,
   mint,
@@ -234,6 +239,7 @@ function TokenBody({
   stockNote,
   symbol,
 }: {
+  id: string
   image: string | null
   kind: MarketKind
   mint: string
@@ -245,6 +251,8 @@ function TokenBody({
   const lang = useUiLanguage()
   const token = useTokenCard(mint)
   const card = token.data
+  // Beside the list, the asset's row shows these very figures: one price on the screen.
+  useReportShownQuote(selectionKey(kind, id), card?.priceUsd ?? null, card?.change24hPercent ?? null)
   const currency = useCurrency()
   const fiat = fiatPriceLine(card?.priceUsd ?? null, useUsdRate(currency), currency, lang)
   const resolvedImage = card?.imageUrl ?? image

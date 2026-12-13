@@ -9,7 +9,7 @@ const upper = (text: string) => `${text.charAt(0).toUpperCase()}${text.slice(1)}
 
 export const lv: Catalog = {
   desktop: {
-    failedBody: 'Restartē LUNKO un mēģini vēlreiz.',
+    failedBody: 'Šī datora dati neatvērās. Nekas netika mainīts.',
     failedTitle: 'LUNKO neatvērās',
     pickAsset: 'Izvēlies aktīvu sarakstā',
     saved: {
@@ -17,6 +17,18 @@ export const lv: Catalog = {
       failed: '„Saglabātie” neatvērās. Restartē LUNKO un mēģini vēlreiz.',
       privateNotePlaceholder: 'Kāpēc saglabāji šo aktīvu…',
     },
+    sealed: {
+      body: 'Windows tos aizslēdz ar tavu kontu. Pēc Windows paroles atiestatīšanas šo slēdzeni vairs nevar atvērt.',
+      cancel: 'Atcelt',
+      confirm: 'Sākt no jauna',
+      confirmBody:
+        'LUNKO aizmirsīs, ko glabāja šajā datorā: „Saglabātie” un tavus iestatījumus. Tālrunī nekas nemainīsies.',
+      confirmTitle: 'Sākt no jauna?',
+      startOver: 'Sākt no jauna šajā datorā',
+      startOverFailed: 'Neizdevās sākt no jauna. Mēģini vēlreiz.',
+      title: 'LUNKO šeit nevar atvērt savus datus',
+    },
+    tryAgain: 'Mēģināt vēlreiz',
   },
   chats: {
     previewWallet: 'Maka adrese',

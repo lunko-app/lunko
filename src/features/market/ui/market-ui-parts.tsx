@@ -5,7 +5,7 @@ import { openExternal } from '@/core/open-external'
 import type { MarketItem } from '@/features/market/data-access/market-screen'
 import type { Attribution } from '@/features/market/data-access/market-edge'
 import { MARKET_SCREEN_COPY } from '@/features/market/market-screen-copy'
-import { useMarketSelected } from '@/features/market/ui/market-selection'
+import { useMarketSelected, useRowQuote } from '@/features/market/ui/market-selection'
 import { changeTone } from '@/features/market/ui/market-ui-tones'
 import { formatChange, formatClock } from '@/features/market/util/format'
 import { formatPrice } from '@/features/market/util/format-price'
@@ -96,11 +96,12 @@ export function MarketUiRow({ item, onPress }: { item: MarketItem; onPress: () =
   const palette = usePalette()
   const ticker = item.stock?.ticker ?? item.symbol
   const selected = useMarketSelected(item)
+  const quote = useRowQuote(item)
   return (
     <Pressable
-      accessibilityLabel={`${item.name}, ${ticker}, ${formatPrice(item.price, lang)}`}
+      accessibilityLabel={`${item.name}, ${ticker}, ${formatPrice(quote.price, lang)}`}
       accessibilityRole="button"
-      accessibilityState={{ selected }}
+      aria-selected={selected}
       onPress={onPress}
       style={(state) => {
         // `hovered` comes with a pointer (a computer); a phone has none.
@@ -126,9 +127,9 @@ export function MarketUiRow({ item, onPress }: { item: MarketItem; onPress: () =
       </View>
       <View style={styles.price}>
         <Txt numberOfLines={1} tabular variant="bodyStrong">
-          {formatPrice(item.price, lang)}
+          {formatPrice(quote.price, lang)}
         </Txt>
-        <MarketUiChange value={item.change24h} />
+        <MarketUiChange value={quote.change24h} />
       </View>
     </Pressable>
   )

@@ -9,7 +9,7 @@ const upper = (text: string) => `${text.charAt(0).toUpperCase()}${text.slice(1)}
 
 export const id: Catalog = {
   desktop: {
-    failedBody: 'Mulai ulang LUNKO, lalu coba lagi.',
+    failedBody: 'Data di komputer ini tidak terbuka. Tidak ada yang diubah.',
     failedTitle: 'LUNKO tidak terbuka',
     pickAsset: 'Pilih aset dari daftar',
     saved: {
@@ -17,6 +17,18 @@ export const id: Catalog = {
       failed: 'Tersimpan tidak terbuka. Mulai ulang LUNKO, lalu coba lagi.',
       privateNotePlaceholder: 'Alasan Anda menyimpan aset ini…',
     },
+    sealed: {
+      body: 'Windows menguncinya dengan akun Anda. Setelah kata sandi Windows diatur ulang, kunci itu tidak bisa dibuka lagi.',
+      cancel: 'Batal',
+      confirm: 'Mulai dari awal',
+      confirmBody:
+        'LUNKO melupakan apa yang disimpannya di komputer ini: Tersimpan dan pengaturan Anda. Di ponsel Anda tidak ada yang berubah.',
+      confirmTitle: 'Mulai dari awal?',
+      startOver: 'Mulai dari awal di komputer ini',
+      startOverFailed: 'Gagal memulai dari awal. Coba lagi.',
+      title: 'LUNKO tidak bisa membuka datanya di sini',
+    },
+    tryAgain: 'Coba lagi',
   },
   chats: {
     previewWallet: 'Alamat dompet',

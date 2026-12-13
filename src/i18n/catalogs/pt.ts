@@ -9,7 +9,7 @@ const upper = (text: string) => `${text.charAt(0).toUpperCase()}${text.slice(1)}
 
 export const pt: Catalog = {
   desktop: {
-    failedBody: 'Reinicie o LUNKO e tente de novo.',
+    failedBody: 'Os dados deste computador não abriram. Nada foi alterado.',
     failedTitle: 'O LUNKO não abriu',
     pickAsset: 'Escolha um ativo na lista',
     saved: {
@@ -17,6 +17,18 @@ export const pt: Catalog = {
       failed: 'Salvos não abriu. Reinicie o LUNKO e tente de novo.',
       privateNotePlaceholder: 'Por que você salvou este ativo…',
     },
+    sealed: {
+      body: 'O Windows os tranca com a sua conta. Depois de redefinir a senha do Windows, essa tranca não abre mais.',
+      cancel: 'Cancelar',
+      confirm: 'Começar de novo',
+      confirmBody:
+        'O LUNKO esquece o que guardava neste computador: Salvos e suas configurações. Nada muda no seu celular.',
+      confirmTitle: 'Começar de novo?',
+      startOver: 'Começar de novo neste computador',
+      startOverFailed: 'Não deu para começar de novo. Tente de novo.',
+      title: 'O LUNKO não consegue abrir seus dados aqui',
+    },
+    tryAgain: 'Tentar de novo',
   },
   chats: {
     previewWallet: 'Endereço da carteira',

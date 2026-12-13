@@ -51,6 +51,12 @@ export async function idbDelete(db: IDBDatabase, store: string, key: string): Pr
   await done(tx)
 }
 
+export async function idbClear(db: IDBDatabase, store: string): Promise<void> {
+  const tx = db.transaction(store, 'readwrite')
+  tx.objectStore(store).clear()
+  await done(tx)
+}
+
 const RECORDS_DB = 'lunko-local-store'
 const RECORDS_STORE = 'records'
 
@@ -64,6 +70,9 @@ export function createIdbRecordStore(factory: IDBFactory | undefined = globalThi
   let db: Promise<IDBDatabase> | null = null
   const database = () => (db ??= openIdb(factory, RECORDS_DB, RECORDS_STORE))
   return {
+    async clear() {
+      await idbClear(await database(), RECORDS_STORE)
+    },
     async delete(id) {
       await idbDelete(await database(), RECORDS_STORE, id)
     },

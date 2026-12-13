@@ -1,5 +1,5 @@
 import { useStore } from '@nanostores/react'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 
 import { DESKTOP_COPY } from '@/desktop/desktop-copy'
@@ -7,7 +7,7 @@ import { $chosenAsset } from '@/desktop/chosen-asset'
 import type { MarketItem } from '@/features/market/data-access/market-screen'
 import { MarketFeatureAsset } from '@/features/market/market-feature-asset'
 import { assetRoute, MarketFeatureScreen } from '@/features/market/market-feature-screen'
-import { MarketSelection, selectionKey } from '@/features/market/ui/market-selection'
+import { MarketSelection, MarketShownQuote, selectionKey, type ShownQuote } from '@/features/market/ui/market-selection'
 import { useCopy } from '@/i18n/language'
 import { Icon } from '@/ui/icon'
 import { layout, radius, space, usePalette } from '@/ui/look'
@@ -17,6 +17,8 @@ import { useWideWindow } from '@/ui/wide'
 // The Market on a computer: the phone's own list and asset page. A wide window shows them side by
 // side and keeps the list as it is while assets change on the right; a narrow one shows one at a time.
 // The chosen asset lives in memory ($chosenAsset), never in the address (see ../chosen-asset.ts).
+// Side by side, the screen shows one price for the chosen asset: its row takes the price and the day's
+// change from the asset's own answer, the one its card shows (MarketShownQuote).
 
 export default function MarketPane() {
   const wide = useWideWindow()
@@ -26,6 +28,8 @@ export default function MarketPane() {
   const open = (item: MarketItem) => $chosenAsset.set(assetRoute(item).params)
   // Whether the list shows the stocks' line: a stock beside it then does not say it a second time.
   const [listNote, setListNote] = useState(false)
+  const [quote, setQuote] = useState<ShownQuote | null>(null)
+  const shown = useMemo(() => ({ quote, report: setQuote }), [quote])
 
   if (!wide) {
     return params ? (
@@ -36,22 +40,24 @@ export default function MarketPane() {
   }
 
   return (
-    <View style={styles.row}>
-      <View style={[styles.list, { borderRightColor: palette.border }]}>
-        <MarketSelection.Provider value={chosen}>
-          <MarketFeatureScreen back={false} onOpen={open} onStockNote={setListNote} />
-        </MarketSelection.Provider>
+    <MarketShownQuote.Provider value={shown}>
+      <View style={styles.row}>
+        <View style={[styles.list, { borderRightColor: palette.border }]}>
+          <MarketSelection.Provider value={chosen}>
+            <MarketFeatureScreen back={false} onOpen={open} onStockNote={setListNote} />
+          </MarketSelection.Provider>
+        </View>
+        <View style={styles.detail}>
+          {params ? (
+            <View style={styles.column}>
+              <MarketFeatureAsset back={false} key={chosen} params={params} stockNote={!listNote} />
+            </View>
+          ) : (
+            <PickAsset />
+          )}
+        </View>
       </View>
-      <View style={styles.detail}>
-        {params ? (
-          <View style={styles.column}>
-            <MarketFeatureAsset back={false} key={chosen} params={params} stockNote={!listNote} />
-          </View>
-        ) : (
-          <PickAsset />
-        )}
-      </View>
-    </View>
+    </MarketShownQuote.Provider>
   )
 }
 
