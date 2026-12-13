@@ -5,6 +5,7 @@ import {
   fromHex,
   generateKeyMaterial,
   importSigningKey,
+  keyMaterialFromSeed,
   pkcs8FromSeed,
   seedFromPkcs8,
   signText,
@@ -42,6 +43,22 @@ describe('device key', () => {
     const message = SIGNED_MESSAGE.messagingToken('1765000000.def.mac')
 
     expect(edgeAccepts(toHex(material.publicKey), message, toHex(await signText(subtle, again, message)))).toBe(true)
+  })
+
+  it('rebuilds the same public key from a seed typed back, and Edge accepts its signature', async () => {
+    const material = await generateKeyMaterial(subtle)
+    const typedBack = await keyMaterialFromSeed(subtle, Uint8Array.from(material.seed))
+    const message = SIGNED_MESSAGE.nameClaim('anna_k', '1765000000.ghi.mac')
+    const signature = toHex(await signText(subtle, await importSigningKey(subtle, typedBack.seed), message))
+
+    expect(toHex(typedBack.publicKey)).toBe(toHex(material.publicKey))
+    expect(edgeAccepts(toHex(typedBack.publicKey), message, signature)).toBe(true)
+    // RFC 8032, test 1: the seed's public key is fixed by the standard.
+    const rfc = await keyMaterialFromSeed(
+      subtle,
+      fromHex('9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60'),
+    )
+    expect(toHex(rfc.publicKey)).toBe('d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a')
   })
 
   it('reads the seed from the short and the long PKCS#8 form', () => {

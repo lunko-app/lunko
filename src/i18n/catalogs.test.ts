@@ -1,5 +1,6 @@
 import { describe, expect, it, jest } from '@jest/globals'
 
+import { RECOVERY_COPY } from '@/features/account/recovery-copy'
 import { CHATS_COPY } from '@/features/chats/chats-copy'
 import { INVITE_COPY } from '@/features/chats/invite-copy'
 import { FEEDBACK_COPY } from '@/features/feedback/feedback-copy'
@@ -38,6 +39,7 @@ const SOURCES: Record<Exclude<keyof Catalog, 'languageNames' | 'format'>, { en: 
   money: MONEY_COPY,
   myLunko: MY_LUNKO_COPY,
   onboarding: ONBOARDING_COPY,
+  recovery: RECOVERY_COPY,
   pay: PAY_COPY,
   risk: RISK_COPY,
   safety: SAFETY_COPY,

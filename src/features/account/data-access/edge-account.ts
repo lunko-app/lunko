@@ -2,7 +2,7 @@ import { getBase64Decoder } from '@solana/kit'
 
 import type { MessagingToken } from '@/adapters/messaging/xmtp'
 import { EDGE_URL } from '@/core/config'
-import { loadDeviceKey } from '@/features/account/data-access/device-key'
+import { type DeviceKey, loadDeviceKey, rememberDeviceKeyName } from '@/features/account/data-access/device-key'
 import { type HandleProblem, problemOfRule } from '@/features/account/util/handle'
 import { SIGNED_MESSAGE } from '@/features/account/util/signed-messages'
 
@@ -131,8 +131,8 @@ export async function checkHandle(handle: string, signal?: AbortSignal): Promise
 }
 
 /** The device key's proof for one action: a fresh challenge from Edge, signed with `message`. */
-async function signedProof(message: (nonce: string) => string) {
-  const key = await loadDeviceKey()
+async function signedProof(message: (nonce: string) => string, signer?: DeviceKey) {
+  const key = signer ?? (await loadDeviceKey())
   const challenge = await callEdge('/auth/challenge', { method: 'POST' })
   const nonce = challenge.body.nonce
   if (challenge.status !== 200 || typeof nonce !== 'string') throw refused(challenge)
@@ -155,9 +155,27 @@ export type ClaimResult =
   | { status: HandleReason }
   | { status: 'invalid'; rule: HandleProblem | null }
 
-/** Registers `handle` for this phone's device key. Two claims of one handle never both succeed. */
-export async function claimHandle(handle: string, skr?: SkrOwnershipProof): Promise<ClaimResult> {
-  const proof = await signedProof((nonce) => SIGNED_MESSAGE.nameClaim(handle, nonce))
+/**
+ * Registers `handle` for this phone's device key. Two claims of one handle never both succeed.
+ * `signer`: a key typed back from a recovery key, asked before it replaces this phone's own.
+ */
+export async function claimHandle(handle: string, skr?: SkrOwnershipProof, signer?: DeviceKey): Promise<ClaimResult> {
+  const result = await claimWith(handle, skr, signer)
+  // A key that has a name keeps it: the phone remembers, so a restore never writes over it.
+  if (!signer && 'handle' in result) await rememberName(result.handle)
+  return result
+}
+
+async function rememberName(handle: string): Promise<void> {
+  try {
+    await rememberDeviceKeyName((await loadDeviceKey()).publicKeyHex, handle)
+  } catch {
+    // Only a guard for a later restore: the claim itself stands.
+  }
+}
+
+async function claimWith(handle: string, skr?: SkrOwnershipProof, signer?: DeviceKey): Promise<ClaimResult> {
+  const proof = await signedProof((nonce) => SIGNED_MESSAGE.nameClaim(handle, nonce), signer)
   const base64 = skr ? getBase64Decoder() : null
   const body =
     base64 && skr
