@@ -16,6 +16,7 @@ import type { AnalyticsAccess, EdgeConfig } from './config.ts'
 import { HttpError, readJsonBody, sendJson } from './http.ts'
 import { MemoryInboxStore, type InboxStore } from './inboxes.ts'
 import { MemoryNameStore, type NameEntry, type NameStore } from './names.ts'
+import { connect, type Database } from './postgres.ts'
 import { parseReportsQuery, type ReportStore } from './reports.ts'
 import { dayOf, FOUNDER_LIMIT, MemoryReservationStore, waveOf, type ReservationStore } from './reservations.ts'
 import type { Route } from './route.ts'
@@ -313,14 +314,8 @@ type NameRow = {
  * `edge.telegram_waits`, `edge.waves`, `edge.wallets`, `edge.inboxes`): `select` only. One answer
  * is read from one snapshot, so its figures agree with each other.
  */
-export function createPostgresOperatorStore(databaseUrl: string): OperatorStore {
-  const sql = postgres(databaseUrl, {
-    connect_timeout: 10,
-    idle_timeout: 20,
-    max: 1,
-    prepare: false,
-    ssl: 'require',
-  })
+export function createPostgresOperatorStore(databaseUrl: Database | string): OperatorStore {
+  const sql = connect(databaseUrl)
   /** The wave of a reservation row `r`, as `waveOf` reckons it. */
   const waveSql = sql`(case when r.seeker_verified_at is not null or r.invites >= 3 then 1 when r.invites >= 1 then 2 else 3 end)`
   /** A name row `n` that came from a reservation: a Name Key owns it, or it moved with its number. */
@@ -467,10 +462,10 @@ export function createPostgresOperatorStore(databaseUrl: string): OperatorStore 
 
 /** The figures from the stores Edge runs with: in Postgres the same database, in memory the same stores. */
 export function createOperatorStore(
-  databaseUrl: string | undefined,
+  database: Database | undefined,
   stores: { names: NameStore; reservations: ReservationStore; wallets: WalletStore; inboxes: InboxStore },
 ): OperatorStore {
-  if (databaseUrl && stores.names.kind === 'postgres') return createPostgresOperatorStore(databaseUrl)
+  if (database && stores.names.kind === 'postgres') return createPostgresOperatorStore(database)
   const { names, reservations, wallets, inboxes } = stores
   if (
     names instanceof MemoryNameStore &&

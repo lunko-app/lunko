@@ -7,6 +7,7 @@ import { createEdgeApp } from '../src/app.ts'
 import { SIGNED_MESSAGE } from '../src/auth.ts'
 import { loadConfig } from '../src/config.ts'
 import { MemoryNameStore } from '../src/names.ts'
+import { secondsToMidnight } from '../src/network-limits.ts'
 import { signInMessageText, type WalletChallenge } from '../src/siws.ts'
 import { MemoryWalletStore } from '../src/wallets.ts'
 import { walletSignInText } from '../../xmtp/pay-request.ts'
@@ -104,32 +105,9 @@ describe('Lunko Edge · wallet binding and the Seeker badge', () => {
     assert.equal((await json(bound)).address, wallet.address)
     assert.equal((await bind(device, wallet, signed)).status, 409, 'a sign-in works once')
 
-    const yes = await json(await fetch(`${base}/names/olena_k/wallet?address=${wallet.address}`))
-    assert.deepEqual(yes, { bound: true, handle: 'olena_k' })
-    const no = await json(await fetch(`${base}/names/olena_k/wallet?address=${newKeys().address}`))
-    assert.equal(no.bound, false)
-
-    // The same answer by POST, which keeps the address out of the URL that hosting logs keep.
-    const ask = (handle: string, body: unknown) => post(`${base}/names/${handle}/wallet`, body)
-    assert.deepEqual(await json(await ask('olena_k', { address: wallet.address })), { bound: true, handle: 'olena_k' })
-    assert.deepEqual(await json(await ask('olena_k', { address: newKeys().address })), {
-      bound: false,
-      handle: 'olena_k',
-    })
-    assert.deepEqual(await json(await ask('nobody_here', { address: wallet.address })), {
-      bound: false,
-      handle: 'nobody_here',
-    })
-    for (const body of [{}, { address: 'not-an-address' }, { address: 42 }, null, [wallet.address]]) {
-      const refused = await ask('olena_k', body)
-      assert.equal(refused.status, 400, JSON.stringify(body))
-      assert.equal((await json(refused)).error, 'invalid_address')
-    }
-    assert.equal((await ask('olena_k', { address: wallet.address, pad: 'x'.repeat(200) })).status, 413)
-    const plain = await fetch(`${base}/names/olena_k/wallet`, { body: wallet.address, method: 'POST' })
-    assert.equal(plain.status, 415)
-
-    // And with the name in the body too: neither the name nor the address sits in a request log.
+    // There is no path or query form: neither the name nor the address sits in a request log.
+    assert.equal((await fetch(`${base}/names/olena_k/wallet?address=${wallet.address}`)).status, 404)
+    assert.equal((await post(`${base}/names/olena_k/wallet`, { address: wallet.address })).status, 404)
     const askBody = (body: unknown) => post(`${base}/names/wallet`, body)
     assert.deepEqual(await json(await askBody({ handle: 'olena_k', address: wallet.address })), {
       bound: true,
@@ -158,7 +136,7 @@ describe('Lunko Edge · wallet binding and the Seeker badge', () => {
       assert.equal(refused.status, 400, JSON.stringify(body))
       assert.equal((await json(refused)).error, error, JSON.stringify(body))
     }
-    assert.equal((await askBody({ handle: 'olena_k', address: wallet.address, pad: 'x'.repeat(200) })).status, 413)
+    assert.equal((await askBody({ handle: 'olena_k', address: wallet.address, pad: 'x'.repeat(1100) })).status, 413)
     assert.equal((await fetch(`${base}/names/wallet`, { body: 'olena_k', method: 'POST' })).status, 415)
   })
 
@@ -183,12 +161,9 @@ describe('Lunko Edge · wallet binding and the Seeker badge', () => {
     const wallet = newKeys()
     await claim(device, 'iryna_s')
     await bind(device, wallet)
-    // Every answer below is asked twice: by path and with the name in a JSON body; they must agree.
-    const seekerOf = async (handle: string) => {
-      const byPath = await json(await fetch(`${base}/names/${handle}/seeker`))
-      assert.deepEqual(await json(await post(`${base}/names/seeker`, { handle })), byPath, handle)
-      return byPath
-    }
+    // The name in a JSON body: there is no path form.
+    assert.equal((await fetch(`${base}/names/iryna_s/seeker`)).status, 404)
+    const seekerOf = async (handle: string) => json(await post(`${base}/names/seeker`, { handle }))
 
     assert.equal((await seekerOf('iryna_s')).seeker, false, 'no tap yet')
     assert.equal((await json(await badge(device, true))).reason, 'no_token')
@@ -219,6 +194,33 @@ describe('Lunko Edge · wallet binding and the Seeker badge', () => {
     }
   })
 
+  it('spends the challenge of a badge tap and of an unbind: the same signed request works once', async () => {
+    const device = newKeys()
+    assert.equal((await claim(device, 'roman_once')).status, 201)
+    assert.equal((await bind(device, newKeys())).status, 200)
+    const nonce = await deviceChallenge()
+    const tap = {
+      nonce,
+      publicKey: device.hex,
+      show: false,
+      signature: signWith(device, SIGNED_MESSAGE.seekerBadge(false, nonce)).toString('hex'),
+    }
+    assert.equal((await post(`${base}/wallet/seeker-badge`, tap)).status, 200)
+    const tapAgain = await post(`${base}/wallet/seeker-badge`, tap)
+    assert.equal(tapAgain.status, 409)
+    assert.equal((await json(tapAgain)).error, 'nonce_used')
+    const unbindNonce = await deviceChallenge()
+    const unbind = {
+      nonce: unbindNonce,
+      publicKey: device.hex,
+      signature: signWith(device, SIGNED_MESSAGE.walletUnbind(unbindNonce)).toString('hex'),
+    }
+    assert.equal((await post(`${base}/wallet/unbind`, unbind)).status, 200)
+    const unbindAgain = await post(`${base}/wallet/unbind`, unbind)
+    assert.equal(unbindAgain.status, 409)
+    assert.equal((await json(unbindAgain)).error, 'nonce_used')
+  })
+
   it('lets our own service claim its reserved name and bind its wallet', async () => {
     assert.equal((await claim(mia, 'mia_demo')).status, 201)
     assert.equal((await claim(newKeys(), 'support')).status, 409)
@@ -236,8 +238,128 @@ describe('Lunko Edge · wallet binding and the Seeker badge', () => {
       },
     }
     assert.equal((await bind(mia, wallet, signed)).status, 200)
-    const answer = await json(await fetch(`${base}/names/mia_demo/wallet?address=${wallet.address}`))
+    const answer = await json(await post(`${base}/names/wallet`, { handle: 'mia_demo', address: wallet.address }))
     assert.equal(answer.bound, true)
-    assert.equal((await json(await fetch(`${base}/names/mia_demo/seeker`))).seeker, false)
+    assert.equal((await json(await post(`${base}/names/seeker`, { handle: 'mia_demo' }))).seeker, false)
+  })
+})
+
+describe('Lunko Edge · wallet checks', () => {
+  let clock = Date.parse('2026-12-13T10:00:00Z')
+
+  async function start(env: Record<string, string> = {}) {
+    const chain = fakeMainnet()
+    // The client address comes from x-real-ip, so a test can play several networks.
+    const config = loadConfig({ RATE_LIMIT_PER_MINUTE: '100000', RPC_MAINNET_URL: MAINNET, TRUST_PROXY: '1', ...env })
+    const app = createEdgeApp(config, {
+      fetchImpl: chain.fetchImpl,
+      log: () => undefined,
+      names: new MemoryNameStore(),
+      now: () => clock,
+      wallets: new MemoryWalletStore(() => clock),
+    })
+    const server = createServer((req, res) => void app.handle(req, res))
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+    const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+    const send = (path: string, body: unknown, ip = '198.51.100.7') =>
+      fetch(`${base}${path}`, {
+        body: JSON.stringify(body),
+        headers: { 'content-type': 'application/json', 'x-real-ip': ip },
+        method: 'POST',
+      })
+    const challenge = async () => (await json(await send('/auth/challenge', {}))).nonce as string
+    const claim = async (device: Keys, handle: string) => {
+      const nonce = await challenge()
+      const signature = signWith(device, SIGNED_MESSAGE.nameClaim(handle, nonce)).toString('hex')
+      return send('/names', { handle, nonce, publicKey: device.hex, signature })
+    }
+    const bind = async (device: Keys, wallet: Keys) => {
+      const signIn = (await json(await send('/wallet/challenge', {}))) as WalletChallenge
+      const message = Buffer.from(signInMessageText(signIn, wallet.address), 'utf8')
+      return send('/wallet/bind', {
+        publicKey: device.hex,
+        signature: signWith(device, SIGNED_MESSAGE.walletBind(wallet.address, signIn.nonce)).toString('hex'),
+        wallet: {
+          address: wallet.address,
+          message: message.toString('base64'),
+          signature: signWith(wallet, message.toString('utf8')).toString('base64'),
+        },
+      })
+    }
+    /** A check signed with the device key over a fresh challenge, as the app sends it. */
+    const signedCheck = async (device: Keys, handle: string, address: string) => {
+      const nonce = await challenge()
+      const signature = signWith(device, SIGNED_MESSAGE.walletCheck(handle, address, nonce)).toString('hex')
+      return { handle, address, nonce, publicKey: device.hex, signature }
+    }
+    return { bind, claim, send, signedCheck, close: () => server.close() }
+  }
+
+  it('answers a check signed by an account with a @name, once per challenge', async () => {
+    const edge = await start()
+    try {
+      const olena = newKeys()
+      const wallet = newKeys()
+      const payer = newKeys()
+      assert.equal((await edge.claim(olena, 'olena_k')).status, 201)
+      assert.equal((await edge.bind(olena, wallet)).status, 200)
+      assert.equal((await edge.claim(payer, 'pavlo_m')).status, 201)
+      const body = await edge.signedCheck(payer, 'olena_k', wallet.address)
+      assert.deepEqual(await json(await edge.send('/names/wallet', body)), { bound: true, handle: 'olena_k' })
+      const replay = await edge.send('/names/wallet', body)
+      assert.equal(replay.status, 409)
+      assert.equal((await json(replay)).error, 'nonce_used')
+      // A key without a @name, and a signature over another address, get no answer.
+      const stranger = await edge.send('/names/wallet', await edge.signedCheck(newKeys(), 'olena_k', wallet.address))
+      assert.equal(stranger.status, 403)
+      assert.equal((await json(stranger)).error, 'no_name')
+      const forged = await edge.signedCheck(payer, 'olena_k', newKeys().address)
+      assert.equal((await edge.send('/names/wallet', { ...forged, address: wallet.address })).status, 401)
+      // The apps that do not sign it yet still get their answer while the check is open.
+      assert.deepEqual(await json(await edge.send('/names/wallet', { handle: 'olena_k', address: wallet.address })), {
+        bound: true,
+        handle: 'olena_k',
+      })
+    } finally {
+      edge.close()
+    }
+  })
+
+  it('refuses a check nobody signed while NAME_WALLET_CHECK is signed', async () => {
+    const edge = await start({ NAME_WALLET_CHECK: 'signed' })
+    try {
+      const payer = newKeys()
+      assert.equal((await edge.claim(payer, 'pavlo_m')).status, 201)
+      const bare = await edge.send('/names/wallet', { handle: 'olena_k', address: newKeys().address })
+      assert.equal(bare.status, 401)
+      assert.equal((await json(bare)).error, 'signature_required')
+      const signed = await edge.signedCheck(payer, 'olena_k', newKeys().address)
+      assert.deepEqual(await json(await edge.send('/names/wallet', signed)), { bound: false, handle: 'olena_k' })
+    } finally {
+      edge.close()
+    }
+  })
+
+  it('counts wallet checks a UTC day per network, signed or not', async () => {
+    const edge = await start()
+    try {
+      const payer = newKeys()
+      assert.equal((await edge.claim(payer, 'pavlo_m')).status, 201)
+      const address = newKeys().address
+      const ip = '198.51.100.70'
+      const ask = (from: string) => edge.send('/names/wallet', { handle: 'olena_k', address }, from)
+      for (let n = 0; n < 200; n += 1) assert.equal((await ask(ip)).status, 200, `check ${n}`)
+      const refused = await ask(ip)
+      assert.equal(refused.status, 429)
+      assert.equal((await json(refused)).error, 'rate_limited')
+      assert.equal(refused.headers.get('retry-after'), String(secondsToMidnight(clock)))
+      const signed = await edge.send('/names/wallet', await edge.signedCheck(payer, 'olena_k', address), ip)
+      assert.equal(signed.status, 429, 'a signed check counts in the same network')
+      assert.equal((await ask('198.51.100.71')).status, 200, 'the next address counts on its own')
+      clock += 86_400_000
+      assert.equal((await ask(ip)).status, 200, 'a new day, a new count')
+    } finally {
+      edge.close()
+    }
   })
 })

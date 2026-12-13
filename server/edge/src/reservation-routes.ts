@@ -11,7 +11,8 @@ import { checkChallenge, checkSignature, keySubject, parsePublicKey, SIGNED_MESS
 import { TtlCache } from './cache.ts'
 import type { EdgeConfig } from './config.ts'
 import { HttpError, readJsonBody, sendJson, UpstreamError } from './http.ts'
-import { handleRule, parseHandle, parseNewHandle, type NameStore } from './names.ts'
+import { handleRule, parseHandle, parseNewHandle, type ClaimResult, type NameStore } from './names.ts'
+import { admitCount, giveBack, nameClaimCounters, secondsToMidnight, workOf, type Counted } from './network-limits.ts'
 import {
   authenticationOptions,
   authPurpose,
@@ -76,7 +77,9 @@ export interface RegistryDeps {
   /** One line per event: never a name, an address, a code or a key. */
   log: (line: string) => void
   /** Checks the challenge and the device signature over `message(nonce)`; returns the device key. */
-  signedKey: (body: SignedBody, message: (nonce: string) => string) => { publicKey: Buffer; hex: string }
+  signedKey: (body: SignedBody, message: (nonce: string) => string) => { publicKey: Buffer; hex: string; nonce: string }
+  /** Spends a device challenge, so a signed request acts once (`409 nonce_used` the second time). */
+  spendChallenge: (nonce: string) => Promise<void>
 }
 
 export interface SignedBody {
@@ -134,12 +137,6 @@ const noReservation = () => new HttpError(404, 'no_reservation', 'this key holds
 const objectOf = (value: unknown) => (value && typeof value === 'object' ? value : {}) as Record<string, unknown>
 /** A WebAuthn credential id as the browser gives it (base64url). */
 const CREDENTIAL_ID_PATTERN = /^[A-Za-z0-9_-]{16,1366}$/
-
-/** Seconds until the next UTC midnight, when the daily counters start again. */
-function secondsToMidnight(now: number): number {
-  const midnight = Date.UTC(new Date(now).getUTCFullYear(), new Date(now).getUTCMonth(), new Date(now).getUTCDate() + 1)
-  return Math.max(1, Math.ceil((midnight - now) / 1000))
-}
 
 /** A failure named by its kind, never its message: `upstream_timeout`, `upstream_unavailable 429`, `SyntaxError`. */
 function failureKind(error: unknown): string {
@@ -494,39 +491,78 @@ export function registryRoutes(deps: RegistryDeps): Route[] {
       handler: async ({ req, res }) => sendJson(res, 200, await availability((await readBody(req, 256)).handle)),
     },
     {
-      // Path form of POST /names/check: stays only until the app and the site send that; then it goes.
-      method: 'GET',
-      name: '/names/:handle',
-      pattern: /^\/names\/([^/]{1,64})$/,
-      handler: async ({ res, params }) => sendJson(res, 200, await availability(decodeURIComponentSafe(params[0]))),
-    },
-    {
+      // A new @name from the app (README «Names»). The device key signs it over a challenge that works
+      // once. A key that holds a name already gets the same answer as before, and nothing is counted.
+      // A new claim counts a UTC day per network in the registry: an IPv6 /64 is refused past its
+      // share; past it an IPv4 address needs more proof of work (`GET /names/pow`) and is refused at
+      // the cap. A claim without a proof of work stops where the work would grow, and is refused
+      // outright with `NAME_POW=required`. Our own services' keys are not counted.
       method: 'POST',
       name: '/names',
       pattern: /^\/names$/,
       handler: async ({ req, res }) => {
-        const body = (await readBody(req, 4096)) as SignedBody & { handle?: unknown; skr?: unknown }
+        const body = (await readBody(req, 8192)) as SignedBody & { handle?: unknown; skr?: unknown; pow?: unknown }
         const handle = parseNewHandle(body.handle)
-        const { publicKey, hex } = deps.signedKey(body, (nonce) => SIGNED_MESSAGE.nameClaim(handle, nonce))
+        const { publicKey, hex, nonce } = deps.signedKey(body, (challenge) =>
+          SIGNED_MESSAGE.nameClaim(handle, challenge),
+        )
         const service = config.auth.serviceKeys.has(hex)
         const subject = keySubject(publicKey)
-        // A name this key already holds answers `already_yours`, whatever the reserve or the .skr hold
-        // says. Reserved names are kept for our own services (the demo bot's `mia_demo`).
-        if (!service && (await names.ownerOf(handle)) !== subject) {
+        await deps.spendChallenge(nonce)
+        const own = await names.nameOf(subject)
+        if (own !== null) {
+          return answerClaim(
+            res,
+            own === handle ? { status: 'already_yours', handle } : { status: 'key_has_name', handle: own },
+          )
+        }
+        // The proof of work is checked first, when it comes: it costs a bot more than it costs Edge.
+        const pow = service || body.pow === undefined ? null : await checkPow(secret, body.pow, now())
+        if (pow === null && !service && config.names.pow === 'required') {
+          throw new HttpError(403, 'bot_check_failed', 'a new name needs a check first; ask for one')
+        }
+        // Reserved names are kept for our own services (the demo bot's `mia_demo`).
+        if (!service) {
           if (reserveGroup(handle)) throw conflict('reserved', 'this name is reserved')
           await requireSkrOwner(handle, body.skr, subject)
         }
-        const result = await names.claim(handle, subject)
-        if (result.status === 'taken') throw conflict('taken', 'this name is taken')
-        if (result.status === 'look_alike') throw conflict('look_alike', 'this name looks like a taken one')
-        if (result.status === 'key_has_name') {
-          return sendJson(res, 409, {
-            error: 'key_has_name',
-            message: 'this key already has a name',
-            handle: result.handle,
+        let count: Counted | null = null
+        if (!service) {
+          const counters = nameClaimCounters(secret, deps.clientIp(req), now(), config.names.claimsPerDay, pow !== null)
+          if (pow !== null) {
+            // A crowd may grow while the phone solves: one doubling of slack, then a fresh check.
+            if (pow.work * 2 < (await workOf(reservations, counters, now()))) {
+              throw new HttpError(403, 'bot_check_failed', 'this check is out of date; ask for a new one')
+            }
+            if (!(await spend(spentId('pow', pow.nonce), pow.expiresAt))) {
+              throw new HttpError(403, 'bot_check_failed', 'this check was used already; ask for a new one')
+            }
+          }
+          count = await admitCount(reservations, counters, now(), {
+            code: 'limit_reached',
+            message: 'too many new names from this network today',
           })
         }
-        sendJson(res, result.status === 'claimed' ? 201 : 200, { handle: result.handle, status: result.status })
+        // A claim that makes no new name gives its count back.
+        let made = false
+        try {
+          const result = await names.claim(handle, subject)
+          made = result.status === 'claimed'
+          answerClaim(res, result)
+        } finally {
+          if (count !== null && !made) await giveBack(reservations, count, deps.log)
+        }
+      },
+    },
+    {
+      // The proof of work of a new @name: the more names the client's networks claimed today, the more.
+      method: 'GET',
+      name: '/names/pow',
+      pattern: /^\/names\/pow$/,
+      handler: async ({ req, res }) => {
+        const counters = nameClaimCounters(secret, deps.clientIp(req), now(), config.names.claimsPerDay, true)
+        const work = await workOf(reservations, counters, now())
+        sendJson(res, 200, await createPow(secret, config.reservations.pow, now(), work))
       },
     },
     {
@@ -766,13 +802,6 @@ export function registryRoutes(deps: RegistryDeps): Route[] {
       handler: async ({ req, res }) => sendJson(res, 200, await handoffState((await readBody(req, 256)).watch)),
     },
     {
-      // Path form of POST /reservations/handoff: stays only until the site sends that; then it goes.
-      method: 'GET',
-      name: '/reservations/handoff/:watch',
-      pattern: /^\/reservations\/handoff\/([^/]+)$/,
-      handler: async ({ res, params }) => sendJson(res, 200, await handoffState(params[0])),
-    },
-    {
       method: 'POST',
       name: '/reservations/transfer',
       pattern: /^\/reservations\/transfer$/,
@@ -985,11 +1014,12 @@ export function registryRoutes(deps: RegistryDeps): Route[] {
   ]
 }
 
-/** A path segment as text; a malformed escape is left as it is (and then refused as a name). */
-function decodeURIComponentSafe(value: string | undefined): string {
-  try {
-    return decodeURIComponent(value ?? '')
-  } catch {
-    return value ?? ''
+/** The answer to a claim: 201 for a new name, 200 for the key's own, 409 with the reason otherwise. */
+function answerClaim(res: ServerResponse, result: ClaimResult): void {
+  if (result.status === 'taken') throw conflict('taken', 'this name is taken')
+  if (result.status === 'look_alike') throw conflict('look_alike', 'this name looks like a taken one')
+  if (result.status === 'key_has_name') {
+    return sendJson(res, 409, { error: 'key_has_name', message: 'this key already has a name', handle: result.handle })
   }
+  sendJson(res, result.status === 'claimed' ? 201 : 200, { handle: result.handle, status: result.status })
 }

@@ -5,6 +5,7 @@ import { describe, it } from 'node:test'
 
 import { createEdgeApp } from '../src/app.ts'
 import { loadConfig } from '../src/config.ts'
+import { healthReport, REPORT_ENV } from './health-report.ts'
 
 // AI gateway on Lunko Edge (`POST /ai/explain`):
 // - Anthropic Messages API (`claude-haiku-4-5` default) with ephemeral system prompt caching,
@@ -256,6 +257,51 @@ describe('Lunko Edge · AI gateway (POST /ai/explain)', () => {
       } finally {
         edge.close()
       }
+    }
+  })
+
+  it('makes one model call for equal requests at the same time, and each of them gets its answer', async () => {
+    const sentence =
+      'Minting and freezing are renounced, and the top 10 ordinary holders hold 18.4%. Risk signals, not a verdict.'
+    let release = () => {}
+    const answered = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const edge = await withEdge({ ANTHROPIC_API_KEY: FAKE_ANTHROPIC_KEY, ...REPORT_ENV }, async () => {
+      await answered
+      return new Response(
+        JSON.stringify({
+          id: 'msg_02',
+          type: 'message',
+          model: 'claude-haiku-4-5',
+          content: [{ type: 'text', text: sentence }],
+          usage: { input_tokens: 280, output_tokens: 30 },
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      )
+    })
+    try {
+      const three = Promise.all([1, 2, 3].map(() => postExplain(edge.base, PUBLIC_CARD_PAYLOAD)))
+      // The model answers only once all three wait for it.
+      for (let wait = 0; wait < 200 && (await healthReport(edge.base)).ai.shared < 2; wait += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 10))
+      }
+      release()
+      const answers = await Promise.all((await three).map(json))
+      assert.equal(edge.calls.length, 1, 'one model call for the three')
+      for (const answer of answers) {
+        assert.equal(answer.source, 'ai')
+        assert.equal(answer.explanation, sentence)
+      }
+      const ai = (await healthReport(edge.base)).ai
+      assert.equal(ai.calls, 1)
+      assert.equal(ai.shared, 2)
+      // Another card is a call of its own.
+      const other = { ...PUBLIC_CARD_PAYLOAD, card: { ...PUBLIC_CARD_PAYLOAD.card, symbol: 'SKR2' } }
+      assert.equal((await json(await postExplain(edge.base, other))).source, 'ai')
+      assert.equal(edge.calls.length, 2)
+    } finally {
+      edge.close()
     }
   })
 })

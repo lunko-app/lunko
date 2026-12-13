@@ -12,9 +12,8 @@
 // A deleted account's name is held for a while (src/accounts.ts): only its folded form stays, and a
 // held form answers `taken` to a claim or a reservation of the name or of a look-alike of it.
 
-import postgres from 'postgres'
-
 import { HttpError } from './http.ts'
+import { connect, type Database } from './postgres.ts'
 
 export const HANDLE_PATTERN = /^[a-z0-9_]{4,20}$/
 
@@ -224,14 +223,8 @@ export class MemoryNameStore implements NameStore {
  * The registry in Postgres (table `edge.names`, outside the schemas the data API exposes),
  * reached through the transaction pooler: no prepared statements, one connection per instance.
  */
-export function createPostgresNameStore(databaseUrl: string, now: () => number = Date.now): NameStore {
-  const sql = postgres(databaseUrl, {
-    connect_timeout: 10,
-    idle_timeout: 20,
-    max: 1,
-    prepare: false,
-    ssl: 'require',
-  })
+export function createPostgresNameStore(databaseUrl: Database | string, now: () => number = Date.now): NameStore {
+  const sql = connect(databaseUrl)
   return {
     kind: 'postgres',
     async claim(handle, subject) {

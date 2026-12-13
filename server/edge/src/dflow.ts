@@ -6,7 +6,7 @@
 import { TtlCache } from './cache.ts'
 import type { Fetch } from './coingecko.ts'
 import type { EdgeConfig } from './config.ts'
-import { HttpError, UpstreamError } from './http.ts'
+import { HttpError, readCappedJson, UpstreamError } from './http.ts'
 import { isWalletAddress } from './solana-identity.ts'
 
 const ENDPOINTS = {
@@ -24,6 +24,10 @@ const ENDPOINTS = {
 export const EQUITIES_TTL_MS = 60 * 60_000
 const EQUITIES_MAX_AGE_MS = 24 * 60 * 60_000
 const ORDER_TIMEOUT_MS = 15_000
+/** The largest answer read: the stock list is far below it, an order with its transaction smaller still. */
+const MAX_ANSWER_BYTES = 2 * 1024 * 1024
+/** A refusal's code and a submit's signature are a few hundred bytes. */
+const MAX_SMALL_ANSWER_BYTES = 64 * 1024
 
 export const USDC_MINT = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v'
 
@@ -277,7 +281,7 @@ export class DflowClient {
       this.failures += 1
       throw new UpstreamError(response.status)
     }
-    const body = (await response.json().catch(() => null)) as {
+    const body = ((await readCappedJson(response, MAX_SMALL_ANSWER_BYTES))?.value ?? null) as {
       result?: unknown
       error?: { code?: unknown; message?: unknown; data?: { reason?: unknown } }
     } | null
@@ -330,20 +334,24 @@ export class DflowClient {
     }
     if (response.status === 400) {
       // The provider explains a refusal with a short code; its text never reaches the answer.
-      const body = (await response.json().catch(() => null)) as { code?: unknown } | null
+      const body = ((await readCappedJson(response, MAX_SMALL_ANSWER_BYTES))?.value ?? null) as {
+        code?: unknown
+      } | null
       const reason = typeof body?.code === 'string' && CODE.test(body.code) ? body.code : 'rejected'
       throw new HttpError(422, 'order_rejected', 'this order cannot be made', { details: { reason } })
     }
     if (!response.ok) {
+      await response.body?.cancel().catch(() => {})
       this.failures += 1
       throw new UpstreamError(response.status)
     }
-    try {
-      return await response.json()
-    } catch {
+    // Past the cap, an answer counts as the provider failing: never read to the end.
+    const answer = await readCappedJson(response, MAX_ANSWER_BYTES)
+    if (answer === null) {
       this.failures += 1
       throw new UpstreamError(0)
     }
+    return answer.value
   }
 }
 

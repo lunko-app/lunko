@@ -25,6 +25,7 @@ import {
 } from '../src/feedback.ts'
 import { MemoryInboxStore } from '../src/inboxes.ts'
 import { MemoryNameStore } from '../src/names.ts'
+import { NETWORK_LIMITS, secondsToMidnight } from '../src/network-limits.ts'
 import { newKeys, signWith, type Keys } from './fake-mainnet.ts'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -421,6 +422,19 @@ describe('Lunko Edge · feedback to the operator’s bot', () => {
     })
   })
 
+  it('reads the screenshots only of feedback that an account with a @name signed', async () => {
+    await withEdge(async (edge) => {
+      const broken = feedbackText({ images: ['not base64!'] })
+      const stranger = await send(edge, newKeys(), broken)
+      assert.equal(stranger.status, 403, 'a key without a @name is refused before the images are read')
+      assert.equal((await json(stranger)).error, 'no_name')
+      const device = await person(edge, 'olena_order')
+      const other = await send(edge, device, broken, (nonce) => SIGNED_MESSAGE.feedback('0'.repeat(64), nonce))
+      assert.equal(other.status, 401, 'a signature over another text is refused before the images are read')
+      assert.equal((await send(edge, device, broken)).status, 400, 'its own signed feedback is read, and refused')
+    })
+  })
+
   it('spends its challenge: the same signed feedback goes once', async () => {
     await withEdge(async (edge) => {
       const device = await person(edge, 'olena_once')
@@ -480,6 +494,33 @@ describe('Lunko Edge · feedback limits and what Edge keeps', () => {
       assert.equal((await json(answer)).error, 'feedback_busy')
       assert.ok(Number(answer.headers.get('retry-after')) > 0)
       assert.equal(edge.bot.calls.length, 0)
+    })
+  })
+
+  it('counts feedback a UTC day per network too, so new accounts do not lift the limit', async () => {
+    await withEdge(async (edge) => {
+      const { address } = NETWORK_LIMITS.feedback
+      const people = await Promise.all(
+        Array.from({ length: Math.ceil(address / FEEDBACK_PER_DAY) + 1 }, (_, n) => person(edge, `tester_${n}x`)),
+      )
+      // Feedback Telegram surely did not get counts nothing in the network either.
+      edge.bot.answerNext(...Array<BotMood>(address).fill('unreachable'))
+      for (let n = 0; n < address; n += 1) {
+        const answer = await send(edge, people[n % people.length] as Keys, feedbackText())
+        assert.equal(answer.status, 503, `undelivered ${n}`)
+      }
+      let sent = 0
+      for (const device of people) {
+        for (let n = 0; n < FEEDBACK_PER_DAY && sent < address; n += 1) {
+          assert.equal((await send(edge, device, feedbackText())).status, 201, `feedback ${sent}`)
+          sent += 1
+        }
+      }
+      const over = await send(edge, people.at(-1) as Keys, feedbackText())
+      assert.equal(over.status, 429)
+      assert.equal((await json(over)).error, 'rate_limited')
+      assert.equal(over.headers.get('retry-after'), String(secondsToMidnight(edge.clock.now)))
+      assert.equal(edge.bot.calls.length, 2 * address, 'the refused one never reached the bot')
     })
   })
 

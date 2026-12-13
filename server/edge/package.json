@@ -1,6 +1,6 @@
 {
   "name": "@lunko/edge",
-  "version": "0.3.11",
+  "version": "0.3.12",
   "private": true,
   "description": "Lunko Edge: the only component that talks to third-party APIs (market data, Solana RPC) and issues messaging tokens.",
   "type": "module",
@@ -19,7 +19,8 @@
     "build:vercel": "node scripts/build-vercel.mjs",
     "typecheck": "tsc --noEmit",
     "test": "node --test \"test/**/*.test.ts\"",
-    "test:db": "node scripts/test-db.mjs"
+    "test:db": "node scripts/test-db.mjs",
+    "check:database": "node scripts/database-check.ts"
   },
   "dependencies": {
     "@noble/curves": "2.4.0",

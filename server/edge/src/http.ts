@@ -184,6 +184,25 @@ export async function readCappedBody(response: Response, maxBytes: number): Prom
 }
 
 /**
+ * A JSON answer of at most `maxBytes`: `{ value }`, or null when it is longer (the rest is never read),
+ * breaks off or is not JSON.
+ */
+export async function readCappedJson(response: Response, maxBytes: number): Promise<{ value: unknown } | null> {
+  let bytes: Buffer | null
+  try {
+    bytes = await readCappedBody(response, maxBytes)
+  } catch {
+    return null
+  }
+  if (bytes === null) return null
+  try {
+    return { value: JSON.parse(bytes.toString('utf8')) as unknown }
+  } catch {
+    return null
+  }
+}
+
+/**
  * The client address, used only for rate limiting in memory and never logged. Behind a hosting
  * proxy every request comes from the proxy, so the address is read from the header the proxy
  * sets (and overwrites when a client sends it); directly reachable, a header would be forgeable.

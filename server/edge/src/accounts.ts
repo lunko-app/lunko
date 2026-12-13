@@ -7,10 +7,9 @@
 // The XMTP identity log is not ours to delete, and messages
 // already on other people's phones stay there; the phone wipes its own keys and database itself.
 
-import postgres from 'postgres'
-
 import { MemoryInboxStore, type InboxStore } from './inboxes.ts'
 import { MemoryNameStore, type NameStore } from './names.ts'
+import { connect, type Database } from './postgres.ts'
 import { MemoryWalletStore, type WalletStore } from './wallets.ts'
 
 const DAY_MS = 86_400_000
@@ -71,14 +70,8 @@ export class MemoryAccountStore implements AccountStore {
  * of sql/2026-12-10-account-deletion-and-reports.sql let Edge delete an app name only while its hold
  * exists, and end a hold only once its time has passed.
  */
-export function createPostgresAccountStore(databaseUrl: string, now: () => number = Date.now): AccountStore {
-  const sql = postgres(databaseUrl, {
-    connect_timeout: 10,
-    idle_timeout: 20,
-    max: 1,
-    prepare: false,
-    ssl: 'require',
-  })
+export function createPostgresAccountStore(databaseUrl: Database | string, now: () => number = Date.now): AccountStore {
+  const sql = connect(databaseUrl)
   return {
     kind: 'postgres',
     async delete(subject, signed) {
@@ -120,11 +113,11 @@ export function createPostgresAccountStore(databaseUrl: string, now: () => numbe
 
 /** Account deletion over the stores Edge runs with: in Postgres the same database, in memory the same stores. */
 export function createAccountStore(
-  databaseUrl: string | undefined,
+  database: Database | undefined,
   stores: { names: NameStore; wallets: WalletStore; inboxes: InboxStore },
   now: () => number,
 ): AccountStore {
-  if (databaseUrl && stores.names.kind === 'postgres') return createPostgresAccountStore(databaseUrl, now)
+  if (database && stores.names.kind === 'postgres') return createPostgresAccountStore(database, now)
   const { names, wallets, inboxes } = stores
   if (names instanceof MemoryNameStore && wallets instanceof MemoryWalletStore && inboxes instanceof MemoryInboxStore) {
     return new MemoryAccountStore({ inboxes, names, wallets }, now)

@@ -4,6 +4,8 @@
 
 import { isIPv4, isIPv6 } from 'node:net'
 
+import type { LimitKey } from './rate-limit.ts'
+
 /** The one bucket for every client whose address cannot be read. */
 export const UNPARSED_NETWORK = 'unparsed'
 
@@ -84,4 +86,23 @@ export function clientNetwork(ip: string): string {
  */
 export function limitKey(ip: string): string {
   return normalizeAddress(ip) === null ? UNPARSED_NETWORK : clientNetwork(ip)
+}
+
+/** How many times the per-client limit all the /64s of one IPv6 /48 may take together. */
+export const IPV6_48_SCALE = 16
+
+/**
+ * The keys of a client in an in-memory limit, widest first. An IPv6 client counts in its /48 too: a /48
+ * holds 65 536 /64s and is easy to come by, and without it one network could fill a limiter with keys
+ * of its own until new clients shared one overflow bucket. An IPv4 address is never that cheap.
+ */
+export function limitKeys(ip: string): LimitKey[] {
+  const key = limitKey(ip)
+  const wide = key.endsWith('/64') ? clientNetworks(ip).find((entry) => entry.bucket === 'v6_48') : undefined
+  return wide
+    ? [
+        { key: wide.network, scale: IPV6_48_SCALE },
+        { key, scale: 1 },
+      ]
+    : [{ key, scale: 1 }]
 }

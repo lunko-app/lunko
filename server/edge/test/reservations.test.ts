@@ -20,6 +20,7 @@ import { createEdgeApp } from '../src/app.ts'
 import { keySubject, SIGNED_MESSAGE } from '../src/auth.ts'
 import { loadConfig } from '../src/config.ts'
 import { MemoryNameStore } from '../src/names.ts'
+import { secondsToMidnight } from '../src/network-limits.ts'
 import {
   CLIENT_HASH_DAYS,
   clientBuckets,
@@ -66,6 +67,14 @@ const post = (url: string, body: unknown) =>
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const json = async (response: Response): Promise<any> => response.json()
+
+/** "Is this name free?", asked as the app and the site ask it: the name in a JSON body, never in the path. */
+const nameCheck = (base: string, handle: string) =>
+  fetch(`${base}/names/check`, {
+    body: JSON.stringify({ handle }),
+    headers: { 'content-type': 'application/json' },
+    method: 'POST',
+  })
 
 interface Edge {
   base: string
@@ -229,6 +238,27 @@ async function claimInApp(edge: Edge, device: Keys, handle: string, skr?: unknow
   })
 }
 
+/** The app's claim of a new @name from the client address `ip`, with a solved proof of work if one is given. */
+async function claimFrom(edge: Edge, ip: string, device: Keys, handle: string, pow?: string) {
+  const nonce = await deviceChallenge(edge)
+  return fetch(`${edge.base}/names`, {
+    body: JSON.stringify({
+      handle,
+      nonce,
+      publicKey: device.hex,
+      signature: signWith(device, SIGNED_MESSAGE.nameClaim(handle, nonce)).toString('hex'),
+      ...(pow ? { pow } : {}),
+    }),
+    headers: { 'content-type': 'application/json', 'x-real-ip': ip },
+    method: 'POST',
+  })
+}
+
+/** The proof of work of a new @name, as the app asks for it from the client address `ip`. */
+async function namePow(edge: Edge, ip: string): Promise<Challenge> {
+  return (await json(await fetch(`${edge.base}/names/pow`, { headers: { 'x-real-ip': ip } }))) as Challenge
+}
+
 function signInWith(challenge: WalletChallenge, wallet: Keys) {
   const message = signInMessageText(challenge, wallet.address)
   return {
@@ -276,29 +306,29 @@ describe('Lunko Edge · name reservations on the site', () => {
   after(() => edge.close())
 
   it('answers whether a name is free, taken, a look-alike, reserved or held for a .skr owner', async () => {
-    assert.deepEqual(await json(await fetch(`${edge.base}/names/olena_free`)), {
+    assert.deepEqual(await json(await nameCheck(edge.base, 'olena_free')), {
       handle: 'olena_free',
       available: true,
     })
     assert.equal((await reserve(edge, 'olena_k', newKeys())).status, 201)
-    assert.deepEqual(await json(await fetch(`${edge.base}/names/olena_k`)), {
+    assert.deepEqual(await json(await nameCheck(edge.base, 'olena_k')), {
       handle: 'olena_k',
       available: false,
       reason: 'taken',
     })
-    assert.deepEqual(await json(await fetch(`${edge.base}/names/@O1ENA_K`)), {
+    assert.deepEqual(await json(await nameCheck(edge.base, '@O1ENA_K')), {
       handle: 'o1ena_k',
       available: false,
       reason: 'look_alike',
     })
-    assert.deepEqual(await json(await fetch(`${edge.base}/names/supp0rt`)), {
+    assert.deepEqual(await json(await nameCheck(edge.base, 'supp0rt')), {
       handle: 'supp0rt',
       available: false,
       reason: 'reserved',
       group: 'service',
     })
-    assert.equal((await json(await fetch(`${edge.base}/names/my_lunko`))).group, 'service')
-    assert.equal((await json(await fetch(`${edge.base}/names/b1tc0in`))).group, 'crypto_finance')
+    assert.equal((await json(await nameCheck(edge.base, 'my_lunko'))).group, 'service')
+    assert.equal((await json(await nameCheck(edge.base, 'b1tc0in'))).group, 'crypto_finance')
     for (const [name, rule] of [
       ['abc', 'length'],
       ['9lives', 'start'],
@@ -306,14 +336,14 @@ describe('Lunko Edge · name reservations on the site', () => {
       ['olena_', 'end'],
       ['олена', 'characters'],
     ] as const) {
-      const response = await fetch(`${edge.base}/names/${encodeURIComponent(name)}`)
+      const response = await nameCheck(edge.base, name)
       assert.equal(response.status, 400, name)
       const body = await json(response)
       assert.equal(body.error, 'invalid_handle')
       assert.equal(body.rule, rule, name)
     }
     await edge.chain.registerSkr('mariana', newKeys().address)
-    assert.equal((await json(await fetch(`${edge.base}/names/mariana`))).reason, 'held_for_skr')
+    assert.equal((await json(await nameCheck(edge.base, 'mariana'))).reason, 'held_for_skr')
   })
 
   it('reserves a name with a secret Name Key behind an invisible check', async () => {
@@ -512,8 +542,8 @@ describe('Lunko Edge · name reservations on the site', () => {
     assert.equal((await json(bySession)).error, 'invalid_proof')
     const deleted = await post(`${edge.base}/reservations/delete`, { proof: await keyProof(edge, key, 'delete') })
     assert.deepEqual(await json(deleted), { deleted: true })
-    assert.equal((await json(await fetch(`${edge.base}/names/oksana_v`))).available, true)
-    assert.equal((await json(await fetch(`${edge.base}/names/oksana_w`))).available, false)
+    assert.equal((await json(await nameCheck(edge.base, 'oksana_v'))).available, true)
+    assert.equal((await json(await nameCheck(edge.base, 'oksana_w'))).available, false)
     const twice = await post(`${edge.base}/reservations/delete`, { proof: await keyProof(edge, key, 'delete') })
     assert.equal(twice.status, 404)
   })
@@ -530,13 +560,9 @@ describe('Lunko Edge · name reservations on the site', () => {
     assert.equal(code.url, `https://lunko.app/move#${code.code}`)
     assert.match(code.watch, /^[A-Za-z0-9_-]{16}$/)
     assert.equal(Date.parse(code.expiresAt) - clock, 120_000)
-    const byPath = `${edge.base}/reservations/handoff/${code.watch}`
-    // Every look below is asked twice: by path and with the watch token in a JSON body; they must agree.
-    const watch = async () => {
-      const answer = await json(await fetch(byPath))
-      assert.deepEqual(await json(await post(`${edge.base}/reservations/handoff`, { watch: code.watch })), answer)
-      return answer
-    }
+    // The watch token goes in a JSON body only: there is no path form to put it in a request log.
+    assert.equal((await fetch(`${edge.base}/reservations/handoff/${code.watch}`)).status, 404)
+    const watch = async () => json(await post(`${edge.base}/reservations/handoff`, { watch: code.watch }))
     assert.deepEqual(await watch(), { state: 'waiting', usedAt: null, device: null, expiresAt: code.expiresAt })
     for (const body of [{}, { watch: 'w4tch' }, { watch: `${code.watch}x` }, null]) {
       const unknown = await post(`${edge.base}/reservations/handoff`, body)
@@ -566,7 +592,7 @@ describe('Lunko Edge · name reservations on the site', () => {
     const stranger = await transfer(edge, newKeys(), byCode)
     assert.equal(stranger.status, 409, 'another phone cannot take a scanned code')
     assert.equal((await json(stranger)).error, 'code_used')
-    assert.equal((await json(await fetch(`${edge.base}/names/bohdan_p`))).reason, 'taken')
+    assert.equal((await json(await nameCheck(edge.base, 'bohdan_p'))).reason, 'taken')
     assert.equal(
       (await confirmMove(edge, await keyProof(edge, key, 'status'), code.watch)).status,
       401,
@@ -578,7 +604,7 @@ describe('Lunko Edge · name reservations on the site', () => {
     const bySession = await confirmMove(edge, { kind: 'session', token: session.token }, code.watch)
     assert.equal(bySession.status, 400)
     assert.equal((await json(bySession)).error, 'invalid_proof')
-    assert.equal((await json(await fetch(`${edge.base}/names/bohdan_p`))).reason, 'taken', 'nothing moved')
+    assert.equal((await json(await nameCheck(edge.base, 'bohdan_p'))).reason, 'taken', 'nothing moved')
     const confirmed = await confirmMove(edge, await keyProof(edge, key, 'transfer_confirm'), code.watch)
     assert.equal(confirmed.status, 200)
     const answer = await json(confirmed)
@@ -625,7 +651,7 @@ describe('Lunko Edge · name reservations on the site', () => {
     const declined = await confirmMove(edge, proof, code.watch, false)
     assert.equal(declined.status, 200)
     assert.deepEqual(await json(declined), { status: 'declined', device: deviceTagOf(device) })
-    assert.equal((await json(await fetch(`${edge.base}/reservations/handoff/${code.watch}`))).state, 'declined')
+    assert.equal((await json(await post(`${edge.base}/reservations/handoff`, { watch: code.watch }))).state, 'declined')
     const told = await transfer(edge, device, byCode)
     assert.equal(told.status, 409)
     assert.equal((await json(told)).error, 'code_declined')
@@ -678,7 +704,7 @@ describe('Lunko Edge · name reservations on the site', () => {
     const refused = await transfer(edge, device, byCode)
     assert.equal(refused.status, 409)
     assert.equal((await json(refused)).error, 'key_has_name')
-    assert.equal((await json(await fetch(`${edge.base}/reservations/handoff/${code.watch}`))).state, 'waiting')
+    assert.equal((await json(await post(`${edge.base}/reservations/handoff`, { watch: code.watch }))).state, 'waiting')
     const phone = newKeys()
     assert.equal((await transfer(edge, phone, byCode)).status, 202)
     const confirmed = await confirmMove(edge, await passkeyProof(edge, passkey, 'transfer_confirm'), code.watch)
@@ -690,15 +716,15 @@ describe('Lunko Edge · name reservations on the site', () => {
     const key = newKeys()
     await reserve(edge, 'yurii_d', key)
     const code = await transferCode(edge, key)
-    const handoff = `${edge.base}/reservations/handoff/${code.watch}`
+    const handoff = () => post(`${edge.base}/reservations/handoff`, { watch: code.watch })
     clock += 121_000
-    assert.equal((await json(await fetch(handoff))).state, 'expired')
+    assert.equal((await json(await handoff())).state, 'expired')
     const late = await transfer(edge, newKeys(), () => ({ kind: 'code', code: code.code }))
     assert.equal(late.status, 410)
     assert.equal((await json(late)).error, 'code_expired')
-    assert.equal((await json(await fetch(`${edge.base}/names/yurii_d`))).reason, 'taken')
+    assert.equal((await json(await nameCheck(edge.base, 'yurii_d'))).reason, 'taken')
     clock += 10 * 60_000
-    assert.equal((await fetch(handoff)).status, 404, 'the watcher forgets the code ten minutes after it expired')
+    assert.equal((await handoff()).status, 404, 'the watcher forgets the code ten minutes after it expired')
 
     const next = await transferCode(edge, key)
     clock += 110_000
@@ -914,7 +940,7 @@ describe('Lunko Edge · name reservations on the site', () => {
     })
     assert.equal(verified.status, 200)
     assert.equal((await json(verified)).seeker, true)
-    assert.equal((await json(await fetch(`${edge.base}/reservations/handoff/${code.watch}`))).state, 'used')
+    assert.equal((await json(await post(`${edge.base}/reservations/handoff`, { watch: code.watch }))).state, 'used')
     const reused = await post(`${edge.base}/seeker/verify`, { wallet: spare, proof: byCode })
     assert.equal(reused.status, 409)
     assert.equal((await json(reused)).error, 'code_used')
@@ -1011,7 +1037,11 @@ describe('Lunko Edge · name reservations on the site', () => {
     const text = edge.logs.join('\n')
     assert.ok(edge.logs.length > 50)
     for (const line of edge.logs) {
-      assert.match(line, /^((GET|POST) \/[a-z/:_-]* \d{3} \d+ms|error route=\S+ \w+|reservation moved by code)$/, line)
+      assert.match(
+        line,
+        /^((GET|POST) (\/[a-z/:_-]*|unmatched) \d{3} \d+ms|error route=\S+ \w+|reservation moved by code)$/,
+        line,
+      )
     }
     for (const word of ['olena_k', 'taras_m', 'bohdan_p', 'iryna_s', 'vasyl', 'nonce', 'code=']) {
       assert.ok(!text.includes(word), word)
@@ -1274,7 +1304,7 @@ describe('Lunko Edge · the backup Name Key of a passkey reservation', () => {
     const reserved = await reserve(edge, 'ihor_backup', backup)
     assert.equal(reserved.status, 409)
     assert.equal((await json(reserved)).error, 'key_has_reservation')
-    assert.equal((await json(await fetch(`${edge.base}/names/ihor_backup`))).available, true)
+    assert.equal((await json(await nameCheck(edge.base, 'ihor_backup'))).available, true)
 
     // A reservation made with a secret Name Key takes no backup key: only a passkey adds one.
     const keyed = await post(route(), {
@@ -1390,7 +1420,7 @@ describe('Lunko Edge · the backup Name Key of a passkey reservation', () => {
     assert.deepEqual(await json(deleted), { deleted: true })
     assert.equal((await status(await passkeyProof(edge, passkey, 'status'))).status, 404)
     assert.equal((await status(await keyProof(edge, backup, 'status'))).status, 404)
-    assert.equal((await json(await fetch(`${edge.base}/names/roman_backup`))).available, true)
+    assert.equal((await json(await nameCheck(edge.base, 'roman_backup'))).available, true)
   })
 })
 
@@ -1453,7 +1483,7 @@ describe('Lunko Edge · reservation limits and waves', () => {
       assert.equal(sixth.status, 429)
       assert.equal((await json(sixth)).error, 'limit_reached')
       assert.ok(edge.logs.includes('reservation limit reached v4'))
-      assert.equal((await json(await fetch(`${edge.base}/names/lena_six`))).available, true)
+      assert.equal((await json(await nameCheck(edge.base, 'lena_six'))).available, true)
       assert.equal(workOf(await powChallenge(edge, '203.0.114.50')), 1, 'another address, the usual work')
       clock += 24 * 60 * 60_000
       assert.equal(workOf(await powChallenge(edge, ip)), 1)
@@ -1578,7 +1608,7 @@ describe('Lunko Edge · reservation limits and waves', () => {
       })
       assert.equal(stale.status, 403, 'a challenge four times too easy')
       assert.equal((await json(stale)).error, 'bot_check_failed')
-      assert.equal((await json(await fetch(`${edge.base}/names/lena_seven_9`))).available, true)
+      assert.equal((await json(await nameCheck(edge.base, 'lena_seven_9'))).available, true)
       assert.equal(
         (await from('2001:db8:dd:106::1', 'lena_seven_9')).status,
         201,
@@ -1782,10 +1812,10 @@ describe('Lunko Edge · reservation limits and waves', () => {
       assert.equal((await open.sweep()).lapsed, 0)
       clock = opened + RESERVATION_TERM_MS + 1000
       assert.equal((await open.sweep()).lapsed, 1)
-      assert.equal((await json(await fetch(`${open.base}/names/lena_host`))).available, true, 'the name is free again')
+      assert.equal((await json(await nameCheck(open.base, 'lena_host'))).available, true, 'the name is free again')
       clock += 3 * 86_400_000
       assert.equal((await open.sweep()).lapsed, 1)
-      assert.equal((await json(await fetch(`${open.base}/names/lena_guest`))).available, true)
+      assert.equal((await json(await nameCheck(open.base, 'lena_guest'))).available, true)
       assert.ok(open.logs.some((line) => /^sweep opened=\d+ lapsed=1 /.test(line)))
     } finally {
       closed.close()
@@ -1916,7 +1946,7 @@ describe('Lunko Edge · reservation limits and waves', () => {
     const edge = await startEdge({ SKR_HOLD_UNTIL: new Date(clock - 1000).toISOString() })
     try {
       await edge.chain.registerSkr('khrystia', newKeys().address)
-      assert.equal((await json(await fetch(`${edge.base}/names/khrystia`))).available, true)
+      assert.equal((await json(await nameCheck(edge.base, 'khrystia'))).available, true)
       assert.equal((await reserve(edge, 'khrystia', newKeys())).status, 201)
       assert.equal(edge.chain.calls(), 0, 'no mainnet lookup once the hold is over')
     } finally {
@@ -1947,7 +1977,7 @@ describe('Lunko Edge · reservation limits and waves', () => {
       for (const mode of ['network', 'busy', 'down', 'garbled', 'rpc_error'] as const) {
         const handle = `taras_${mode.replace('_', '')}`
         edge.chain.fail(mode)
-        const check = await fetch(`${edge.base}/names/${handle}`)
+        const check = await nameCheck(edge.base, handle)
         const text = await check.text()
         assert.equal(check.status, 503, mode)
         assert.equal(check.headers.get('retry-after'), '60', mode)
@@ -1964,11 +1994,11 @@ describe('Lunko Edge · reservation limits and waves', () => {
         assert.equal(reserved.status, 503, mode)
         assert.equal((await json(reserved)).error, 'name_check_unavailable', mode)
         edge.chain.fail(null)
-        assert.equal((await fetch(`${edge.base}/names/${handle}`)).status, 503, `${mode}: still within the minute`)
+        assert.equal((await nameCheck(edge.base, handle)).status, 503, `${mode}: still within the minute`)
         assert.equal(edge.chain.calls(), calls, `${mode}: no lookup within the minute`)
 
         clock += 61_000
-        assert.deepEqual(await json(await fetch(`${edge.base}/names/${handle}`)), { handle, available: true })
+        assert.deepEqual(await json(await nameCheck(edge.base, handle)), { handle, available: true })
         assert.ok(edge.chain.calls() > calls, `${mode}: looked up again after the minute`)
         // The 503 spent none of the visitor's proofs: the same body reserves the name now.
         assert.equal((await post(`${edge.base}/reservations`, body)).status, 201, `${mode}: proofs kept`)
@@ -1978,7 +2008,7 @@ describe('Lunko Edge · reservation limits and waves', () => {
       // the same answer.
       const owner = newKeys()
       await edge.chain.registerSkr('taras_held', owner.address)
-      assert.equal((await json(await fetch(`${edge.base}/names/taras_held`))).reason, 'held_for_skr')
+      assert.equal((await json(await nameCheck(edge.base, 'taras_held'))).reason, 'held_for_skr')
       const claimer = newKeys()
       const proof = await seekerSignIn(edge, owner, 'taras_held', forDevice(claimer))
       edge.chain.fail('down')
@@ -2011,7 +2041,7 @@ describe('Lunko Edge · reservation limits and waves', () => {
     try {
       edge.chain.fail('hang')
       const started = performance.now()
-      const check = await fetch(`${edge.base}/names/taras_hang`)
+      const check = await nameCheck(edge.base, 'taras_hang')
       const took = performance.now() - started
       assert.equal(check.status, 503)
       assert.equal((await json(check)).error, 'name_check_unavailable')
@@ -2019,6 +2049,110 @@ describe('Lunko Edge · reservation limits and waves', () => {
       assert.ok(edge.logs.includes('skr lookup failed upstream_timeout'))
     } finally {
       edge.chain.fail(null)
+      edge.close()
+    }
+  })
+})
+
+describe('Lunko Edge · new @names from one network', () => {
+  it('takes 50 new names a day from an address by default, until the app sends a proof of work', () => {
+    assert.equal(loadConfig({}).names.claimsPerDay, 50)
+    assert.equal(loadConfig({ NAME_CLAIMS_PER_DAY: '20' }).names.claimsPerDay, 20)
+  })
+
+  it('counts new names a UTC day per network: without a proof of work an address stops at NAME_CLAIMS_PER_DAY', async () => {
+    const service = newKeys()
+    const edge = await startEdge({ NAME_CLAIMS_PER_DAY: '2', SERVICE_KEYS: service.hex })
+    try {
+      const ip = '198.51.100.20'
+      const first = newKeys()
+      assert.equal((await claimFrom(edge, ip, first, 'vira_one')).status, 201)
+      // A claim that makes no new name gives its count back.
+      assert.equal((await claimFrom(edge, ip, newKeys(), 'vira_one')).status, 409, 'taken')
+      assert.equal((await claimFrom(edge, ip, newKeys(), 'vira_two')).status, 201)
+      const third = await claimFrom(edge, ip, newKeys(), 'vira_three')
+      assert.equal(third.status, 429)
+      assert.equal((await json(third)).error, 'limit_reached')
+      assert.equal(third.headers.get('retry-after'), String(secondsToMidnight(clock)))
+      assert.equal((await json(await nameCheck(edge.base, 'vira_three'))).available, true, 'nothing was claimed')
+      // A key that holds a name gets the same answers as before, and counts nothing.
+      assert.equal((await claimFrom(edge, ip, first, 'vira_one')).status, 200)
+      const other = await claimFrom(edge, ip, first, 'vira_four')
+      assert.equal(other.status, 409)
+      assert.equal((await json(other)).error, 'key_has_name')
+      // Our own services are not counted.
+      assert.equal((await claimFrom(edge, ip, service, 'mia_demo')).status, 201)
+      // The next address of the /24 counts on its own (the /24 allows five times as many).
+      assert.equal((await claimFrom(edge, '198.51.100.21', newKeys(), 'vira_three')).status, 201)
+      // An IPv6 /64 is one address.
+      assert.equal((await claimFrom(edge, '2001:db8:20:1::a', newKeys(), 'vira_five')).status, 201)
+      assert.equal((await claimFrom(edge, '2001:db8:20:1::b', newKeys(), 'vira_six')).status, 201)
+      assert.equal((await claimFrom(edge, '2001:db8:20:1::c', newKeys(), 'vira_seven')).status, 429)
+      // A new day, a new count.
+      clock += 24 * 60 * 60_000
+      assert.equal((await claimFrom(edge, ip, newKeys(), 'vira_seven')).status, 201)
+    } finally {
+      edge.close()
+    }
+  })
+
+  it('lets an IPv4 address go on with a proof of work, harder every NAME_CLAIMS_PER_DAY more, up to 15 times as many', async () => {
+    const edge = await startEdge({ NAME_CLAIMS_PER_DAY: '1' })
+    try {
+      const ip = '198.51.100.30'
+      const works: number[] = []
+      for (const [index, letter] of [...'abcdefghjkmnpqr'].entries()) {
+        const challenge = await namePow(edge, ip)
+        works.push(workOf(challenge))
+        const claimed = await claimFrom(edge, ip, newKeys(), `hanna_${letter}x`, await solved(challenge))
+        assert.equal(claimed.status, 201, `claim ${index}`)
+      }
+      assert.deepEqual(works, [1, 2, 4, 8, ...Array<number>(11).fill(16)], 'twice the work every claim more, up to ×16')
+      const capped = await claimFrom(edge, ip, newKeys(), 'hanna_zx', await solved(await namePow(edge, ip)))
+      assert.equal(capped.status, 429)
+      assert.equal((await json(capped)).error, 'limit_reached')
+
+      // A proof of work counts once. (Other networks from here on: this /24 asks for more work by now.)
+      const reused = await solved(await namePow(edge, '203.0.113.31'))
+      assert.equal((await claimFrom(edge, '203.0.113.31', newKeys(), 'hanna_once', reused)).status, 201)
+      const again = await claimFrom(edge, '203.0.113.31', newKeys(), 'hanna_twice', reused)
+      assert.equal(again.status, 403)
+      assert.equal((await json(again)).error, 'bot_check_failed')
+      // A check made before the network claimed more falls behind: one doubling of slack, no more.
+      const early = await namePow(edge, '192.0.2.32')
+      for (const handle of ['hanna_early', 'hanna_later']) {
+        const fresh = await solved(await namePow(edge, '192.0.2.32'))
+        assert.equal((await claimFrom(edge, '192.0.2.32', newKeys(), handle, fresh)).status, 201)
+      }
+      const stale = await claimFrom(edge, '192.0.2.32', newKeys(), 'hanna_stale', await solved(early))
+      assert.equal(stale.status, 403)
+      assert.equal((await json(stale)).error, 'bot_check_failed')
+      // An IPv6 /64 is refused past its share whatever work it does.
+      const home = '2001:db8:30:1::1'
+      assert.equal(
+        (await claimFrom(edge, home, newKeys(), 'hanna_home', await solved(await namePow(edge, home)))).status,
+        201,
+      )
+      const more = await claimFrom(edge, home, newKeys(), 'hanna_more', await solved(await namePow(edge, home)))
+      assert.equal(more.status, 429)
+    } finally {
+      edge.close()
+    }
+  })
+
+  it('wants a proof of work for a new name while NAME_POW is required, never for a held name or our services', async () => {
+    const service = newKeys()
+    const edge = await startEdge({ NAME_POW: 'required', SERVICE_KEYS: service.hex })
+    try {
+      const ip = '198.51.100.40'
+      const device = newKeys()
+      const bare = await claimFrom(edge, ip, device, 'marta_one')
+      assert.equal(bare.status, 403)
+      assert.equal((await json(bare)).error, 'bot_check_failed')
+      assert.equal((await claimFrom(edge, ip, device, 'marta_one', await solved(await namePow(edge, ip)))).status, 201)
+      assert.equal((await claimFrom(edge, ip, device, 'marta_one')).status, 200, 'the name the key holds')
+      assert.equal((await claimFrom(edge, ip, service, 'mia_demo')).status, 201)
+    } finally {
       edge.close()
     }
   })
@@ -2039,7 +2173,6 @@ describe('Lunko Edge · the reservation switch', () => {
     ['POST', '/reservations/status'],
     ['POST', '/reservations/backup-key'],
     ['POST', '/reservations/transfer-code'],
-    ['GET', '/reservations/handoff/w4tch'],
     ['POST', '/reservations/handoff'],
     ['POST', '/reservations/transfer'],
     ['POST', '/reservations/transfer/confirm'],
@@ -2134,7 +2267,7 @@ describe('Lunko Edge · the reservation switch', () => {
         headers: { origin: 'https://lunko.app', 'access-control-request-method': 'POST' },
       })
       assert.ok(await missing(preflight), 'the site is not even let to ask')
-      assert.equal((await json(await fetch(`${edge.base}/names/anna_k`))).available, true)
+      assert.equal((await json(await nameCheck(edge.base, 'anna_k'))).available, true)
       assert.equal((await post(`${edge.base}/names`, {})).status, 400, 'claiming a name in the app still answers')
       assert.equal((await fetch(`${edge.base}/health`)).status, 200)
       for (const path of ['/market/global', '/swap/equities']) {
@@ -2150,7 +2283,7 @@ describe('Lunko Edge · the reservation switch', () => {
     try {
       const owner = newKeys()
       await edge.chain.registerSkr('halyna', owner.address)
-      assert.deepEqual(await json(await fetch(`${edge.base}/names/halyna`)), {
+      assert.deepEqual(await json(await nameCheck(edge.base, 'halyna')), {
         handle: 'halyna',
         available: false,
         reason: 'held_for_skr',
@@ -2223,12 +2356,12 @@ describe('Lunko Edge · the reservation switch', () => {
         (await post(`${off.base}/reservations/delete`, { proof: await passkeyProof(off, passkey, 'delete') })).status,
         200,
       )
-      assert.equal((await json(await fetch(`${off.base}/names/halyna_pk`))).available, true)
+      assert.equal((await json(await nameCheck(off.base, 'halyna_pk'))).available, true)
       assert.equal(
         (await post(`${off.base}/reservations/delete`, { proof: await keyProof(off, key, 'delete') })).status,
         200,
       )
-      assert.equal((await json(await fetch(`${off.base}/names/halyna_off`))).available, true)
+      assert.equal((await json(await nameCheck(off.base, 'halyna_off'))).available, true)
 
       const sweep = await fetch(`${off.base}/cron/sweep`, { headers: { authorization: `Bearer ${secret}` } })
       assert.equal(sweep.status, 200, 'the sweep keeps the retention terms while off')
@@ -2359,7 +2492,10 @@ describe('Lunko Edge · the Telegram bot of one message', () => {
       assert.deepEqual(await json(hello), { method: 'sendMessage', chat_id: 777_001, text: TELEGRAM_TEXT.welcome.uk })
       assert.match(TELEGRAM_TEXT.welcome.uk, /Це розмова з сервером LUNKO\./)
       assert.equal(await connected(before, key), true)
-      assert.equal((await json(await fetch(`${before.base}/reservations/handoff/${linked.watch}`))).state, 'used')
+      assert.equal(
+        (await json(await post(`${before.base}/reservations/handoff`, { watch: linked.watch }))).state,
+        'used',
+      )
       const twice = await json(await update(before, `/start ${startCode(linked.url)}`))
       assert.equal(twice.text, TELEGRAM_TEXT.stale.uk, 'a start code works once')
 

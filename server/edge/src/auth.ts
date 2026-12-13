@@ -25,6 +25,9 @@ export const SIGNED_MESSAGE = {
    */
   inboxBind: (handle: string, inboxId: string, nonce: string) =>
     `LUNKO inbox bind v1\nhandle: ${handle}\ninbox: ${inboxId}\nnonce: ${nonce}`,
+  /** "Is this the wallet @handle bound?", asked by the payer's own account (`POST /names/wallet`). */
+  walletCheck: (handle: string, address: string, nonce: string) =>
+    `LUNKO wallet check v1\nhandle: ${handle}\naddress: ${address}\nnonce: ${nonce}`,
   /** "Is this inbox @handle's?", asked by the reader's own account: the answers are counted per account. */
   inboxCheck: (handle: string, inboxId: string, nonce: string) =>
     `LUNKO inbox check v1\nhandle: ${handle}\ninbox: ${inboxId}\nnonce: ${nonce}`,

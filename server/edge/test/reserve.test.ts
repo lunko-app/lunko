@@ -93,6 +93,14 @@ async function firstNames(): Promise<string[]> {
   return text.split(/\r?\n/).filter((line) => line && !line.startsWith('#'))
 }
 
+/** "Is this name free?", asked as the app and the site ask it: the name in a JSON body, never in the path. */
+const nameCheck = (base: string, handle: string) =>
+  fetch(`${base}/names/check`, {
+    body: JSON.stringify({ handle }),
+    headers: { 'content-type': 'application/json' },
+    method: 'POST',
+  })
+
 describe('the reserve of top names', () => {
   it('keeps each list as approved: its count and its digest', () => {
     for (const [group, names] of RESERVE_LISTS) {
@@ -322,7 +330,7 @@ describe('Lunko Edge · reserved names over HTTP', () => {
       for (const [, names] of RESERVE_LISTS) {
         const sample = [names[0], names[Math.floor(names.length / 2)], names[names.length - 1]] as string[]
         for (const name of sample) {
-          const answer = await (await fetch(`${edge.base}/names/${name}`)).json()
+          const answer = await (await nameCheck(edge.base, name)).json()
           assert.deepEqual(
             answer,
             { handle: name, available: false, reason: 'reserved', group: reserveGroup(name) },
@@ -330,12 +338,12 @@ describe('Lunko Edge · reserved names over HTTP', () => {
           )
         }
       }
-      const alike = await (await fetch(`${edge.base}/names/b1tc0in`)).json()
+      const alike = await (await nameCheck(edge.base, 'b1tc0in')).json()
       assert.deepEqual(alike, { handle: 'b1tc0in', available: false, reason: 'reserved', group: 'crypto_finance' })
       assert.equal(edge.names.asked, 0, 'the registry was never asked')
       assert.equal(edge.chain.calls(), 0, 'mainnet was never asked')
       // An ordinary name still goes to the registry.
-      assert.deepEqual(await (await fetch(`${edge.base}/names/olena_k`)).json(), { handle: 'olena_k', available: true })
+      assert.deepEqual(await (await nameCheck(edge.base, 'olena_k')).json(), { handle: 'olena_k', available: true })
       assert.equal(edge.names.asked, 1)
     } finally {
       edge.close()

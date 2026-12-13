@@ -54,6 +54,14 @@ const post = (url: string, body: unknown) =>
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const json = async (response: Response): Promise<any> => response.json()
 
+/** "Is this name free?", asked as the app and the site ask it: the name in a JSON body, never in the path. */
+const nameCheck = (base: string, handle: string) =>
+  fetch(`${base}/names/check`, {
+    body: JSON.stringify({ handle }),
+    headers: { 'content-type': 'application/json' },
+    method: 'POST',
+  })
+
 async function challenge(base: string): Promise<string> {
   const response = await post(`${base}/auth/challenge`, {})
   assert.equal(response.status, 200)
@@ -133,20 +141,20 @@ describe('Lunko Edge · @names and messaging tokens', () => {
   after(() => edge.server.close())
 
   it('says whether a name is free, reserved or invalid', async () => {
-    assert.deepEqual(await json(await fetch(`${edge.base}/names/oksana_k`)), { handle: 'oksana_k', available: true })
-    const reserved = await json(await fetch(`${edge.base}/names/lunko_fan`))
+    assert.deepEqual(await json(await nameCheck(edge.base, 'oksana_k')), { handle: 'oksana_k', available: true })
+    const reserved = await json(await nameCheck(edge.base, 'lunko_fan'))
     assert.equal(reserved.available, false)
     assert.equal(reserved.reason, 'reserved')
-    assert.equal((await fetch(`${edge.base}/names/abc`)).status, 400)
-    assert.equal((await fetch(`${edge.base}/names/%D0%BE%D0%BB%D1%8F`)).status, 400)
+    assert.equal((await nameCheck(edge.base, 'abc')).status, 400)
+    assert.equal((await nameCheck(edge.base, 'оля')).status, 400)
   })
 
-  it('answers the same from a JSON body, so the name stays out of request logs', async () => {
-    for (const name of ['oksana_k', 'lunko_fan', 'abc', 'support_ua']) {
-      const byPath = await fetch(`${edge.base}/names/${name}`)
-      const byBody = await post(`${edge.base}/names/check`, { handle: name })
-      assert.equal(byBody.status, byPath.status, name)
-      assert.deepEqual(await json(byBody), await json(byPath), name)
+  it('answers from a JSON body only, so the name stays out of request logs', async () => {
+    // There is no path form: a name in the path would sit in the hosting provider's request log.
+    for (const path of ['/names/oksana_k', '/names/lunko_fan', '/names/oksana_k/wallet', '/names/oksana_k/seeker']) {
+      const byPath = await fetch(`${edge.base}${path}`)
+      assert.equal(byPath.status, 404, path)
+      assert.equal((await json(byPath)).error, 'not_found', path)
     }
     // The name as a person types it.
     assert.deepEqual(await json(await post(`${edge.base}/names/check`, { handle: '@Oksana_K' })), {
@@ -170,11 +178,36 @@ describe('Lunko Edge · @names and messaging tokens', () => {
     const second = await claim(edge.base, oksana, 'oksana_two')
     assert.equal(second.status, 409)
     assert.equal((await json(second)).handle, 'oksana_k')
-    assert.deepEqual(await json(await fetch(`${edge.base}/names/oksana_k`)), {
+    assert.deepEqual(await json(await nameCheck(edge.base, 'oksana_k')), {
       handle: 'oksana_k',
       available: false,
       reason: 'taken',
     })
+  })
+
+  it('spends the challenge of a claim and of a token: the same signed request works once', async () => {
+    const device = newDevice()
+    const nonce = await challenge(edge.base)
+    const claimBody = {
+      handle: 'once_only',
+      nonce,
+      publicKey: device.hex,
+      signature: signHex(device, SIGNED_MESSAGE.nameClaim('once_only', nonce)),
+    }
+    assert.equal((await post(`${edge.base}/names`, claimBody)).status, 201)
+    const claimAgain = await post(`${edge.base}/names`, claimBody)
+    assert.equal(claimAgain.status, 409)
+    assert.equal((await json(claimAgain)).error, 'nonce_used')
+    const tokenNonce = await challenge(edge.base)
+    const tokenBody = {
+      nonce: tokenNonce,
+      publicKey: device.hex,
+      signature: signHex(device, SIGNED_MESSAGE.messagingToken(tokenNonce)),
+    }
+    assert.equal((await post(`${edge.base}/auth/messaging-token`, tokenBody)).status, 200)
+    const tokenAgain = await post(`${edge.base}/auth/messaging-token`, tokenBody)
+    assert.equal(tokenAgain.status, 409)
+    assert.equal((await json(tokenAgain)).error, 'nonce_used')
   })
 
   it('normalises a name before it is stored', async () => {

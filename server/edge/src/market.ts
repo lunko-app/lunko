@@ -278,6 +278,8 @@ export class MarketScreen {
   private coinMints(): Promise<MarketResult<CoinMints>> {
     return this.cg.get('/coins/list', { include_platform: 'true' }, TTL.coinMints, COINGECKO, {
       name: 'solana-mints',
+      // The list grows with every coin listed: near the usual 4 MiB already, it reads up to 16 MiB.
+      maxBytes: 16 * 1024 * 1024,
       transform: (raw) => {
         const byId = new Map<string, string>([['solana', WSOL_MINT]])
         const byMint = new Map<string, string>([[WSOL_MINT, 'solana']])

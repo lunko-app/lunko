@@ -9,7 +9,7 @@
 // so a repeated key cannot make the forwarded method differ from the checked one.
 
 import type { ServerResponse } from 'node:http'
-import { Readable } from 'node:stream'
+import { Readable, Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import type { ReadableStream as NodeReadableStream } from 'node:stream/web'
 
@@ -61,10 +61,17 @@ const RPC_TIMEOUT_MS = 15_000
 /** Under the wallet's own 30 s bound on an indexer call, so the wallet sees our answer. */
 const INDEXER_TIMEOUT_MS = 25_000
 /**
- * One ranged part of a proving key (the wallet asks for 8 MiB at a time). Under this server's own
- * 30 s bound on a request, so a slow key host gets our answer and not a cut connection.
+ * One ranged part of a proving key (the wallet asks for 8 MiB at a time). The key host must start to
+ * answer within `headersMs`, or the phone hears our 504 rather than a cut connection. The bytes then
+ * take as long as the phone's connection needs, within this server's own 30 s bound on a request; a
+ * download that moves no byte for `stallMs` is cut, on either side.
  */
-const KEY_PART_TIMEOUT_MS = 25_000
+export interface KeyTimeouts {
+  headersMs: number
+  stallMs: number
+}
+
+const KEY_TIMEOUTS: KeyTimeouts = { headersMs: 10_000, stallMs: 10_000 }
 const MAX_ANSWER_BYTES = 32 * 1024 * 1024
 const KEY_FILE = /^[a-z0-9_]{1,64}\.zopro$/
 const RANGE = /^bytes=(\d{1,12})-(\d{1,12})$/
@@ -98,11 +105,18 @@ export class SprProxy {
   private readonly config: EdgeConfig['spr']
   private readonly fetchImpl: Fetch
   private readonly log: (line: string) => void
+  private readonly keyTimeouts: KeyTimeouts
 
-  constructor(config: EdgeConfig['spr'], fetchImpl: Fetch = fetch, log: (line: string) => void = () => {}) {
+  constructor(
+    config: EdgeConfig['spr'],
+    fetchImpl: Fetch = fetch,
+    log: (line: string) => void = () => {},
+    keyTimeouts: KeyTimeouts = KEY_TIMEOUTS,
+  ) {
     this.config = config
     this.fetchImpl = fetchImpl
     this.log = log
+    this.keyTimeouts = keyTimeouts
   }
 
   get configured(): boolean {
@@ -111,10 +125,12 @@ export class SprProxy {
 
   /**
    * Forwards a Solana JSON-RPC request (single or batch) to the pool's RPC. `body` comes from
-   * `readJsonBodyExact`, so its numbers keep their exact text.
+   * `readJsonBodyExact`, so its numbers keep their exact text. `charge` hears how many requests the
+   * checked body holds before anything goes out, and may refuse it by throwing.
    */
-  async rpc(cluster: SprCluster, body: unknown): Promise<SprAnswer> {
+  async rpc(cluster: SprCluster, body: unknown, charge: (count: number) => void = () => {}): Promise<SprAnswer> {
     const request = validateJsonRpcBody(body, SPR_RPC_METHODS, `${cluster} private rings`)
+    charge(Array.isArray(request) ? request.length : 1)
     const key = this.apiKey()
     this.log(`spr ${cluster} rpc ${methodsOf(request).join(',')}`)
     return this.post('rpc', keyed(this.config[cluster].rpcUrl, key), request, key, RPC_TIMEOUT_MS)
@@ -150,17 +166,23 @@ export class SprProxy {
       headers.range = range
     }
     this.calls.keys += 1
+    // One timer: first for the key host's answer, then for each pause in the bytes.
+    const controller = new AbortController()
+    let timer = setTimeout(() => controller.abort(), this.keyTimeouts.headersMs)
     let response: Response
     try {
       response = await this.fetchImpl(`${this.config.provingKeys.origin}/proving-keys/${set}/${file}`, {
         headers,
-        signal: AbortSignal.timeout(KEY_PART_TIMEOUT_MS),
+        signal: controller.signal,
       })
     } catch {
+      clearTimeout(timer)
       this.failures.keys += 1
       throw new HttpError(504, 'upstream_timeout', 'the proving-key host did not answer')
     }
+    clearTimeout(timer)
     if (response.status !== 200 && response.status !== 206) {
+      await response.body?.cancel().catch(() => {})
       this.failures.keys += 1
       if (response.status === 403 || response.status === 404) {
         throw new HttpError(404, 'not_found', 'no such proving key')
@@ -184,11 +206,25 @@ export class SprProxy {
       res.end()
       return
     }
+    const stallMs = this.keyTimeouts.stallMs
+    const moved = () => {
+      clearTimeout(timer)
+      timer = setTimeout(() => controller.abort(), stallMs)
+    }
+    moved()
+    const watch = new Transform({
+      transform(chunk: Buffer, _encoding, done) {
+        moved()
+        done(null, chunk)
+      },
+    })
     try {
-      await pipeline(Readable.fromWeb(response.body as unknown as NodeReadableStream<Uint8Array>), res)
+      await pipeline(Readable.fromWeb(response.body as unknown as NodeReadableStream<Uint8Array>), watch, res)
     } catch {
       this.failures.keys += 1
       throw new HttpError(502, 'upstream_unavailable', 'the proving-key download broke off')
+    } finally {
+      clearTimeout(timer)
     }
   }
 

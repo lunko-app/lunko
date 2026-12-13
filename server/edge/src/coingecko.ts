@@ -3,7 +3,7 @@
 
 import { TtlCache } from './cache.ts'
 import type { EdgeConfig } from './config.ts'
-import { HttpError, UpstreamError } from './http.ts'
+import { HttpError, readCappedJson, UpstreamError } from './http.ts'
 
 export const ATTRIBUTION = {
   coingecko: { text: 'Data provided by CoinGecko', url: 'https://www.coingecko.com/en/api' },
@@ -18,6 +18,13 @@ export const MAX_AGE_MS = 23 * 60 * 60_000
 
 /** The provider has no data for an asset: remembered for five minutes, so a screen does not hammer it. */
 export const NO_DATA_TTL_MS = 5 * 60_000
+
+/**
+ * The largest provider answer read, unless its request names its own cap (the coin list does): a year
+ * of daily prices is far below it. A longer one is never read to the end, so a broken or hostile answer
+ * cannot fill this server's memory.
+ */
+export const MAX_MARKET_ANSWER_BYTES = 4 * 1024 * 1024
 
 /** Cache lifetimes, kept well inside the provider's 24-hour cache limit. */
 export const TTL_MS = {
@@ -198,21 +205,23 @@ export class CoinGeckoClient {
   /**
    * A provider answer through the cache. `path` and `query` are the provider's; the answer keeps
    * the time it was fetched. A provider 404 becomes `404 no_data` and is remembered for a while.
+   * A shaped answer may read past the usual cap, up to its own `maxBytes`.
    */
   async get<T = unknown>(
     path: string,
     query: Record<string, string>,
     ttlMs: number,
     attribution: Attribution,
-    shape?: { name: string; transform: (raw: unknown) => T },
+    shape?: { name: string; transform: (raw: unknown) => T; maxBytes?: number },
   ): Promise<MarketResult<T>> {
     const search = new URLSearchParams(Object.entries(query).sort(([a], [b]) => a.localeCompare(b)))
     // A shaped answer is cached as shaped (smaller), under its own key.
     const key = `${path}?${search.toString()}${shape ? `#${shape.name}` : ''}`
     if (this.noData.peek(key)) throw noDataError()
+    const maxBytes = shape?.maxBytes ?? MAX_MARKET_ANSWER_BYTES
     const load = shape
-      ? async () => shape.transform(await this.fetchJson(path, search))
-      : () => this.fetchJson(path, search)
+      ? async () => shape.transform(await this.fetchJson(path, search, maxBytes))
+      : () => this.fetchJson(path, search, maxBytes)
     try {
       const cached = await this.cache.get(key, ttlMs, load, {
         staleForMs: MAX_AGE_MS,
@@ -240,7 +249,7 @@ export class CoinGeckoClient {
     return this.get(path, query, ttlMs, attribution)
   }
 
-  private async fetchJson(path: string, search: URLSearchParams): Promise<unknown> {
+  private async fetchJson(path: string, search: URLSearchParams, maxBytes: number): Promise<unknown> {
     const { plan, apiKey } = this.config
     const url = `${BASE_URL[plan]}${path}${search.size ? `?${search.toString()}` : ''}`
     const headers: Record<string, string> = { accept: 'application/json' }
@@ -253,13 +262,18 @@ export class CoinGeckoClient {
       throw new UpstreamError(0)
     }
     // Never echo the upstream body: it can quote request headers.
-    if (response.status === 404) throw noDataError()
-    if (!response.ok) throw new UpstreamError(response.status)
-    try {
-      return await response.json()
-    } catch {
-      throw new UpstreamError(0)
+    if (response.status === 404) {
+      await response.body?.cancel().catch(() => {})
+      throw noDataError()
     }
+    if (!response.ok) {
+      await response.body?.cancel().catch(() => {})
+      throw new UpstreamError(response.status)
+    }
+    // An answer past the cap counts as the provider failing: the last good answer is served, if any.
+    const answer = await readCappedJson(response, maxBytes)
+    if (answer === null) throw new UpstreamError(0)
+    return answer.value
   }
 }
 
