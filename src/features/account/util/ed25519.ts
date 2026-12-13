@@ -54,6 +54,19 @@ export async function signText(subtle: SubtleCrypto, key: CryptoKey, text: strin
   return new Uint8Array(await subtle.sign(ED25519, key, new TextEncoder().encode(text)))
 }
 
+/** The seed signs a probe that the public key must verify: a seed and a public key that do not belong together. */
+async function assertPair(subtle: SubtleCrypto, seed: Uint8Array, publicKey: Uint8Array): Promise<void> {
+  const probe = 'LUNKO device key probe'
+  const signature = await signText(subtle, await importSigningKey(subtle, seed), probe)
+  const verifier = await subtle.importKey('raw', Uint8Array.from(publicKey), ED25519, false, ['verify'])
+  if (
+    publicKey.length !== 32 ||
+    !(await subtle.verify(ED25519, verifier, signature, new TextEncoder().encode(probe)))
+  ) {
+    throw new Error('The device key failed its own check')
+  }
+}
+
 /**
  * A new key pair. Before it is returned, the seed signs a probe that the public key must verify,
  * so a seed and a public key that do not belong together are never saved.
@@ -62,14 +75,26 @@ export async function generateKeyMaterial(subtle: SubtleCrypto): Promise<DeviceK
   const pair = (await subtle.generateKey(ED25519, true, ['sign', 'verify'])) as CryptoKeyPair
   const seed = seedFromPkcs8(new Uint8Array(await subtle.exportKey('pkcs8', pair.privateKey)))
   const publicKey = new Uint8Array(await subtle.exportKey('raw', pair.publicKey))
-  const probe = 'LUNKO device key probe'
-  const signature = await signText(subtle, await importSigningKey(subtle, seed), probe)
-  const verifier = await subtle.importKey('raw', publicKey, ED25519, false, ['verify'])
-  if (
-    publicKey.length !== 32 ||
-    !(await subtle.verify(ED25519, verifier, signature, new TextEncoder().encode(probe)))
-  ) {
-    throw new Error('The new device key failed its own check')
-  }
+  await assertPair(subtle, seed, publicKey)
   return { publicKey, seed }
+}
+
+/** Base64url without padding (a JWK's `x`) to bytes. */
+function fromBase64Url(text: string): Uint8Array {
+  const base64 = text.replace(/-/g, '+').replace(/_/g, '/')
+  const binary = atob(base64 + '='.repeat((4 - (base64.length % 4)) % 4))
+  return Uint8Array.from(binary, (character) => character.charCodeAt(0))
+}
+
+/**
+ * The key pair of a known seed (a recovery key typed back): the public key comes from the private
+ * key's JWK, and the same probe as for a new key proves that the two belong together.
+ */
+export async function keyMaterialFromSeed(subtle: SubtleCrypto, seed: Uint8Array): Promise<DeviceKeyMaterial> {
+  const privateKey = await subtle.importKey('pkcs8', pkcs8FromSeed(seed), ED25519, true, ['sign'])
+  const jwk = await subtle.exportKey('jwk', privateKey)
+  if (typeof jwk.x !== 'string') throw new Error('Unexpected Ed25519 key export')
+  const publicKey = fromBase64Url(jwk.x)
+  await assertPair(subtle, seed, publicKey)
+  return { publicKey, seed: Uint8Array.from(seed) }
 }

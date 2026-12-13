@@ -6,4 +6,4 @@ export {
   type ScreenShieldPlatform,
   type ScreenShieldPort,
 } from './port'
-export { createScreenShield, screenShield, useScreenShield } from './screen-shield'
+export { createScreenShield, screenShield, useScreenShield, useShieldedScreen } from './screen-shield'

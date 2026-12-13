@@ -3,7 +3,6 @@ import { useEffect, useState } from 'react'
 import { ActivityIndicator, Linking, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
-import { saveAccount } from '@/features/account/data-access/account-store'
 import {
   checkHandle,
   claimHandle,
@@ -12,6 +11,7 @@ import {
   type HandleReason,
   requestSkrChallenge,
 } from '@/features/account/data-access/edge-account'
+import { peekDeviceKey } from '@/features/account/data-access/device-key'
 import { type HandleProblem, handleProblem, handleVariants, normalizeHandle } from '@/features/account/util/handle'
 import { AccountUiLanguageList } from '@/features/account/ui/account-ui-language-list'
 import { $pendingInvite } from '@/features/chats/data-access/pending-invite'
@@ -19,11 +19,12 @@ import { useKeyboardOverlap } from '@/features/chats/data-access/use-keyboard-ov
 import { INVITE_COPY } from '@/features/chats/invite-copy'
 import { PHONE_READER_LANGUAGE } from '@/features/chats/util/reader-language'
 import { onboardingCopy, type OnboardingCopy } from '@/features/onboarding/onboarding-copy'
+import { type NewAccount, recoveryCopy, RecoveryKeyStep, RestoreStep } from '@/features/onboarding/onboarding-recovery'
 import { useWalletChallengeSigner } from '@/features/wallet/data-access/use-wallet-challenge-signer'
 import { isWalletClosedByPerson, isWalletNotFound } from '@/features/wallet/util/wallet-errors'
 import { copyIn, toUiLanguage } from '@/i18n/language'
 import { legalUrl } from '@/i18n/legal-urls'
-import { Button, IconButton } from '@/ui/button'
+import { Button, IconButton, LinkText } from '@/ui/button'
 import { Chip } from '@/ui/controls'
 import { Icon, type IconName } from '@/ui/icon'
 import { KIT_COPY } from '@/ui/kit-copy'
@@ -32,10 +33,18 @@ import { InfoButton } from '@/ui/sheet'
 import { Card, Screen } from '@/ui/surface'
 import { textStyle, Txt } from '@/ui/text'
 
-// Sign-in in two screens: the language, then the handle and the display name. No wallet,
-// no e-mail, no phone number. The device key is created when the handle is claimed. Both screens are the Veil's, like
-// every other screen: the canvas and its light, cards, the theme's accent on the main button and the chosen
-// language. An explanation waits under (i).
+// Sign-in: the language, then the handle and the display name, then the recovery key. No wallet,
+// no e-mail, no phone number. The device key is created when the handle is claimed, and the account
+// opens once the person has saved its recovery key. «I already have an account», on the first two
+// screens, brings an account back with its @name and recovery key instead. Every screen is the Veil's,
+// like every other screen: the canvas and its light, cards, the theme's accent on the main button and
+// the chosen language. An explanation waits under (i).
+
+type Step =
+  | { name: 'language' }
+  | { name: 'handle' }
+  | { name: 'key'; account: NewAccount }
+  | { name: 'restore'; from: 'language' | 'handle' }
 
 /** Status colours with 4.5:1 contrast in Daylight and Twilight: calm (green) and caution (amber). */
 function useStatusColors() {
@@ -50,7 +59,7 @@ function okIn(language: string): string {
 
 /** Sign-in. `initialLanguage` only for the developer-mode preview (app/tools/welcome.tsx); people start in the phone's. */
 export function OnboardingFeature({ initialLanguage }: { initialLanguage?: string } = {}) {
-  const [step, setStep] = useState<'language' | 'handle'>('language')
+  const [step, setStep] = useState<Step>({ name: 'language' })
   const [language, setLanguage] = useState(initialLanguage ?? PHONE_READER_LANGUAGE)
   const copy = onboardingCopy(language)
   // Sign-in has no header and no tab bar: the screen keeps clear of the status bar (Screen) and of the
@@ -59,6 +68,24 @@ export function OnboardingFeature({ initialLanguage }: { initialLanguage?: strin
   // Android 15+ draws edge to edge and no longer resizes for the keyboard: pad by the covered part.
   const { onLayout: onKeyboardLayout, overlap: keyboardOverlap, ref: keyboardRef } = useKeyboardOverlap()
 
+  // A sign-up that stopped at its recovery key (the app was closed there) goes on from the key: this
+  // phone's key already has the @name, which the handle step would only show as taken. The display
+  // name typed then is gone; the person can add one in Menu.
+  useEffect(() => {
+    if (initialLanguage) return
+    let live = true
+    peekDeviceKey()
+      .then((own) => {
+        const handle = own?.handle
+        if (!live || !handle) return
+        setStep((now) => (now.name === 'language' ? { account: { displayName: '', handle }, name: 'key' } : now))
+      })
+      .catch(() => undefined)
+    return () => {
+      live = false
+    }
+  }, [initialLanguage])
+
   return (
     <Screen contentStyle={styles.screen} scroll={false}>
       <View
@@ -66,10 +93,31 @@ export function OnboardingFeature({ initialLanguage }: { initialLanguage?: strin
         ref={keyboardRef}
         style={[styles.fill, { paddingBottom: Math.max(insets.bottom, keyboardOverlap) }]}
       >
-        {step === 'language' ? (
-          <LanguageStep copy={copy} language={language} onChange={setLanguage} onNext={() => setStep('handle')} />
+        {step.name === 'language' ? (
+          <LanguageStep
+            copy={copy}
+            language={language}
+            onChange={setLanguage}
+            onNext={() => setStep({ name: 'handle' })}
+            onRestore={() => setStep({ from: 'language', name: 'restore' })}
+          />
+        ) : step.name === 'handle' ? (
+          <HandleStep
+            copy={copy}
+            language={language}
+            onBack={() => setStep({ name: 'language' })}
+            onClaimed={(account) => setStep({ account, name: 'key' })}
+            onRestore={() => setStep({ from: 'handle', name: 'restore' })}
+          />
+        ) : step.name === 'key' ? (
+          <RecoveryKeyStep account={step.account} language={language} />
         ) : (
-          <HandleStep copy={copy} language={language} onBack={() => setStep('language')} />
+          <RestoreStep
+            copy={copy}
+            language={language}
+            onBack={() => setStep(step.from === 'language' ? { name: 'language' } : { name: 'handle' })}
+            stopOf={stopOf}
+          />
         )}
       </View>
     </Screen>
@@ -81,11 +129,13 @@ function LanguageStep({
   language,
   onChange,
   onNext,
+  onRestore,
 }: {
   copy: OnboardingCopy
   language: string
   onChange(code: string): void
   onNext(): void
+  onRestore(): void
 }) {
   return (
     <View style={styles.fill}>
@@ -112,6 +162,7 @@ function LanguageStep({
       <View style={styles.footer}>
         <OnboardingLegalLinks copy={copy} language={language} />
         <Button onPress={onNext}>{copy.next}</Button>
+        <HaveAccountLink language={language} onPress={onRestore} />
       </View>
     </View>
   )
@@ -180,7 +231,28 @@ async function freeVariantsOf(handle: string, signal?: AbortSignal): Promise<str
   return free
 }
 
-function HandleStep({ copy, language, onBack }: { copy: OnboardingCopy; language: string; onBack(): void }) {
+/** The quiet second action of sign-in: an account that exists comes back with its recovery key. */
+function HaveAccountLink({ language, onPress }: { language: string; onPress(): void }) {
+  return (
+    <View style={styles.haveAccount}>
+      <LinkText onPress={onPress}>{recoveryCopy(language).haveAccount}</LinkText>
+    </View>
+  )
+}
+
+function HandleStep({
+  copy,
+  language,
+  onBack,
+  onClaimed,
+  onRestore,
+}: {
+  copy: OnboardingCopy
+  language: string
+  onBack(): void
+  onClaimed(account: NewAccount): void
+  onRestore(): void
+}) {
   const palette = usePalette()
   const signChallenge = useWalletChallengeSigner()
   const field = { backgroundColor: palette.sunken, borderColor: palette.border }
@@ -250,7 +322,8 @@ function HandleStep({ copy, language, onBack }: { copy: OnboardingCopy; language
         return
       }
       // A device key keeps the handle it registered first, so `key_has_name` signs in with that one.
-      await saveAccount({ displayName, handle: result.handle, language })
+      // The account opens on the next screen, once its recovery key is saved.
+      onClaimed({ displayName, handle: result.handle })
     } catch (error) {
       setSubmit({ status: stopOf(error) })
     }
@@ -279,7 +352,7 @@ function HandleStep({ copy, language, onBack }: { copy: OnboardingCopy; language
         setSubmit({ status: 'idle' })
         return
       }
-      await saveAccount({ displayName, handle: result.handle, language })
+      onClaimed({ displayName, handle: result.handle })
     } catch (error) {
       if (isWalletClosedByPerson(error)) {
         setSubmit({ status: 'skr_cancelled' })
@@ -398,6 +471,7 @@ function HandleStep({ copy, language, onBack }: { copy: OnboardingCopy; language
                 ? copy.claimSkr
                 : copy.continue}
         </Button>
+        {working ? null : <HaveAccountLink language={language} onPress={onRestore} />}
       </View>
     </View>
   )
@@ -569,6 +643,7 @@ const styles = StyleSheet.create({
   field: { borderRadius: radius.md, borderWidth: 1 },
   fill: { flex: 1 },
   footer: { gap: space[2], paddingTop: space[3] },
+  haveAccount: { alignItems: 'center' },
   handleField: { alignItems: 'center', flexDirection: 'row', paddingLeft: space[3] },
   input: { flex: 1, paddingLeft: space[1], paddingRight: space[3], paddingVertical: space[3] },
   intro: { gap: space[1] },
