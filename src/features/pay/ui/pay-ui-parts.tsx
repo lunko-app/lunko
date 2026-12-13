@@ -1,6 +1,7 @@
 import { useState } from 'react'
-import { Linking, Pressable, StyleSheet, View } from 'react-native'
+import { Pressable, StyleSheet, View } from 'react-native'
 
+import { openExternal } from '@/core/open-external'
 import { formatClock } from '@/features/market/util/format'
 import { PAY_COPY } from '@/features/pay/pay-copy'
 import { useFiatEstimate } from '@/features/pay/data-access/use-fiat-estimate'
@@ -28,15 +29,25 @@ const LINE_ICON: Record<LineTone, IconName> = {
   quiet: 'clock',
 }
 
-/** One state of a card: a mood colour, always with its icon and words. */
-export function PayUiLine({ icon, text, tone }: { icon?: IconName; text: string; tone: LineTone }) {
+/** One state of a card: a mood colour, always with its icon and words; `live` lines are read out when they appear. */
+export function PayUiLine({
+  icon,
+  live = false,
+  text,
+  tone,
+}: {
+  icon?: IconName
+  live?: boolean
+  text: string
+  tone: LineTone
+}) {
   const palette = usePalette()
   const look =
     tone === 'quiet'
       ? { text: palette.text2, tint: palette.sunken }
       : { text: palette.mood[tone].text, tint: palette.mood[tone].tint }
   return (
-    <View style={[styles.line, { backgroundColor: look.tint }]}>
+    <View accessibilityLiveRegion={live ? 'polite' : undefined} style={[styles.line, { backgroundColor: look.tint }]}>
       <Icon color={look.text} filled={tone !== 'quiet'} name={icon ?? LINE_ICON[tone]} size={18} />
       <Txt color={look.text} style={styles.flex} variant="subhead">
         {text}
@@ -121,7 +132,7 @@ export function PayUiFiatLine({ amount, currency }: { amount: string; currency: 
         {`${approxFiat(fiat.data.value, fiat.data.currency, lang)} · ${asOf} ${formatClock(fiat.data.asOf)}`}
       </Txt>
       {fiat.data.attribution.map((line) => (
-        <Pressable accessibilityRole="link" hitSlop={6} key={line.url} onPress={() => void Linking.openURL(line.url)}>
+        <Pressable accessibilityRole="link" hitSlop={6} key={line.url} onPress={() => void openExternal(line.url)}>
           <Txt style={styles.link} tone="tertiary" variant="footnote">
             {line.text}
           </Txt>
@@ -146,7 +157,7 @@ export function useWalletConnect(connect: () => Promise<unknown>) {
     } catch (error) {
       const reason = formatError(error)
       const canceled = isWalletConnectionCanceled(error)
-      if (!canceled) console.warn('Wallet connection failed:', reason)
+      if (__DEV__ && !canceled) console.warn('Wallet connection failed:', reason)
       setProblem(
         canceled ? copy.connectClosed : /timed out|timeout/i.test(reason) ? copy.connectTimedOut : copy.connectFailed,
       )

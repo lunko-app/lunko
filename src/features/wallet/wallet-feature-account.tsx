@@ -1,5 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons'
-import { Account } from '@wallet-ui/react-native-kit'
+import { Account } from '@/adapters/wallet'
 import { Button } from 'heroui-native/button'
 import { Card } from 'heroui-native/card'
 import { Chip } from 'heroui-native/chip'
@@ -36,8 +36,8 @@ export function WalletFeatureAccount({ account, disconnect }: { account: Account
       toast.hide(WALLET_TOAST_ID)
       await disconnect()
     } catch (error) {
-      // The toast gets a plain sentence; the technical reason goes to the device log only.
-      console.warn('Wallet disconnect failed:', formatError(error))
+      // The toast gets a plain sentence; the technical reason goes to the device log of a development build only.
+      if (__DEV__) console.warn('Wallet disconnect failed:', formatError(error))
       showProblem('Could not disconnect the wallet', 'Please try again in a moment.')
     } finally {
       setIsDisconnecting(false)
@@ -56,7 +56,7 @@ export function WalletFeatureAccount({ account, disconnect }: { account: Account
           )
           return
         }
-        console.warn('Wallet link failed:', formatError(error))
+        if (__DEV__) console.warn('Wallet link failed:', formatError(error))
         showProblem('Could not link the wallet', 'Please try again in a moment.')
       },
     })
@@ -66,7 +66,7 @@ export function WalletFeatureAccount({ account, disconnect }: { account: Account
     toast.hide(WALLET_TOAST_ID)
     badge.mutate(show, {
       onError: (error) => {
-        console.warn('Seeker badge failed:', formatError(error))
+        if (__DEV__) console.warn('Seeker badge failed:', formatError(error))
         showProblem('Could not check the badge', 'Please try again in a moment.')
       },
       onSuccess: (result) => {

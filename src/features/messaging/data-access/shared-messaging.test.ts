@@ -1,0 +1,65 @@
+import { describe, expect, it, jest } from '@jest/globals'
+
+import type { MessagingSession } from '@/adapters/messaging/xmtp'
+
+type Shared = typeof import('./shared-messaging')
+type Adapter = { connectMessaging: jest.Mock; forgetMessagingOnDevice: jest.Mock }
+
+jest.mock('@/core/config', () => ({ XMTP_URL: 'https://xmtp.test' }))
+jest.mock('@/features/messaging/data-access/inbox-binding', () => ({ linkInboxToName: async () => undefined }))
+jest.mock('@/features/messaging/data-access/messaging-token', () => ({ fetchMessagingToken: async () => 'token' }))
+
+/** A fresh shared session module over an adapter whose session opens (or not) as given. */
+function sharedWith(session: Partial<MessagingSession> | null): { shared: Shared; adapter: Adapter } {
+  const adapter: Adapter = {
+    connectMessaging: jest.fn(async () => {
+      if (!session) throw new Error('no network')
+      return session
+    }),
+    forgetMessagingOnDevice: jest.fn(async () => undefined),
+  }
+  let shared: Shared | undefined
+  jest.isolateModules(() => {
+    jest.doMock('@/adapters/messaging/xmtp', () => adapter)
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    shared = require('./shared-messaging') as Shared
+  })
+  return { adapter, shared: shared as Shared }
+}
+
+describe('erasing the shared messaging session at account deletion', () => {
+  it('wipes the keys and the database folder of a phone whose session does not open', async () => {
+    const { adapter, shared } = sharedWith(null)
+    await expect(shared.eraseSharedMessaging()).resolves.toEqual([])
+    expect(adapter.forgetMessagingOnDevice).toHaveBeenCalledTimes(1)
+  })
+
+  it('erases an open session and names the people of its chats', async () => {
+    const erase = jest.fn(async () => undefined)
+    const { adapter, shared } = sharedWith({ allPeers: async () => ['peer-a', 'peer-b'], erase })
+    await expect(shared.eraseSharedMessaging()).resolves.toEqual(['peer-a', 'peer-b'])
+    expect(erase).toHaveBeenCalledTimes(1)
+    expect(adapter.forgetMessagingOnDevice).not.toHaveBeenCalled()
+  })
+
+  it('names the people of the chats even when the erase fails', async () => {
+    const erase = jest.fn(async () => {
+      throw new Error('disk busy')
+    })
+    const { shared } = sharedWith({ allPeers: async () => ['peer-a'], erase })
+    const peers: string[] = []
+    await expect(shared.eraseSharedMessaging(peers)).rejects.toThrow('disk busy')
+    expect(peers).toEqual(['peer-a'])
+  })
+
+  it('opens no session while the phone is being wiped, and opens one again afterwards', async () => {
+    const { adapter, shared } = sharedWith(null)
+    await shared.eraseSharedMessaging()
+    const tries = adapter.connectMessaging.mock.calls.length
+    await expect(shared.openSharedMessaging()).rejects.toThrow('the account is being deleted')
+    expect(adapter.connectMessaging).toHaveBeenCalledTimes(tries)
+    shared.endMessagingErase()
+    await expect(shared.openSharedMessaging()).rejects.toThrow('no network')
+    expect(adapter.connectMessaging).toHaveBeenCalledTimes(tries + 1)
+  })
+})

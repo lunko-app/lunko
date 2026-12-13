@@ -1,6 +1,6 @@
 import type { Address } from '@solana/kit'
 import { useQuery } from '@tanstack/react-query'
-import { useMobileWallet } from '@wallet-ui/react-native-kit'
+import { useMobileWallet } from '@/adapters/wallet'
 import { router } from 'expo-router'
 import { useEffect, useState } from 'react'
 import { StyleSheet, View } from 'react-native'

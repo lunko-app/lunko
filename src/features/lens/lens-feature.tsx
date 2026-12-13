@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useRouter } from 'expo-router'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
-import { StyleSheet, TextInput, View } from 'react-native'
+import { Image, type ImageSourcePropType, StyleSheet, TextInput, View } from 'react-native'
 
 import { MIA_INBOX } from '@/core/config'
 import { EdgeUnreachableError } from '@/features/account/data-access/edge-account'
@@ -13,11 +13,23 @@ import { LENS_COPY, type LensCopy } from '@/features/lens/lens-copy'
 import { LensUiScanner } from '@/features/lens/ui/lens-ui-scanner'
 import { type LensInput, readLensInput } from '@/features/lens/util/lens-input'
 import { appRunningMs } from '@/features/lens/util/startup-timing'
+import { useLunkoPosition } from '@/features/my-lunko/data-access/features-store'
+import {
+  hideScreenBlock,
+  moveScreenBlock,
+  useRearrangeMode,
+  useResolvedBar,
+  useScreenBlocks,
+} from '@/features/my-lunko/data-access/layout-store'
+import { MY_LUNKO_COPY } from '@/features/my-lunko/my-lunko-copy'
+import { blockTitleFor, RearrangeBlockFrame, RearrangeTopBar } from '@/features/my-lunko/ui/rearrange-chrome'
+import { canHideScreenBlock, type LunkoBlockId } from '@/features/my-lunko/util/layout'
 import { useCopy } from '@/i18n/language'
 import { Button, IconButton } from '@/ui/button'
 import { Icon, type IconName } from '@/ui/icon'
 import { radius, space, usePalette } from '@/ui/look'
 import { Card, Screen } from '@/ui/surface'
+import { HeaderMenuButton } from '@/ui/tab-bar'
 import { Txt, textStyle } from '@/ui/text'
 
 // The Lens: a share from another app, a pasted text and a scanned QR code
@@ -34,17 +46,26 @@ interface Reading {
   receivedAt?: number
 }
 
-/** Device check S-4: how fast a share becomes a screen. Timings only, never the shared text. */
+/** How fast a share becomes a screen, in a development build. Timings only, never the shared text. */
 function logShareTiming(step: string, receivedAt: number) {
+  if (!__DEV__) return
   const running = appRunningMs(receivedAt)
   console.log(
-    `[S-4] lens: ${step} ${Math.round(performance.now() - receivedAt)} ms after the share arrived` +
+    `[share] lens: ${step} ${Math.round(performance.now() - receivedAt)} ms after the share arrived` +
       (running === null ? '' : `; the app had been running ${running} ms`),
   )
 }
 
+const LUNKO_STILL = require('../../../assets/images/lunko/lunko_still_market_calm_1024_v0.2.png') as ImageSourcePropType
+
 export function LensFeature() {
   const copy = useCopy(LENS_COPY)
+  const myCopy = useCopy(MY_LUNKO_COPY)
+  const lunkoPosition = useLunkoPosition()
+  const resolvedBar = useResolvedBar()
+  const rearrangeMode = useRearrangeMode()
+  const screenBlocks = useScreenBlocks()
+  const showHeaderMenu = resolvedBar.menuInHeader && (resolvedBar.barHidden || resolvedBar.placement !== 'top')
   const [draft, setDraft] = useState('')
   const [reading, setReading] = useState<Reading | null>(null)
   const [scanning, setScanning] = useState(false)
@@ -81,37 +102,86 @@ export function LensFeature() {
     return () => cancelAnimationFrame(frame)
   }, [reading])
 
-  return (
-    <Screen title={copy.title}>
-      <View style={styles.top}>
-        <LensField
-          copy={copy}
-          onChange={(value) => {
-            // A paste arrives in one change and opens at once; typed text waits for the keyboard's Go.
-            const pasted = value.length - draft.length > 1
-            setDraft(value)
-            if (pasted && readLensInput(value).kind !== 'nothing') open(value, 'paste')
-          }}
-          onClear={() => setDraft('')}
-          onSubmit={() => open(draft, 'paste')}
-          value={draft}
-        />
-        {scanning ? null : (
-          <Button icon="scan" kind="secondary" onPress={() => setScanning(true)}>
-            {copy.scanQr}
-          </Button>
-        )}
-      </View>
+  const visibleBlocks = screenBlocks.lunkoOrder.filter((blockId) => {
+    if (screenBlocks.lunkoHidden.includes(blockId)) return false
+    if (blockId === 'lens') return true
+    return rearrangeMode || (!scanning && !reading)
+  })
 
-      {scanning ? (
-        <LensUiScanner onClose={() => setScanning(false)} onScanned={(data) => open(data, 'qr')} />
-      ) : reading ? (
-        <LensResult copy={copy} key={reading.id} reading={reading} />
-      ) : (
-        <Txt align="center" style={styles.hint} tone="secondary" variant="subhead">
+  function renderLunkoBlockContent(blockId: LunkoBlockId) {
+    if (blockId === 'lens') {
+      return (
+        <View style={styles.top}>
+          <LensField
+            copy={copy}
+            onChange={(value) => {
+              // A paste arrives in one change and opens at once; typed text waits for the keyboard's Go.
+              const pasted = value.length - draft.length > 1
+              setDraft(value)
+              if (pasted && readLensInput(value).kind !== 'nothing') open(value, 'paste')
+            }}
+            onClear={() => setDraft('')}
+            onSubmit={() => open(draft, 'paste')}
+            value={draft}
+          />
+          {scanning ? null : (
+            <Button icon="scan" kind="secondary" onPress={() => setScanning(true)}>
+              {copy.scanQr}
+            </Button>
+          )}
+          {!rearrangeMode && scanning ? (
+            <LensUiScanner onClose={() => setScanning(false)} onScanned={(data) => open(data, 'qr')} />
+          ) : !rearrangeMode && reading ? (
+            <LensResult copy={copy} key={reading.id} lunkoOff={lunkoPosition === 'off'} reading={reading} />
+          ) : null}
+        </View>
+      )
+    }
+
+    return lunkoPosition === 'off' ? (
+      <Txt align="center" style={styles.hint} tone="secondary" variant="subhead">
+        {copy.hint}
+      </Txt>
+    ) : (
+      <Card level={1} style={styles.helperCard}>
+        <Image
+          accessibilityIgnoresInvertColors
+          accessible={false}
+          resizeMode="contain"
+          source={LUNKO_STILL}
+          style={styles.helperMascot}
+        />
+        <Txt style={styles.flex} tone="secondary" variant="subhead">
           {copy.hint}
         </Txt>
-      )}
+      </Card>
+    )
+  }
+
+  return (
+    <Screen
+      accessory={!rearrangeMode && showHeaderMenu ? <HeaderMenuButton /> : undefined}
+      header={rearrangeMode ? <RearrangeTopBar /> : undefined}
+      title={rearrangeMode ? undefined : copy.title}
+    >
+      {visibleBlocks.map((blockId, index) => {
+        const content = renderLunkoBlockContent(blockId)
+        if (!rearrangeMode) return <View key={blockId}>{content}</View>
+        return (
+          <RearrangeBlockFrame
+            canHide={canHideScreenBlock('lunko', blockId)}
+            canMoveDown={index < visibleBlocks.length - 1}
+            canMoveUp={index > 0}
+            key={blockId}
+            label={blockTitleFor('lunko', blockId, { lensCopy: copy, myCopy })}
+            onHide={() => hideScreenBlock('lunko', blockId)}
+            onMoveDown={() => moveScreenBlock('lunko', blockId, 1)}
+            onMoveUp={() => moveScreenBlock('lunko', blockId, -1)}
+          >
+            {content}
+          </RearrangeBlockFrame>
+        )
+      })}
     </Screen>
   )
 }
@@ -184,11 +254,11 @@ function LensNotice({
   )
 }
 
-function LensResult({ copy, reading }: { copy: LensCopy; reading: Reading }) {
+function LensResult({ copy, lunkoOff, reading }: { copy: LensCopy; lunkoOff: boolean; reading: Reading }) {
   const { input } = reading
   switch (input.kind) {
     case 'addresses':
-      return <LensTokens addresses={input.addresses} copy={copy} receivedAt={reading.receivedAt} />
+      return <LensTokens addresses={input.addresses} copy={copy} lunkoOff={lunkoOff} receivedAt={reading.receivedAt} />
     case 'pool':
       return <LensNotice body={copy.poolBody} title={copy.poolTitle} />
     case 'ticker':
@@ -198,7 +268,17 @@ function LensResult({ copy, reading }: { copy: LensCopy; reading: Reading }) {
   }
 }
 
-function LensTokens({ addresses, copy, receivedAt }: { addresses: string[]; copy: LensCopy; receivedAt?: number }) {
+function LensTokens({
+  addresses,
+  copy,
+  lunkoOff,
+  receivedAt,
+}: {
+  addresses: string[]
+  copy: LensCopy
+  lunkoOff: boolean
+  receivedAt?: number
+}) {
   const router = useRouter()
   const palette = usePalette()
   const [index, setIndex] = useState(0)
@@ -215,11 +295,12 @@ function LensTokens({ addresses, copy, receivedAt }: { addresses: string[]; copy
   }, [kinds.isSuccess, receivedAt])
 
   if (kinds.isPending) {
+    const label = lunkoOff ? copy.thinking.replace(/^Lunko\s+/i, '') : copy.thinking
     return (
       <Card level={1} style={styles.thinking}>
         <Icon color={palette.accentText} filled name="sparkle" size={20} />
         <Txt tone="secondary" variant="subhead">
-          {copy.thinking}
+          {label}
         </Txt>
       </Card>
     )
@@ -292,6 +373,8 @@ const styles = StyleSheet.create({
     paddingRight: space[1],
   },
   flex: { flex: 1 },
+  helperCard: { alignItems: 'center', flexDirection: 'row', gap: space[3] },
+  helperMascot: { height: 64, width: 64 },
   hint: { paddingHorizontal: space[4], paddingTop: space[2] },
   input: { flex: 1, minHeight: 48, paddingVertical: 0 },
   next: { alignItems: 'center', flexDirection: 'row', gap: space[3] },

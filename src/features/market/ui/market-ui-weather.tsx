@@ -4,6 +4,7 @@ import { useMarketWeather } from '@/features/market/data-access/market-screen'
 import { MARKET_SCREEN_COPY } from '@/features/market/market-screen-copy'
 import { MarketUiChange, MarketUiSource } from '@/features/market/ui/market-ui-parts'
 import { type MarketWeather, WEATHER_ICON, weatherFreshness } from '@/features/market/util/market-weather'
+import { useLunkoPosition } from '@/features/my-lunko/data-access/features-store'
 import { useCopy } from '@/i18n/language'
 import { Icon } from '@/ui/icon'
 import { space, usePalette } from '@/ui/look'
@@ -29,6 +30,7 @@ export function MarketUiWeather({ onPress }: { onPress?: () => void }) {
   const query = useMarketWeather()
   const copy = useCopy(MARKET_SCREEN_COPY)
   const palette = usePalette()
+  const lunkoPosition = useLunkoPosition()
   const answer = query.data
   if (!answer || answer.data === null) return null
   const freshness = weatherFreshness(answer.asOf)
@@ -66,7 +68,7 @@ export function MarketUiWeather({ onPress }: { onPress?: () => void }) {
         ) : null}
         <MarketUiSource asOf={answer.asOf} attribution={answer.attribution} stale={answer.stale} />
       </View>
-      {quiet ? null : (
+      {quiet || lunkoPosition !== 'around' ? null : (
         <Image
           accessibilityIgnoresInvertColors
           accessible={false}

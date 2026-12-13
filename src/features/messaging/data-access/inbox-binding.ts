@@ -29,9 +29,9 @@ export function linkInboxToName(session: MessagingSession): Promise<void> {
     const result = await bindInbox(account.profile.handle, session.inboxId, (text) => session.signWithIdentity(text))
     if (result.status === 'bound') {
       await SecureStore.setItemAsync(LINKED_KEY, marker)
-      console.log('[inbox] the @name is linked to this inbox on Lunko Edge')
+      if (__DEV__) console.log('[inbox] the @name is linked to this inbox on Lunko Edge')
     } else {
-      console.log('[inbox] Lunko Edge cannot link names to inboxes yet; the next start asks again')
+      if (__DEV__) console.log('[inbox] Lunko Edge cannot link names to inboxes yet; the next start asks again')
     }
   })()
     .catch((error: unknown) => {

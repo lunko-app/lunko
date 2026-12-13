@@ -1,4 +1,4 @@
-import { useMobileWallet } from '@wallet-ui/react-native-kit'
+import { useMobileWallet } from '@/adapters/wallet'
 
 import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
 import { ShellUiPage } from '@/features/shell/ui/shell-ui-page'

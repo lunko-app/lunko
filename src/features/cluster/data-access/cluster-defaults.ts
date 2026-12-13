@@ -1,4 +1,4 @@
-import type { SolanaClusterId } from '@wallet-ui/react-native-kit'
+import type { SolanaClusterId } from '@/adapters/wallet'
 
 import { EDGE_RPC_URL } from '@/core/config'
 

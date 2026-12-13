@@ -1,6 +1,6 @@
 import {
   connectMessaging,
-  forgetMessagingKeys,
+  forgetMessagingOnDevice,
   type MessagingSession,
   type MessagingText,
 } from '@/adapters/messaging/xmtp'
@@ -47,18 +47,20 @@ export function openSharedMessaging(): Promise<MessagingSession> {
 
 /**
  * Account deletion: erases the messaging data this phone keeps (`MessagingSession.erase`) and
- * forgets the session, so a new account opens a new one. The people of its chats come back, for the
- * marks this phone kept about them. A phone whose session does not open loses the keys all the same.
+ * forgets the session, so a new account opens a new one. The people of its chats go into `peers`
+ * before the erase, for the marks this phone kept about them, so they are there even when the erase
+ * fails. A phone whose session does not open loses the keys and the folder of the messaging database
+ * all the same; the marks of its chats are found another way (`forgetClearedChats`).
  */
-export async function eraseSharedMessaging(): Promise<string[]> {
+export async function eraseSharedMessaging(peers: string[] = []): Promise<string[]> {
   const session = await (opening ?? openSharedMessaging()).catch(() => null)
   erasing = true
   opening = null
   if (!session) {
-    await forgetMessagingKeys()
-    return []
+    await forgetMessagingOnDevice()
+    return peers
   }
-  const peers = await session.allPeers().catch(() => [])
+  peers.push(...(await session.allPeers().catch(() => [])))
   await session.erase()
   return peers
 }

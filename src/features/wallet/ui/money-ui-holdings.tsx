@@ -1,6 +1,7 @@
 import { useRouter } from 'expo-router'
-import { Linking, Pressable, StyleSheet, View } from 'react-native'
+import { Pressable, StyleSheet, View } from 'react-native'
 
+import { openExternal } from '@/core/open-external'
 import type { Attribution } from '@/features/market/data-access/market-edge'
 import { MarketUiLogo } from '@/features/market/ui/market-ui-parts'
 import { formatClock } from '@/features/market/util/format'
@@ -106,7 +107,7 @@ export function MoneyUiSources({ estimates }: { estimates: readonly (TokenEstima
         {`${word.charAt(0).toUpperCase()}${word.slice(1)} ${formatClock(asOf)}`}
       </Txt>
       {lines.map((line) => (
-        <Pressable accessibilityRole="link" hitSlop={6} key={line.url} onPress={() => void Linking.openURL(line.url)}>
+        <Pressable accessibilityRole="link" hitSlop={6} key={line.url} onPress={() => void openExternal(line.url)}>
           <Txt style={styles.link} tone="tertiary" variant="footnote">
             {line.text}
           </Txt>

@@ -11,6 +11,9 @@ const MINTS: Record<PayCluster, Partial<Record<PayCurrency, string>>> = {
   },
 }
 
+/** Decimal places of each currency a LUNKO payment moves. */
+export const PAY_DECIMALS: Readonly<Record<PayCurrency, number>> = { SKR: 6, SOL: 9, USDC: 6 }
+
 /** The mint of `currency` on `cluster`; null for SOL, undefined where the currency does not exist. */
 export function mintOf(cluster: PayCluster, currency: PayCurrency): string | null | undefined {
   return currency === 'SOL' ? null : MINTS[cluster][currency]

@@ -20,7 +20,7 @@ import {
   type TransactionSendingSigner,
   type TransactionSigner,
 } from '@solana/kit'
-import type { Account } from '@wallet-ui/react-native-kit'
+import type { Account } from '@/adapters/wallet'
 
 import type { SolanaClient } from '@/features/cluster/data-access/create-solana-client'
 import {

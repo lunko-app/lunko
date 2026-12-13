@@ -5,10 +5,13 @@ import type { FeedbackCopy } from '@/features/feedback/feedback-copy'
 import type { MarketCopy } from '@/features/market/market-copy'
 import type { MarketScreenCopy } from '@/features/market/market-screen-copy'
 import type { RiskCopy } from '@/features/market/util/risk-signals'
+import type { MyLunkoCopy } from '@/features/my-lunko/my-lunko-copy'
 import type { OnboardingCopy } from '@/features/onboarding/onboarding-copy'
 import type { PayCopy } from '@/features/pay/pay-copy'
 import type { SafetyCopy } from '@/features/safety/safety-copy'
+import type { SavedCopy } from '@/features/saved/saved-copy'
 import type { SettingsCopy } from '@/features/settings/settings-copy'
+import type { SpacesCopy } from '@/features/spaces/spaces-copy'
 import type { SwapCopy } from '@/features/swap/swap-copy'
 import type { MoneyCopy } from '@/features/wallet/money-copy'
 import type { KitCopy } from '@/ui/kit-copy'
@@ -80,6 +83,9 @@ export interface Catalog {
   safety: SafetyCopy
   /** Feedback to the LUNKO team. */
   feedback: FeedbackCopy
+  myLunko: MyLunkoCopy
+  saved: SavedCopy
+  spaces: SpacesCopy
   settings: SettingsCopy
   swap: SwapCopy
   money: MoneyCopy

@@ -108,6 +108,20 @@ export interface ChatsCopy {
     noMatch: string
     tokenizedStock: string
   }
+  /** Local on-device money command chip above the chat composer. */
+  moneyCommand: {
+    title: string
+    buyAction: (asset: string) => string
+    sellAction: (asset: string) => string
+    sendAction: (asset: string, recipient: string) => string
+    sendHereAction: (asset: string) => string
+    openCard: string
+    turnOnSwap: string
+    turnOnMoney: string
+    addRecipient: string
+    unknownRecipient: (handle: string) => string
+    supportedSendAssets: (assets: string) => string
+  }
 }
 
 const EN: ChatsCopy = {
@@ -210,6 +224,19 @@ const EN: ChatsCopy = {
     title: 'Check token in chat',
     tokenizedStock: 'Tokenized stock',
   },
+  moneyCommand: {
+    addRecipient: 'Add an accepted contact’s @name to send money',
+    buyAction: (asset) => `Buy ${asset}`,
+    openCard: 'Open card',
+    sellAction: (asset) => `Sell ${asset}`,
+    sendAction: (asset, recipient) => `Send ${asset} to ${recipient}`,
+    sendHereAction: (asset) => `Send ${asset}`,
+    supportedSendAssets: (assets) => `Chat transfers work with ${assets}`,
+    title: 'Quick money card',
+    turnOnMoney: 'Switch on Money to open the transfer card',
+    turnOnSwap: 'Switch on Swap & stocks to open the card',
+    unknownRecipient: (handle) => `Open an accepted chat with @${handle} first`,
+  },
 }
 
 const UK: ChatsCopy = {
@@ -311,6 +338,19 @@ const UK: ChatsCopy = {
     sendCard: 'Картка',
     title: 'Перевірити токен у чаті',
     tokenizedStock: 'Токенізована акція',
+  },
+  moneyCommand: {
+    addRecipient: 'Додай @ім’я прийнятого контакту, щоб надіслати кошти',
+    buyAction: (asset) => `Купити ${asset}`,
+    openCard: 'Відкрити',
+    sellAction: (asset) => `Продати ${asset}`,
+    sendAction: (asset, recipient) => `Надіслати ${asset} ${recipient}`,
+    sendHereAction: (asset) => `Надіслати ${asset}`,
+    supportedSendAssets: (assets) => `Переказ у чаті доступний для ${assets}`,
+    title: 'Картка дії з чату',
+    turnOnMoney: 'Увімкни Гроші, щоб відкрити картку переказу',
+    turnOnSwap: 'Увімкни Обмін і акції, щоб відкрити картку',
+    unknownRecipient: (handle) => `Спершу відкрий прийнятий чат із @${handle}`,
   },
 }
 

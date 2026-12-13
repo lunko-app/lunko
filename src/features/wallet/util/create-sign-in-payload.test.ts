@@ -1,5 +1,5 @@
 import { describe, expect, it, jest } from '@jest/globals'
-import type { Account, SolanaClusterId } from '@wallet-ui/react-native-kit'
+import type { Account, SolanaClusterId } from '@/adapters/wallet'
 
 import { createSignInPayload, SIGN_IN_CHAIN_ID } from './create-sign-in-payload'
 

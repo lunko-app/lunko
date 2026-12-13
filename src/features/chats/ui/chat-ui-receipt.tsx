@@ -1,4 +1,4 @@
-import { useMobileWallet } from '@wallet-ui/react-native-kit'
+import { useMobileWallet } from '@/adapters/wallet'
 import { useEffect } from 'react'
 import { StyleSheet, View } from 'react-native'
 
@@ -13,7 +13,7 @@ import { formatError } from '@/features/wallet/util/format-error'
 import { useCopy, useUiLanguage } from '@/i18n/language'
 import { Button } from '@/ui/button'
 import { Icon } from '@/ui/icon'
-import { space, usePalette } from '@/ui/look'
+import { MoneyLookScope, space, usePalette } from '@/ui/look'
 import { type InfoRow, InfoButton } from '@/ui/sheet'
 import { Card } from '@/ui/surface'
 import { Txt } from '@/ui/text'
@@ -26,15 +26,15 @@ function partiesLine(source: string, destination: string, me: string | undefined
 }
 
 /** A Receipt in a chat: the facts are read from the chain by every reader, never from the message. */
-export function ChatUiReceipt({
-  fromMe,
-  peerName,
-  signature,
-}: {
-  fromMe: boolean
-  peerName: string
-  signature: string
-}) {
+export function ChatUiReceipt(props: { fromMe: boolean; peerName: string; signature: string }) {
+  return (
+    <MoneyLookScope>
+      <ChatUiReceiptInner {...props} />
+    </MoneyLookScope>
+  )
+}
+
+function ChatUiReceiptInner({ fromMe, peerName, signature }: { fromMe: boolean; peerName: string; signature: string }) {
   const { client, cluster } = useAppCluster()
   const { account } = useMobileWallet()
   const copy = useCopy(PAY_COPY)

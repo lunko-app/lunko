@@ -1,6 +1,6 @@
 import { createClient } from '@solana/kit'
 import { solanaRpcConnection } from '@solana/kit-plugin-rpc'
-import type { SolanaCluster } from '@wallet-ui/react-native-kit'
+import type { SolanaCluster } from '@/adapters/wallet'
 
 export function createSolanaClient(cluster: SolanaCluster) {
   return createClient().use(

@@ -21,7 +21,8 @@ export default function SettingsLayout() {
       {/* Blocked people and account deletion draw their own tops too. */}
       <Stack.Screen name="blocked" options={{ headerShown: false }} />
       <Stack.Screen name="delete-account" options={{ headerShown: false }} />
-      {/* Feedback to the LUNKO team, the language and the currency draw their own tops. */}
+      {/* Feedback to the LUNKO team, My LUNKO, the language and the currency draw their own tops. */}
+      <Stack.Screen name="my-lunko" options={{ headerShown: false }} />
       <Stack.Screen name="feedback" options={{ headerShown: false }} />
       <Stack.Screen name="language" options={{ headerShown: false }} />
       <Stack.Screen name="currency" options={{ headerShown: false }} />

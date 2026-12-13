@@ -123,3 +123,39 @@ jobs:
           if [ "$code" -gt 1 ]; then echo "osv-scanner failed with exit code $code"; exit "$code"; fi
       - name: Gate (fails on high or critical findings)
         run: node scripts/osv-gate.mjs osv-report.json
+
+  android:
+    name: Store APK · build, signature, permissions, developer tools, 16 KB pages, size
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      # A release build of React Native needs more room than the runner leaves free.
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          df -h /
+      - run: npm ci
+      # The runner's JDK 17 and Android SDK; the build fetches the NDK it names.
+      - name: Build the store APK, unsigned
+        run: JAVA_HOME="$JAVA_HOME_17_X64" bash scripts/build-store-apk.sh
+      - name: Check the APK
+        run: node scripts/check-store-apk.mjs android/app/build/outputs/apk/release/app-release-unsigned.apk
+
+  native:
+    name: Native code · log filter, ML-DSA-44 signer with NIST vectors, rings
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Log filter (ML Kit's text stays out of the device log)
+        run: JAVA_HOME="$JAVA_HOME_17_X64" bash modules/translate-native/test/run-log-filter-tests.sh
+      - name: ML-DSA-44 signer core, NIST ACVP vectors
+        run: bash modules/practice-vault/test/run-signer-tests.sh
+      # With the wallet SDK patched in at its pinned commit, as Cargo.lock was written.
+      - name: Private rings (Rust), unit tests
+        run: bash modules/private-rings/rust/run-host-tests.sh

@@ -1,8 +1,9 @@
 import Ionicons from '@expo/vector-icons/Ionicons'
 import { Button } from 'heroui-native/button'
 import { useState } from 'react'
-import { Linking, Modal, Pressable, StyleSheet, Text, View } from 'react-native'
+import { Modal, Pressable, StyleSheet, Text, View } from 'react-native'
 
+import { openExternal } from '@/core/open-external'
 import { useTheme } from '@/features/shell/data-access/use-theme'
 
 export interface ShellUiInfoRow {
@@ -66,7 +67,7 @@ export function ShellUiInfo({
               </View>
             ))}
             {link ? (
-              <Pressable accessibilityRole="link" hitSlop={6} onPress={() => void Linking.openURL(link.url)}>
+              <Pressable accessibilityRole="link" hitSlop={6} onPress={() => void openExternal(link.url)}>
                 <Text className="text-sm text-sky-700 underline dark:text-sky-300">{link.label}</Text>
               </Pressable>
             ) : null}

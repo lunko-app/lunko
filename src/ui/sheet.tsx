@@ -1,8 +1,9 @@
 import { type ComponentRef, createContext, type ReactNode, useContext, useEffect, useRef, useState } from 'react'
-import { Keyboard, Linking, Modal, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native'
+import { Keyboard, Modal, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native'
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
+import { openExternal } from '@/core/open-external'
 import { useCopy } from '@/i18n/language'
 import { Button } from '@/ui/button'
 import { Icon } from '@/ui/icon'
@@ -235,7 +236,7 @@ export function InfoBody({
         <Pressable
           accessibilityRole="link"
           hitSlop={8}
-          onPress={() => void Linking.openURL(link.url)}
+          onPress={() => void openExternal(link.url)}
           style={styles.linkRow}
         >
           <Txt color={palette.accentText} variant="subhead">

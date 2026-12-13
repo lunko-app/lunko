@@ -1,5 +1,5 @@
 import { useStore } from '@nanostores/react'
-import type { SolanaCluster, SolanaClusterId } from '@wallet-ui/react-native-kit'
+import type { SolanaCluster, SolanaClusterId } from '@/adapters/wallet'
 import type { PropsWithChildren } from 'react'
 import { createContext, useContext, useMemo } from 'react'
 

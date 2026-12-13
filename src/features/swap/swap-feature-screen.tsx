@@ -8,7 +8,7 @@ import {
   type Transaction,
 } from '@solana/kit'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { getExplorerUrl, type SolanaClusterId, useMobileWallet } from '@wallet-ui/react-native-kit'
+import { getExplorerUrl, type SolanaClusterId, useMobileWallet } from '@/adapters/wallet'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { useEffect, useState } from 'react'
 import { Pressable, StyleSheet, TextInput, View } from 'react-native'
@@ -48,6 +48,7 @@ import {
 } from '@/features/swap/data-access/use-swap-token'
 import { SWAP_COPY, type SwapCopy } from '@/features/swap/swap-copy'
 import { SwapUiPicker } from '@/features/swap/ui/swap-ui-picker'
+import { useAmountEdit } from '@/features/swap/ui/use-amount-edit'
 import { SwapUiBalanceLine, SwapUiFiat, SwapUiShares } from '@/features/swap/ui/swap-ui-shares'
 import { type RiskTick, tickFor } from '@/features/swap/util/risk-tick'
 import { cleanAmountInput, formatUnits, toUnits, unitsToInput } from '@/features/swap/util/swap-amount'
@@ -55,17 +56,27 @@ import { receivedEnough, scaledAmount } from '@/features/swap/util/swap-check'
 import { landingDeadline, pastDeadline } from '@/features/swap/util/swap-deadline'
 import { swapFacts } from '@/features/swap/util/swap-facts'
 import { routeOf } from '@/features/swap/util/swap-route'
-import { isDollarStable, shareUnits, type SwapShare, usdValue } from '@/features/swap/util/swap-share'
+import {
+  fiatInputDecimals,
+  fiatToTokenUnits,
+  isDollarStable,
+  shareUnits,
+  type SwapShare,
+  targetToPayInput,
+  unitsToFiatInput,
+  usdValue,
+} from '@/features/swap/util/swap-share'
 import { SOL_MINT, startingMints, type SwapSide } from '@/features/swap/util/swap-sides'
 import { within } from '@/features/swap/util/time-limit'
 import { isWalletClosedByPerson } from '@/features/wallet/util/wallet-errors'
 import { formatError } from '@/features/wallet/util/format-error'
 import { formatSol, formatSolExact } from '@/features/wallet/util/format-sol'
-import type { FiatCurrency } from '@/i18n/currency'
+import { FIAT_SYMBOL, type FiatCurrency, fiatLabel } from '@/i18n/currency'
 import { useCurrency } from '@/i18n/currency-store'
 import { type UiLanguage, useCopy, useUiLanguage } from '@/i18n/language'
 import { Button, IconButton } from '@/ui/button'
 import { Icon } from '@/ui/icon'
+import { KIT_COPY } from '@/ui/kit-copy'
 import { radius, space, usePalette } from '@/ui/look'
 import { InfoButton } from '@/ui/sheet'
 import { Card, Screen } from '@/ui/surface'
@@ -130,17 +141,30 @@ function riskView(watch: boolean, card: { data?: TokenCardData; isError: boolean
 
 export function SwapFeatureScreen() {
   const copy = useCopy(SWAP_COPY)
+  const kitCopy = useCopy(KIT_COPY)
   const lang = useUiLanguage()
   const router = useRouter()
   const queryClient = useQueryClient()
-  const params = useLocalSearchParams<{ kind?: string; mint?: string; side?: string; symbol?: string }>()
+  const params = useLocalSearchParams<{
+    amount?: string
+    kind?: string
+    mint?: string
+    side?: string
+    symbol?: string
+    targetAmount?: string
+  }>()
   const side: SwapSide = params.side === 'buy' || params.side === 'sell' ? params.side : 'swap'
   const [start] = useState(() => startingMints(side, params.mint, params.kind))
   const [fromMint, setFromMint] = useState(start[0])
   const [toMint, setToMint] = useState(start[1])
-  const [amountText, setAmountText] = useState('')
+  const [amountText, setAmountText] = useState(() => (params.amount ? cleanAmountInput(params.amount, 9, lang) : ''))
+  const [userTypedAmount, setUserTypedAmount] = useState(() => Boolean(params.amount))
+  const [fiatText, setFiatText] = useState('')
+  const [inputInFiat, setInputInFiat] = useState(false)
   /** The share chip that filled the amount; typing by hand puts its light out. */
   const [share, setShare] = useState<SwapShare | null>(null)
+  /** A pasted amount the field did not take: it reads two ways in the person's language. */
+  const [pasteRefused, setPasteRefused] = useState(false)
   const [picking, setPicking] = useState<'from' | 'to' | null>(null)
   const [stage, setStage] = useState<Stage>('idle')
   const [problem, setProblem] = useState<Problem | null>(null)
@@ -173,7 +197,31 @@ export function SwapFeatureScreen() {
   const toPrice = useSwapUsdPrice(toMint, toPriced).data ?? null
   const fromUsd = fromPriced ? fromPrice : null
   const toUsd = toPriced ? toPrice : null
-  const units = from ? toUnits(amountText, from.decimals) : null
+  // Derived initial `You pay` amount for chat buy commands (`buy 0.1 SOL`, `buy 0.05 NVDAx`) until the person edits manually.
+  const derivedTargetInput =
+    !userTypedAmount && params.targetAmount && from && to
+      ? targetToPayInput({
+          fromDecimals: from.decimals,
+          fromMint,
+          fromUsd: isDollarStable(fromMint) ? 1 : (fromPrice?.priceUsd ?? null),
+          lang,
+          targetAmount: params.targetAmount,
+          toDecimals: to.decimals,
+          toUsd: isDollarStable(toMint) ? 1 : (toPrice?.priceUsd ?? null),
+        })
+      : null
+  const effectiveAmountText = userTypedAmount ? amountText : (derivedTargetInput ?? amountText)
+  const available = balance.data ?? null
+  const spendable = available === null ? null : fromMint === SOL_MINT ? available - SOL_RESERVE : available
+  const canToggleFiat = Boolean(from && fromPriced && fromUsd && rate)
+  const fiatMode = inputInFiat && canToggleFiat
+  const units = !from
+    ? null
+    : share !== null
+      ? shareUnits(spendable, share)
+      : fiatMode
+        ? fiatToTokenUnits(fiatText, from.decimals, fromUsd?.priceUsd ?? null, rate?.perUsd ?? null)
+        : toUnits(effectiveAmountText, from.decimals)
   const settledUnits = useSettled(units, QUOTE_DELAY)
   const busy = stage !== 'idle' && stage !== 'done' && stage !== 'closed'
 
@@ -222,8 +270,6 @@ export function SwapFeatureScreen() {
   const riskTick = tickFor(tick, risk)
   if (riskTick !== tick) setTick(riskTick)
   const ack = riskTick.given
-  const available = balance.data ?? null
-  const spendable = available === null ? null : fromMint === SOL_MINT ? available - SOL_RESERVE : available
   const tooMuch = units !== null && spendable !== null && units > spendable
   const checkLine: Problem | null =
     !order?.transaction || !account || quote.isError
@@ -235,10 +281,12 @@ export function SwapFeatureScreen() {
           : null
 
   function choose(mint: string) {
+    setUserTypedAmount(true)
     if (picking === 'from') {
       if (mint === toMint) setToMint(fromMint)
       setFromMint(mint)
       setAmountText('')
+      setFiatText('')
       setShare(null)
     } else if (picking === 'to') {
       if (mint === fromMint) setFromMint(toMint)
@@ -250,23 +298,53 @@ export function SwapFeatureScreen() {
   }
 
   function switchSides() {
+    setUserTypedAmount(true)
+    setPasteRefused(false)
     setFromMint(toMint)
     setToMint(fromMint)
     setAmountText('')
+    setFiatText('')
     setShare(null)
     setTick({ given: false, line: risk })
     setProblem(null)
   }
 
-  function typeAmount(text: string) {
-    setAmountText(text)
+  function typeAmount(text: string, refused: boolean) {
+    setPasteRefused(refused)
+    if (refused) return
+    setUserTypedAmount(true)
+    if (fiatMode) {
+      setFiatText(text)
+    } else {
+      setAmountText(text)
+    }
     setShare(null)
   }
 
+  function toggleFiatMode() {
+    if (!from || !canToggleFiat) return
+    setUserTypedAmount(true)
+    setPasteRefused(false)
+    if (fiatMode) {
+      setAmountText(units !== null ? unitsToInput(units, from.decimals, lang) : '')
+      setInputInFiat(false)
+    } else {
+      setFiatText(
+        unitsToFiatInput(units, from.decimals, fromUsd?.priceUsd ?? null, rate?.perUsd ?? null, currency, lang),
+      )
+      setInputInFiat(true)
+    }
+  }
+
   function pickShare(next: SwapShare) {
+    setUserTypedAmount(true)
+    setPasteRefused(false)
     const shareOf = shareUnits(spendable, next)
     if (!from || shareOf === null) return
     setAmountText(unitsToInput(shareOf, from.decimals, lang))
+    setFiatText(
+      unitsToFiatInput(shareOf, from.decimals, fromUsd?.priceUsd ?? null, rate?.perUsd ?? null, currency, lang),
+    )
     setShare(next)
   }
 
@@ -510,21 +588,33 @@ export function SwapFeatureScreen() {
           <ClusterUiPracticeTag />
         </View>
       }
+      veilLight={false}
     >
       <View>
         <Card style={styles.side}>
-          <Txt tone="secondary" variant="subhead">
-            {copy.youPay}
-          </Txt>
+          <View style={styles.sideHead}>
+            <Txt tone="secondary" variant="subhead">
+              {copy.youPay}
+            </Txt>
+            {canToggleFiat && from ? (
+              <CurrencyInputToggle
+                disabled={busy}
+                label={fiatMode ? from.symbol : fiatLabel(currency)}
+                onPress={toggleFiatMode}
+                spoken={`${copy.youPay}: ${fiatMode ? from.symbol : fiatLabel(currency)}`}
+              />
+            ) : null}
+          </View>
           <View style={styles.sideRow}>
             <AssetChip disabled={busy} onPress={() => setPicking('from')} token={from} />
             <AmountField
-              decimals={from?.decimals ?? 9}
+              decimals={fiatMode ? fiatInputDecimals(currency) : (from?.decimals ?? 9)}
               editable={!busy}
               label={copy.youPay}
               lang={lang}
               onChange={typeAmount}
-              value={amountText}
+              prefix={fiatMode ? FIAT_SYMBOL[currency] : null}
+              value={fiatMode ? fiatText : effectiveAmountText}
             />
           </View>
           <SwapUiBalanceLine
@@ -536,6 +626,9 @@ export function SwapFeatureScreen() {
                       : `${formatUnits(available, from.decimals, lang)} ${from.symbol}`,
                   )
                 : null
+            }
+            overrideRightText={
+              fiatMode && units !== null && from ? `≈ ${formatUnits(units, from.decimals, lang)} ${from.symbol}` : null
             }
             reserve={fromMint === SOL_MINT ? formatSol(SOL_RESERVE, lang) : null}
             short={tooMuch}
@@ -569,6 +662,7 @@ export function SwapFeatureScreen() {
         </Card>
       </View>
 
+      {pasteRefused ? <PayUiLine live text={kitCopy.amountUnclear} tone="caution" /> : null}
       {fromMint === toMint ? <PayUiLine text={copy.sameAsset} tone="caution" /> : null}
       {tooMuch ? <PayUiLine text={copy.notEnough} tone="caution" /> : null}
       {quote.isError && units !== null ? <PayUiLine text={quoteProblem(quote.error, copy)} tone="caution" /> : null}
@@ -736,35 +830,75 @@ function GetFiat({ amount }: { amount: FiatAmount | null }) {
   )
 }
 
+function CurrencyInputToggle({
+  disabled,
+  label,
+  onPress,
+  spoken,
+}: {
+  disabled: boolean
+  label: string
+  onPress: () => void
+  spoken: string
+}) {
+  const palette = usePalette()
+  return (
+    <Pressable
+      accessibilityLabel={spoken}
+      accessibilityRole="button"
+      disabled={disabled}
+      hitSlop={8}
+      onPress={onPress}
+      style={({ pressed }) => [styles.unitToggle, { backgroundColor: palette.sunken }, pressed ? styles.pressed : null]}
+    >
+      <Icon color={palette.text2} name="arrows-left-right" size={14} />
+      <Txt numberOfLines={1} tabular tone="secondary" variant="footnote" weight={600}>
+        {label}
+      </Txt>
+    </Pressable>
+  )
+}
+
 function AmountField({
   decimals,
   editable,
   label,
   lang,
   onChange,
+  prefix,
   value,
 }: {
   decimals: number
   editable: boolean
   label: string
   lang: UiLanguage
-  onChange: (value: string) => void
+  /** The field's next text, and whether a paste was refused because it reads two ways. */
+  onChange: (value: string, refused: boolean) => void
+  prefix?: string | null
   value: string
 }) {
   const palette = usePalette()
+  const onChangeText = useAmountEdit(value, decimals, lang, onChange)
   return (
-    <TextInput
-      accessibilityLabel={label}
-      editable={editable}
-      inputMode="decimal"
-      keyboardType="decimal-pad"
-      onChangeText={(text) => onChange(cleanAmountInput(text, decimals, lang))}
-      placeholder="0"
-      placeholderTextColor={palette.text3}
-      selectionColor={palette.accent}
-      style={[styles.amount, textStyle('title2', 700), { color: palette.text }]}
-      value={value}
-    />
+    <View style={styles.amountWrap}>
+      {prefix ? (
+        <Txt tabular tone={value ? 'secondary' : 'tertiary'} variant="title3" weight={700}>
+          {prefix}
+        </Txt>
+      ) : null}
+      <TextInput
+        accessibilityLabel={label}
+        editable={editable}
+        inputMode="decimal"
+        keyboardType="decimal-pad"
+        onChangeText={onChangeText}
+        placeholder="0"
+        placeholderTextColor={palette.text3}
+        selectionColor={palette.accent}
+        style={[styles.amount, textStyle('title2', 700), { color: palette.text }]}
+        value={value}
+      />
+    </View>
   )
 }
 
@@ -916,6 +1050,7 @@ function Done({
 
 const styles = StyleSheet.create({
   amount: { flex: 1, minHeight: 48, padding: 0, textAlign: 'right' },
+  amountWrap: { alignItems: 'center', flex: 1, flexDirection: 'row', gap: space[1], justifyContent: 'flex-end' },
   chip: {
     alignItems: 'center',
     borderRadius: radius.pill,
@@ -936,7 +1071,16 @@ const styles = StyleSheet.create({
   publicLine: { alignItems: 'center', flexDirection: 'row', gap: space[2] },
   getUsd: { alignItems: 'flex-end', marginTop: -space[2] },
   side: { gap: space[3] },
+  sideHead: { alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', minHeight: 28 },
   sideRow: { alignItems: 'center', flexDirection: 'row', gap: space[3] },
   switch: { alignItems: 'center', height: space[3], justifyContent: 'center', zIndex: 1 },
   switchCircle: { borderRadius: radius.pill, borderWidth: 4 },
+  unitToggle: {
+    alignItems: 'center',
+    borderRadius: radius.pill,
+    flexDirection: 'row',
+    gap: space[1],
+    minHeight: 28,
+    paddingHorizontal: space[3],
+  },
 })

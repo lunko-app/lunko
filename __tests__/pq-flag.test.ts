@@ -63,12 +63,17 @@ describe('LUNKO_PQ build flag', () => {
   it('links the native signer only through the flag, never into a project made for the store', () => {
     expect(appConfigWith({}).plugins).toContainEqual(['./plugins/with-pq-flag.js', { storePackage: 'app.lunko' }])
     expect(appConfigWith({}).plugins).toContainEqual(['./plugins/with-store-abi.js', { storePackage: 'app.lunko' }])
+    expect(appConfigWith({}).plugins).toContainEqual([
+      './plugins/with-store-packaging.js',
+      { storePackage: 'app.lunko' },
+    ])
+    expect(appConfigWith({}).plugins).toContainEqual(['./plugins/with-store-release.js', { storePackage: 'app.lunko' }])
   })
 
-  it('goes to the store as release 1.0.3, versionCode 4', () => {
+  it('goes to the store as release 1.1.0, versionCode 5', () => {
     const store = appConfigWith({ LUNKO_ANDROID_PACKAGE: 'app.lunko' })
-    expect(store.version).toBe('1.0.3')
-    expect(store.android.versionCode).toBe(4)
+    expect(store.version).toBe('1.1.0')
+    expect(store.android.versionCode).toBe(5)
   })
 
   it('refuses the flag in a store build when the config loads', () => {
@@ -86,12 +91,22 @@ describe('LUNKO_PQ build flag', () => {
   })
 })
 
-type Env = { LUNKO_ANDROID_PACKAGE?: string; LUNKO_PQ?: string }
+const ENV_NAMES = [
+  'LUNKO_ANDROID_PACKAGE',
+  'LUNKO_PQ',
+  'LUNKO_DEVICE_TOOLS',
+  'LUNKO_LOCAL_CLEARTEXT',
+  'LUNKO_MARKET_EDGE_URL',
+  'LUNKO_EDGE_URL',
+  'LUNKO_XMTP_URL',
+  'LUNKO_IDENTITY_URI',
+] as const
+type Env = Partial<Record<(typeof ENV_NAMES)[number], string>>
 type LoadedConfig = { android: { package: string; versionCode: number }; plugins: unknown[]; version: string }
 
-/** app.config.ts as Expo loads it, with these two variables set and every other one as it was. */
+/** app.config.ts as Expo loads it, with these variables set, the other build variables unset. */
 function appConfigWith(env: Env): LoadedConfig {
-  const names = ['LUNKO_ANDROID_PACKAGE', 'LUNKO_PQ'] as const
+  const names = ENV_NAMES
   const before = names.map((name) => process.env[name])
   for (const name of names) {
     if (env[name] === undefined) delete process.env[name]

@@ -1,5 +1,5 @@
 import { getBase64Decoder } from '@solana/kit'
-import { useMobileWallet } from '@wallet-ui/react-native-kit'
+import { useMobileWallet } from '@/adapters/wallet'
 
 export async function executeWalletSignMessage({
   text,

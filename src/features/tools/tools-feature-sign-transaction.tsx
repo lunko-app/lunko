@@ -1,5 +1,5 @@
 import { useMutation } from '@tanstack/react-query'
-import type { Account, useMobileWallet } from '@wallet-ui/react-native-kit'
+import type { Account, useMobileWallet } from '@/adapters/wallet'
 
 import type { SolanaClient } from '@/features/cluster/data-access/create-solana-client'
 import { ToolsUiActionCard } from '@/features/tools/ui/tools-ui-action-card'

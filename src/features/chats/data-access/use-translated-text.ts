@@ -131,7 +131,7 @@ export function useTranslatedText(text: string, enabled: boolean): { translation
           source,
         }))
         // Time only: nothing about the message goes to the device log.
-        console.info(`[translate] on device in ${done.ms} ms`)
+        if (__DEV__) console.info(`[translate] on device in ${done.ms} ms`)
         if (!cancelled) setTranslation({ ms: done.ms, source, status: 'translated', text: done.text })
       } catch (error) {
         // The bubble gets a plain sentence; the technical reason goes to the device log only.

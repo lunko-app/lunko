@@ -1,5 +1,5 @@
-import { getExplorerUrl, useMobileWallet } from '@wallet-ui/react-native-kit'
-import type { Account } from '@wallet-ui/react-native-kit'
+import { getExplorerUrl, useMobileWallet } from '@/adapters/wallet'
+import type { Account } from '@/adapters/wallet'
 import { useRouter } from 'expo-router'
 import { StyleSheet, View } from 'react-native'
 

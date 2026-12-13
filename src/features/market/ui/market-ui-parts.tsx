@@ -1,6 +1,7 @@
 import { useState } from 'react'
-import { Image, Linking, Pressable, StyleSheet, View } from 'react-native'
+import { Image, Pressable, StyleSheet, View } from 'react-native'
 
+import { openExternal } from '@/core/open-external'
 import type { MarketItem } from '@/features/market/data-access/market-screen'
 import type { Attribution } from '@/features/market/data-access/market-edge'
 import { MARKET_SCREEN_COPY } from '@/features/market/market-screen-copy'
@@ -136,7 +137,7 @@ export function MarketUiSource({
         {stale ? `${copy.asOf(formatClock(asOf))} · ${copy.stale}` : copy.asOf(formatClock(asOf))}
       </Txt>
       {attribution.map((line) => (
-        <Pressable accessibilityRole="link" hitSlop={6} key={line.url} onPress={() => void Linking.openURL(line.url)}>
+        <Pressable accessibilityRole="link" hitSlop={6} key={line.url} onPress={() => void openExternal(line.url)}>
           <Txt style={styles.link} tone="tertiary" variant="footnote">
             {line.text}
           </Txt>

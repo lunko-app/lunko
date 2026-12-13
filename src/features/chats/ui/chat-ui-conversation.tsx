@@ -1,14 +1,18 @@
+import { useRouter } from 'expo-router'
 import type { WritableAtom } from 'nanostores'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
-import { Pressable, ScrollView, type ScrollViewInstance, StyleSheet, TextInput, View } from 'react-native'
+import { Keyboard, Pressable, ScrollView, type ScrollViewInstance, StyleSheet, TextInput, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import type { MessagingText } from '@/adapters/messaging/xmtp'
 import { CHATS_COPY } from '@/features/chats/chats-copy'
+import { $pendingChatSend, consumePendingChatSend } from '@/features/chats/data-access/pending-chat-send'
+import { markChatSeen } from '@/features/chats/data-access/unread-count'
 import { useConversation } from '@/features/chats/data-access/use-conversation'
 import { useKeyboardOverlap } from '@/features/chats/data-access/use-keyboard-overlap'
 import { ChatUiCheckBar } from '@/features/chats/ui/chat-ui-check-bar'
 import { ChatUiLivingCard } from '@/features/chats/ui/chat-ui-living-card'
+import { ChatUiMoneyBar } from '@/features/chats/ui/chat-ui-money-bar'
 import { ChatUiPaymentRequest } from '@/features/chats/ui/chat-ui-payment-request'
 import { ChatUiReceipt } from '@/features/chats/ui/chat-ui-receipt'
 import { ChatUiTextBubble } from '@/features/chats/ui/chat-ui-text-bubble'
@@ -18,7 +22,9 @@ import { parseCheckCommand, presetMatches } from '@/features/chats/util/check-co
 import { isBotHello } from '@/features/chats/util/bot-hello'
 import { moneyName, readName } from '@/features/chats/util/display-name'
 import { readHello } from '@/features/chats/util/invite'
-import { setFeature, useFeatures } from '@/features/my-lunko/data-access/features-store'
+import { parseMoneyCommand } from '@/features/chats/util/money-command'
+import { setFeature, useFeatures, useLunkoPosition } from '@/features/my-lunko/data-access/features-store'
+import { markFirstChatReplySeen } from '@/features/my-lunko/data-access/layout-store'
 import { sendDrafts } from '@/features/pay/data-access/pending-payments'
 import { PayUiReceipt } from '@/features/pay/ui/pay-ui-receipt'
 import { PayUiSendSheet } from '@/features/pay/ui/pay-ui-send-sheet'
@@ -27,10 +33,11 @@ import type { PayRequest } from '@/features/pay/util/pay-request'
 import { formatError } from '@/features/wallet/util/format-error'
 import { useCopy, useUiLanguage } from '@/i18n/language'
 import { Button, LinkText } from '@/ui/button'
+import { ChatBackground, useChatOnPhotoScrim } from '@/ui/chat-background'
 import { Icon } from '@/ui/icon'
 import { alpha, radius, space, usePalette } from '@/ui/look'
 import { Sheet } from '@/ui/sheet'
-import { Card, VeilLight } from '@/ui/surface'
+import { Card } from '@/ui/surface'
 import { Txt } from '@/ui/text'
 
 // One one-to-one chat: Mia's or a person's. Texts are end-to-end encrypted on the phone; incoming
@@ -85,6 +92,7 @@ export function ChatUiConversation({
   const copy = useCopy(CHATS_COPY)
   const lang = useUiLanguage()
   const palette = usePalette()
+  const router = useRouter()
   const insets = useSafeAreaInsets()
   const { clear, retry, send, state, texts } = useConversation(peer)
   const [draft, setDraft] = useState('')
@@ -95,7 +103,10 @@ export function ChatUiConversation({
   // A transfer that was in the wallet when the app closed comes back first.
   const [sendOpen, setSendOpen] = useState(() => sendDrafts.waiting(peer) !== undefined)
   const [preferredSendMint, setPreferredSendMint] = useState<string | null>(null)
+  const [initialSendAmount, setInitialSendAmount] = useState<string | null>(null)
   const features = useFeatures()
+  const lunkoPosition = useLunkoPosition()
+  const onPhotoScrim = useChatOnPhotoScrim()
   /** A card that did not go out; "Try again" sends it again. */
   const [unsentCard, setUnsentCard] = useState<string | null>(null)
   const scroll = useRef<ScrollViewInstance>(null)
@@ -111,7 +122,8 @@ export function ChatUiConversation({
   const followUntil = useRef(0)
   useEffect(() => {
     followUntil.current = Date.now() + FOLLOW_NEW_MESSAGE_MS
-  }, [texts.length])
+    if (state.status === 'ready') markChatSeen(peer)
+  }, [peer, state.status, texts.length])
 
   // A waiting card goes out once, as soon as the chat is open. The message carries
   // only the asset's address.
@@ -175,7 +187,23 @@ export function ChatUiConversation({
   /** When this person last shared an address here: an ask before it counts as answered. */
   const lastShareAt = links.findLast((item) => item.text.fromMe && item.link?.kind === 'wallet')?.text.sentAt.getTime()
 
-  const checkCommand = !request && features.lens ? parseCheckCommand(draft) : null
+  // Consume a one-shot transfer handoff (`send 5 USDC @friend` typed in another chat).
+  useEffect(() => {
+    if (!canSendMoney) return
+    return $pendingChatSend.subscribe((current) => {
+      if (!current || current.peerInboxId !== peer) return
+      const pending = consumePendingChatSend(peer)
+      if (!pending) return
+      setPreferredSendMint(pending.preferredMint)
+      setInitialSendAmount(pending.amount)
+      setSendOpen(true)
+    })
+  }, [canSendMoney, peer])
+
+  const moneyCommand = !request ? parseMoneyCommand(draft, lang) : null
+  const showMoneyBar = moneyCommand !== null && dismissedDraft !== draft
+  const checkCommand =
+    !request && !moneyCommand && features.lens && lunkoPosition !== 'off' ? parseCheckCommand(draft) : null
   const showCheckBar = checkCommand !== null && dismissedDraft !== draft
 
   async function sendAssetCard(mint: string) {
@@ -184,6 +212,7 @@ export function ChatUiConversation({
     setSendError(null)
     try {
       await send(assetLink(mint))
+      markFirstChatReplySeen()
       setDraft('')
       setDismissedDraft(null)
     } catch (error) {
@@ -215,6 +244,7 @@ export function ChatUiConversation({
     setSendError(null)
     try {
       await send(text)
+      markFirstChatReplySeen()
       setDraft('')
       setDismissedDraft(null)
     } catch (error) {
@@ -232,8 +262,16 @@ export function ChatUiConversation({
       ref={keyboardRef}
       style={[styles.frame, { backgroundColor: palette.canvas, paddingTop: insets.top }]}
     >
-      <VeilLight corner="left" />
-      {header(texts.length > 0 ? () => setAskClear(true) : undefined)}
+      <ChatBackground />
+      <View
+        style={
+          onPhotoScrim
+            ? { backgroundColor: alpha(palette.surface, 0.92), borderBottomColor: palette.border, borderBottomWidth: 1 }
+            : undefined
+        }
+      >
+        {header(texts.length > 0 ? () => setAskClear(true) : undefined)}
+      </View>
       <ScrollView
         contentContainerStyle={styles.messages}
         keyboardShouldPersistTaps="handled"
@@ -260,9 +298,13 @@ export function ChatUiConversation({
             </Button>
           </Card>
         ) : null}
-        {state.status === 'ready' && texts.length === 0 && !request
-          ? empty((text) => void submit(text), sending)
-          : null}
+        {state.status === 'ready' && texts.length === 0 && !request ? (
+          onPhotoScrim ? (
+            <Card style={styles.photoEmpty}>{empty((text) => void submit(text), sending)}</Card>
+          ) : (
+            empty((text) => void submit(text), sending)
+          )
+        ) : null}
         {texts.map((text) => (
           <ChatMessage
             fromBot={fromBot}
@@ -272,6 +314,7 @@ export function ChatUiConversation({
               canSendMoney
                 ? (mint?: string) => {
                     setPreferredSendMint(mint ?? null)
+                    setInitialSendAmount(null)
                     setSendOpen(true)
                   }
                 : undefined
@@ -328,6 +371,49 @@ export function ChatUiConversation({
             paddingBottom: keyboardOverlap > 0 ? keyboardOverlap + space[2] : Math.max(insets.bottom, space[2]),
           }}
         >
+          {showMoneyBar && moneyCommand ? (
+            <ChatUiMoneyBar
+              command={moneyCommand}
+              currentChatCanSendHere={canSendMoney}
+              currentPeerHandle={peerHandle}
+              onDismiss={() => setDismissedDraft(draft)}
+              onOpenSendHere={(preferredMint, amount) => {
+                Keyboard.dismiss()
+                setDraft('')
+                setDismissedDraft(null)
+                setPreferredSendMint(preferredMint)
+                setInitialSendAmount(amount)
+                setSendOpen(true)
+              }}
+              onOpenSendToContact={(peerInboxId, preferredMint, amount) => {
+                Keyboard.dismiss()
+                setDraft('')
+                setDismissedDraft(null)
+                $pendingChatSend.set({ amount, peerInboxId, preferredMint })
+                router.push({ params: { inbox: peerInboxId }, pathname: '/chats/person' })
+              }}
+              onOpenSwap={(params) => {
+                Keyboard.dismiss()
+                setDraft('')
+                setDismissedDraft(null)
+                router.push({
+                  params: {
+                    ...(params.amount ? { amount: params.amount } : {}),
+                    kind: params.kind,
+                    mint: params.mint,
+                    side: params.side,
+                    symbol: params.symbol,
+                    ...(params.targetAmount ? { targetAmount: params.targetAmount } : {}),
+                  },
+                  pathname: '/(wallet)/swap',
+                })
+              }}
+              onPickRecipient={(handle) => {
+                setDismissedDraft(null)
+                setDraft((current) => `${current.trim()} @${handle}`)
+              }}
+            />
+          ) : null}
           {showCheckBar && checkCommand ? (
             <ChatUiCheckBar
               command={checkCommand}
@@ -348,6 +434,7 @@ export function ChatUiConversation({
                 hitSlop={4}
                 onPress={() => {
                   setPreferredSendMint(null)
+                  setInitialSendAmount(null)
                   setSendOpen(true)
                 }}
                 style={({ pressed }) => [
@@ -363,7 +450,7 @@ export function ChatUiConversation({
                 styles.field,
                 {
                   backgroundColor: palette.surface,
-                  borderColor: showCheckBar ? palette.accent : palette.border,
+                  borderColor: showMoneyBar ? palette.money : showCheckBar ? palette.accent : palette.border,
                 },
               ]}
             >
@@ -402,13 +489,15 @@ export function ChatUiConversation({
 
       {canSendMoney && peerHandle ? (
         <PayUiSendSheet
-          key={preferredSendMint ?? 'default'}
+          initialAmount={initialSendAmount}
+          key={`${sendOpen ? 'open' : 'closed'}:${preferredSendMint ?? 'default'}:${initialSendAmount ?? ''}`}
           onAsk={async () => {
             await send(walletAskLink())
           }}
           onClose={() => {
             setSendOpen(false)
             setPreferredSendMint(null)
+            setInitialSendAmount(null)
             void sendLateReceipt()
           }}
           onSent={async (signature, paid) => {
@@ -575,8 +664,14 @@ function ChatMessage({
 function SystemLine({ text }: { text: MessagingText }) {
   const copy = useCopy(CHATS_COPY)
   const palette = usePalette()
+  const onPhotoScrim = useChatOnPhotoScrim()
   return (
-    <View style={styles.system}>
+    <View
+      style={[
+        styles.system,
+        onPhotoScrim ? [styles.systemPill, { backgroundColor: alpha(palette.surface, 0.9) }] : null,
+      ]}
+    >
       <Icon color={palette.text3} name="qr-code" size={14} />
       <Txt tone="tertiary" variant="footnote">
         {copy.viaInvite}
@@ -641,6 +736,7 @@ const styles = StyleSheet.create({
   input: { fontFamily: 'Onest-Medium', fontSize: 16, lineHeight: 22, maxHeight: 120, paddingVertical: space[3] },
   messages: { gap: space[2], paddingHorizontal: space[3], paddingVertical: space[3] },
   notice: { gap: space[2] },
+  photoEmpty: { marginVertical: space[4] },
   requestNotice: {
     alignItems: 'flex-start',
     borderRadius: radius.sm,
@@ -656,6 +752,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: space[1],
     paddingVertical: space[1],
+  },
+  systemPill: {
+    borderRadius: radius.pill,
+    paddingHorizontal: space[3],
   },
   turnOn: {
     alignItems: 'center',

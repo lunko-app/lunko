@@ -62,7 +62,8 @@ const EN: SettingsCopy = {
   modes: {
     friends: { hint: 'Chats, transfers, translation', title: 'Friends & trips' },
     market: { hint: 'Everything on, Market first', title: 'Market & analytics' },
-    messenger: { hint: 'Only chats and calls', title: 'Messenger only' },
+    messenger: { hint: 'Only chats', title: 'Messenger only' },
+    wallet: { hint: 'Money and Market first, Chats in Menu', title: 'Wallet only' },
   },
   moneyOffBody:
     'Your funds stay on the Solana network and your keys stay in your wallet. Switch Money back on and everything returns as it was.',
@@ -71,7 +72,7 @@ const EN: SettingsCopy = {
   moneyOffTitle: 'Switch off Money?',
   myLunko: 'My LUNKO',
   myLunkoInfo:
-    'Switch off what you do not need: it disappears from the tabs, chats and notifications. Chats, calls and security always stay. Your choice stays on this phone.',
+    'Switch off what you do not need: it disappears from the tabs, chats and notifications. Chats and security always stay. Your choice stays on this phone.',
   needsMoney: 'Needs Money',
   privacy: 'Privacy',
   privacyHint: 'No phone number, under a pseudonym',
@@ -118,7 +119,8 @@ const UK: SettingsCopy = {
   modes: {
     friends: { hint: 'Чати, перекази, переклад', title: 'Друзі й поїздки' },
     market: { hint: 'Усе ввімкнено, Ринок першим', title: 'Ринок і аналітика' },
-    messenger: { hint: 'Лише чати й дзвінки', title: 'Тільки месенджер' },
+    messenger: { hint: 'Лише чати', title: 'Тільки месенджер' },
+    wallet: { hint: 'Гроші й Ринок першими, Чати в Меню', title: 'Тільки гаманець' },
   },
   moneyOffBody:
     'Кошти лишаються в мережі Solana, ключі — у твоєму гаманці. Увімкнеш Гроші знову — усе повернеться, як було.',
@@ -127,7 +129,7 @@ const UK: SettingsCopy = {
   moneyOffTitle: 'Вимкнути Гроші?',
   myLunko: 'Мій LUNKO',
   myLunkoInfo:
-    'Вимкни те, що не потрібно: воно зникне з вкладок, чатів і сповіщень. Чати, дзвінки й безпека лишаються завжди. Вибір зберігається лише на цьому телефоні.',
+    'Вимкни те, що не потрібно: воно зникне з вкладок, чатів і сповіщень. Чати й безпека лишаються завжди. Вибір зберігається лише на цьому телефоні.',
   needsMoney: 'Потрібні Гроші',
   privacy: 'Приватність',
   privacyHint: 'Без номера телефону, під псевдонімом',

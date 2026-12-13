@@ -17,7 +17,7 @@ import {
   type TransactionMessageBytesBase64,
   type TransactionSendingSigner,
 } from '@solana/kit'
-import type { Account } from '@wallet-ui/react-native-kit'
+import type { Account } from '@/adapters/wallet'
 
 import type { SolanaClient } from '@/features/cluster/data-access/create-solana-client'
 
@@ -276,7 +276,7 @@ export async function executePracticePayment({
       return first.signature
     }
     if (first.source === 'network') {
-      console.info('Practice payment: found on the network before the wallet answered.')
+      if (__DEV__) console.info('Practice payment: found on the network before the wallet answered.')
       return first.signature ?? (await fromWallet)
     }
     if (walletSentNothing(first.error)) throw first.error
@@ -294,7 +294,7 @@ export async function executePracticePayment({
       ).then((verdict) => ({ source: 'clock' as const, verdict })),
     ])
     if (second.source === 'network' && second.signature) {
-      console.info('Practice payment: found on the network after the wallet stopped.')
+      if (__DEV__) console.info('Practice payment: found on the network after the wallet stopped.')
       return second.signature
     }
     if (second.source === 'clock' && second.verdict === 'unknown') throw new PracticePaymentUnchecked(first.error)

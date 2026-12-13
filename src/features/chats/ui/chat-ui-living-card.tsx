@@ -1,7 +1,8 @@
 import { useRouter } from 'expo-router'
 import { useState } from 'react'
-import { Linking, Pressable, StyleSheet, View } from 'react-native'
+import { Pressable, StyleSheet, View } from 'react-native'
 
+import { openExternal } from '@/core/open-external'
 import { CHATS_COPY } from '@/features/chats/chats-copy'
 import { ChatUiLivingCardDetails } from '@/features/chats/ui/chat-ui-living-card-details'
 import { ChatUiMiniChart } from '@/features/chats/ui/chat-ui-mini-chart'
@@ -27,6 +28,9 @@ import {
 } from '@/features/market/util/risk-signals'
 import { useFeatures } from '@/features/my-lunko/data-access/features-store'
 import { swapVisible } from '@/features/my-lunko/util/features'
+import { type SavedAssetCardItem, useSavedVault } from '@/features/saved/data-access/saved-store'
+import { SAVED_COPY } from '@/features/saved/saved-copy'
+import { SaveAssetSheet } from '@/features/saved/ui/save-asset-sheet'
 import { useCurrency } from '@/i18n/currency-store'
 import { useCopy, useUiLanguage } from '@/i18n/language'
 import { Button } from '@/ui/button'
@@ -42,6 +46,10 @@ import { Txt } from '@/ui/text'
 // compact OHLCV mini-chart, Lunko's 2-sentence explanation (via Edge AI gateway with deterministic
 // template fallback), recent pool buy/sell pressure, risk signals, and one-tap Buy / Send actions.
 // The XMTP message carries only the asset id; every reader fetches fresh data through Lunko Edge.
+
+// The (i) above keeps its 14 dp slop; the bookmark's own reaches up only 2 dp, so a tap takes the
+// icon whose half it lands in.
+const SAVE_SLOP = { bottom: 14, left: 12, right: 12, top: 2 }
 
 const WIDTH = {
   asset: { width: '100%' },
@@ -106,17 +114,24 @@ function LoadedCard({
   const copy = useCopy(MARKET_COPY)
   const screenCopy = useCopy(MARKET_SCREEN_COPY)
   const chatsCopy = useCopy(CHATS_COPY)
+  const savedCopy = useCopy(SAVED_COPY)
   const kitCopy = useCopy(KIT_COPY)
   const lang = useUiLanguage()
   const palette = usePalette()
   const currency = useCurrency()
   const rate = useUsdRate(currency)
   const features = useFeatures()
+  const savedVault = useSavedVault()
 
   const [details, setDetails] = useState(false)
   const [showCalm, setShowCalm] = useState(false)
   const [aiInfoOpen, setAiInfoOpen] = useState(false)
   const [sendHintOpen, setSendHintOpen] = useState(false)
+  const [saveSheetOpen, setSaveSheetOpen] = useState(false)
+
+  const existingSaved =
+    savedVault.items.find((item): item is SavedAssetCardItem => item.kind === 'asset' && item.mint === card.mint) ??
+    null
 
   const signals = riskSignals(card, lang)
   const { allOk, folded: calm, open: attention, unchecked } = signalRows(signals)
@@ -178,11 +193,18 @@ function LoadedCard({
         <View style={styles.header}>
           <MarketUiLogo image={card.imageUrl ?? null} seed={card.mint} size={44} symbol={card.symbol || card.name} />
           <View style={styles.title}>
-            <View style={styles.row}>
-              <Txt numberOfLines={1} style={styles.shrink} variant="title3">
+            <View style={styles.titleText}>
+              <Txt numberOfLines={1} variant="title3">
                 {card.name || copy.unnamedToken}
               </Txt>
-              {/* The address and the network live under (i), never on the card itself. */}
+              <Txt numberOfLines={1} tone="secondary" variant="footnote">
+                {showSymbol ? `${card.symbol} · Solana` : 'Solana'}
+              </Txt>
+            </View>
+            {/* The address and the network live under (i), never on the card itself. Saving the card sits
+                right under the (i): the action row keeps its room for whole labels, and the name keeps the
+                width it had, so a long price ($0,000001886) never squeezes it to one letter. */}
+            <View style={styles.titleTools}>
               <InfoButton
                 rows={[
                   { label: copy.network, value: 'Solana' },
@@ -191,10 +213,23 @@ function LoadedCard({
                 size={18}
                 title={copy.aboutToken}
               />
+              {canBuy || canTapSend ? (
+                <Pressable
+                  accessibilityLabel={existingSaved ? savedCopy.actions.saved : savedCopy.actions.saveCard}
+                  accessibilityRole="button"
+                  hitSlop={SAVE_SLOP}
+                  onPress={() => setSaveSheetOpen(true)}
+                  style={styles.saveTap}
+                >
+                  <Icon
+                    color={existingSaved ? palette.accentText : palette.text3}
+                    filled={Boolean(existingSaved)}
+                    name="bookmark-simple"
+                    size={18}
+                  />
+                </Pressable>
+              ) : null}
             </View>
-            <Txt numberOfLines={1} tone="secondary" variant="footnote">
-              {showSymbol ? `${card.symbol} · Solana` : 'Solana'}
-            </Txt>
           </View>
           <View style={styles.price}>
             <Txt tabular variant="title3">
@@ -297,13 +332,15 @@ function LoadedCard({
 
       {canBuy || canTapSend ? (
         <View style={styles.actions}>
+          {/* Every label stays whole: a row that does not fit wraps to a second line, and a label longer than
+              the whole row (Latvian "Hide details" in large type) takes a second line inside its button. */}
           {canBuy ? (
-            <Button icon="plus" kind="money" onPress={handleBuy} size="small" style={styles.flex}>
+            <Button icon="plus" kind="money" onPress={handleBuy} size="small" style={styles.action} wrap>
               {screenCopy.buy}
             </Button>
           ) : null}
           {canTapSend ? (
-            <Button kind="secondary" onPress={handleSend} size="small" style={styles.flex}>
+            <Button kind="secondary" onPress={handleSend} size="small" style={styles.action} wrap>
               {chatsCopy.send}
             </Button>
           ) : null}
@@ -312,6 +349,8 @@ function LoadedCard({
             kind="secondary"
             onPress={() => setDetails((value) => !value)}
             size="small"
+            style={styles.action}
+            wrap
           >
             {details ? copy.hideDetails : copy.details}
           </Button>
@@ -343,7 +382,7 @@ function LoadedCard({
           {copy.asOf(formatClock(meta.asOf))}
         </Txt>
         {meta.attribution.map((line) => (
-          <Pressable accessibilityRole="link" hitSlop={6} key={line.url} onPress={() => void Linking.openURL(line.url)}>
+          <Pressable accessibilityRole="link" hitSlop={6} key={line.url} onPress={() => void openExternal(line.url)}>
             <Txt style={styles.link} tone="tertiary" variant="footnote">
               {line.text}
             </Txt>
@@ -352,6 +391,19 @@ function LoadedCard({
       </View>
 
       {/* AI disclosure & 1-tap Report sheet. */}
+      {header ? (
+        <SaveAssetSheet
+          assetKind={TOKENIZED_STOCKS.has(card.mint) ? 'stock' : 'token'}
+          existing={existingSaved}
+          image={card.imageUrl ?? null}
+          mint={card.mint}
+          name={card.name || card.symbol}
+          onClose={() => setSaveSheetOpen(false)}
+          open={saveSheetOpen}
+          priceUsd={card.priceUsd}
+          symbol={card.symbol || card.name}
+        />
+      ) : null}
       <Sheet onClose={() => setAiInfoOpen(false)} open={aiInfoOpen}>
         <View style={styles.sheetTitleRow}>
           <LunkoMark size={20} />
@@ -504,7 +556,8 @@ function SignalRow({ signal }: { signal: RiskSignal }) {
 }
 
 const styles = StyleSheet.create({
-  actions: { flexDirection: 'row', gap: space[2] },
+  action: { flexGrow: 1 },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: space[2] },
   aiPill: {
     borderRadius: radius.pill,
     paddingHorizontal: space[2],
@@ -531,7 +584,7 @@ const styles = StyleSheet.create({
   row: { alignItems: 'center', flexDirection: 'row', gap: space[1] },
   sheetButtons: { flexDirection: 'row', gap: space[2] },
   sheetTitleRow: { alignItems: 'center', flexDirection: 'row', gap: space[2] },
-  shrink: { flexShrink: 1 },
+  saveTap: { alignItems: 'center', height: 20, justifyContent: 'center', width: 24 },
   signal: { alignItems: 'center', flexDirection: 'row', gap: space[2], minHeight: 36 },
   signals: { gap: space[1] },
   state: {
@@ -544,7 +597,9 @@ const styles = StyleSheet.create({
   },
   summaryHead: { alignItems: 'center', flexDirection: 'row', gap: space[1] + 2 },
   summaryWell: { gap: space[1] + 2, paddingHorizontal: space[3], paddingVertical: space[2] + 2 },
-  title: { flex: 1, gap: 2 },
+  title: { alignItems: 'center', flex: 1, flexDirection: 'row', gap: space[1] },
+  titleText: { flexShrink: 1, gap: 2 },
+  titleTools: { alignItems: 'center', alignSelf: 'stretch', gap: 2 },
   tradesFill: { borderRadius: radius.pill, height: 7 },
   tradesLabels: { alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' },
   tradesTrack: {

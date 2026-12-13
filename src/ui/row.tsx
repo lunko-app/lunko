@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, View } from 'react-native'
 
 import { Icon } from '@/ui/icon'
 import { space, usePalette } from '@/ui/look'
-import { Txt, useLargeText } from '@/ui/text'
+import { MessageTxt, Txt, useLargeText } from '@/ui/text'
 
 // A list row (chats, settings, assets): a leading avatar or icon, a title with an optional line
 // under it, and a trailing value, switch or chevron. The whole row is one 48 dp+ target.
@@ -13,6 +13,8 @@ export function Row({
   accessibilityLabel,
   chevron = false,
   leading,
+  messagePreview = false,
+  onLongPress,
   onPress,
   subtitle,
   subtitleColor,
@@ -26,6 +28,9 @@ export function Row({
   accessibilityLabel?: string
   chevron?: boolean
   leading?: ReactNode
+  /** Scales the subtitle with My LUNKO's message size & weight (chat list rows only). */
+  messagePreview?: boolean
+  onLongPress?: () => void
   onPress?: () => void
   subtitle?: string
   subtitleColor?: string
@@ -55,16 +60,22 @@ export function Row({
           {titleAccessory}
         </View>
         {subtitle ? (
-          <Txt color={subtitleColor ?? palette.text2} numberOfLines={lines} variant="subhead">
-            {subtitle}
-          </Txt>
+          messagePreview ? (
+            <MessageTxt color={subtitleColor ?? palette.text2} numberOfLines={lines} variant="subhead">
+              {subtitle}
+            </MessageTxt>
+          ) : (
+            <Txt color={subtitleColor ?? palette.text2} numberOfLines={lines} variant="subhead">
+              {subtitle}
+            </Txt>
+          )
         ) : null}
       </View>
       {trailing}
       {chevron ? <Icon color={palette.text3} name="caret-right" size={18} /> : null}
     </>
   )
-  if (!onPress) {
+  if (!onPress && !onLongPress) {
     return (
       <View accessibilityLabel={accessibilityLabel} accessible={Boolean(accessibilityLabel)} style={styles.row}>
         {content}
@@ -76,6 +87,7 @@ export function Row({
       accessibilityHint={accessibilityHint}
       accessibilityLabel={accessibilityLabel}
       accessibilityRole="button"
+      onLongPress={onLongPress}
       onPress={onPress}
       style={({ pressed }) => [styles.row, styles.pressable, pressed ? { backgroundColor: palette.sunken } : null]}
     >

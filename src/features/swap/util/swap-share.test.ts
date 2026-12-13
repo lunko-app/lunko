@@ -1,6 +1,14 @@
 import { describe, expect, it } from '@jest/globals'
 
-import { isDollarStable, shareUnits, usdValue } from './swap-share'
+import {
+  fiatInputDecimals,
+  fiatToTokenUnits,
+  isDollarStable,
+  shareUnits,
+  targetToPayInput,
+  unitsToFiatInput,
+  usdValue,
+} from './swap-share'
 import { SOL_MINT, USDC_MINT, USDT_MINT } from './swap-sides'
 
 describe('swap shares', () => {
@@ -36,5 +44,65 @@ describe('swap shares', () => {
     expect(usdValue(1n, 9, null)).toBeNull()
     expect(usdValue(1n, 9, 0)).toBeNull()
     expect(usdValue(1n, 9, Number.NaN)).toBeNull()
+  })
+
+  it('converts a typed fiat amount in USD or UAH to exact token units without rounding up', () => {
+    // $18.36 at $61.20 / SOL = exact 0.3 SOL (300_000_000 lamports), no IEEE-754 drift.
+    expect(fiatToTokenUnits('18.36', 9, 61.2, 1)).toBe(300_000_000n)
+    // Ukrainian comma mark and UAH rate (41.5 UAH / USD): 1 245,00 ₴ = $30 = 0.5 SOL at $60 / SOL.
+    expect(fiatToTokenUnits('1245,00', 9, 60, 41.5)).toBe(500_000_000n)
+    // Micro-cap token at $0.00000042 with 6 decimals: $10 -> 23_809_523_809_523 base units, cut not rounded.
+    expect(fiatToTokenUnits('10', 6, 0.000_000_42, 1)).toBe(23_809_523_809_523n)
+    expect(fiatToTokenUnits('', 9, 61.2, 1)).toBeNull()
+    expect(fiatToTokenUnits('0', 9, 61.2, 1)).toBeNull()
+    expect(fiatToTokenUnits('25', 9, null, 1)).toBeNull()
+    expect(fiatToTokenUnits('25', 9, 61.2, null)).toBeNull()
+  })
+
+  it('formats token units back into an editable fiat input string with language decimal mark', () => {
+    expect(unitsToFiatInput(500_000_000n, 9, 60, 1, 'usd', 'en')).toBe('30.00')
+    expect(unitsToFiatInput(500_000_000n, 9, 60, 41.5, 'uah', 'uk')).toBe('1245')
+    expect(unitsToFiatInput(100_000_000n, 9, 61.25, 1, 'usd', 'uk')).toBe('6,13')
+    expect(fiatInputDecimals('usd')).toBe(2)
+    expect(fiatInputDecimals('uah')).toBe(2)
+    expect(fiatInputDecimals('jpy')).toBe(0)
+  })
+
+  it('estimates the pay-side input amount for buy commands like "buy 0.1 SOL" or "buy 100 SKR"', () => {
+    // Buy 0.1 SOL at $185.40 / SOL paying USDC ($1) -> 18.54 USDC (18,54 in uk).
+    expect(
+      targetToPayInput({
+        fromDecimals: 6,
+        fromMint: USDC_MINT,
+        fromUsd: 1,
+        lang: 'en',
+        targetAmount: '0.1',
+        toDecimals: 9,
+        toUsd: 185.4,
+      }),
+    ).toBe('18.54')
+    expect(
+      targetToPayInput({
+        fromDecimals: 6,
+        fromMint: USDC_MINT,
+        fromUsd: 1,
+        lang: 'uk',
+        targetAmount: '0,1',
+        toDecimals: 9,
+        toUsd: 185.4,
+      }),
+    ).toBe('18,54')
+    // Buy 100 SKR at $0.03 / SKR paying SOL ($150 / SOL) -> $3 = 0.02 SOL.
+    expect(
+      targetToPayInput({
+        fromDecimals: 9,
+        fromMint: SOL_MINT,
+        fromUsd: 150,
+        lang: 'en',
+        targetAmount: '100',
+        toDecimals: 6,
+        toUsd: 0.03,
+      }),
+    ).toBe('0.02')
   })
 })

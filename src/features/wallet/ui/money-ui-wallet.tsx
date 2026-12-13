@@ -1,4 +1,4 @@
-import type { Account } from '@wallet-ui/react-native-kit'
+import type { Account } from '@/adapters/wallet'
 import { useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 
@@ -40,8 +40,8 @@ export function MoneyUiWallet({ account, disconnect }: { account: Account; disco
     try {
       await disconnect()
     } catch (error) {
-      // The screen gets a plain sentence; the technical reason goes to the device log only.
-      console.warn('Wallet disconnect failed:', formatError(error))
+      // The screen gets a plain sentence; the technical reason goes to the device log of a development build only.
+      if (__DEV__) console.warn('Wallet disconnect failed:', formatError(error))
       setProblem({ text: copy.disconnectFailed, tone: 'danger' })
     } finally {
       setDisconnecting(false)
@@ -56,7 +56,7 @@ export function MoneyUiWallet({ account, disconnect }: { account: Account; disco
           setProblem({ text: copy.linkClosed, tone: 'caution' })
           return
         }
-        console.warn('Wallet link failed:', formatError(error))
+        if (__DEV__) console.warn('Wallet link failed:', formatError(error))
         setProblem({ text: copy.linkFailed, tone: 'danger' })
       },
     })
@@ -66,7 +66,7 @@ export function MoneyUiWallet({ account, disconnect }: { account: Account; disco
     setProblem(null)
     badge.mutate(show, {
       onError: (error) => {
-        console.warn('Seeker badge failed:', formatError(error))
+        if (__DEV__) console.warn('Seeker badge failed:', formatError(error))
         setProblem({ text: copy.seekerFailed, tone: 'danger' })
       },
       onSuccess: (result) => {

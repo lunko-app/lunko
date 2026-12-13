@@ -1,5 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons'
-import type { SolanaClusterId } from '@wallet-ui/react-native-kit'
+import type { SolanaClusterId } from '@/adapters/wallet'
 import { useState } from 'react'
 import { Button } from 'heroui-native/button'
 import { Card } from 'heroui-native/card'

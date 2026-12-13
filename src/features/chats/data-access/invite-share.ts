@@ -1,6 +1,6 @@
 import { Linking, Platform, Share } from 'react-native'
 
-import { InviteNative, type PickedPhone, type ShareTarget } from '../../../../modules/invite-native'
+import { InviteNative, type PickedPhone, type ShareTarget } from '@/adapters/invite'
 
 export { whatsAppNumber } from '@/features/chats/util/invite'
 

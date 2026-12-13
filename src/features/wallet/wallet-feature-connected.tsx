@@ -1,5 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons'
-import type { Account, useMobileWallet } from '@wallet-ui/react-native-kit'
+import type { Account, useMobileWallet } from '@/adapters/wallet'
 import { Link } from 'expo-router'
 import { Button } from 'heroui-native/button'
 import { View } from 'react-native'
@@ -27,7 +27,7 @@ export function WalletFeatureConnected({
         await wallet.deauthorizeSession(session as unknown as Parameters<typeof wallet.deauthorizeSession>[0])
       })
     } catch (error) {
-      console.warn('Wallet did not revoke access:', formatError(error))
+      if (__DEV__) console.warn('Wallet did not revoke access:', formatError(error))
     }
     await wallet.disconnect()
   }

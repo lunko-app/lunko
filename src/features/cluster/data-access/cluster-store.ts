@@ -1,11 +1,6 @@
 import { atom, computed } from 'nanostores'
-import {
-  createSolanaDevnet,
-  createSolanaLocalnet,
-  createSolanaMainnet,
-  createSolanaTestnet,
-} from '@wallet-ui/react-native-kit'
-import type { SolanaClusterId } from '@wallet-ui/react-native-kit'
+import { createSolanaDevnet, createSolanaLocalnet, createSolanaMainnet, createSolanaTestnet } from '@/adapters/wallet'
+import type { SolanaClusterId } from '@/adapters/wallet'
 
 import { DEFAULT_CLUSTERS, resolveClusterUrl, savedClusterUrl } from '@/features/cluster/data-access/cluster-defaults'
 import type { SyncCache } from '@/features/cluster/data-access/sync-cache'

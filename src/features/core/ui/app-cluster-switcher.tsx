@@ -1,5 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons'
-import type { SolanaClusterId } from '@wallet-ui/react-native-kit'
+import type { SolanaClusterId } from '@/adapters/wallet'
 import { Chip } from 'heroui-native/chip'
 import { Description } from 'heroui-native/description'
 import { Label } from 'heroui-native/label'

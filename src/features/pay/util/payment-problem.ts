@@ -4,8 +4,9 @@ import {
   WALLET_NOT_SUBMITTED,
   walletErrorCode,
 } from '@/features/chats/util/execute-practice-payment'
-import { PAY_COPY, type ProblemWords } from '@/features/pay/pay-copy'
+import { formatTokenAmount, PAY_COPY, type ProblemWords } from '@/features/pay/pay-copy'
 import { formatError } from '@/features/wallet/util/format-error'
+import type { UiLanguage } from '@/i18n/language'
 
 import {
   NotEnoughFunds,
@@ -16,13 +17,20 @@ import {
 } from './execute-payment'
 import { fromBaseUnits } from './pay-request'
 
-/** The sentence for a shortfall, in the asset the person lacks. */
-export function notEnoughText(error: NotEnoughFunds, words: ProblemWords = PAY_COPY.en.problems): string {
+/**
+ * The sentence for a shortfall, in the asset the person lacks. Both amounts are written as the card
+ * writes its own amount in `lang` ("0,310603" and "1.500" in German), never as raw "0.310603".
+ */
+export function notEnoughText(
+  error: NotEnoughFunds,
+  words: ProblemWords = PAY_COPY.en.problems,
+  lang: UiLanguage = 'en',
+): string {
   if (error.currency === 'SOL' && error.balance >= 0n && error.needed - error.balance < 10_000_000n) {
     return words.feeShortfall
   }
-  const has = fromBaseUnits(error.balance, error.decimals)
-  const needs = fromBaseUnits(error.needed, error.decimals)
+  const has = formatTokenAmount(fromBaseUnits(error.balance, error.decimals), lang)
+  const needs = formatTokenAmount(fromBaseUnits(error.needed, error.decimals), lang)
   return words.shortfall(error.currency, has, needs)
 }
 
@@ -30,8 +38,12 @@ export function notEnoughText(error: NotEnoughFunds, words: ProblemWords = PAY_C
  * The sentence a Verified Request card shows when paying fails. The person reads plain words; the
  * technical reason goes to the device log only.
  */
-export function paymentProblem(error: unknown, words: ProblemWords = PAY_COPY.en.problems): string {
-  if (error instanceof NotEnoughFunds) return notEnoughText(error, words)
+export function paymentProblem(
+  error: unknown,
+  words: ProblemWords = PAY_COPY.en.problems,
+  lang: UiLanguage = 'en',
+): string {
+  if (error instanceof NotEnoughFunds) return notEnoughText(error, words, lang)
   if (error instanceof UnsupportedToken) return words.unsupportedToken
   const missing = error instanceof PaymentMissing
   const unchecked = error instanceof PaymentUnchecked

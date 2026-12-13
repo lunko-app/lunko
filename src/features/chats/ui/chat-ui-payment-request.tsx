@@ -1,4 +1,4 @@
-import { useMobileWallet } from '@wallet-ui/react-native-kit'
+import { useMobileWallet } from '@/adapters/wallet'
 import { useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 
@@ -12,7 +12,7 @@ import { PayUiLine, useWalletConnect } from '@/features/pay/ui/pay-ui-parts'
 import { useCopy, useUiLanguage } from '@/i18n/language'
 import { Button } from '@/ui/button'
 import { Icon } from '@/ui/icon'
-import { space, usePalette } from '@/ui/look'
+import { MoneyLookScope, space, usePalette } from '@/ui/look'
 import { type InfoRow, InfoButton } from '@/ui/sheet'
 import { Card } from '@/ui/surface'
 import { Txt } from '@/ui/text'
@@ -24,7 +24,22 @@ type Stage = 'idle' | 'signing' | 'checking' | 'confirming' | 'sending-receipt'
  * approves the payment there; the app never signs for them. The receipt goes back to the chat
  * only after the network confirms the payment.
  */
-export function ChatUiPaymentRequest({
+export function ChatUiPaymentRequest(props: {
+  amountSol: string
+  fromName: string
+  lamports: bigint
+  onPaid: (signature: string) => Promise<void>
+  paidSignature: string | undefined
+  recipient: string
+}) {
+  return (
+    <MoneyLookScope>
+      <ChatUiPaymentRequestInner {...props} />
+    </MoneyLookScope>
+  )
+}
+
+function ChatUiPaymentRequestInner({
   amountSol,
   fromName,
   lamports,

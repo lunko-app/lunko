@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import type { Account } from '@wallet-ui/react-native-kit'
+import type { Account } from '@/adapters/wallet'
 import { useFocusEffect } from 'expo-router'
 import { useCallback, useState } from 'react'
 import { Share, StyleSheet, View } from 'react-native'

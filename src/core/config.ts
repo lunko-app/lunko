@@ -1,6 +1,9 @@
 import Constants from 'expo-constants'
 
+import { BUILD_FLAGS, type BuildFlags } from '@/core/build-flags'
+
 interface LunkoExtra {
+  buildFlags?: Partial<BuildFlags>
   deviceTools?: boolean
   edgeUrl?: string
   marketEdgeUrl?: string
@@ -66,4 +69,5 @@ export const MIA_INBOXES: ReadonlySet<string> = new Set(
 )
 
 /** Device check screens (Tools tab, network settings) behind developer mode. A build for people has none. */
-export const DEVICE_TOOLS: boolean = extra.deviceTools !== false
+export const DEVICE_TOOLS: boolean = BUILD_FLAGS.deviceTools
+export { BUILD_FLAGS }

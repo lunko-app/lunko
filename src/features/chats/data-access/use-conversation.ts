@@ -1,9 +1,9 @@
-import * as SecureStore from 'expo-secure-store'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AppState } from 'react-native'
 
 import type { MessagingSession, MessagingText } from '@/adapters/messaging/xmtp'
 import { noteName } from '@/features/chats/data-access/chat-directory'
+import { markChatCleared, readClearedUntil } from '@/features/chats/data-access/cleared-chats'
 import { readName, visibleTexts } from '@/features/chats/util/display-name'
 import { forgetTranslations } from '@/features/chats/util/translation-cache'
 import { openSharedMessaging, subscribeMessaging } from '@/features/messaging/data-access/shared-messaging'
@@ -18,19 +18,13 @@ const CATCH_UP_EVERY_MS = 15_000
 /** …for this long after the last stop, so texts sent meanwhile appear once the network is back. */
 const CATCH_UP_FOR_MS = 120_000
 
-/** Where this phone keeps the time up to which a chat was cleared on it. */
-const clearedKey = (peerInboxId: string) => `chats.cleared.${peerInboxId}`
-
-/** Account deletion: the marks of cleared chats leave the phone. */
-export async function forgetClearedChats(peerInboxIds: string[]): Promise<void> {
-  await Promise.all(peerInboxIds.map((peer) => SecureStore.deleteItemAsync(clearedKey(peer))))
-}
-
 /**
- * Delivery timings for the device log: a message's short id and clock times, never its text.
- * Message ids are the same on both phones, so the sender's and the reader's lines pair up.
+ * Delivery timings for the device log of a development build: a message's short id and clock times,
+ * never its text. Message ids are the same on both phones, so the sender's and the reader's lines pair
+ * up. A release build logs nothing about messages.
  */
 function logReceived(text: MessagingText, at: number) {
+  if (!__DEV__) return
   const sentAt = text.sentAt.getTime()
   console.log(`[delivery] received ${text.id.slice(0, 12)} at ${at}; sent at ${sentAt}; ${at - sentAt} ms`)
 }
@@ -49,8 +43,8 @@ export function useConversation(peerInboxId: string) {
 
   useEffect(() => {
     let cancelled = false
-    void SecureStore.getItemAsync(clearedKey(peerInboxId)).then((saved) => {
-      if (!cancelled) setClearedUntil(saved ? Number(saved) : 0)
+    void readClearedUntil(peerInboxId).then((until) => {
+      if (!cancelled) setClearedUntil(until)
     })
     return () => {
       cancelled = true
@@ -141,7 +135,7 @@ export function useConversation(peerInboxId: string) {
       const startedAt = Date.now()
       const id = await session.current.sendText(peerInboxId, text)
       const at = Date.now()
-      console.log(`[delivery] sent ${id.slice(0, 12)} at ${at}; published in ${at - startedAt} ms`)
+      if (__DEV__) console.log(`[delivery] sent ${id.slice(0, 12)} at ${at}; published in ${at - startedAt} ms`)
     },
     [peerInboxId],
   )
@@ -149,7 +143,7 @@ export function useConversation(peerInboxId: string) {
   /** Hides every message shown now, on this phone only; the next messages appear as usual. */
   const clear = useCallback(async () => {
     const until = texts.reduce((latest, text) => Math.max(latest, text.sentAt.getTime()), 0)
-    await SecureStore.setItemAsync(clearedKey(peerInboxId), String(until))
+    await markChatCleared(peerInboxId, until)
     setClearedUntil(until)
     forgetTranslations()
   }, [peerInboxId, texts])

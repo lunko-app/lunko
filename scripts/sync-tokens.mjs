@@ -44,6 +44,8 @@ const picked = {
   veil: clean(tokens.veil),
   motion: clean(tokens.motion),
   haptic: clean(tokens.haptic),
+  wallpaper: clean(tokens.wallpaper),
+  customization: clean(tokens.customization),
   layout: clean(tokens.layout),
 }
 

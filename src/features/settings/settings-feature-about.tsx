@@ -1,8 +1,9 @@
 import Constants from 'expo-constants'
 import { Card } from 'heroui-native/card'
-import { Linking, Pressable, Text, View } from 'react-native'
+import { Pressable, Text, View } from 'react-native'
 
 import { CLOUD_TRANSLATION_URL, GOOGLE_TRANSLATE_DISCLAIMER } from '@/adapters/translate/google-attribution'
+import { openExternal } from '@/core/open-external'
 import { BOT_LABEL, BOT_SERVER_LINE } from '@/features/chats/util/bot-lines'
 import { SETTINGS_COPY } from '@/features/settings/settings-copy'
 import { ShellUiInfo } from '@/features/shell/ui/shell-ui-info'
@@ -69,7 +70,7 @@ export function SettingsFeatureAbout() {
 
 function ExternalLink({ text, url }: { text: string; url: string }) {
   return (
-    <Pressable accessibilityRole="link" hitSlop={6} onPress={() => void Linking.openURL(url)}>
+    <Pressable accessibilityRole="link" hitSlop={6} onPress={() => void openExternal(url)}>
       <Text className="text-sm text-sky-700 underline dark:text-sky-300">{text}</Text>
     </Pressable>
   )

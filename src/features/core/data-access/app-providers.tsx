@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import type { AppIdentity } from '@wallet-ui/react-native-kit'
-import { MobileWalletProvider } from '@wallet-ui/react-native-kit'
+import type { AppIdentity } from '@/adapters/wallet'
+import { WalletProvider } from '@/adapters/wallet'
 import { HeroUINativeProvider } from 'heroui-native/provider'
 import { View } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
@@ -41,11 +41,11 @@ function AppWalletProviders({ children }: PropsWithChildren) {
   const { cluster } = useAppCluster()
 
   return (
-    <MobileWalletProvider cluster={cluster} identity={identity}>
+    <WalletProvider cluster={cluster} identity={identity}>
       <View className="flex-1 bg-white dark:bg-black">
         {children}
         <ShellUiThemeStatusBar />
       </View>
-    </MobileWalletProvider>
+    </WalletProvider>
   )
 }

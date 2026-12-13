@@ -1,13 +1,15 @@
 import Svg, { Path } from 'react-native-svg'
 
 import { ICON_PATHS, type IconName } from '@/ui/icons.generated'
-import { usePalette } from '@/ui/look'
+import { customization, type IconStyle, useIconStyle, usePalette } from '@/ui/look'
 
 export type { IconName } from '@/ui/icons.generated'
 
 /**
- * A Phosphor icon: the bold outline, or the fill weight for a selected state. Icons are
- * decoration next to words; give an accessibility label only when the icon stands alone.
+ * A Phosphor icon: Outline (`bold`), Filled (`fill`), or Duotone (`fill` at
+ * `duotoneAlpha` under `bold`). Selected tabs and semantic badges pass `filled`, keeping their solid
+ * silhouette; the 3-line Menu icon (`list`) always keeps its three strokes. Inside
+ * `<MoneyLookScope>`, icons always stay in their canonical default style.
  */
 export function Icon({
   accessibilityLabel,
@@ -15,15 +17,22 @@ export function Icon({
   filled = false,
   name,
   size = 24,
+  styleMode,
 }: {
   accessibilityLabel?: string
   color?: string
   filled?: boolean
   name: IconName
   size?: number
+  styleMode?: IconStyle
 }) {
   const palette = usePalette()
-  const paths = ICON_PATHS[name][filled ? 'fill' : 'bold']
+  const chosenStyle = useIconStyle()
+  const paint = color ?? palette.text
+  // Phosphor's filled `list` is a solid block rather than three lines.
+  const mode: IconStyle = name === 'list' ? 'outline' : filled ? 'filled' : (styleMode ?? chosenStyle)
+  const entry = ICON_PATHS[name]
+
   return (
     <Svg
       accessibilityElementsHidden={!accessibilityLabel}
@@ -34,8 +43,13 @@ export function Icon({
       viewBox="0 0 256 256"
       width={size}
     >
-      {paths.map((d) => (
-        <Path d={d} fill={color ?? palette.text} key={d.slice(0, 24)} />
+      {mode === 'duotone'
+        ? entry.fill.map((d) => (
+            <Path d={d} fill={paint} fillOpacity={customization.duotoneAlpha} key={`fill-${d.slice(0, 24)}`} />
+          ))
+        : null}
+      {(mode === 'filled' ? entry.fill : entry.bold).map((d) => (
+        <Path d={d} fill={paint} key={`fg-${d.slice(0, 24)}`} />
       ))}
     </Svg>
   )
