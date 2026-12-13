@@ -12,6 +12,16 @@ const upper = (text: string) => `${text.charAt(0).toLocaleUpperCase('tr-TR')}${t
 const THIS_PERSON = 'bu kişi'
 
 export const tr: Catalog = {
+  desktop: {
+    failedBody: 'LUNKO’yu yeniden başlatıp tekrar deneyin.',
+    failedTitle: 'LUNKO açılamadı',
+    pickAsset: 'Listeden bir varlık seçin',
+    saved: {
+      emptyBody: 'Notları, bağlantıları ve varlık kartlarını çevrimdışıyken bile burada tutun.',
+      failed: 'Kaydedilenler açılamadı. LUNKO’yu yeniden başlatıp tekrar deneyin.',
+      privateNotePlaceholder: 'Bu varlığı neden kaydettiniz…',
+    },
+  },
   chats: {
     previewWallet: 'Cüzdan adresi',
     previewWalletAsk: 'Cüzdan adresi istiyor',

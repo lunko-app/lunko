@@ -1,0 +1,22 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "main",
+  "description": "The LUNKO window: its store of small secrets, market data from Lunko Edge only, https pages handed to the system's browser, and closing after the last write is on disk.",
+  "windows": ["main"],
+  "permissions": [
+    "allow-secure-kv-get",
+    "allow-secure-kv-set",
+    "allow-secure-kv-delete",
+    {
+      "identifier": "http:default",
+      "allow": [{ "url": "https://lunko-edge.vercel.app/*" }]
+    },
+    {
+      "identifier": "opener:allow-open-url",
+      "allow": [{ "url": "https://*" }]
+    },
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "core:window:allow-destroy"
+  ]
+}

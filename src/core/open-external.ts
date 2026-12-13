@@ -1,4 +1,4 @@
-import { Linking } from 'react-native'
+import { openSystemUrl } from './open-system-url'
 
 // Links that come from a server answer, a message or any other source the app does not write itself
 // open only as plain https pages: never another app's scheme, a file, a script or an address that
@@ -35,7 +35,7 @@ export async function openExternal(url: string): Promise<boolean> {
   const safe = externalUrl(url)
   if (safe === null) return false
   try {
-    await Linking.openURL(safe)
+    await openSystemUrl(safe)
     return true
   } catch {
     return false

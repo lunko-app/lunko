@@ -15,9 +15,15 @@ export type AccountState = { status: 'loading' } | { status: 'new' } | { status:
 
 export const $account = atom<AccountState>({ status: 'loading' })
 
-/** The language incoming texts are translated into: the account's choice, else the phone's. */
-export const $readerLanguage = computed($account, (account) =>
-  account.status === 'ready' ? account.profile.language : PHONE_READER_LANGUAGE,
+/**
+ * The language a device without an account speaks: the computer before a phone links it keeps its own
+ * pick. Nothing sets it on a phone, where sign-in asks for the language.
+ */
+export const $deviceLanguage = atom<string | null>(null)
+
+/** The language incoming texts are translated into: the account's choice, else the device's, else the phone's. */
+export const $readerLanguage = computed([$account, $deviceLanguage], (account, device) =>
+  account.status === 'ready' ? account.profile.language : (device ?? PHONE_READER_LANGUAGE),
 )
 
 let loading: Promise<void> | null = null

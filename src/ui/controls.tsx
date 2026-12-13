@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native'
+import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import Animated, { useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated'
 
 import { Icon, type IconName } from '@/ui/icon'
@@ -63,6 +63,17 @@ export function ChipRow<T extends string>({
   onSelect: (id: T) => void
   selected: T
 }) {
+  const chips = items.map((item) => (
+    <Chip
+      icon={item.icon}
+      key={item.id}
+      label={item.label}
+      onPress={() => onSelect(item.id)}
+      selected={item.id === selected}
+    />
+  ))
+  // A computer has no swipe: every chip stays in sight, and a narrow row wraps to a second line.
+  if (Platform.OS === 'web') return <View style={styles.chipWrap}>{chips}</View>
   return (
     <ScrollView
       contentContainerStyle={styles.chipRow}
@@ -70,15 +81,7 @@ export function ChipRow<T extends string>({
       showsHorizontalScrollIndicator={false}
       style={styles.chipScroll}
     >
-      {items.map((item) => (
-        <Chip
-          icon={item.icon}
-          key={item.id}
-          label={item.label}
-          onPress={() => onSelect(item.id)}
-          selected={item.id === selected}
-        />
-      ))}
+      {chips}
     </ScrollView>
   )
 }
@@ -195,6 +198,7 @@ const styles = StyleSheet.create({
   },
   chipRow: { gap: space[2], paddingHorizontal: space.screenGutter },
   chipScroll: { flexGrow: 0, marginHorizontal: -space.screenGutter },
+  chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: space[2] },
   knob: { borderRadius: KNOB / 2, height: KNOB, width: KNOB },
   segment: {
     alignItems: 'center',

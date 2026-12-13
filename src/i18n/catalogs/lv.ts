@@ -8,6 +8,16 @@ const lower = (text: string) => `${text.charAt(0).toLowerCase()}${text.slice(1)}
 const upper = (text: string) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`
 
 export const lv: Catalog = {
+  desktop: {
+    failedBody: 'Restartē LUNKO un mēģini vēlreiz.',
+    failedTitle: 'LUNKO neatvērās',
+    pickAsset: 'Izvēlies aktīvu sarakstā',
+    saved: {
+      emptyBody: 'Glabā šeit piezīmes, saites un aktīvu kartītes — pat bezsaistē.',
+      failed: '„Saglabātie” neatvērās. Restartē LUNKO un mēģini vēlreiz.',
+      privateNotePlaceholder: 'Kāpēc saglabāji šo aktīvu…',
+    },
+  },
   chats: {
     previewWallet: 'Maka adrese',
     previewWalletAsk: 'Lūdz maka adresi',

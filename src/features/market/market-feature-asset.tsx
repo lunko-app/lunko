@@ -2,6 +2,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router'
 import { type ReactNode, useState } from 'react'
 import { Pressable, StyleSheet, View } from 'react-native'
 
+import { getDeviceRolePolicy } from '@/core/device-role'
 import { ChatUiLivingCard } from '@/features/chats/ui/chat-ui-living-card'
 import { type MarketKind, useCoinPage } from '@/features/market/data-access/market-screen'
 import { useTokenCard } from '@/features/market/data-access/token-card'
@@ -31,7 +32,7 @@ import { Txt } from '@/ui/text'
 /** Wrapped SOL: SOL itself has no issuer, holders or pools to read signals from. */
 const WRAPPED_SOL = 'So11111111111111111111111111111111111111112'
 
-type AssetParams = {
+export type AssetParams = {
   id?: string
   image?: string
   kind?: string
@@ -41,8 +42,19 @@ type AssetParams = {
   ticker?: string
 }
 
-export function MarketFeatureAsset() {
-  const params = useLocalSearchParams<AssetParams>()
+/**
+ * A computer keeps the chosen asset out of the address: `params` replaces the address's own, `onBack`
+ * replaces going back, and `back: false` leaves the button out where the asset sits beside the list;
+ * `stockNote: false` where that list already shows the stocks' line.
+ */
+export function MarketFeatureAsset({
+  back = true,
+  onBack,
+  params: given,
+  stockNote = true,
+}: { back?: boolean; onBack?: () => void; params?: AssetParams; stockNote?: boolean } = {}) {
+  const local = useLocalSearchParams<AssetParams>()
+  const params = given ?? local
   const kind: MarketKind = params.kind === 'token' || params.kind === 'stock' ? params.kind : 'coin'
   const id = params.id ?? ''
   const coin = useCoinPage(kind === 'coin' && id ? id : null)
@@ -53,6 +65,8 @@ export function MarketFeatureAsset() {
 
   return (
     <AssetScreen
+      back={back}
+      onBack={onBack}
       image={page?.image ?? params.image ?? null}
       kind={kind}
       mint={mint}
@@ -70,13 +84,22 @@ export function MarketFeatureAsset() {
           symbol={symbol}
         />
       ) : mint ? (
-        <TokenBody image={params.image ?? null} kind={kind} mint={mint} name={name} symbol={symbol} />
+        <TokenBody
+          image={params.image ?? null}
+          kind={kind}
+          mint={mint}
+          name={name}
+          stockNote={stockNote}
+          symbol={symbol}
+        />
       ) : null}
     </AssetScreen>
   )
 }
 
 function AssetScreen({
+  back,
+  onBack,
   children,
   image,
   kind,
@@ -85,6 +108,8 @@ function AssetScreen({
   rank,
   symbol,
 }: {
+  back: boolean
+  onBack?: () => void
   children: ReactNode
   image: string | null
   kind: MarketKind
@@ -102,7 +127,9 @@ function AssetScreen({
     <Screen
       header={
         <View style={styles.header}>
-          <IconButton accessibilityLabel={copy.back} icon="caret-left" onPress={() => router.back()} />
+          {back ? (
+            <IconButton accessibilityLabel={copy.back} icon="caret-left" onPress={onBack ?? (() => router.back())} />
+          ) : null}
           <View style={styles.flex} />
           {/* The address and the network live under (i), never on the page itself. */}
           {mint ? (
@@ -204,12 +231,14 @@ function TokenBody({
   kind,
   mint,
   name,
+  stockNote,
   symbol,
 }: {
   image: string | null
   kind: MarketKind
   mint: string
   name: string
+  stockNote: boolean
   symbol: string
 }) {
   const copy = useCopy(MARKET_SCREEN_COPY)
@@ -248,7 +277,7 @@ function TokenBody({
           symbol={resolvedSymbol}
         />
       )}
-      {kind === 'stock' ? (
+      {kind === 'stock' && stockNote ? (
         <Txt tone="secondary" variant="footnote">
           {copy.stockNote}
         </Txt>
@@ -302,8 +331,34 @@ function Trade({
   const existingSaved =
     savedVault.items.find((item): item is SavedAssetCardItem => item.kind === 'asset' && item.mint === saveKey) ?? null
 
-  const canSwap = swapVisible(features)
+  // Buy and sell sign with the wallet on this device; a computer holds no money key, so it offers neither.
+  const holdsMoneyKeys = getDeviceRolePolicy().canHoldMoneyKeys
+  const canSwap = swapVisible(features) && holdsMoneyKeys
   if (!canSwap && !saveKey) return null
+  if (!holdsMoneyKeys) {
+    // A computer: no trade line at all, and keeping the asset in Saved is its action, in words.
+    return (
+      <>
+        <View style={styles.trade}>
+          <Button icon="bookmark-simple" kind="secondary" onPress={() => setSaveOpen(true)}>
+            {existingSaved ? savedCopy.actions.saved : savedCopy.actions.saveCard}
+          </Button>
+        </View>
+        <SaveAssetSheet
+          assetKind={kind}
+          coinId={coinId}
+          existing={existingSaved}
+          image={image}
+          mint={saveKey}
+          name={name}
+          onClose={() => setSaveOpen(false)}
+          open={saveOpen}
+          priceUsd={priceUsd}
+          symbol={symbol}
+        />
+      </>
+    )
+  }
   if (!mint) {
     return (
       <>

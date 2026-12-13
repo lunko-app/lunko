@@ -8,6 +8,16 @@ const lower = (text: string) => `${text.charAt(0).toLowerCase()}${text.slice(1)}
 const upper = (text: string) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`
 
 export const id: Catalog = {
+  desktop: {
+    failedBody: 'Mulai ulang LUNKO, lalu coba lagi.',
+    failedTitle: 'LUNKO tidak terbuka',
+    pickAsset: 'Pilih aset dari daftar',
+    saved: {
+      emptyBody: 'Simpan catatan, tautan, dan kartu aset di sini — bahkan saat luring.',
+      failed: 'Tersimpan tidak terbuka. Mulai ulang LUNKO, lalu coba lagi.',
+      privateNotePlaceholder: 'Alasan Anda menyimpan aset ini…',
+    },
+  },
   chats: {
     previewWallet: 'Alamat dompet',
     previewWalletAsk: 'Meminta alamat dompet',

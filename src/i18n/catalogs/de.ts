@@ -18,6 +18,16 @@ const nouns = (labels: string) =>
   )
 
 export const de: Catalog = {
+  desktop: {
+    failedBody: 'Starte LUNKO neu und versuch es noch mal.',
+    failedTitle: 'LUNKO ließ sich nicht öffnen',
+    pickAsset: 'Wähle ein Asset aus der Liste',
+    saved: {
+      emptyBody: 'Behalte hier Notizen, Links und Asset-Karten — auch offline.',
+      failed: '„Gespeichert“ ließ sich nicht öffnen. Starte LUNKO neu und versuch es noch mal.',
+      privateNotePlaceholder: 'Warum du dieses Asset gespeichert hast…',
+    },
+  },
   chats: {
     previewWallet: 'Wallet-Adresse',
     previewWalletAsk: 'Bittet um eine Wallet-Adresse',

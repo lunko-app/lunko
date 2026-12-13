@@ -6,6 +6,8 @@ node_modules/
 # Expo
 .expo/
 dist/
+# The computer's web build, which the desktop shell embeds (npm run desktop:web)
+dist-desktop/
 web-build/
 expo-env.d.ts
 

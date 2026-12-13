@@ -12,6 +12,16 @@ const signals = (count: number) =>
   plural('pl', count, { one: 'sygnał', few: 'sygnały', many: 'sygnałów', other: 'sygnału' })
 
 export const pl: Catalog = {
+  desktop: {
+    failedBody: 'Uruchom LUNKO ponownie i spróbuj jeszcze raz.',
+    failedTitle: 'LUNKO się nie otworzył',
+    pickAsset: 'Wybierz aktywo z listy',
+    saved: {
+      emptyBody: 'Trzymaj tu notatki, linki i karty aktywów — nawet offline.',
+      failed: 'Zapisane nie otworzyły się. Uruchom LUNKO ponownie i spróbuj jeszcze raz.',
+      privateNotePlaceholder: 'Dlaczego zapisujesz to aktywo…',
+    },
+  },
   chats: {
     previewWallet: 'Adres portfela',
     previewWalletAsk: 'Prosi o adres portfela',

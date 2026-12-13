@@ -15,6 +15,16 @@ const THIS_PERSON = 'see inimene'
 const who = (name: string) => (name === THIS_PERSON ? name : `kasutaja ${name}`)
 
 export const et: Catalog = {
+  desktop: {
+    failedBody: 'Käivita LUNKO uuesti ja proovi veel kord.',
+    failedTitle: 'LUNKO ei avanenud',
+    pickAsset: 'Vali loendist vara',
+    saved: {
+      emptyBody: 'Hoia siin märkmeid, linke ja varakaarte – ka ilma võrguta.',
+      failed: '„Salvestatud“ ei avanenud. Käivita LUNKO uuesti ja proovi veel kord.',
+      privateNotePlaceholder: 'Miks sa selle vara salvestasid…',
+    },
+  },
   chats: {
     previewWallet: 'Rahakoti aadress',
     previewWalletAsk: 'Palub rahakoti aadressi',

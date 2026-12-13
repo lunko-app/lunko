@@ -138,13 +138,20 @@ function readBuildFlags(androidPackage: string) {
   }
 }
 
+// The computer's window has a route tree of its own: only the screens that work there, so a desktop
+// bundle carries no chats, wallet or phone-only screen at all. It is one page that the desktop shell
+// loads from its own files (no static pages to render ahead).
+const DESKTOP_ROUTER_ROOT = 'src/desktop/app'
+
 export default ({ config }: ConfigContext): ExpoConfig => {
   const androidPackage = readAndroidPackage()
   const buildFlags = readBuildFlags(androidPackage)
   const deviceTools = buildFlags.deviceTools
+  const desktopSurface = buildFlags.desktop
 
   return {
     ...config,
+    ...(desktopSurface ? { web: { ...config.web, output: 'single' as const } } : {}),
     name: 'LUNKO',
     slug: 'lunko',
     scheme: 'lunko',
@@ -183,6 +190,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     },
     extra: {
       ...config.extra,
+      ...(desktopSurface ? { router: { ...config.extra?.router, root: DESKTOP_ROUTER_ROOT } } : {}),
       buildFlags,
       deviceTools,
       edgeUrl: readEdgeUrl(),

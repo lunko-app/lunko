@@ -1,14 +1,13 @@
 import { useState } from 'react'
 import { Pressable, StyleSheet, TextInput, View } from 'react-native'
 
-import { SAVED_COPY } from '@/features/saved/saved-copy'
+import { useSavedCopy } from '@/features/saved/use-saved-copy'
 import {
   addSavedFolder,
   saveAssetCard,
   type SavedAssetCardItem,
   useSavedVault,
 } from '@/features/saved/data-access/saved-store'
-import { useCopy } from '@/i18n/language'
 import { Button } from '@/ui/button'
 import { Icon } from '@/ui/icon'
 import { alpha, radius, space, usePalette } from '@/ui/look'
@@ -48,7 +47,7 @@ export function SaveAssetSheet({
   priceUsd: number | null
   symbol: string
 }) {
-  const copy = useCopy(SAVED_COPY)
+  const copy = useSavedCopy()
   const palette = usePalette()
   const vault = useSavedVault()
 

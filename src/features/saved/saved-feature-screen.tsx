@@ -10,7 +10,8 @@ import { space } from '@/ui/look'
 import { Screen } from '@/ui/surface'
 import { Txt } from '@/ui/text'
 
-export function SavedFeatureScreen() {
+/** `back: false` where Saved is a place of its own (the computer's window), not a page over Chats. */
+export function SavedFeatureScreen({ back = true }: { back?: boolean } = {}) {
   const copy = useCopy(SAVED_COPY)
   const chatsCopy = useCopy(CHATS_COPY)
   const router = useRouter()
@@ -27,7 +28,7 @@ export function SavedFeatureScreen() {
     <Screen
       header={
         <View style={styles.header}>
-          <IconButton accessibilityLabel={chatsCopy.back} icon="caret-left" onPress={handleBack} />
+          {back ? <IconButton accessibilityLabel={chatsCopy.back} icon="caret-left" onPress={handleBack} /> : null}
           <Txt accessibilityRole="header" numberOfLines={1} style={styles.flex} variant="title2">
             {copy.title}
           </Txt>
@@ -41,5 +42,13 @@ export function SavedFeatureScreen() {
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  header: { alignItems: 'center', flexDirection: 'row', gap: space[2], paddingTop: space[2] },
+  // As tall as with its back button (and the padding above it), so the title stays in place where
+  // there is none (a computer).
+  header: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: space[2],
+    minHeight: space.touchTargetMin + space[2],
+    paddingTop: space[2],
+  },
 })

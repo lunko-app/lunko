@@ -8,6 +8,16 @@ const lower = (text: string) => `${text.charAt(0).toLowerCase()}${text.slice(1)}
 const upper = (text: string) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`
 
 export const pt: Catalog = {
+  desktop: {
+    failedBody: 'Reinicie o LUNKO e tente de novo.',
+    failedTitle: 'O LUNKO não abriu',
+    pickAsset: 'Escolha um ativo na lista',
+    saved: {
+      emptyBody: 'Guarde aqui notas, links e cartões de ativos — mesmo offline.',
+      failed: 'Salvos não abriu. Reinicie o LUNKO e tente de novo.',
+      privateNotePlaceholder: 'Por que você salvou este ativo…',
+    },
+  },
   chats: {
     previewWallet: 'Endereço da carteira',
     previewWalletAsk: 'Pede um endereço de carteira',

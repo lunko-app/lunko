@@ -1,10 +1,11 @@
 import { useState } from 'react'
-import { Image, Pressable, StyleSheet, View } from 'react-native'
+import { Image, Pressable, type PressableStateCallbackType, StyleSheet, View } from 'react-native'
 
 import { openExternal } from '@/core/open-external'
 import type { MarketItem } from '@/features/market/data-access/market-screen'
 import type { Attribution } from '@/features/market/data-access/market-edge'
 import { MARKET_SCREEN_COPY } from '@/features/market/market-screen-copy'
+import { useMarketSelected } from '@/features/market/ui/market-selection'
 import { changeTone } from '@/features/market/ui/market-ui-tones'
 import { formatChange, formatClock } from '@/features/market/util/format'
 import { formatPrice } from '@/features/market/util/format-price'
@@ -94,12 +95,25 @@ export function MarketUiRow({ item, onPress }: { item: MarketItem; onPress: () =
   const lang = useUiLanguage()
   const palette = usePalette()
   const ticker = item.stock?.ticker ?? item.symbol
+  const selected = useMarketSelected(item)
   return (
     <Pressable
       accessibilityLabel={`${item.name}, ${ticker}, ${formatPrice(item.price, lang)}`}
       accessibilityRole="button"
+      accessibilityState={{ selected }}
       onPress={onPress}
-      style={({ pressed }) => [styles.row, pressed ? { backgroundColor: palette.sunken } : null]}
+      style={(state) => {
+        // `hovered` comes with a pointer (a computer); a phone has none.
+        const { hovered, pressed } = state as PressableStateCallbackType & { hovered?: boolean }
+        return [
+          styles.row,
+          selected
+            ? { backgroundColor: palette.accentTint }
+            : pressed || hovered
+              ? { backgroundColor: palette.sunken }
+              : null,
+        ]
+      }}
     >
       <MarketUiLogo image={item.image} seed={item.id} symbol={ticker} />
       <View style={styles.name}>

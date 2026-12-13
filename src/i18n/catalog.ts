@@ -1,3 +1,4 @@
+import type { DesktopCopy } from '@/desktop/desktop-copy'
 import type { ChatsCopy } from '@/features/chats/chats-copy'
 import type { InviteCopy } from '@/features/chats/invite-copy'
 import type { LensCopy } from '@/features/lens/lens-copy'
@@ -70,6 +71,8 @@ export interface FormatWords {
 
 export interface Catalog {
   chats: ChatsCopy
+  /** The computer's own lines: its panes, its window and Saved without the phone. */
+  desktop: DesktopCopy
   /** Inviting a friend: the sheet, one contact, an invite that waited through install and sign-in. */
   invite: InviteCopy
   lens: LensCopy

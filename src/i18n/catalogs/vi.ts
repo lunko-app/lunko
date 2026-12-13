@@ -8,6 +8,16 @@ const lower = (text: string) => `${text.charAt(0).toLowerCase()}${text.slice(1)}
 const upper = (text: string) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`
 
 export const vi: Catalog = {
+  desktop: {
+    failedBody: 'Hãy khởi động lại LUNKO rồi thử lại.',
+    failedTitle: 'Không mở được LUNKO',
+    pickAsset: 'Chọn một tài sản trong danh sách',
+    saved: {
+      emptyBody: 'Giữ ghi chú, liên kết và thẻ tài sản tại đây — ngay cả khi ngoại tuyến.',
+      failed: 'Không mở được Đã lưu. Hãy khởi động lại LUNKO rồi thử lại.',
+      privateNotePlaceholder: 'Vì sao bạn lưu tài sản này…',
+    },
+  },
   chats: {
     previewWallet: 'Địa chỉ ví',
     previewWalletAsk: 'Xin địa chỉ ví',

@@ -29,7 +29,10 @@ jest.mock('nanostores', () => {
         },
       }
     },
-    computed: (store: { get(): unknown }, derive: (value: unknown) => unknown) => ({ get: () => derive(store.get()) }),
+    // One store or a list of them, as in nanostores.
+    computed: (stores: { get(): unknown } | { get(): unknown }[], derive: (...values: unknown[]) => unknown) => ({
+      get: () => (Array.isArray(stores) ? derive(...stores.map((store) => store.get())) : derive(stores.get())),
+    }),
   }
 })
 jest.mock('@nanostores/react', () => ({ useStore: (store: { get: () => unknown }) => store.get() }))

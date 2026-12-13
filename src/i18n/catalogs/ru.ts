@@ -16,6 +16,16 @@ const signalsOk = (count: number) =>
   })
 
 export const ru: Catalog = {
+  desktop: {
+    failedBody: 'Перезапусти LUNKO и попробуй ещё раз.',
+    failedTitle: 'LUNKO не открылся',
+    pickAsset: 'Выбери актив в списке',
+    saved: {
+      emptyBody: 'Храни здесь заметки, ссылки и карточки активов — даже без сети.',
+      failed: '«Сохранённое» не открылось. Перезапусти LUNKO и попробуй ещё раз.',
+      privateNotePlaceholder: 'Почему ты сохранил этот актив…',
+    },
+  },
   chats: {
     previewWallet: 'Адрес кошелька',
     previewWalletAsk: 'Просит адрес кошелька',
