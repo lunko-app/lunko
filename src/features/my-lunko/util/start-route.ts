@@ -1,7 +1,9 @@
 import { effectiveStartTab, type Features, type StartTab } from '@/features/my-lunko/util/features'
 
 /** The address of each start tab. The bare root "/" is Money's own address: its group adds no segment. */
-export const START_ROUTES: Readonly<Record<StartTab, string>> = { chats: '/chats', lunko: '/lunko', money: '/(wallet)' }
+export const START_ROUTES = { chats: '/chats', lunko: '/lunko', money: '/(wallet)' } as const satisfies Readonly<
+  Record<StartTab, string>
+>
 
 /**
  * The path a launch from the home screen opens: the start tab the person chose in My LUNKO, or null when
