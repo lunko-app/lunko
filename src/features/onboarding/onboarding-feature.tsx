@@ -58,6 +58,9 @@ function okIn(language: string): string {
 }
 
 /** Sign-in. `initialLanguage` only for the developer-mode preview (app/tools/welcome.tsx); people start in the phone's. */
+/** The language rows a phone screen shows before any scroll; the phone's own language is the first. */
+const LANGUAGES_FIRST_DRAWN = 10
+
 export function OnboardingFeature({ initialLanguage }: { initialLanguage?: string } = {}) {
   const [step, setStep] = useState<Step>({ name: 'language' })
   const [language, setLanguage] = useState(initialLanguage ?? PHONE_READER_LANGUAGE)
@@ -157,7 +160,7 @@ function LanguageStep({
           <InfoButton body={copy.languageHint} closeLabel={okIn(language)} title={copy.languageTitle} />
         </View>
 
-        <AccountUiLanguageList onSelect={onChange} selected={language} />
+        <AccountUiLanguageList firstDrawn={LANGUAGES_FIRST_DRAWN} onSelect={onChange} selected={language} />
       </ScrollView>
       <View style={styles.footer}>
         <OnboardingLegalLinks copy={copy} language={language} />

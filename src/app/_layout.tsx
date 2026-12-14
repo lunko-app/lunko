@@ -7,7 +7,7 @@ import { Tabs } from 'expo-router/js-tabs'
 import { ShareIntentProvider } from 'expo-share-intent'
 import * as SplashScreen from 'expo-splash-screen'
 import { StatusBar } from 'expo-status-bar'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
 
 import { loadAccount, useAccount } from '@/features/account/data-access/account-store'
 import { InviteSheetHost } from '@/features/chats/chats-feature-invite-sheet'
@@ -15,6 +15,7 @@ import { ChatsListener } from '@/features/chats/chats-listener'
 import { $pendingInvite, loadPendingInvite } from '@/features/chats/data-access/pending-invite'
 import { invitePath } from '@/features/chats/util/invite'
 import { AppProviders } from '@/features/core/data-access/app-providers'
+import { $firstScreenShown } from '@/features/core/data-access/first-screen'
 import { devTabScreens } from '@/features/dev/dev-gate'
 import { useDeveloperMode } from '@/features/dev/dev-mode'
 import { LENS_COPY } from '@/features/lens/lens-copy'
@@ -105,14 +106,14 @@ function AppTabs() {
   const splashGone = useRef(false)
   // Work the first screen does not need waits until it is on screen: the messaging session (its library
   // alone is a large script) opens after that.
-  const [firstScreenShown, setFirstScreenShown] = useState(false)
+  const firstScreenShown = useStore($firstScreenShown)
   useEffect(() => {
     if (!ready || splashGone.current) return
     const hide = () => {
       if (splashGone.current) return
       splashGone.current = true
       SplashScreen.hide()
-      requestAnimationFrame(() => setFirstScreenShown(true))
+      requestAnimationFrame(() => $firstScreenShown.set(true))
     }
     const fallback = setTimeout(hide, 1000)
     let frame = 0

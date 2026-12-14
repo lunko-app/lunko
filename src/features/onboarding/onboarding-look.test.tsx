@@ -6,6 +6,7 @@ import type { StyleProp, ViewStyle } from 'react-native'
 
 import { AccountUiLanguageList } from '@/features/account/ui/account-ui-language-list'
 import { signInLanguages } from '@/features/chats/util/reader-language'
+import { $firstScreenShown } from '@/features/core/data-access/first-screen'
 import { paletteFor, THEME_NAMES } from '@/ui/look'
 
 // Sign-in is the first thing a person sees, so it wears the Veil like every other screen: the tokens, the
@@ -68,7 +69,17 @@ jest.mock('@/ui/look', () => {
   return { ...look, usePalette: () => look.paletteFor('twilight', look.THEME_NAMES[1]) }
 })
 jest.mock('@nanostores/react', () => ({ useStore: (store: { get: () => unknown }) => store.get() }))
-jest.mock('nanostores', () => ({ atom: (value: unknown) => ({ get: () => value, set: () => undefined }) }))
+jest.mock('nanostores', () => ({
+  atom: (initial: unknown) => {
+    let value = initial
+    return {
+      get: () => value,
+      set: (next: unknown) => {
+        value = next
+      },
+    }
+  },
+}))
 jest.mock('react-native-mmkv', () => ({ createMMKV: () => ({ getString: () => undefined, set: () => undefined }) }))
 jest.mock('uniwind', () => ({ Uniwind: { setTheme: () => undefined } }))
 
@@ -88,8 +99,10 @@ afterAll(() => {
 })
 
 /** Each language row: whether it is checked, its background and whether it carries the check. */
-function rowsOf(selected: string) {
-  const markup = renderToStaticMarkup(<AccountUiLanguageList onSelect={() => undefined} selected={selected} />)
+function rowsOf(selected: string, firstDrawn?: number) {
+  const markup = renderToStaticMarkup(
+    <AccountUiLanguageList firstDrawn={firstDrawn} onSelect={() => undefined} selected={selected} />,
+  )
   return [...markup.matchAll(/<Pressable([^>]*)>(.*?)<\/Pressable>/g)].map(([, attributes, inside]) => ({
     background: (JSON.parse(/data-style="([^"]*)"/.exec(attributes)?.[1].replace(/&quot;/g, '"') ?? '{}') as ViewStyle)
       .backgroundColor,
@@ -114,6 +127,16 @@ describe('the language list', () => {
     for (const row of rows.filter((each) => !each.checked)) {
       expect(row.background).toBe(palette.surface)
       expect(row.hasCheck).toBe(false)
+    }
+  })
+
+  it('draws the rows of the first screen first at a cold start, and every row once that screen is shown', () => {
+    expect(rowsOf('uk', 10)).toHaveLength(10)
+    $firstScreenShown.set(true)
+    try {
+      expect(rowsOf('uk', 10)).toHaveLength(signInLanguages().length)
+    } finally {
+      $firstScreenShown.set(false)
     }
   })
 
