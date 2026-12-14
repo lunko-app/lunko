@@ -41,17 +41,27 @@ await writeFile(
 )
 // The sweep (src/sweep.ts): the scheduler calls it with `Authorization: Bearer <CRON_SECRET>`. Every five
 // minutes by default; a plan that allows only daily jobs takes `EDGE_SWEEP_SCHEDULE="0 6 * * *"`.
+const CRON = /^[0-9*/,-]+( [0-9*/,-]+){4}$/
 const sweepSchedule = process.env.EDGE_SWEEP_SCHEDULE?.trim() || '*/5 * * * *'
-if (!/^[0-9*/,-]+( [0-9*/,-]+){4}$/.test(sweepSchedule)) {
+if (!CRON.test(sweepSchedule)) {
   throw new Error('EDGE_SWEEP_SCHEDULE must be a five-field cron expression, such as */5 * * * *')
+}
+// The watcher (src/probe.ts): one cheap read of each provider, every ten minutes by default (144 calls a
+// day to each); same secret, same caller.
+const probeSchedule = process.env.EDGE_PROBE_SCHEDULE?.trim() || '*/10 * * * *'
+if (!CRON.test(probeSchedule)) {
+  throw new Error('EDGE_PROBE_SCHEDULE must be a five-field cron expression, such as */10 * * * *')
 }
 await writeFile(
   `${output}/config.json`,
   json({
-    crons: [{ path: '/cron/sweep', schedule: sweepSchedule }],
+    crons: [
+      { path: '/cron/sweep', schedule: sweepSchedule },
+      { path: '/cron/probe', schedule: probeSchedule },
+    ],
     routes: [{ dest: '/index', src: '/(.*)' }],
     version: 3,
   }),
 )
 
-console.log(`build-vercel: ${output} · sweep ${sweepSchedule}`)
+console.log(`build-vercel: ${output} · sweep ${sweepSchedule} · probe ${probeSchedule}`)

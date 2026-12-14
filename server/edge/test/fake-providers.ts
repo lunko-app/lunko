@@ -649,6 +649,8 @@ export async function startEdge(
     COINGECKO_PLAN: 'pro',
     DFLOW_API_KEY: DFLOW_KEY,
     RATE_LIMIT_PER_MINUTE: '1000',
+    // Requests from this machine carry no country: take them to come from an allowed one (src/geo.ts).
+    ...(env.NODE_ENV === 'production' ? {} : { DEV_COUNTRY: 'DE' }),
     ...REPORT_ENV,
     ...env,
   })

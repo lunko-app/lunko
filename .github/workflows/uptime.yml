@@ -1,8 +1,11 @@
 name: Uptime
 
+# The second line of watching: GitHub starts scheduled runs late or drops them under load (most of all
+# at the top of the hour), so Edge's own watcher runs on Vercel's scheduler (server/edge/src/probe.ts).
+# This check covers Edge itself being down. Minutes 3, 13, 23… keep it off the top of the hour.
 on:
   schedule:
-    - cron: '*/10 * * * *'
+    - cron: '3-59/10 * * * *'
   workflow_dispatch:
 
 permissions:
@@ -14,7 +17,7 @@ concurrency:
 
 jobs:
   check:
-    name: Servers · Lunko Edge, messaging, Mia
+    name: Servers · Lunko Edge and its providers, messaging, Mia
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

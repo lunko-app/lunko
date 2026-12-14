@@ -575,8 +575,8 @@ describe('Lunko Edge · /health', () => {
     }
   })
 
-  it('runs version 0.3.12', () => {
-    assert.equal(VERSION, '0.3.12')
+  it('runs version 0.3.13', () => {
+    assert.equal(VERSION, '0.3.13')
   })
 })
 
@@ -602,13 +602,14 @@ describe('Lunko Edge · CDN caching', () => {
     '/spr/:cluster/indexer/:method',
     '/spr/keys/proving-keys/:set/:file',
     '/cron/sweep',
+    '/cron/probe',
     '/health',
   ]
 
-  it('lists public market routes only, each by a route name that exists', async () => {
+  it('lists public market routes and the watcher summary only, each by a route name that exists', async () => {
     for (const name of NEVER) assert.equal(CDN_CACHE[name], undefined, name)
     for (const [name, policy] of Object.entries(CDN_CACHE)) {
-      assert.match(name, /^\/(market\/|swap\/equities$)/, name)
+      assert.match(name, /^\/(market\/|swap\/equities$|health\/upstream$)/, name)
       assert.ok(policy.sMaxAge >= 10 && policy.staleWhileRevalidate >= 20, name)
     }
     assert.deepEqual(CDN_CACHE['/market/price'], { sMaxAge: 10, staleWhileRevalidate: 20 })

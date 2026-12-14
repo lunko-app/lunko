@@ -30,6 +30,9 @@ const MAX_ANSWER_BYTES = 2 * 1024 * 1024
 const MAX_SMALL_ANSWER_BYTES = 64 * 1024
 
 export const USDC_MINT = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v'
+const WSOL_MINT = 'So11111111111111111111111111111111111111112'
+/** The watcher's quote: 0.01 SOL, in lamports. */
+const PROBE_LAMPORTS = '10000000'
 
 export interface Equity {
   ticker: string
@@ -214,13 +217,25 @@ export class DflowClient {
     }
   }
 
-  /** Price, fees and the unsigned transaction of a swap. Never cached: every quote is fresh. */
-  async order(query: OrderQuery): Promise<OrderAnswer> {
-    // A swap of two ordinary tokens must not fail because the stock list is unavailable.
-    const stock = await this.equities().then(
+  /**
+   * The tokenized stock among an order's two mints: null for two ordinary tokens, `unknown` while the
+   * stock list cannot be read (not even a stale copy).
+   */
+  async stockOf(query: Pick<OrderQuery, 'inputMint' | 'outputMint'>): Promise<Equity | null | 'unknown'> {
+    return this.equities().then(
       ({ list }) => list.find((item) => item.mint === query.outputMint || item.mint === query.inputMint) ?? null,
-      () => null,
+      () => 'unknown' as const,
     )
+  }
+
+  /**
+   * Price, fees and the unsigned transaction of a swap. Never cached: every quote is fresh. `known` is
+   * what `stockOf` already found for this query, so the list is not looked up twice.
+   */
+  async order(query: OrderQuery, known?: Equity | null | 'unknown'): Promise<OrderAnswer> {
+    // A swap of two ordinary tokens must not fail because the stock list is unavailable.
+    const found = known === undefined ? await this.stockOf(query) : known
+    const stock = found === 'unknown' ? null : found
     const search = new URLSearchParams({
       amount: query.amount,
       dynamicComputeUnitLimit: 'true',
@@ -297,6 +312,27 @@ export class DflowClient {
     throw new HttpError(422, 'submit_rejected', 'the transaction was not accepted', {
       details: { reason: submitReason(error) },
     })
+  }
+
+  /**
+   * One quote of a small SOL → USDC swap, without a wallet: no transaction is built and nothing is
+   * placed. The watcher (src/probe.ts) reads it to tell whether swaps work; it throws when they do not.
+   */
+  async probe(): Promise<void> {
+    const data = fields(
+      await this.getJson(
+        '/order',
+        new URLSearchParams({
+          amount: PROBE_LAMPORTS,
+          inputMint: WSOL_MINT,
+          outputMint: USDC_MINT,
+          slippageBps: 'auto',
+        }),
+      ),
+    )
+    const out = data.outAmount
+    const quoted = typeof out === 'string' && UNITS.test(out) && out !== '0'
+    if ((data.executionMode !== 'sync' && data.executionMode !== 'async') || !quoted) throw new UpstreamError(0)
   }
 
   /** The state of an asynchronous stock order, with what was filled and what came back. */
