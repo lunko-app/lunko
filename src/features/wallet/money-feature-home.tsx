@@ -100,10 +100,9 @@ export function MoneyFeatureHome() {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['get-balance'] }),
         queryClient.invalidateQueries({ queryKey: ['market-weather'] }),
-        queryClient.invalidateQueries({ queryKey: ['fiat-estimate'] }),
+        queryClient.invalidateQueries({ queryKey: ['coin-prices'] }),
         queryClient.invalidateQueries({ queryKey: ['wallet-tokens'] }),
-        queryClient.invalidateQueries({ queryKey: ['token-price'] }),
-        queryClient.invalidateQueries({ queryKey: ['usd-rate'] }),
+        queryClient.invalidateQueries({ queryKey: ['market-token'] }),
       ])
     } finally {
       setRefreshing(false)

@@ -1,12 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 
-import {
-  type Attribution,
-  type EdgeAnswer,
-  getEdge,
-  numberOf,
-  objectOf,
-} from '@/features/market/data-access/market-edge'
+import { tokenAnswerQuery } from '@/features/market/data-access/coin-prices'
+import { type Attribution, type EdgeAnswer, numberOf, objectOf } from '@/features/market/data-access/market-edge'
 
 // The dollar price of a Solana token for the "≈ $" lines of the swap screen, from Lunko Edge
 // by mint: the same answer the token's facts come from, read more often. An estimate the person
@@ -26,12 +21,5 @@ export function swapUsdPriceFrom(answer: EdgeAnswer): SwapUsdPrice | null {
 }
 
 export function useSwapUsdPrice(mint: string, enabled = true) {
-  return useQuery({
-    enabled,
-    queryFn: ({ signal }) => getEdge(`/market/token/solana/${encodeURIComponent(mint)}`, signal),
-    queryKey: ['swap-usd', mint],
-    refetchInterval: 60_000,
-    select: swapUsdPriceFrom,
-    staleTime: 60_000,
-  })
+  return useQuery({ ...tokenAnswerQuery(mint), enabled, refetchInterval: 60_000, select: swapUsdPriceFrom })
 }

@@ -33,7 +33,7 @@ describe('My money on the Money screen', () => {
 
   it('pulling down on Money refreshes the tokens and their prices too', () => {
     const text = source('features/wallet/money-feature-home.tsx')
-    for (const key of ['wallet-tokens', 'token-price', 'usd-rate']) {
+    for (const key of ['wallet-tokens', 'market-token', 'coin-prices']) {
       expect(text).toContain(`queryClient.invalidateQueries({ queryKey: ['${key}'] })`)
     }
   })

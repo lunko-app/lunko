@@ -1,12 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 
-import {
-  type Attribution,
-  type EdgeAnswer,
-  getEdge,
-  numberOf,
-  objectOf,
-} from '@/features/market/data-access/market-edge'
+import { coinPricesQuery } from '@/features/market/data-access/coin-prices'
+import { type Attribution, type EdgeAnswer, numberOf, objectOf } from '@/features/market/data-access/market-edge'
 import { approxFiat, type FiatCurrency, fiatMinimum } from '@/i18n/currency'
 import type { UiLanguage } from '@/i18n/languages'
 
@@ -40,13 +35,12 @@ export function usdRateFrom(answer: EdgeAnswer, currency: FiatCurrency): UsdRate
   return { asOf: answer.asOf, attribution: answer.attribution ?? [], perUsd: local / usd }
 }
 
+/** The rate rides on the coin prices in the person's currency: the same request as every «≈» of a coin. */
 export function usdRateQuery(currency: FiatCurrency) {
   return {
+    ...coinPricesQuery(currency),
     enabled: currency !== 'usd',
-    queryFn: () => getEdge(`/market/price?ids=usd-coin&vs=${currency},usd`),
-    queryKey: ['usd-rate', currency],
     select: (answer: EdgeAnswer) => usdRateFrom(answer, currency),
-    staleTime: 60_000,
   }
 }
 

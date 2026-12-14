@@ -20,10 +20,17 @@ describe('fiat estimate', () => {
     ['SOL', 'solana'],
     ['USDC', 'usd-coin'],
     ['SKR', 'seeker'],
-  ])('asks for %s by its CoinGecko id', (currency, coinId) => {
+  ])('reads %s by its CoinGecko id from the one request of coin prices', (currency, coinId) => {
     const query = fiatEstimateQuery(currency, '10', 'uah')
     expect(query.enabled).toBe(true)
-    expect(query.queryKey).toEqual(['fiat-estimate', coinId, 'uah'])
+    expect(query.queryKey).toEqual(['coin-prices', 'uah'])
+    const answer: EdgeAnswer = { asOf: '2026-12-10T11:39:01.930Z', attribution: [], data: { [coinId]: { uah: 2 } } }
+    expect(query.select(answer)?.value).toBe(20)
+  })
+
+  it('asks once for every coin and the dollar, so the rate and each «≈» share the answer', () => {
+    expect(fiatEstimateQuery('SOL', '1', 'uah').queryKey).toEqual(fiatEstimateQuery('SKR', '5', 'uah').queryKey)
+    expect(fiatEstimateQuery('SOL', '1', 'usd').queryKey).toEqual(['coin-prices', 'usd'])
   })
 
   it("turns an SKR price into the person's currency for the amount", () => {

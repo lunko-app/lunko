@@ -1,13 +1,7 @@
 import { useQueries } from '@tanstack/react-query'
 
-import {
-  type EdgeAnswer,
-  getEdge,
-  NoMarketData,
-  numberOf,
-  objectOf,
-  textOf,
-} from '@/features/market/data-access/market-edge'
+import { tokenAnswerQuery } from '@/features/market/data-access/coin-prices'
+import { type EdgeAnswer, NoMarketData, numberOf, objectOf, textOf } from '@/features/market/data-access/market-edge'
 import { type FiatAmount, fiatFromUsd, type UsdRate, useUsdRate } from '@/features/market/data-access/use-usd-rate'
 import { fromBaseUnits } from '@/features/pay/util/pay-request'
 import type { TokenHolding } from '@/features/wallet/util/wallet-tokens'
@@ -84,12 +78,8 @@ export function holdingPriceFrom(
 export function useHoldingPrices(holdings: readonly TokenHolding[], enabled: boolean): HoldingPrice[] {
   const prices = useQueries({
     queries: holdings.map((holding) => ({
+      ...tokenAnswerQuery(holding.mint),
       enabled,
-      queryFn: () => getEdge(`/market/token/solana/${encodeURIComponent(holding.mint)}`),
-      queryKey: ['token-price', holding.mint],
-      // "No data" is an answer, not a failure: asking again changes nothing.
-      retry: (count: number, error: Error) => !(error instanceof NoMarketData) && count < 2,
-      staleTime: 60_000,
     })),
   })
   const currency = useCurrency()

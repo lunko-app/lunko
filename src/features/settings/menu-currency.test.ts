@@ -132,9 +132,9 @@ describe('every «≈» takes the chosen currency', () => {
 
     pay.useFiatEstimate('SOL', '2')
     const query = mockQueries[0]
-    expect(query?.queryKey).toEqual(['fiat-estimate', 'solana', 'eur'])
+    expect(query?.queryKey).toEqual(['coin-prices', 'eur'])
     await query?.queryFn?.()
-    expect(mockPaths).toEqual(['/market/price?ids=solana&vs=eur'])
+    expect(mockPaths).toEqual(['/market/price?ids=seeker,solana,usd-coin&vs=eur,usd'])
 
     const estimate = pay
       .fiatEstimateQuery('SOL', '2', 'eur')
@@ -156,10 +156,10 @@ describe('every «≈» takes the chosen currency', () => {
     )
 
     tokens.useHoldingPrices([{ decimals: 6, mint: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v', units: 1n }], true)
-    const rate = mockQueries.find((query) => query.queryKey[0] === 'usd-rate')
-    expect(rate?.queryKey).toEqual(['usd-rate', 'pln'])
+    const rate = mockQueries.find((query) => query.queryKey[0] === 'coin-prices')
+    expect(rate?.queryKey).toEqual(['coin-prices', 'pln'])
     await rate?.queryFn?.()
-    expect(mockPaths).toEqual(['/market/price?ids=usd-coin&vs=pln,usd'])
+    expect(mockPaths).toEqual(['/market/price?ids=seeker,solana,usd-coin&vs=pln,usd'])
 
     const funds = source('features/wallet/ui/money-ui-funds.tsx')
     expect(funds).toContain('const currency = useCurrency()')

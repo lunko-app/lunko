@@ -1,9 +1,11 @@
 import { address, type Address } from '@solana/kit'
 import { useQuery } from '@tanstack/react-query'
+import { useCallback } from 'react'
 
 import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
 import type { SolanaClient } from '@/features/cluster/data-access/create-solana-client'
-import { getEdge, numberOf, objectOf, textOf } from '@/features/market/data-access/market-edge'
+import { tokenAnswerQuery } from '@/features/market/data-access/coin-prices'
+import { type EdgeAnswer, numberOf, objectOf, textOf } from '@/features/market/data-access/market-edge'
 import { SOL_MINT, USDC_MINT, USDT_MINT } from '@/features/swap/util/swap-sides'
 
 // What the swap screen needs about a token — its name, picture and decimals — and how much of it the
@@ -38,27 +40,27 @@ function tickerOf(symbol: string): string {
   return /^[A-Z][a-z]+$/.test(symbol) ? symbol.toUpperCase() : symbol
 }
 
-export function useSwapToken(mint: string) {
+/** The token's facts from the shared answer about it; a major's own facts win, and stand in while it loads. */
+export function swapTokenFrom(answer: EdgeAnswer, mint: string): SwapToken | null {
   const known = KNOWN[mint]
-  return useQuery({
-    placeholderData: known,
-    queryFn: async ({ signal }): Promise<SwapToken | null> => {
-      const answer = await getEdge(`/market/token/solana/${encodeURIComponent(mint)}`, signal)
-      const attributes = objectOf(objectOf(objectOf(answer.data).data).attributes)
-      const decimals = numberOf(attributes.decimals) ?? known?.decimals ?? null
-      if (decimals === null) return known ?? null
-      const symbol = textOf(attributes.symbol)
-      return {
-        decimals,
-        image: textOf(attributes.image_url) ?? known?.image ?? null,
-        mint,
-        name: known?.name ?? textOf(attributes.name) ?? symbol ?? mint.slice(0, 4),
-        symbol: known?.symbol ?? (symbol ? tickerOf(symbol) : mint.slice(0, 4)),
-      }
-    },
-    queryKey: ['swap-token', mint],
-    staleTime: 60 * 60_000,
-  })
+  const attributes = objectOf(objectOf(objectOf(answer.data).data).attributes)
+  const decimals = numberOf(attributes.decimals) ?? known?.decimals ?? null
+  if (decimals === null) return known ?? null
+  const symbol = textOf(attributes.symbol)
+  return {
+    decimals,
+    image: textOf(attributes.image_url) ?? known?.image ?? null,
+    mint,
+    name: known?.name ?? textOf(attributes.name) ?? symbol ?? mint.slice(0, 4),
+    symbol: known?.symbol ?? (symbol ? tickerOf(symbol) : mint.slice(0, 4)),
+  }
+}
+
+/** The same request as the token's price on Money and in a swap; its facts change rarely. */
+export function useSwapToken(mint: string): { data: SwapToken | null | undefined } {
+  const select = useCallback((answer: EdgeAnswer) => swapTokenFrom(answer, mint), [mint])
+  const query = useQuery({ ...tokenAnswerQuery(mint), select, staleTime: 60 * 60_000 })
+  return { data: query.data ?? KNOWN[mint] }
 }
 
 /** The wallet's balance of a token in its smallest units: lamports for SOL. */
