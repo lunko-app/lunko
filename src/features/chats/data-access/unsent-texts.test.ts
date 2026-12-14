@@ -5,8 +5,8 @@ import type { SendDraft } from '@/features/pay/data-access/pending-payments'
 
 import { paidLink } from '../util/chat-links'
 import { nameLink } from '../util/display-name'
-import { $outbox, forgetOutbox, outboxOf } from './outbox'
-import { forgetDraftOfDelivered, recoverUnsentTexts } from './unsent-texts'
+import { $outbox, forgetOutbox, outboxOf, retryFromOutbox, sendFromOutbox } from './outbox'
+import { forgetDraftOfDelivered, recoverUnsentTexts, sendReceiptOnce } from './unsent-texts'
 
 const mockDrafts = new Map<string, SendDraft>()
 jest.mock('@/features/pay/data-access/pending-payments', () => ({
@@ -41,6 +41,77 @@ function text(body: string, delivery?: 'sending' | 'failed'): MessagingText {
     ...(delivery ? { delivery } : {}),
   }
 }
+
+/** A chat whose texts cannot be kept until it opens, and what it sent, in order. */
+function chat() {
+  const published: string[] = []
+  const kept = new Map<string, string>()
+  const state = { keeps: 0, open: false, refuse: new Set<string>() }
+  const library = {
+    inboxId: 'me',
+    async prepareText(_peer: string, body: string) {
+      if (!state.open || state.refuse.has(body)) throw new Error('no chat yet')
+      state.keeps += 1
+      kept.set(`m${state.keeps}`, body)
+      return `m${state.keeps}`
+    },
+    async publishText(peer: string, id: string): Promise<MessagingText> {
+      const body = kept.get(id) ?? ''
+      published.push(body)
+      return { ...text(body), id, peerInboxId: peer }
+    },
+  }
+  const session = () => Promise.resolve(library as unknown as MessagingSession)
+  return { published, send: (body: string) => sendFromOutbox(PEER, body, session), state }
+}
+
+const queued = () => outboxOf($outbox.get(), PEER).map((item) => `${item.text}:${item.delivery}`)
+
+async function settle() {
+  for (let i = 0; i < 20; i += 1) await Promise.resolve()
+}
+
+describe('one receipt for one payment', () => {
+  beforeEach(() => forgetOutbox())
+
+  it('queues the receipt once behind a text that did not go out, however often it is confirmed', async () => {
+    const { published, send, state } = chat()
+    await expect(send('hi')).rejects.toThrow('no chat yet')
+    const receipt = paidLink(SIGNATURE)
+    // "Check again" confirms the payment twice: the sheet is done each time, and no second copy waits.
+    await expect(sendReceiptOnce(PEER, SIGNATURE, receipt, [], send)).resolves.toBeUndefined()
+    await expect(sendReceiptOnce(PEER, SIGNATURE, receipt, [], send)).resolves.toBeUndefined()
+    expect(queued()).toEqual(['hi:failed', `${receipt}:failed`])
+    state.open = true
+    retryFromOutbox(PEER, outboxOf($outbox.get(), PEER)[0].id)
+    await settle()
+    expect(published).toEqual(['hi', receipt])
+  })
+
+  it('queues it once when its own keep fails', async () => {
+    const { published, send, state } = chat()
+    state.open = true
+    const receipt = paidLink(SIGNATURE)
+    state.refuse.add(receipt)
+    await sendReceiptOnce(PEER, SIGNATURE, receipt, [], send)
+    await sendReceiptOnce(PEER, SIGNATURE, receipt, [], send)
+    expect(queued()).toEqual([`${receipt}:failed`])
+    state.refuse.clear()
+    retryFromOutbox(PEER, outboxOf($outbox.get(), PEER)[0].id)
+    await settle()
+    expect(published).toEqual([receipt])
+  })
+
+  it('sends nothing when the chat already has the receipt, and fails only when nothing is left in the chat', async () => {
+    const { published, send } = chat()
+    const receipt = paidLink(SIGNATURE)
+    await sendReceiptOnce(PEER, SIGNATURE, receipt, [text(receipt)], send)
+    expect(queued()).toEqual([])
+    expect(published).toEqual([])
+    const lost = () => Promise.reject(new Error('no network'))
+    await expect(sendReceiptOnce(PEER, SIGNATURE, receipt, [], lost)).rejects.toThrow('no network')
+  })
+})
 
 describe('a payment receipt and the texts kept on the phone', () => {
   beforeEach(() => {

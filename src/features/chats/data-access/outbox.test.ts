@@ -13,6 +13,7 @@ import {
   recoverIntoOutbox,
   retryFromOutbox,
   sendFromOutbox,
+  sendOnceFromOutbox,
   setOutboxTimeoutForTests,
 } from './outbox'
 import { forgetShownTexts, shownTexts } from './shown-chats'
@@ -306,6 +307,26 @@ describe('texts on their way out', () => {
     expect(shown()).toEqual([])
   })
 
+  it('never queues a second copy of a card sent again from a sheet: it tries the first one again', async () => {
+    let open = false
+    const library = fakeLibrary()
+    const session = () => (open ? library.session() : Promise.reject(new Error('no chat yet')))
+    const ask = 'lunko://wallet-ask'
+    await expect(sendOnceFromOutbox(PEER, ask, session)).rejects.toThrow('no chat yet')
+    await expect(sendOnceFromOutbox(PEER, ask, session)).rejects.toThrow('no chat yet')
+    expect(shown()).toEqual([`${ask}:failed`])
+    open = true
+    const sent = sendOnceFromOutbox(PEER, ask, session)
+    // On its way now: one more tap waits on the same card.
+    const again = sendOnceFromOutbox(PEER, ask, session)
+    expect(shown()).toEqual([`${ask}:sending`])
+    await expect(sent).resolves.toBeUndefined()
+    await expect(again).resolves.toBeUndefined()
+    await settle()
+    expect(library.published).toEqual([ask])
+    expect(shown()).toEqual([])
+  })
+
   it('deletes one the library gave up on, and the texts after it go on', async () => {
     const library = fakeLibrary()
     const yesterday: MessagingText = {
@@ -366,7 +387,7 @@ describe('texts on their way out', () => {
     expect(library.published).toEqual([])
   })
 
-  it('deletes for both people a deleted text the server took late', async () => {
+  it('asks the library to delete a deleted text the server took late, all it can do then', async () => {
     const library = fakeLibrary()
     library.holdNextPublish()
     void sendFromOutbox(PEER, 'late', library.session)

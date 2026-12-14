@@ -14,6 +14,7 @@ import {
   outboxOf,
   retryFromOutbox,
   sendFromOutbox,
+  sendOnceFromOutbox,
 } from '@/features/chats/data-access/outbox'
 import { keepShownTexts, shownTexts } from '@/features/chats/data-access/shown-chats'
 import { readName, visibleTexts } from '@/features/chats/util/display-name'
@@ -167,6 +168,12 @@ export function useConversation(peerInboxId: string) {
     [peerInboxId],
   )
 
+  /** A card a sheet may send again (a wallet ask): never a second copy while one is in the outbox. */
+  const sendOnce = useCallback(
+    (text: string) => sendOnceFromOutbox(peerInboxId, text, openSharedMessaging, session.current?.inboxId),
+    [peerInboxId],
+  )
+
   /** "Try again" on a text that did not go out: every text of the chat that did not go out goes again. */
   const retrySend = useCallback((id: string) => retryFromOutbox(peerInboxId, id), [peerInboxId])
 
@@ -187,5 +194,5 @@ export function useConversation(peerInboxId: string) {
       ? []
       : [...visibleTexts(texts).filter((text) => text.sentAt.getTime() > clearedUntil), ...outgoing]
 
-  return { clear, deleteSend, retry, retrySend, send, state, texts: shown }
+  return { clear, deleteSend, retry, retrySend, send, sendOnce, state, texts: shown }
 }

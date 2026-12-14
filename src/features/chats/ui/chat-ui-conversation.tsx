@@ -9,7 +9,7 @@ import { CHATS_COPY } from '@/features/chats/chats-copy'
 import { $outbox, outboxOf } from '@/features/chats/data-access/outbox'
 import { $pendingChatSend, consumePendingChatSend } from '@/features/chats/data-access/pending-chat-send'
 import { markChatSeen } from '@/features/chats/data-access/unread-count'
-import { recoverUnsentTexts } from '@/features/chats/data-access/unsent-texts'
+import { isReceiptOf, recoverUnsentTexts, sendReceiptOnce } from '@/features/chats/data-access/unsent-texts'
 import { useConversation } from '@/features/chats/data-access/use-conversation'
 import { useKeyboardOverlap } from '@/features/chats/data-access/use-keyboard-overlap'
 import { ChatUiCheckBar } from '@/features/chats/ui/chat-ui-check-bar'
@@ -99,7 +99,7 @@ export function ChatUiConversation({
   const palette = usePalette()
   const router = useRouter()
   const insets = useSafeAreaInsets()
-  const { clear, deleteSend, retry, retrySend, send, state, texts } = useConversation(peer)
+  const { clear, deleteSend, retry, retrySend, send, sendOnce, state, texts } = useConversation(peer)
   const [draft, setDraft] = useState('')
   const [dismissedDraft, setDismissedDraft] = useState<string | null>(null)
   const [sending, setSending] = useState(false)
@@ -152,10 +152,7 @@ export function ChatUiConversation({
     await recoverUnsentTexts().catch(() => undefined)
     const draft = sendDrafts.get(peer)
     if (!draft?.signature) return
-    const isReceipt = (text: MessagingText) => {
-      const link = text.fromMe ? parseChatLink(text.text) : null
-      return link?.kind === 'paid' && link.signature === draft.signature
-    }
+    const isReceipt = isReceiptOf(draft.signature)
     // Already in the chat, or on its way there: never a second receipt for one payment.
     const shown = texts.find(isReceipt)
     if (shown && !shown.delivery) {
@@ -502,7 +499,8 @@ export function ChatUiConversation({
           initialAmount={initialSendAmount}
           key={`${sendOpen ? 'open' : 'closed'}:${preferredSendMint ?? 'default'}:${initialSendAmount ?? ''}`}
           onAsk={async () => {
-            await send(walletAskLink())
+            // A second tap while the ask did not go out tries that one again; never a second ask.
+            await sendOnce(walletAskLink())
           }}
           onClose={() => {
             setSendOpen(false)
@@ -510,9 +508,10 @@ export function ChatUiConversation({
             setInitialSendAmount(null)
             void sendLateReceipt()
           }}
-          onSent={async (signature, paid) => {
-            await send(paidLink(signature, paid.cluster, paid.requestId))
-          }}
+          onSent={(signature, paid) =>
+            // One receipt for one payment, however often "Check again" confirms it.
+            sendReceiptOnce(peer, signature, paidLink(signature, paid.cluster, paid.requestId), texts, send)
+          }
           open={sendOpen}
           peerHandle={peerHandle}
           peerInboxId={peer}

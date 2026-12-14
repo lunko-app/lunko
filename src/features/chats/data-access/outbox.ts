@@ -144,7 +144,8 @@ function takeBack(entry: Entry, id: string) {
 /** The server has the text: it leaves the outbox and the chat shows the copy that was sent. */
 function settleSent(entry: Entry, sent: MessagingText | null) {
   if (entry.dropped) {
-    // Deleted while it was on its way, and the server took it after all: it is deleted for both people.
+    // Deleted while it was on its way, and the server took it after all. The library can only queue a
+    // deletion that goes out with the chat's next message; the other person may already have the text.
     const id = sent?.id ?? entry.id
     if (id) {
       droppedIds.delete(id)
@@ -317,13 +318,33 @@ export function sendFromOutbox(peerInboxId: string, text: string, session: Sessi
  * anyway; one the person no longer wants is deleted instead.
  */
 export function retryFromOutbox(peerInboxId: string, key: string): void {
-  const list = entries.get(peerInboxId) ?? []
-  const entry = list.find((item) => item.key === key)
+  const entry = entries.get(peerInboxId)?.find((item) => item.key === key)
   if (!entry || entry.state !== 'failed') return
-  for (const item of list) if (item.state === 'failed') item.state = 'sending'
+  retryChat(peerInboxId)
+}
+
+/** Every text of the chat that did not go out goes again; one not kept yet can be waited on afresh. */
+function retryChat(peerInboxId: string) {
+  for (const item of entries.get(peerInboxId) ?? []) {
+    if (item.state !== 'failed') continue
+    item.state = 'sending'
+    if (!isKept(item)) item.kept = deferred()
+  }
   emit()
   keepNext(peerInboxId)
   publishNext(peerInboxId)
+}
+
+/**
+ * Sends a card a sheet may send again (a wallet ask on a second tap) at most once: while the same card
+ * is in the chat's outbox, nothing new is queued. One on its way is waited on; one that did not go out
+ * goes again, as with "Try again", and is waited on like a first send.
+ */
+export function sendOnceFromOutbox(peerInboxId: string, text: string, session: SessionSource, senderInboxId = '') {
+  const queued = entries.get(peerInboxId)?.find((entry) => entry.text === text)
+  if (!queued) return sendFromOutbox(peerInboxId, text, session, senderInboxId)
+  if (queued.state === 'failed') retryChat(peerInboxId)
+  return queued.kept.promise
 }
 
 /**
