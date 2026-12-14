@@ -1,6 +1,9 @@
 // Where a request comes from, for the one rule that depends on it: tokenized stocks are neither bought
 // nor sold from the places listed below. Prices, charts, the stock list, a quote without a wallet and the
-// status of an order already made stay open everywhere, and so do swaps of ordinary tokens.
+// status of an order already made stay open everywhere, and so do swaps of ordinary tokens while the stock
+// list can be read. While it cannot (a new instance with the provider down, no copy to go by), an order
+// with a wallet from a listed or unknown place waits (503), an ordinary token's too: a stock cannot be told
+// from a token then.
 //
 // Vercel's network puts the country (and the first-level region) of the client's public address in
 // request headers. Edge reads them only on Vercel, where the network sets them; anywhere else a client

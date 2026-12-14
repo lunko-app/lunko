@@ -5,7 +5,18 @@ import { describe, it } from 'node:test'
 import { loadConfig } from '../src/config.ts'
 import { placeOf, stockTradingAt, STOCKS_UNAVAILABLE_HERE } from '../src/geo.ts'
 import { WSOL_MINT } from '../src/market.ts'
-import { getJson, JUP, SIGNATURE, SIGNED_TX, startEdge, TSLA, USDC, USER, type Edge } from './fake-providers.ts'
+import {
+  getJson,
+  HIDDEN_STOCK,
+  JUP,
+  SIGNATURE,
+  SIGNED_TX,
+  startEdge,
+  TSLA,
+  USDC,
+  USER,
+  type Edge,
+} from './fake-providers.ts'
 import { REPORT_HEADERS } from './health-report.ts'
 
 // Tokenized stocks are neither bought nor sold from the places src/geo.ts lists. Everything else stays open.
@@ -29,6 +40,9 @@ const SELL_TSLA = { inputMint: TSLA, outputMint: USDC, amount: '1000', userPubli
 const SWAP_SOL = { inputMint: WSOL_MINT, outputMint: JUP, amount: '1000', userPublicKey: USER }
 
 const orderCalls = (edge: Edge) => edge.calls.filter((call) => call.path === '/order').length
+/** The query of the last order Edge asked DFlow for. */
+const lastOrder = (edge: Edge) =>
+  new URL(edge.calls.findLast((call) => call.path === '/order')?.url ?? 'http://none/').searchParams
 const submitCalls = (edge: Edge) => edge.calls.filter((call) => call.url.includes('submit-transaction')).length
 
 function fakeRequest(headers: Record<string, string>): IncomingMessage {
@@ -40,7 +54,10 @@ describe('Lunko Edge · where stocks are traded', () => {
     const trusted = { trustHeader: true, devCountry: null }
     assert.deepEqual(placeOf(fakeRequest(from('us')), trusted), { country: 'US', region: null })
     assert.deepEqual(placeOf(fakeRequest(from('UA', '43')), trusted), { country: 'UA', region: '43' })
-    assert.deepEqual(placeOf(fakeRequest({ 'x-vercel-ip-country-region': '43' }), trusted), { country: null, region: null })
+    assert.deepEqual(placeOf(fakeRequest({ 'x-vercel-ip-country-region': '43' }), trusted), {
+      country: null,
+      region: null,
+    })
     assert.deepEqual(placeOf(fakeRequest({}), trusted), { country: null, region: null })
     for (const odd of ['XX', 'ZZ', 'USA', '1', '']) {
       assert.equal(placeOf(fakeRequest(from(odd)), trusted).country, null, odd)
@@ -62,9 +79,14 @@ describe('Lunko Edge · where stocks are traded', () => {
       assert.equal(stockTradingAt({ country: 'UA', region }), 'off', region)
     }
     assert.equal(stockTradingAt({ country: 'UA', region: '30' }), 'allowed', 'Kyiv')
-    assert.equal(stockTradingAt({ country: 'PL', region: '14' }), 'allowed', 'a region number means nothing in another country')
+    assert.equal(
+      stockTradingAt({ country: 'PL', region: '14' }),
+      'allowed',
+      'a region number means nothing in another country',
+    )
     assert.equal(stockTradingAt({ country: 'UA', region: null }), 'allowed', 'a known country without a region')
-    for (const country of ['DE', 'PL', 'CA', 'MX', 'JP']) assert.equal(stockTradingAt({ country, region: null }), 'allowed')
+    for (const country of ['DE', 'PL', 'CA', 'MX', 'JP'])
+      assert.equal(stockTradingAt({ country, region: null }), 'allowed')
     assert.equal(stockTradingAt({ country: null, region: null }), 'unknown')
   })
 
@@ -231,6 +253,145 @@ describe('Lunko Edge · where stocks are traded', () => {
       assert.equal(waiting.body.error, 'upstream_unavailable')
       const allowed = await post(edge, '/swap/order', SWAP_SOL, from('DE'))
       assert.equal(allowed.status, 200)
+    } finally {
+      edge.server.close()
+    }
+  })
+
+  it('knows a stock by every mint DFlow lists, also one whose entry is not shown', async () => {
+    const edge = await startEdge(ON_VERCEL)
+    try {
+      const list = await getJson(edge, '/swap/equities', { headers: from('DE') })
+      assert.ok(!list.body.data.some((equity: { mint: string }) => equity.mint === HIDDEN_STOCK), 'not shown')
+      const buy = { ...BUY_TSLA, outputMint: HIDDEN_STOCK }
+      const sell = { ...SELL_TSLA, inputMint: HIDDEN_STOCK }
+      const before = orderCalls(edge)
+      for (const [body, headers] of [
+        [buy, from('US')],
+        [sell, from('US')],
+        [sell, from('UA', '43')],
+        [buy, {}],
+      ] as const) {
+        const refused = await post(edge, '/swap/order', body, headers)
+        assert.deepEqual([refused.status, refused.body.error], [422, STOCKS_UNAVAILABLE_HERE], JSON.stringify(headers))
+      }
+      assert.equal(orderCalls(edge), before, 'no order was asked for')
+      const made = await post(edge, '/swap/order', buy, from('UA', '30'))
+      assert.equal(made.status, 200)
+      assert.equal(made.body.stock, null, 'the answer names no stock it does not show')
+      assert.equal(lastOrder(edge).get('enableRfq'), 'true', 'it is traded as a stock')
+    } finally {
+      edge.server.close()
+    }
+  })
+
+  it('asks for market makers only for a stock from an allowed place', async () => {
+    const edge = await startEdge(ON_VERCEL)
+    try {
+      assert.equal((await post(edge, '/swap/order', BUY_TSLA, from('DE'))).status, 200)
+      assert.equal(lastOrder(edge).get('enableRfq'), 'true')
+      assert.equal((await post(edge, '/swap/order', SWAP_SOL, from('US'))).status, 200)
+      assert.equal(lastOrder(edge).get('enableRfq'), null, 'an ordinary swap from a listed place')
+      const before = orderCalls(edge)
+      for (const headers of [from('US'), from('UA', '14'), {}]) {
+        assert.equal((await post(edge, '/swap/order', SELL_TSLA, headers)).status, 422)
+      }
+      assert.equal(orderCalls(edge), before, 'a stock order from a listed or unknown place never reaches DFlow')
+    } finally {
+      edge.server.close()
+    }
+  })
+
+  it('answers 503 to every wallet order from a listed or unknown place while no stock list was ever read', async () => {
+    const edge = await startEdge(ON_VERCEL)
+    try {
+      edge.state.equitiesStatus = 503
+      for (const headers of [from('US'), {}, from('UA', '43, 30')]) {
+        for (const body of [SWAP_SOL, BUY_TSLA]) {
+          const waiting = await post(edge, '/swap/order', body, headers)
+          assert.deepEqual(
+            [waiting.status, waiting.body.error],
+            [503, 'upstream_unavailable'],
+            JSON.stringify([body, headers]),
+          )
+        }
+      }
+      assert.equal(
+        (await post(edge, '/swap/order', SWAP_SOL, from('DE'))).status,
+        200,
+        'an allowed place is never blocked',
+      )
+      const quote = await post(edge, '/swap/order', { ...SWAP_SOL, userPublicKey: undefined }, from('US'))
+      assert.equal(quote.status, 200, 'a price without a wallet stays open')
+      edge.state.equitiesStatus = 200
+      assert.equal((await post(edge, '/swap/order', SWAP_SOL, from('US'))).status, 200, 'once the list is read')
+    } finally {
+      edge.server.close()
+    }
+  })
+
+  it('goes by the last good list for a day while DFlow does not give a new one', async () => {
+    const edge = await startEdge(ON_VERCEL)
+    try {
+      assert.equal((await getJson(edge, '/swap/equities')).status, 200)
+      edge.state.equitiesStatus = 503
+      edge.advance(2 * 60 * 60_000)
+      for (const body of [BUY_TSLA, { ...BUY_TSLA, outputMint: HIDDEN_STOCK }]) {
+        assert.equal((await post(edge, '/swap/order', body, from('US'))).status, 422, 'refused by the copy')
+      }
+      assert.equal((await post(edge, '/swap/order', SWAP_SOL, from('US'))).status, 200, 'an ordinary swap by the copy')
+      assert.equal((await post(edge, '/swap/order', BUY_TSLA, from('DE'))).status, 200)
+      edge.advance(23 * 60 * 60_000)
+      const old = await post(edge, '/swap/order', SWAP_SOL, from('US'))
+      assert.deepEqual([old.status, old.body.error], [503, 'upstream_unavailable'], 'past a day the copy is gone')
+    } finally {
+      edge.server.close()
+    }
+  })
+
+  it('takes a list without a single mint for no list: neither a cold nor a warm instance trades stocks by it', async () => {
+    for (const empty of [[], [{ ticker: 'TSLA', provider: 'xstocks' }], [{ ticker: 'TSLA', mint: 'not-a-mint' }]]) {
+      const cold = await startEdge(ON_VERCEL)
+      try {
+        cold.state.equitiesBody = empty
+        for (const body of [BUY_TSLA, SELL_TSLA, SWAP_SOL]) {
+          const waiting = await post(cold, '/swap/order', body, from('US'))
+          assert.deepEqual([waiting.status, waiting.body.error], [503, 'upstream_unavailable'], JSON.stringify(empty))
+        }
+        assert.equal(orderCalls(cold), 0, 'nothing reached the provider')
+      } finally {
+        cold.server.close()
+      }
+    }
+    const warm = await startEdge(ON_VERCEL)
+    try {
+      assert.equal((await getJson(warm, '/swap/equities')).status, 200)
+      warm.state.equitiesBody = []
+      warm.advance(2 * 60 * 60_000)
+      for (const body of [BUY_TSLA, SELL_TSLA]) {
+        const refused = await post(warm, '/swap/order', body, from('US'))
+        assert.deepEqual(
+          [refused.status, refused.body.error],
+          [422, STOCKS_UNAVAILABLE_HERE],
+          'the good copy still decides',
+        )
+      }
+      assert.equal((await post(warm, '/swap/order', BUY_TSLA, from('DE'))).status, 200)
+      assert.equal(lastOrder(warm).get('enableRfq'), 'true', 'a stock stays a stock')
+    } finally {
+      warm.server.close()
+    }
+  })
+
+  it('refuses sending a signed stock transaction from a closed region, and sends it from an open one', async () => {
+    const edge = await startEdge(ON_VERCEL)
+    try {
+      for (const region of ['09', '43']) {
+        const refused = await post(edge, '/swap/submit', { transaction: SIGNED_TX }, from('UA', region))
+        assert.deepEqual([refused.status, refused.body.error], [422, STOCKS_UNAVAILABLE_HERE], region)
+      }
+      assert.equal(submitCalls(edge), 0)
+      assert.equal((await post(edge, '/swap/submit', { transaction: SIGNED_TX }, from('UA', '30'))).status, 200)
     } finally {
       edge.server.close()
     }

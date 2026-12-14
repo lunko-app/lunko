@@ -87,16 +87,26 @@ export interface MarketResult<T> {
 
 export type Fetch = typeof fetch
 
+/** A good answer CoinGecko gave a person's read this recently is the watcher's market check. */
+export const MARKET_SEEN_MS = 10 * 60_000
+
 export class CoinGeckoClient {
   readonly cache: TtlCache<unknown>
   upstreamCalls = 0
+  /** The watcher's market checks: those that called CoinGecko, and those a person's recent answer stood in for. */
+  probeCalls = 0
+  probeSeen = 0
   private readonly noData: TtlCache<true>
   private readonly config: EdgeConfig['coingecko']
   private readonly fetchImpl: Fetch
+  private readonly now: () => number
+  /** CoinGecko's last answer to a person's read on this instance: when, and whether it was good. */
+  private lastAnswer: { at: number; ok: boolean } | null = null
 
   constructor(config: EdgeConfig['coingecko'], fetchImpl: Fetch = fetch, now: () => number = Date.now) {
     this.config = config
     this.fetchImpl = fetchImpl
+    this.now = now
     this.cache = new TtlCache<unknown>(5000, now, { maxAgeMs: MAX_AGE_MS })
     this.noData = new TtlCache<true>(2000, now)
   }
@@ -242,10 +252,25 @@ export class CoinGeckoClient {
 
   /**
    * One uncached price read (SOL in USD), for the watcher (src/probe.ts): the cache would hide a provider
-   * that stopped answering. Throws when the provider fails or the answer has no price.
+   * that stopped answering. Throws when the provider fails or the answer has no price. Answers `seen`,
+   * with no call, when CoinGecko gave a person's read on this instance a good answer in the past ten
+   * minutes and nothing since went wrong.
    */
-  async probe(): Promise<void> {
-    const answer = await this.fetchJson('/simple/price', new URLSearchParams({ ids: 'solana', vs_currencies: 'usd' }), 4096)
+  async probe(): Promise<void | 'seen'> {
+    // Until the plan after the free year is chosen, the watcher spends no call while people's reads
+    // show CoinGecko answering: a good answer in the past ten minutes is the check.
+    const last = this.lastAnswer
+    if (last !== null && last.ok && this.now() - last.at <= MARKET_SEEN_MS) {
+      this.probeSeen += 1
+      return 'seen'
+    }
+    this.probeCalls += 1
+    const answer = await this.fetchJson(
+      '/simple/price',
+      new URLSearchParams({ ids: 'solana', vs_currencies: 'usd' }),
+      4096,
+      false,
+    )
     const usd = (answer as { solana?: { usd?: unknown } } | null)?.solana?.usd
     if (typeof usd !== 'number' || !Number.isFinite(usd) || usd <= 0) throw new UpstreamError(0)
   }
@@ -259,16 +284,25 @@ export class CoinGeckoClient {
     return this.get(path, query, ttlMs, attribution)
   }
 
-  private async fetchJson(path: string, search: URLSearchParams, maxBytes: number): Promise<unknown> {
+  /**
+   * One call to CoinGecko. A person's read (`forPerson`) also leaves how it went for the watcher: a
+   * readable answer is good, no answer, a refusal or an unreadable one is not, and 404 (no data for
+   * that asset) says neither.
+   */
+  private async fetchJson(path: string, search: URLSearchParams, maxBytes: number, forPerson = true): Promise<unknown> {
     const { plan, apiKey } = this.config
     const url = `${BASE_URL[plan]}${path}${search.size ? `?${search.toString()}` : ''}`
     const headers: Record<string, string> = { accept: 'application/json' }
     if (plan !== 'public' && apiKey) headers[KEY_HEADER[plan]] = apiKey
     this.upstreamCalls += 1
+    const answered = (ok: boolean) => {
+      if (forPerson) this.lastAnswer = { at: this.now(), ok }
+    }
     let response: Response
     try {
       response = await this.fetchImpl(url, { headers, signal: AbortSignal.timeout(10_000) })
     } catch {
+      answered(false)
       throw new UpstreamError(0)
     }
     // Never echo the upstream body: it can quote request headers.
@@ -278,10 +312,12 @@ export class CoinGeckoClient {
     }
     if (!response.ok) {
       await response.body?.cancel().catch(() => {})
+      answered(false)
       throw new UpstreamError(response.status)
     }
     // An answer past the cap counts as the provider failing: the last good answer is served, if any.
     const answer = await readCappedJson(response, maxBytes)
+    answered(answer !== null)
     if (answer === null) throw new UpstreamError(0)
     return answer.value
   }
