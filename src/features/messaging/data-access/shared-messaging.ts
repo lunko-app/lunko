@@ -72,6 +72,14 @@ export async function eraseSharedMessaging(peers: string[] = []): Promise<string
   return peers
 }
 
+/**
+ * The app went to the background (`false`) or came back (`true`): the open session's live reader stops
+ * and starts again. A session that is not open yet is left alone; it opens with its reader running.
+ */
+export function setMessagingInFront(inFront: boolean): void {
+  void opening?.then((session) => (inFront ? session.resume?.() : session.pause?.())).catch(() => undefined)
+}
+
 /** After the deletion: the next account opens its own session. */
 export function endMessagingErase(): void {
   erasing = false

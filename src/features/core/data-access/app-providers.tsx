@@ -10,6 +10,7 @@ import { IDENTITY_URI } from '@/core/config'
 import { ClusterProvider, useAppCluster } from '@/features/cluster/data-access/cluster-provider'
 import { createClusterProps } from '@/features/cluster/data-access/create-cluster-props'
 import { settleOnChosenMoney } from '@/features/cluster/data-access/practice-choice'
+import { followAppFocus } from '@/features/core/data-access/query-focus'
 import { $developerMode } from '@/features/dev/dev-mode'
 import { ShellUiThemeStatusBar } from '@/features/shell/ui/shell-ui-theme-status-bar'
 
@@ -17,6 +18,7 @@ import { ShellUiThemeStatusBar } from '@/features/shell/ui/shell-ui-theme-status
 // path is relative to the uri: the wallet's sheet shows LUNKO's mark from lunko.app.
 const identity: AppIdentity = { icon: 'brand/lunko-apple-touch-icon-180.png', name: 'LUNKO', uri: IDENTITY_URI }
 const queryClient = new QueryClient()
+followAppFocus()
 const clusterConfig = createClusterProps()
 // Outside developer mode the app runs on the money the person chose: real money unless they
 // turned Practice money on in the Menu. A network picked in developer mode does not stay

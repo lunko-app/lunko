@@ -424,4 +424,10 @@ export interface MessagingSession {
    */
   erase(): Promise<void>
   disconnect(): Promise<void>
+  /**
+   * The app went to the background: the live reader stops, so nothing is fetched while nobody looks.
+   * The session stays open; `resume` starts the reader again, and a sync then brings what came meanwhile.
+   */
+  pause?(): void
+  resume?(): void
 }

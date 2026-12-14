@@ -194,8 +194,13 @@ export async function connectMessaging(options: MessagingOptions): Promise<Messa
   let stream: ReturnType<typeof client.conversations.streamAllMessages> | null = null
   let receiving: Promise<void> = Promise.resolve()
   let retry: ReturnType<typeof setTimeout> | null = null
+  // In the background the reader is stopped (`pause`). It opens again only after the stopped one has
+  // ended, and only for the latest `resume`: a database has one reader.
+  let paused = false
+  let stopping: Promise<void> = Promise.resolve()
+  let turn = 0
   const listen = () => {
-    if (closed) return
+    if (closed || paused) return
     const current = client.conversations.streamAllMessages({ consentStates: ['allowed', 'unknown'] })
     stream = current
     receiving = current
@@ -207,7 +212,7 @@ export async function connectMessaging(options: MessagingOptions): Promise<Messa
         if (text) options.onText(text)
       })
       .catch((error: unknown) => {
-        if (closed) return
+        if (closed || paused) return
         if (isReaderHeldElsewhere(error)) {
           retry = setTimeout(listen, READER_RETRY_MS)
           return
@@ -409,6 +414,29 @@ export async function connectMessaging(options: MessagingOptions): Promise<Messa
         await forgetMessagingKeys()
         await quietly(async () => removeDatabaseFolder(databasePath))
       }
+    },
+    pause() {
+      if (closed || paused) return
+      paused = true
+      turn += 1
+      if (retry) clearTimeout(retry)
+      retry = null
+      const current = stream
+      const done = receiving
+      stream = null
+      stopping = quietly(async () => {
+        await current?.end()
+        await done
+      })
+    },
+    resume() {
+      if (closed || !paused) return
+      paused = false
+      turn += 1
+      const mine = turn
+      void stopping.then(() => {
+        if (mine === turn) listen()
+      })
     },
     async disconnect() {
       closed = true
