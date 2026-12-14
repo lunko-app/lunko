@@ -138,8 +138,9 @@ describe("Mia's retention is wired in mia.ts", () => {
     const read = callsOf('readMessages')[0]
     assert.ok(read && ts.isAwaitExpression(read.parent) && ts.isBinaryExpression(read.parent.parent))
     assert.equal(text(read.parent.parent.left), 'exitCode')
-    const exits = callsOf('process.exit').map(text)
-    assert.ok(exits.includes('process.exit(exitCode)'), exits.join(', '))
+    // Through exitAfterWatch, which settles the Edge watch's round first («Mia's exits wait for the Edge watch»).
+    const exits = callsOf('exitAfterWatch').map(text)
+    assert.ok(exits.includes('exitAfterWatch(exitCode)'), exits.join(', '))
   })
 })
 
@@ -294,5 +295,32 @@ describe("Mia's money is wired in mia.ts", () => {
       (node) => node.operatorToken.kind === ts.SyntaxKind.EqualsToken && text(node.left) === 'streaming',
     )
     assert.deepEqual(set.map(text).sort(), ['streaming = false', `streaming = ${name}`].sort(), 'nowhere else true')
+  })
+})
+
+describe("Mia's exits wait for the Edge watch", () => {
+  it('settles the round under way before she stops, so every start adds a round (edge-watch.ts)', () => {
+    const helper = every(ts.isFunctionDeclaration).find((declaration) => declaration.name?.text === 'exitAfterWatch')
+    assert.ok(helper?.body, 'exitAfterWatch is a function of mia.ts')
+    const body = helper.body.statements.map(text)
+    assert.deepEqual(body, ['await watch?.settle()', 'process.exit(code)'], 'settle first, then exit')
+  })
+
+  it('stops through it when her messaging cannot start, and when the stream ends with an error', () => {
+    const created = callsOf('Client.create')[0]
+    assert.ok(created)
+    const caught = created.parent.parent
+    assert.ok(
+      ts.isCallExpression(caught) &&
+        ts.isPropertyAccessExpression(caught.expression) &&
+        caught.expression.name.text === 'catch',
+      'Client.create(...).catch(...)',
+    )
+    const handler = caught.arguments[0]
+    assert.ok(handler && text(handler).includes('return exitAfterWatch(1)'))
+    assert.ok(text(handler).includes('failureName(error)'), 'named by its kind only')
+    const exits = callsOf('process.exit').map(text)
+    assert.deepEqual(exits.sort(), ['process.exit(1)', 'process.exit(code)'], 'no other way out but the settings check')
+    assert.equal(callsOf('exitAfterWatch').map(text).sort().join(' · '), 'exitAfterWatch(1) · exitAfterWatch(exitCode)')
   })
 })
