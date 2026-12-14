@@ -8,6 +8,7 @@ import { clearedUntilKnown, markChatCleared, readClearedUntil } from '@/features
 import {
   $outbox,
   adoptIntoOutbox,
+  deleteFromOutbox,
   deliveredFromOutbox,
   onSentFromOutbox,
   outboxOf,
@@ -166,8 +167,11 @@ export function useConversation(peerInboxId: string) {
     [peerInboxId],
   )
 
-  /** "Try again" on a text that did not go out. */
+  /** "Try again" on a text that did not go out: every text of the chat that did not go out goes again. */
   const retrySend = useCallback((id: string) => retryFromOutbox(peerInboxId, id), [peerInboxId])
+
+  /** "Delete" on a text that did not go out: it leaves the chat and the phone; the texts after it go on. */
+  const deleteSend = useCallback((id: string) => deleteFromOutbox(peerInboxId, id), [peerInboxId])
 
   /** Hides every message shown now, on this phone only; the next messages appear as usual. */
   const clear = useCallback(async () => {
@@ -183,5 +187,5 @@ export function useConversation(peerInboxId: string) {
       ? []
       : [...visibleTexts(texts).filter((text) => text.sentAt.getTime() > clearedUntil), ...outgoing]
 
-  return { clear, retry, retrySend, send, state, texts: shown }
+  return { clear, deleteSend, retry, retrySend, send, state, texts: shown }
 }

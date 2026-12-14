@@ -5,10 +5,12 @@ import type { MessagingSession, MessagingText } from '@/adapters/messaging/xmtp'
 import {
   $outbox,
   adoptIntoOutbox,
+  deleteFromOutbox,
   deliveredFromOutbox,
   forgetOutbox,
   onSentFromOutbox,
   outboxOf,
+  recoverIntoOutbox,
   retryFromOutbox,
   sendFromOutbox,
   setOutboxTimeoutForTests,
@@ -24,11 +26,23 @@ function fakeLibrary() {
   const published: string[] = []
   const fail = new Set<string>()
   const hold = new Map<string, () => void>()
+  const deleted: string[] = []
+  const unsent: MessagingText[] = []
+  let unsentReads = 0
   let holdNext = false
+  let holdPrepare: Promise<void> | null = null
   let count = 0
   const session = {
     inboxId: 'me',
+    async deleteText(_peer: string, id: string) {
+      deleted.push(id)
+    },
+    async unsentTexts() {
+      unsentReads += 1
+      return unsent
+    },
     async prepareText(_peer: string, text: string) {
+      if (holdPrepare) await holdPrepare
       count += 1
       const id = `m${count}`
       kept.set(id, text)
@@ -52,12 +66,26 @@ function fakeLibrary() {
     },
   }
   return {
+    deleted,
     fail,
     hold,
     holdNextPublish: () => {
       holdNext = true
     },
+    /** Every keep waits until the returned function is called. */
+    holdPrepares: () => {
+      let release: () => void = () => undefined
+      holdPrepare = new Promise<void>((resolve) => {
+        release = () => {
+          holdPrepare = null
+          resolve()
+        }
+      })
+      return () => release()
+    },
     kept,
+    unsent,
+    unsentReads: () => unsentReads,
     published,
     session: () => Promise.resolve(session as unknown as MessagingSession),
     sessionWithoutPrepare: () =>
@@ -229,20 +257,158 @@ describe('texts on their way out', () => {
     expect(shown()).toEqual([])
   })
 
-  it('shows a text it could not keep as not sent, and stops the ones after it until "Try again"', async () => {
+  it('shows the texts after one it could not keep as not sent at once, so nothing waits on them', async () => {
+    let open = false
+    const pending: { refuse?: (error: Error) => void } = {}
+    const library = fakeLibrary()
+    const session = () =>
+      open
+        ? library.session()
+        : new Promise<MessagingSession>((_resolve, reject) => {
+            pending.refuse = reject
+          })
+    const one = sendFromOutbox(PEER, 'one', session)
+    const two = sendFromOutbox(PEER, 'two', session)
+    await settle()
+    expect(shown()).toEqual(['one:sending', 'two:sending'])
+    pending.refuse?.(new Error('no chat yet'))
+    await expect(one).rejects.toThrow('no chat yet')
+    // Whoever waits on the second text hears it too: the field, a card's button, a spinner.
+    await expect(two).rejects.toThrow('no chat yet')
+    expect(shown()).toEqual(['one:failed', 'two:failed'])
+    // A text sent now waits for them, as not sent, and says so at once.
+    await expect(sendFromOutbox(PEER, 'three', session)).rejects.toThrow()
+    expect(shown()).toEqual(['one:failed', 'two:failed', 'three:failed'])
+    expect(library.kept.size).toBe(0)
+    open = true
+    // One "Try again", on any of them, sends them all, in order.
+    retryFromOutbox(PEER, outboxOf($outbox.get(), PEER)[2].id)
+    await settle()
+    expect([...library.kept.values()]).toEqual(['one', 'two', 'three'])
+    expect(library.published).toEqual(['one', 'two', 'three'])
+    expect(shown()).toEqual([])
+  })
+
+  it('keeps and sends a card it could not keep once, however often "Try again" is tapped', async () => {
     let open = false
     const library = fakeLibrary()
     const session = () => (open ? library.session() : Promise.reject(new Error('no chat yet')))
-    await expect(sendFromOutbox(PEER, 'one', session)).rejects.toThrow('no chat yet')
-    void sendFromOutbox(PEER, 'two', session)
-    await settle()
-    expect(shown()).toEqual(['one:failed', 'two:sending'])
-    expect(library.kept.size).toBe(0)
+    await expect(sendFromOutbox(PEER, 'hello', session)).rejects.toThrow('no chat yet')
+    await expect(sendFromOutbox(PEER, 'lunko://asset/MINT', session)).rejects.toThrow()
+    expect(shown()).toEqual(['hello:failed', 'lunko://asset/MINT:failed'])
     open = true
+    const card = outboxOf($outbox.get(), PEER)[1].id
+    retryFromOutbox(PEER, card)
+    retryFromOutbox(PEER, card)
+    await settle()
+    expect([...library.kept.values()]).toEqual(['hello', 'lunko://asset/MINT'])
+    expect(library.published).toEqual(['hello', 'lunko://asset/MINT'])
+    expect(shown()).toEqual([])
+  })
+
+  it('deletes one the library gave up on, and the texts after it go on', async () => {
+    const library = fakeLibrary()
+    const yesterday: MessagingText = {
+      conversationId: 'c',
+      delivery: 'failed',
+      fromMe: true,
+      id: 'old',
+      peerInboxId: PEER,
+      senderInboxId: 'me',
+      sentAt: new Date(Date.now() - 86_400_000),
+      text: 'yesterday',
+    }
+    adoptIntoOutbox(yesterday, library.session)
+    await sendFromOutbox(PEER, 'today', library.session)
+    await settle()
+    expect(shown()).toEqual(['yesterday:failed', 'today:sending'])
+    expect(library.published).toEqual([])
+    deleteFromOutbox(PEER, outboxOf($outbox.get(), PEER)[0].id)
+    await settle()
+    // The phone forgets it (one the server never had is cancelled), and today's text goes out.
+    expect(library.deleted).toEqual(['old'])
+    expect(library.published).toEqual(['today'])
+    expect(shown()).toEqual([])
+    // A read that still finds it never brings it back.
+    adoptIntoOutbox(yesterday, library.session)
+    expect(shown()).toEqual([])
+  })
+
+  it('deletes a text that was never kept without asking the library, and the rest wait for "Try again"', async () => {
+    let open = false
+    const library = fakeLibrary()
+    const session = () => (open ? library.session() : Promise.reject(new Error('no chat yet')))
+    await expect(sendFromOutbox(PEER, 'one', session)).rejects.toThrow()
+    await expect(sendFromOutbox(PEER, 'two', session)).rejects.toThrow()
+    open = true
+    deleteFromOutbox(PEER, outboxOf($outbox.get(), PEER)[0].id)
+    await settle()
+    expect(library.deleted).toEqual([])
+    expect(shown()).toEqual(['two:failed'])
     retryFromOutbox(PEER, outboxOf($outbox.get(), PEER)[0].id)
     await settle()
-    expect([...library.kept.values()]).toEqual(['one', 'two'])
-    expect(library.published).toEqual(['one', 'two'])
+    expect(library.published).toEqual(['two'])
+  })
+
+  it('takes back a deleted text whose keep ends late, so it never goes out after a restart', async () => {
+    const library = fakeLibrary()
+    const release = library.holdPrepares()
+    void sendFromOutbox(PEER, 'late', library.session)
+    await settle()
+    jest.advanceTimersByTime(TIMEOUT + 1)
+    await settle()
+    expect(shown()).toEqual(['late:failed'])
+    deleteFromOutbox(PEER, outboxOf($outbox.get(), PEER)[0].id)
+    expect(shown()).toEqual([])
+    release()
+    await settle()
+    expect(library.deleted).toEqual(['m1'])
+    expect(library.published).toEqual([])
+  })
+
+  it('deletes for both people a deleted text the server took late', async () => {
+    const library = fakeLibrary()
+    library.holdNextPublish()
+    void sendFromOutbox(PEER, 'late', library.session)
+    await settle()
+    jest.advanceTimersByTime(TIMEOUT + 1)
+    await settle()
+    expect(shown()).toEqual(['late:failed'])
+    deleteFromOutbox(PEER, outboxOf($outbox.get(), PEER)[0].id)
+    await settle()
+    expect(library.deleted).toEqual(['m1'])
+    library.hold.get('late')?.()
+    await settle()
+    expect(library.published).toEqual(['late'])
+    expect(library.deleted).toEqual(['m1', 'm1'])
+    expect(shown()).toEqual([])
+  })
+
+  it('after a start, takes in the texts every chat kept but never sent, once, without name messages', async () => {
+    const library = fakeLibrary()
+    const unsent = (id: string, peerInboxId: string, text: string, delivery: 'sending' | 'failed'): MessagingText => ({
+      conversationId: `c-${peerInboxId}`,
+      delivery,
+      fromMe: true,
+      id,
+      peerInboxId,
+      senderInboxId: 'me',
+      sentAt: new Date(),
+      text,
+    })
+    library.kept.set('u1', 'receipt')
+    library.unsent.push(
+      unsent('u1', PEER, 'receipt', 'sending'),
+      unsent('u2', 'other', 'gave up', 'failed'),
+      unsent('u3', PEER, 'NAME:Ann', 'sending'),
+    )
+    const shows = (text: MessagingText) => !text.text.startsWith('NAME:')
+    await Promise.all([recoverIntoOutbox(library.session, shows), recoverIntoOutbox(library.session, shows)])
+    await settle()
+    expect(library.unsentReads()).toBe(1)
+    expect(library.published).toEqual(['receipt'])
+    expect(shown()).toEqual([])
+    expect(outboxOf($outbox.get(), 'other').map((text) => `${text.text}:${text.delivery}`)).toEqual(['gave up:failed'])
   })
 
   it('forgets everything at account deletion', async () => {

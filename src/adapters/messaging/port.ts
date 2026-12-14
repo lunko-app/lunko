@@ -399,6 +399,16 @@ export interface MessagingSession {
   /** Sends a text `prepareText` kept; resolves with the text as the phone keeps it once the server has it. */
   publishText?(peerInboxId: string, id: string): Promise<MessagingText | null>
   /**
+   * Takes back a text of mine from the chat with `peerInboxId`: one the server never had is cancelled
+   * on the phone and nothing goes out; one it has is deleted for both people.
+   */
+  deleteText?(peerInboxId: string, id: string): Promise<void>
+  /**
+   * The texts of mine the phone keeps but the server does not have, in every one-to-one chat: kept and
+   * not sent yet (`delivery: 'sending'`), or given up on by the library (`'failed'`). Oldest first.
+   */
+  unsentTexts?(): Promise<MessagingText[]>
+  /**
    * The latest texts of the direct conversation with `peerInboxId`, oldest first, after a sync;
    * with `local`, at once from the phone's copy (without a network a sync waits a long time).
    */

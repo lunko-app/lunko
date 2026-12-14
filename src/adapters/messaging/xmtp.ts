@@ -17,6 +17,7 @@ import {
   generateInboxId,
   LocalSigningKey,
   type Message,
+  type MessageRecoveryPosition,
 } from '@xmtp/react-native-sdk'
 import { Directory, Paths } from 'expo-file-system'
 import * as SecureStore from 'expo-secure-store'
@@ -115,6 +116,9 @@ async function loadOrCreateDatabaseKey(): Promise<Uint8Array> {
 const READER_RETRY_MS = 5_000
 /** After the message reader gives up (no network, for example), it starts again this much later. */
 const STREAM_RETRY_MS = 15_000
+/** Texts the server does not have are read this many at a time, at most this many pages per chat. */
+const UNSENT_PAGE_SIZE = 50
+const UNSENT_PAGES = 4
 
 /** The SDK allows one default message reader per database (`ConsumerOwned`). */
 function isReaderHeldElsewhere(error: unknown): boolean {
@@ -293,6 +297,34 @@ export async function connectMessaging(options: MessagingOptions): Promise<Messa
       // The server has it: the phone's copy may say so only after the next sync.
       const { delivery: _delivery, ...sent } = text
       return sent
+    },
+    async deleteText(peerInboxId, id) {
+      const dm = await client.conversations.getDmByInboxId(peerInboxId)
+      if (dm) await dm.deleteMessage(id)
+    },
+    async unsentTexts() {
+      // `messages` pages what the server has; the rows it does not have come from the recovery page.
+      const dms = await client.conversations.listDms({ consentStates: ['allowed', 'unknown'] })
+      const perChat = await Promise.all(
+        dms.map(async (dm) => {
+          const peerInboxId = await dm.peerInboxId()
+          if (!peerInboxId) return []
+          peers.set(dm.id, peerInboxId)
+          const found: MessagingText[] = []
+          let after: MessageRecoveryPosition | undefined
+          for (let page = 0; page < UNSENT_PAGES; page += 1) {
+            const read = await dm.messageRecoveryPage({ limit: UNSENT_PAGE_SIZE }, undefined, after)
+            for (const message of read.messages) {
+              const text = toText(message, inboxId, peerInboxId)
+              if (text?.fromMe && text.delivery) found.push(text)
+            }
+            if (!read.hasMore || !read.lastPosition) break
+            after = read.lastPosition
+          }
+          return found
+        }),
+      )
+      return perChat.flat().sort((a, b) => a.sentAt.getTime() - b.sentAt.getTime())
     },
     async history(peerInboxId, limit = 20, local = false) {
       const dm = await client.conversations.getDmByInboxId(peerInboxId)

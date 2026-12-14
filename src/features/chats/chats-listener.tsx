@@ -2,6 +2,8 @@ import { useEffect } from 'react'
 import { AppState } from 'react-native'
 
 import { applyNewText, noteName, refreshChats } from '@/features/chats/data-access/chat-directory'
+import { deliveredFromOutbox, onSentFromOutbox } from '@/features/chats/data-access/outbox'
+import { forgetDraftOfDelivered, recoverUnsentTexts } from '@/features/chats/data-access/unsent-texts'
 import { readName } from '@/features/chats/util/display-name'
 import { setMessagingInFront, subscribeMessaging } from '@/features/messaging/data-access/shared-messaging'
 
@@ -14,7 +16,8 @@ const REOPEN_MS = 5_000
  * Keeps the messaging session open while the app runs and the chat list current: a new message updates the
  * row of its chat, a new chat or a request reads the chats again, and so does coming back to the app, when
  * texts that came while it was in the background are on the server only. In the background the live reader
- * stops. Draws nothing.
+ * stops. Texts of mine the phone kept but the server does not have go out again after a start, in every
+ * chat, and a copy the server has takes mine out of the outbox also while its chat is closed. Draws nothing.
  */
 export function ChatsListener() {
   useEffect(() => {
@@ -24,8 +27,15 @@ export function ChatsListener() {
       timer = setTimeout(() => void refreshChats(), ms)
     }
     void refreshChats()
+    void recoverUnsentTexts().catch((error: unknown) => console.warn('[chats] unsent texts not read:', String(error)))
+    // A receipt's transfer draft stays until the server has the receipt.
+    const stopDrafts = onSentFromOutbox(forgetDraftOfDelivered)
     const unsubscribe = subscribeMessaging(
       (text) => {
+        if (text.fromMe && !text.delivery) {
+          deliveredFromOutbox(text)
+          forgetDraftOfDelivered(text)
+        }
         // A friend's new name is kept as it comes, also while their chat is closed.
         const name = text.fromMe || !text.peerInboxId ? null : readName(text.text)
         if (name !== null && text.peerInboxId) void noteName(text.peerInboxId, name, text.sentAt.getTime())
@@ -44,6 +54,7 @@ export function ChatsListener() {
     })
     return () => {
       if (timer) clearTimeout(timer)
+      stopDrafts()
       unsubscribe()
       appState.remove()
     }

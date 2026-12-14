@@ -193,9 +193,9 @@ export function PayUiSendSheet({
             mode="send"
             recipientName={peerName}
             onPaid={async (signature, paid) => {
+              // The draft keeps the signature until the server has the receipt; the chat then drops it.
               sendDrafts.markSent(peerInboxId, signature)
               await onSent(signature, paid)
-              sendDrafts.clear(peerInboxId)
               setRequest(null)
               setAmountText('')
               setTried(false)

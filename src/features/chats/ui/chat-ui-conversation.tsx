@@ -6,8 +6,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import type { MessagingText } from '@/adapters/messaging/xmtp'
 import { CHATS_COPY } from '@/features/chats/chats-copy'
+import { $outbox, outboxOf } from '@/features/chats/data-access/outbox'
 import { $pendingChatSend, consumePendingChatSend } from '@/features/chats/data-access/pending-chat-send'
 import { markChatSeen } from '@/features/chats/data-access/unread-count'
+import { recoverUnsentTexts } from '@/features/chats/data-access/unsent-texts'
 import { useConversation } from '@/features/chats/data-access/use-conversation'
 import { useKeyboardOverlap } from '@/features/chats/data-access/use-keyboard-overlap'
 import { ChatUiCheckBar } from '@/features/chats/ui/chat-ui-check-bar'
@@ -97,11 +99,10 @@ export function ChatUiConversation({
   const palette = usePalette()
   const router = useRouter()
   const insets = useSafeAreaInsets()
-  const { clear, retry, retrySend, send, state, texts } = useConversation(peer)
+  const { clear, deleteSend, retry, retrySend, send, state, texts } = useConversation(peer)
   const [draft, setDraft] = useState('')
   const [dismissedDraft, setDismissedDraft] = useState<string | null>(null)
   const [sending, setSending] = useState(false)
-  const [sendError, setSendError] = useState<string | null>(null)
   const [askClear, setAskClear] = useState(false)
   // A transfer that was in the wallet when the app closed comes back first.
   const [sendOpen, setSendOpen] = useState(() => sendDrafts.waiting(peer) !== undefined)
@@ -110,8 +111,6 @@ export function ChatUiConversation({
   const features = useFeatures()
   const lunkoPosition = useLunkoPosition()
   const onPhotoScrim = useChatOnPhotoScrim()
-  /** A card that did not go out; "Try again" sends it again. */
-  const [unsentCard, setUnsentCard] = useState<string | null>(null)
   const scroll = useRef<FlatList<MessagingText>>(null)
   const { onLayout: onKeyboardLayout, overlap: keyboardOverlap, ref: keyboardRef } = useKeyboardOverlap()
 
@@ -130,40 +129,42 @@ export function ChatUiConversation({
   }, [peer, state.status, texts.length])
 
   // A waiting card goes out once, as soon as the chat is open. The message carries
-  // only the asset's address.
+  // only the asset's address. One that does not go out says so under itself, with "Try again".
   useEffect(() => {
     if (state.status !== 'ready' || !cardOutbox) return
     return cardOutbox.subscribe((mint) => {
       if (!mint) return
       cardOutbox.set(null)
-      setUnsentCard(null)
       setSending(true)
-      setSendError(null)
       send(assetLink(mint))
-        .catch((error: unknown) => {
-          setSendError(formatError(error))
-          setUnsentCard(mint)
-        })
+        .catch((error: unknown) => console.warn('Message not sent:', formatError(error)))
         .finally(() => setSending(false))
     })
   }, [cardOutbox, send, state.status])
 
-  /** A confirmed transfer whose receipt did not reach the chat: the receipt goes out now. */
+  /**
+   * A confirmed transfer whose receipt did not reach the chat: the receipt goes out now. Its draft stays
+   * until the server has the receipt (`forgetDraftOfDelivered`), so a receipt kept on the phone when the
+   * app stopped is found first and never goes twice.
+   */
   async function sendLateReceipt() {
+    if (!sendDrafts.get(peer)?.signature) return
+    await recoverUnsentTexts().catch(() => undefined)
     const draft = sendDrafts.get(peer)
     if (!draft?.signature) return
-    // Already in the chat, or on its way there: never a second receipt for one payment.
-    const shown = texts.find((text) => {
+    const isReceipt = (text: MessagingText) => {
       const link = text.fromMe ? parseChatLink(text.text) : null
       return link?.kind === 'paid' && link.signature === draft.signature
-    })
-    if (shown) {
-      if (!shown.delivery) sendDrafts.clear(peer)
+    }
+    // Already in the chat, or on its way there: never a second receipt for one payment.
+    const shown = texts.find(isReceipt)
+    if (shown && !shown.delivery) {
+      sendDrafts.clear(peer)
       return
     }
+    if (shown || outboxOf($outbox.get(), peer).some(isReceipt)) return
     try {
       await send(paidLink(draft.signature, draft.request.cluster, draft.request.requestId))
-      sendDrafts.clear(peer)
     } catch (error) {
       console.warn('Receipt not sent:', formatError(error))
     }
@@ -175,9 +176,6 @@ export function ChatUiConversation({
   }, [state.status])
 
   // The technical reason of a failure goes to the device log only.
-  useEffect(() => {
-    if (sendError) console.warn('Message not sent:', sendError)
-  }, [sendError])
   useEffect(() => {
     if (state.status === 'failed') console.warn('Chat did not open:', state.error)
   }, [state])
@@ -222,14 +220,14 @@ export function ChatUiConversation({
   async function sendAssetCard(mint: string) {
     if (sending) return
     setSending(true)
-    setSendError(null)
     try {
       await send(assetLink(mint))
       markFirstChatReplySeen()
       setDraft('')
       setDismissedDraft(null)
     } catch (error) {
-      setSendError(formatError(error))
+      // The card stays in the chat as not sent, with "Try again"; the reason goes to the device log.
+      console.warn('Message not sent:', formatError(error))
     } finally {
       setSending(false)
     }
@@ -256,7 +254,6 @@ export function ChatUiConversation({
     // The text shows in the chat at once and goes out in the background: the field is free for the
     // next one. A text that does not go out stays in the chat as not sent, with "Try again"; it never
     // comes back into the field.
-    setSendError(null)
     setDraft('')
     setDismissedDraft(null)
     await send(text).then(markFirstChatReplySeen, () => undefined)
@@ -349,6 +346,7 @@ export function ChatUiConversation({
               send(paidLink(signature, payRequest.cluster, payRequest.requestId))
             }
             moneyName={moneyName(peerHandle, peerName)}
+            onDelete={deleteSend}
             onRetry={retrySend}
             peerName={peerName}
             receipts={receipts}
@@ -361,19 +359,6 @@ export function ChatUiConversation({
         windowSize={11}
       />
 
-      {sendError ? (
-        <View style={styles.sendError}>
-          <Icon color={palette.mood.caution.text} filled name="warning-circle" size={18} />
-          <Txt color={palette.mood.caution.text} style={styles.flex} variant="subhead">
-            {`${copy.notSent}. ${copy.checkConnection}`}
-          </Txt>
-          {unsentCard && cardOutbox ? (
-            <Button kind="ghost" onPress={() => cardOutbox.set(unsentCard)} size="small">
-              {copy.tryAgain}
-            </Button>
-          ) : null}
-        </View>
-      ) : null}
       {request ? (
         <View style={[styles.decideArea, { paddingBottom: Math.max(insets.bottom, space[3]) }]}>
           <View style={styles.decide}>
@@ -588,8 +573,9 @@ type ChatMessageProps = {
   onShare: (address: string) => Promise<void>
   onPaid: (signature: string) => Promise<void>
   onPaidRequest: (signature: string, request: PayRequest) => Promise<void>
-  /** "Try again" on a message of mine that did not go out. */
+  /** "Try again" and "Delete" on a message of mine that did not go out. */
   onRetry: (id: string) => void
+  onDelete: (id: string) => void
   peerName: string
   receipts: SentReceipt[]
   /** The person's own name with the @name it belongs to, for a payment card that names them. */
@@ -600,11 +586,16 @@ type ChatMessageProps = {
 
 /** A message, and for one of mine that the server does not have yet, how it is doing. */
 function ChatMessage(props: ChatMessageProps) {
-  const { onRetry, text } = props
+  const { onDelete, onRetry, text } = props
   const message = <MessageBody {...props} />
   if (!text.fromMe || !text.delivery) return message
   return (
-    <ChatUiOutgoing card={parseChatLink(text.text) !== null} delivery={text.delivery} onRetry={() => onRetry(text.id)}>
+    <ChatUiOutgoing
+      card={parseChatLink(text.text) !== null}
+      delivery={text.delivery}
+      onDelete={() => onDelete(text.id)}
+      onRetry={() => onRetry(text.id)}
+    >
       {message}
     </ChatUiOutgoing>
   )
@@ -789,7 +780,6 @@ const styles = StyleSheet.create({
     padding: space[3],
   },
   send: { alignItems: 'center', borderRadius: 24, height: 48, justifyContent: 'center', width: 48 },
-  sendError: { alignItems: 'center', flexDirection: 'row', gap: space[2], paddingHorizontal: space[4] },
   system: {
     alignItems: 'center',
     alignSelf: 'center',
