@@ -5,6 +5,7 @@ import type { MessagingSession, MessagingText } from '@/adapters/messaging/xmtp'
 import { noteName } from '@/features/chats/data-access/chat-directory'
 import { clearedUntilKnown, markChatCleared, readClearedUntil } from '@/features/chats/data-access/cleared-chats'
 import { keepShownTexts, shownTexts } from '@/features/chats/data-access/shown-chats'
+import { afterQueue, withoutEcho } from '@/features/chats/util/outgoing'
 import { readName, visibleTexts } from '@/features/chats/util/display-name'
 import { forgetTranslations } from '@/features/chats/util/translation-cache'
 import { openSharedMessaging, subscribeMessaging } from '@/features/messaging/data-access/shared-messaging'
@@ -101,10 +102,7 @@ export function useConversation(peerInboxId: string) {
         if (text.peerInboxId === peerInboxId && !text.fromMe) logReceived(text, Date.now())
         // The server's copy of a text sent from here takes the place of the one shown while it went out.
         if (text.peerInboxId === peerInboxId && text.fromMe) {
-          setOutgoing((current) => {
-            const index = current.findIndex((item) => item.text === text.text)
-            return index < 0 ? current : current.filter((_, at) => at !== index)
-          })
+          setOutgoing((current) => withoutEcho(current, text))
         }
         add(text)
       },
@@ -170,19 +168,24 @@ export function useConversation(peerInboxId: string) {
         text,
       }
       setOutgoing((current) => [...current, shown])
-      const sent = sendQueue.current.then(async () => {
+      const takeBack = () => setOutgoing((current) => current.filter((item) => item.id !== shown.id))
+      const { done, queue } = afterQueue(sendQueue.current, async () => {
         const startedAt = Date.now()
-        const id = await open.sendText(peerInboxId, text)
+        let id: string
+        try {
+          id = await open.sendText(peerInboxId, text)
+        } catch (error) {
+          takeBack()
+          throw error
+        }
         const at = Date.now()
         if (__DEV__) console.log(`[delivery] sent ${id.slice(0, 12)} at ${at}; published in ${at - startedAt} ms`)
+        // In one go, so the text never shows twice for a frame.
+        takeBack()
         add({ ...shown, id })
       })
-      sendQueue.current = sent.catch(() => undefined)
-      try {
-        await sent
-      } finally {
-        setOutgoing((current) => current.filter((item) => item.id !== shown.id))
-      }
+      sendQueue.current = queue
+      await done
     },
     [add, peerInboxId],
   )
