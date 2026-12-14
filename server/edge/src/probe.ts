@@ -3,26 +3,36 @@
 //
 //   rpc     the Solana mainnet RPC through Edge's own RPC path: `getSlot`, which only the provider
 //           answers (the public endpoint stands in for light reads only, src/rpc.ts);
-//   market  one SOL price from CoinGecko, past the cache;
+//   market  one SOL price from CoinGecko, past the cache; when a person's market read had a good answer
+//           from CoinGecko in the past ten minutes, that answer is the check and no call is made
+//           (src/coingecko.ts, `probe`);
 //   swap    one DFlow quote of 0.01 SOL to USDC without a wallet: no transaction is built, nothing placed.
 //
-// A read that fails is tried once more a second later; only two failures in a row count. The operator's
-// bot (the feedback bot, src/feedback.ts) says when a provider starts failing and when it works again,
-// once per change, and once when a new Edge version runs its first check, so every deploy proves the
-// way to the operator works.
+// A read that fails is tried once more a second later; only two failures in a row count. A provider fails
+// from its first failed run and works again after two good runs in a row, so one that fails every other
+// run is not told on every run. The operator's bot (the feedback bot, src/feedback.ts) says when a
+// provider starts failing and when it works again, once per change, and once when a new Edge version runs
+// its first check, so every deploy proves the way to the operator works.
 //
-// The state lives in the registry, so every instance agrees: one mark per failing provider and one mark of
-// the last run, in `edge.spent_proofs` (keyed hashes with an expiry, the same form as a spent challenge).
-// No other table and no other setting. A failing mark is what the watcher saw, whatever Telegram did with
-// the message: the public status follows it. A message Telegram surely did not take is kept owed in a mark
-// of its own and said again by the next run that reaches the chat. One run writes its marks in one
-// transaction: all of them or none, so a run that fails halfway leaves the change for the next run to see.
-// A failing mark lasts a week: a provider that fails all that time is named again once a week.
+// The state lives in the registry, so every instance agrees: one mark per failing provider, one per
+// provider on its first good run after failing, and one of the last run, in `edge.spent_proofs` (keyed
+// hashes with an expiry, the same form as a spent challenge). No other table and no other setting. A
+// failing mark is what the watcher saw, whatever Telegram did with the message: the public status follows
+// it. Every message is written down as owed in the same transaction that records its change, and crossed
+// out only once Telegram took it. A run cut off after its transaction, a refused message and an unsure
+// answer all leave it owed, and the next run says it again: a fault costs at most a repeated message,
+// never a lost one. A run says an owed message only once the run that wrote it is surely over (it was
+// written more than 30 s before, the longest a run may last), so two overlapping runs do not both say it.
+// A failing mark lasts a week: a provider that fails all that time is named again once a week. A provider
+// switched off on this Edge loses its marks without a message.
 //
-// When the marks cannot be read or written the run answers 503 and the operator hears it, at most once an
-// hour per instance, with the providers failing right then.
+// One run fits the function's 30 s: each read 6 s, a pause and a second try (13 s at most); the marks
+// 5 s, connecting included; the message 8 s; crossing it out 2 s. When the marks cannot be read or
+// written in time the run answers 503 and the operator hears it, at most once an hour per instance, with
+// the providers failing right then.
 //
-// Calls a day at the default schedule: 144 to each provider, 288 on a day it fails throughout.
+// Calls a day at the default schedule: at most 144 to each provider, 288 on a day it fails throughout;
+// fewer to CoinGecko while people read prices.
 
 import { createHmac } from 'node:crypto'
 
@@ -30,24 +40,55 @@ import type postgres from 'postgres'
 
 import { HttpError, UpstreamError } from './http.ts'
 import { connect, type Database } from './postgres.ts'
+import { MAX_DURATION_SECONDS } from './vercel-config.ts'
 
 export const PROBE_TARGETS = ['rpc', 'market', 'swap'] as const
 export type ProbeTarget = (typeof PROBE_TARGETS)[number]
 
-/** How long one read may take before it counts as failed; two reads and the pause fit well inside 30 s. */
-export const PROBE_TRY_MS = 7_000
+/** How long one read may take before it counts as failed. */
+export const PROBE_TRY_MS = 6_000
 /** The pause before a failed read is tried again. */
 export const PROBE_RETRY_AFTER_MS = 1_000
+/** How long the run's marks may take, connecting included, before they count as unavailable. */
+export const PROBE_MARKS_MS = 5_000
+/** How long the run waits for Telegram; past it the answer is unsure and the message stays owed. */
+export const PROBE_SEND_MS = 8_000
+/** How long crossing out what was told may take; past it the message stays owed and is said again. */
+export const PROBE_CLEAR_MS = 2_000
+/** The longest one run may last: the function's limit on Vercel (src/vercel-config.ts). */
+export const PROBE_RUN_MS = MAX_DURATION_SECONDS * 1000
 /** A failing mark lasts this long; past it a provider still failing is named again. */
 export const DOWN_MARK_MS = 7 * 86_400_000
 /** The mark of the last run lasts this long: older than that, nobody knows how the providers are. */
 export const LAST_RUN_KEEP_MS = 86_400_000
+/** A first good run after failing is remembered this long: the second must come within it. */
+export const RECOVERING_MARK_MS = LAST_RUN_KEEP_MS
 /** One message per version: its mark lasts this long. */
 export const VERSION_MARK_MS = 30 * 86_400_000
 /** A message still owed to the operator is kept this long, as long as a failing mark. */
 export const RETELL_MARK_MS = DOWN_MARK_MS
 /** While the marks cannot be read or written, one instance says so at most this often. */
 export const STORE_ALERT_EVERY_MS = 3_600_000
+
+/** How long each step of a run may take (tests make them short). */
+export interface ProbeBudget {
+  tryMs: number
+  marksMs: number
+  sendMs: number
+  clearMs: number
+}
+
+export const PROBE_BUDGET: ProbeBudget = {
+  tryMs: PROBE_TRY_MS,
+  marksMs: PROBE_MARKS_MS,
+  sendMs: PROBE_SEND_MS,
+  clearMs: PROBE_CLEAR_MS,
+}
+
+/** The longest a run takes with every step at its limit: two tries and the pause, the marks, the message, the crossing out. */
+export function probeWorstCaseMs(budget: ProbeBudget = PROBE_BUDGET): number {
+  return 2 * budget.tryMs + PROBE_RETRY_AFTER_MS + budget.marksMs + budget.sendMs + budget.clearMs
+}
 
 /** What can be done with marks that have an expiry. */
 export interface ProbeMarkOps {
@@ -151,9 +192,12 @@ function postgresMarkOps(sql: postgres.Sql | postgres.TransactionSql, now: () =>
   }
 }
 
+/** Connecting for the marks gives up sooner than the stores do, so a run without its database still fits. */
+export const PROBE_CONNECT_TIMEOUT_SECONDS = 4
+
 /** The marks in `edge.spent_proofs`; Edge's role may already read, add and delete rows there. */
 export function createPostgresProbeMarks(database: Database | string, now: () => number = Date.now): ProbeMarks {
-  const sql = connect(database)
+  const sql = connect(database, { connectTimeoutSeconds: PROBE_CONNECT_TIMEOUT_SECONDS })
   return {
     kind: 'postgres',
     ...postgresMarkOps(sql, now),
@@ -171,10 +215,14 @@ export function probeMarkIds(secret: Buffer, version: string) {
     Object.fromEntries(PROBE_TARGETS.map((target) => [target, make(target)])) as Record<ProbeTarget, T>
   return {
     down: perTarget((target) => id(`down.${target}`)),
+    /** A provider's first good run after failing: the next good run says it works again. */
+    recovering: perTarget((target) => id(`recovering.${target}`)),
     /** A message about a provider still owed to the operator: it started failing, or works again. */
     retell: perTarget((target) => ({ failing: id(`retell.${target}.failing`), ok: id(`retell.${target}.ok`) })),
     lastRun: id('last-run'),
     started: id(`started.${version}`),
+    /** The version's first message, still owed to the operator. */
+    startOwed: id(`retell.started.${version}`),
   }
 }
 
@@ -185,9 +233,13 @@ export interface ProbeCheck {
   ok: boolean
   /** `off`: the provider is not set up on this Edge, so it is not read. */
   skipped?: true
+  /** The calls made to the provider (none when a person's recent answer stood in for it). */
   tries: number
   ms: number
-  /** `ok`, `off`, `http_<status>`, `no_answer`, `timeout`, `unreadable` or an Edge error code. */
+  /**
+   * `ok`, `seen` (a person's good answer in the past minutes was the check), `off`, `http_<status>`,
+   * `no_answer`, `timeout`, `unreadable` or an Edge error code.
+   */
   detail: string
 }
 
@@ -200,16 +252,19 @@ export interface ProbeChange {
 export interface ProbeResult {
   checkedAt: string
   checks: Record<ProbeTarget, ProbeCheck>
+  /** The providers failing as the marks now say (without the marks: as this run saw them). */
   failing: ProbeTarget[]
+  /** Failing providers that answered this run: one more good run and they work again. */
+  recovering: ProbeTarget[]
   /** What this run saw change. */
   changed: ProbeChange[]
   /** What its message tells: this run's changes and any message an earlier run still owed. */
   told: ProbeChange[]
-  /** Whether this was the first run of this version. */
+  /** Whether its message is the version's first (this run is the first, or an earlier one still owed it). */
   first: boolean
   /** The operator's message: none needed, the bot not set up, or what became of it. */
   alert: 'none' | 'off' | 'sent' | 'unsure' | 'not_sent'
-  /** `unavailable`: the marks could not be read or written; the run answers 503. */
+  /** `unavailable`: the marks could not be read or written in time; the run answers 503. */
   state: 'memory' | 'postgres' | 'unavailable'
 }
 
@@ -218,8 +273,11 @@ export interface ProbeStoreAlerts {
   lastAt: number | null
 }
 
-/** What reads each provider: resolves when it works, throws when it does not; null when it is not set up. */
-export type ProbeReads = Record<ProbeTarget, (() => Promise<void>) | null>
+/**
+ * What reads each provider: resolves when it works (with `seen` when a person's recent good answer
+ * stands in for a call), throws when it does not; null when it is not set up.
+ */
+export type ProbeReads = Record<ProbeTarget, (() => Promise<void | 'seen'>) | null>
 
 export interface ProbeDeps {
   reads: ProbeReads
@@ -234,6 +292,8 @@ export interface ProbeDeps {
   storeAlerts?: ProbeStoreAlerts
   /** For tests: how to wait (the pause before the second try). */
   sleep?: (ms: number) => Promise<void>
+  /** For tests: shorter limits for the steps of a run. */
+  budget?: Partial<ProbeBudget>
 }
 
 class ProbeTimeout extends Error {}
@@ -245,11 +305,12 @@ function detailOf(error: unknown): string {
   return 'unreadable'
 }
 
-async function withLimit(read: () => Promise<void>, ms: number): Promise<void> {
+/** `work`, or a ProbeTimeout once `ms` have passed (the work itself goes on unwatched). */
+async function withDeadline<T>(work: Promise<T>, ms: number): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
-    await Promise.race([
-      read(),
+    return await Promise.race([
+      work,
       new Promise<never>((_, reject) => {
         timer = setTimeout(() => reject(new ProbeTimeout()), ms)
       }),
@@ -260,9 +321,10 @@ async function withLimit(read: () => Promise<void>, ms: number): Promise<void> {
 }
 
 async function check(
-  read: (() => Promise<void>) | null,
+  read: (() => Promise<void | 'seen'>) | null,
   now: () => number,
   sleep: (ms: number) => Promise<void>,
+  tryMs: number,
 ): Promise<ProbeCheck> {
   if (read === null) return { ok: true, skipped: true, tries: 0, ms: 0, detail: 'off' }
   let detail = 'unreadable'
@@ -271,7 +333,8 @@ async function check(
     if (tries === 2) await sleep(PROBE_RETRY_AFTER_MS)
     const started = now()
     try {
-      await withLimit(read, PROBE_TRY_MS)
+      const answer = await withDeadline(read(), tryMs)
+      if (answer === 'seen') return { ok: true, tries: tries - 1, ms: 0, detail: 'seen' }
       return { ok: true, tries, ms: now() - started, detail: 'ok' }
     } catch (error) {
       ms = now() - started
@@ -304,14 +367,17 @@ function stamp(ms: number): string {
 
 /** The operator's message for this run, or null when there is nothing to say. */
 export function probeMessage(
-  result: Pick<ProbeResult, 'checks' | 'told' | 'first'>,
+  result: Pick<ProbeResult, 'checks' | 'told' | 'first' | 'recovering'>,
   version: string,
   at: number,
 ): string | null {
   const read = PROBE_TARGETS.filter((target) => !result.checks[target].skipped)
   const line = (target: ProbeTarget) => {
     const checked = result.checks[target]
-    return checked.ok ? `✅ ${LABEL[target]}` : `⚠️ ${LABEL[target]} — ${reasonOf(checked.detail)}`
+    if (!checked.ok) return `⚠️ ${LABEL[target]} — ${reasonOf(checked.detail)}`
+    return result.recovering.includes(target)
+      ? `⏳ ${LABEL[target]} — знову відповідає, чекаю другої перевірки`
+      : `✅ ${LABEL[target]}`
   }
   if (result.first) {
     return [`Lunko Edge ${version}: сторож перевіряє постачальників.`, ...read.map(line), stamp(at)].join('\n')
@@ -326,11 +392,7 @@ export function probeMessage(
 }
 
 /** The operator's message when the marks cannot be reached: that, and the providers failing right now. */
-export function storeMessage(
-  result: Pick<ProbeResult, 'checks' | 'changed'>,
-  version: string,
-  at: number,
-): string {
+export function storeMessage(result: Pick<ProbeResult, 'checks' | 'changed'>, version: string, at: number): string {
   const failing = PROBE_TARGETS.filter((target) => !result.checks[target].ok).map(
     (target) => `⚠️ ${LABEL[target]} — ${reasonOf(result.checks[target].detail)}`,
   )
@@ -346,83 +408,182 @@ export function storeMessage(
 
 const opposite = (to: ProbeChange['to']): ProbeChange['to'] => (to === 'failing' ? 'ok' : 'failing')
 
+/** What one run's transaction recorded. */
+interface Recorded {
+  status: Record<ProbeTarget, ProbeChange['to']>
+  told: ProbeChange[]
+  first: boolean
+}
+
+/**
+ * The marks of one run, in its one transaction: what each provider's status is now, what changed (pushed
+ * to `changed` as it is seen, so a run whose marks fail can still tell it), what is owed to the operator,
+ * and the last run.
+ */
+async function recordRun(
+  tx: ProbeMarkOps,
+  ids: ProbeMarkIds,
+  checks: Record<ProbeTarget, ProbeCheck>,
+  at: number,
+  changed: ProbeChange[],
+): Promise<Recorded> {
+  /** A mark written at least a whole run ago belongs to a run that is surely over. */
+  const settled = (expiresAt: number | undefined, lasts: number) =>
+    expiresAt !== undefined && expiresAt - lasts <= at - PROBE_RUN_MS
+  const live = await tx.read([
+    ...PROBE_TARGETS.flatMap((target) => [
+      ids.down[target],
+      ids.recovering[target],
+      ids.retell[target].failing,
+      ids.retell[target].ok,
+    ]),
+    ids.started,
+    ids.startOwed,
+  ])
+  const status = {} as Recorded['status']
+  for (const target of PROBE_TARGETS) {
+    const check = checks[target]
+    if (check.skipped) {
+      // Switched off on this Edge: not watched, so its marks go, and nothing is said.
+      for (const id of [ids.down[target], ids.recovering[target], ids.retell[target].failing, ids.retell[target].ok]) {
+        await tx.remove(id)
+      }
+      status[target] = 'ok'
+    } else if (!check.ok) {
+      if (live.has(ids.recovering[target])) await tx.remove(ids.recovering[target])
+      // A new failure, or one past its week, is a change; one already marked is not.
+      if (!live.has(ids.down[target]) && (await tx.add(ids.down[target], at + DOWN_MARK_MS))) {
+        changed.push({ target, to: 'failing' })
+      }
+      status[target] = 'failing'
+    } else if (live.has(ids.down[target])) {
+      if (settled(live.get(ids.recovering[target]), RECOVERING_MARK_MS)) {
+        // The second good run in a row: it works again.
+        await tx.remove(ids.recovering[target])
+        if (await tx.remove(ids.down[target])) changed.push({ target, to: 'ok' })
+        status[target] = 'ok'
+      } else {
+        // The first good run after failing: it stays failing until the next run answers too.
+        if (!live.has(ids.recovering[target])) await tx.add(ids.recovering[target], at + RECOVERING_MARK_MS)
+        status[target] = 'failing'
+      }
+    } else {
+      if (live.has(ids.recovering[target])) await tx.remove(ids.recovering[target])
+      // A failing mark past its week is still a failure the operator heard of: its end is a change.
+      if (await tx.remove(ids.down[target])) changed.push({ target, to: 'ok' })
+      status[target] = 'ok'
+    }
+  }
+  // Every change is owed to the operator from this moment; a message still owed the other way is overtaken.
+  for (const { target, to } of changed) {
+    if (live.has(ids.retell[target][opposite(to)])) await tx.remove(ids.retell[target][opposite(to)])
+    if (!live.has(ids.retell[target][to])) await tx.add(ids.retell[target][to], at + RETELL_MARK_MS)
+  }
+  const told = PROBE_TARGETS.flatMap((target): ProbeChange[] => {
+    if (checks[target].skipped) return []
+    const to = status[target]
+    // On its first good run a provider is neither surely failing nor back: what it is owed waits a run.
+    if (to === 'failing' && checks[target].ok) return []
+    const fresh = changed.some((change) => change.target === target)
+    return fresh || settled(live.get(ids.retell[target][to]), RETELL_MARK_MS) ? [{ target, to }] : []
+  })
+  // No UPDATE on the table: the last run is taken away and set again, which nobody sees in between.
+  await tx.remove(ids.lastRun)
+  await tx.add(ids.lastRun, at + LAST_RUN_KEEP_MS)
+  const claimed = !live.has(ids.started) && (await tx.add(ids.started, at + VERSION_MARK_MS))
+  if (claimed) await tx.add(ids.startOwed, at + RETELL_MARK_MS)
+  const first = claimed || settled(live.get(ids.startOwed), RETELL_MARK_MS)
+  return { status, told, first }
+}
+
 /** One run: read every provider, note what changed, tell the operator. Never throws for a provider. */
 export async function runProbe(deps: ProbeDeps): Promise<ProbeResult> {
   const { marks, ids, now } = deps
   const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)))
+  const budget: ProbeBudget = { ...PROBE_BUDGET, ...deps.budget }
   const storeAlerts = deps.storeAlerts ?? { lastAt: null }
   const at = now()
-  const results = await Promise.all(PROBE_TARGETS.map((target) => check(deps.reads[target], now, sleep)))
+  const results = await Promise.all(PROBE_TARGETS.map((target) => check(deps.reads[target], now, sleep, budget.tryMs)))
   const checks = Object.fromEntries(PROBE_TARGETS.map((target, index) => [target, results[index]])) as Record<
     ProbeTarget,
     ProbeCheck
   >
-  const failing = PROBE_TARGETS.filter((target) => !checks[target].ok)
-  const read = PROBE_TARGETS.filter((target) => !checks[target].skipped)
-  const seen = (target: ProbeTarget): ProbeChange['to'] => (checks[target].ok ? 'ok' : 'failing')
-  const changed: ProbeChange[] = []
-  let told: ProbeChange[] = []
-  let first = false
-  let state: ProbeResult['state'] = marks.kind
+  const seenChanges: ProbeChange[] = []
+  let recorded: Recorded | null = null
+  let changed: ProbeChange[] = []
   try {
     // One transaction: a run that fails halfway records nothing, and the next run sees the same change.
-    await marks.transaction(async (tx) => {
-      changed.length = 0
-      for (const target of read) {
-        const to = seen(target)
-        const moved = to === 'failing' ? await tx.add(ids.down[target], at + DOWN_MARK_MS) : await tx.remove(ids.down[target])
-        if (!moved) continue
-        changed.push({ target, to })
-        // A message still owed the other way is overtaken by this one.
-        await tx.remove(ids.retell[target][opposite(to)])
-      }
-      const owed = await tx.read(read.flatMap((target) => [ids.retell[target].failing, ids.retell[target].ok]))
-      told = read.flatMap((target): ProbeChange[] => {
-        const to = seen(target)
-        const fresh = changed.some((change) => change.target === target)
-        return fresh || owed.has(ids.retell[target][to]) ? [{ target, to }] : []
-      })
-      await tx.remove(ids.lastRun)
-      await tx.add(ids.lastRun, at + LAST_RUN_KEEP_MS)
-      first = await tx.add(ids.started, at + VERSION_MARK_MS)
-    })
+    // Past its limit the run goes on without it: should it commit after all, what it wrote is owed and
+    // said by a later run, at worst once more.
+    recorded = await withDeadline(
+      marks.transaction((tx) => recordRun(tx, ids, checks, at, seenChanges)),
+      budget.marksMs,
+    )
+    changed = [...seenChanges]
   } catch (error) {
-    state = 'unavailable'
-    first = false
-    deps.log(`probe marks failed ${error instanceof Error ? error.name : 'unknown'}`)
+    changed = [...seenChanges]
+    deps.log(
+      `probe marks failed ${error instanceof ProbeTimeout ? 'timeout' : error instanceof Error ? error.name : 'unknown'}`,
+    )
   }
+  const state: ProbeResult['state'] = recorded === null ? 'unavailable' : marks.kind
 
   let alert: ProbeResult['alert'] = 'none'
-  const deliver = async (text: string) =>
-    deps.send === null ? ('off' as const) : await deps.send(text).catch(() => 'not_sent' as const)
+  const deliver = async (text: string): Promise<ProbeResult['alert']> => {
+    if (deps.send === null) return 'off'
+    try {
+      return await withDeadline(deps.send(text), budget.sendMs)
+    } catch (error) {
+      // Past the limit Telegram may still have taken it.
+      return error instanceof ProbeTimeout ? 'unsure' : 'not_sent'
+    }
+  }
 
-  if (state === 'unavailable') {
+  let told: ProbeChange[]
+  let first = false
+  let failing: ProbeTarget[]
+  let recovering: ProbeTarget[] = []
+  if (recorded === null) {
     // Changes seen before the marks failed are told now: a repeat next run costs less than a miss.
-    told = [...changed]
+    told = changed
+    failing = PROBE_TARGETS.filter((target) => !checks[target].ok)
     const due = storeAlerts.lastAt === null || at - storeAlerts.lastAt >= STORE_ALERT_EVERY_MS
     if (changed.length > 0 || due) {
       alert = await deliver(storeMessage({ checks, changed }, deps.version, at))
-      if (alert === 'sent' || alert === 'unsure') storeAlerts.lastAt = at
+      // An unsure answer is said again on the next run, like a refused one.
+      if (alert === 'sent') storeAlerts.lastAt = at
     }
   } else {
-    const message = probeMessage({ checks, told, first }, deps.version, at)
+    const status = recorded.status
+    told = recorded.told
+    first = recorded.first
+    failing = PROBE_TARGETS.filter((target) => status[target] === 'failing')
+    recovering = failing.filter((target) => checks[target].ok)
+    const message = probeMessage({ checks, told, first, recovering }, deps.version, at)
     if (message !== null) alert = await deliver(message)
-    try {
-      if (alert === 'not_sent') {
-        // Telegram surely did not take it: it stays owed, and the start is said again.
-        for (const { target, to } of told) await marks.add(ids.retell[target][to], at + RETELL_MARK_MS)
-        if (first) await marks.remove(ids.started)
-      } else {
-        // Told, or no bot to tell: nothing is owed any more.
-        for (const { target, to } of told) await marks.remove(ids.retell[target][to])
+    if (alert === 'sent' || alert === 'off') {
+      // Told, or no bot to tell: crossed out only now, so a run cut off before this line leaves them owed.
+      // Refused or unsure, they stay owed and the next run says them again.
+      const done = [...told.map(({ target, to }) => ids.retell[target][to]), ...(first ? [ids.startOwed] : [])]
+      if (done.length > 0) {
+        try {
+          await withDeadline(
+            (async () => {
+              for (const id of done) await marks.remove(id)
+            })(),
+            budget.clearMs,
+          )
+        } catch (error) {
+          deps.log(
+            `probe retell marks failed ${error instanceof ProbeTimeout ? 'timeout' : error instanceof Error ? error.name : 'unknown'}`,
+          )
+        }
       }
-    } catch (error) {
-      deps.log(`probe retell marks failed ${error instanceof Error ? error.name : 'unknown'}`)
     }
   }
   const summary = PROBE_TARGETS.map((target) => `${target}=${checks[target].detail}`).join(' ')
   deps.log(`probe ${summary} changed=${changed.length} first=${first ? 1 : 0} alert=${alert} state=${state}`)
-  return { checkedAt: new Date(at).toISOString(), checks, failing, changed, told, first, alert, state }
+  return { checkedAt: new Date(at).toISOString(), checks, failing, recovering, changed, told, first, alert, state }
 }
 
 /** What the marks say: the providers failing now and since when, and the last run. */

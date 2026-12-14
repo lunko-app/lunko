@@ -48,6 +48,24 @@ With `MIA_HEALTH_PORT` she answers `GET /health`: 200 while her message stream i
 it is not, with `realMoney` and, when it is on, `funds` (`low` means her wallet needs a top-up).
 `server/uptime/check.mjs` reads it every 10 minutes, with Lunko Edge and the messaging server.
 
+## Her watch over Lunko Edge (`edge-watch.ts`)
+
+A line of its own outside Vercel and GitHub. Every 5 minutes she reads Edge's public `GET /health`
+(beside `EDGE_URL`, or `EDGE_WATCH_URL`) and `GET /health/upstream`, and tells the operator's Telegram
+chat once per change: Edge does not answer, Edge's own watcher has not run for 30 minutes or cannot read
+its state, and when either is back. Which provider fails stays Edge's watcher's to tell. A change counts
+once two rounds in a row agree (`/health` gets a second try within a round), so one slow answer is never
+a message. The first message, once per volume, says that she watches.
+
+What was seen and what was told live in `edge-watch.json` on her volume: a change stays owed until
+Telegram takes it, so a failed send is said again on the next round, and a restart neither loses it nor
+repeats it. A change that turned back before it could be told is not told. On only with the Fly secrets
+`EDGE_WATCH_TELEGRAM_TOKEN` (a bot token) and `EDGE_WATCH_TELEGRAM_CHAT` (a chat id); without them the
+log says `Edge watch off` and why, never a value. It starts before her messaging client, whose sign-in
+comes from Edge: when her messaging cannot start, or its stream ends, she waits for the round under way
+(at most a minute) before she exits, so each start the platform makes adds a round to the saved state and
+two starts in a row tell a down Edge.
+
 ## What `retention.ts` does
 
 - At start and every `SWEEP_EVERY_MS` (30 minutes), a pass deletes from Mia's own messaging

@@ -46,11 +46,17 @@ export function tlsOf(ca: string | null, host: string): 'require' | CheckedTls {
   }
 }
 
+/** How a connection may differ from the stores' own. */
+export interface ConnectOptions {
+  /** How long connecting may take before it fails (10 s for the stores). */
+  connectTimeoutSeconds?: number
+}
+
 /** A connection to the registry. A bare URL is encrypted without a check (the database tests). */
-export function connect(target: Database | string) {
+export function connect(target: Database | string, options: ConnectOptions = {}) {
   const { url, ca } = typeof target === 'string' ? { url: target, ca: null } : target
   return postgres(url, {
-    connect_timeout: 10,
+    connect_timeout: options.connectTimeoutSeconds ?? 10,
     idle_timeout: 20,
     max: 1,
     prepare: false,

@@ -32,6 +32,7 @@ import { parseEnv } from 'node:util'
 
 import { Client, LocalSigningKey, type Credential } from '@xmtp/node-sdk'
 
+import { edgeWatchFromEnv, startEdgeWatch } from './edge-watch.ts'
 import { FUNDS_EVERY_MS, fundsWatch, healthAnswer, serveHealth } from './health.ts'
 import { hostedSettingsProblems, isHosted } from './hosted.ts'
 import { chooseMoney, greeting, helloReader, moneyFromEnv, quotaSecret, RealMoneyQuota } from './money.ts'
@@ -189,11 +190,30 @@ const health =
       )
     : null
 
+// Her watch over Lunko Edge (edge-watch.ts): before her client, so a round runs even when her messaging
+// cannot start (its sign-in comes from Edge). Off without its Telegram secrets.
+const edgeWatch = edgeWatchFromEnv(process.env, localDir, EDGE_URL)
+const watch = edgeWatch.settings ? startEdgeWatch(edgeWatch.settings) : null
+if (!edgeWatch.settings) console.log(`Edge watch off: ${edgeWatch.off}`)
+
+/**
+ * Stops her with `code` once the Edge watch's round under way is over (at most a minute), so that every
+ * start the platform makes adds a round to the watch's saved state, and two in a row tell a down Edge.
+ */
+async function exitAfterWatch(code: number): Promise<never> {
+  await watch?.settle()
+  process.exit(code)
+}
+
 const client = await Client.create(signer, {
   // No device sync: her database takes in no preference messages that no pass could list (retention.ts).
   ...RETENTION_CLIENT_OPTIONS,
   backend: { url: BACKEND_URL, credentials: { credential } },
   storage: { location: { directory: join(localDir, 'mia-db') }, encryptionKey: Buffer.from(databaseKey, 'hex') },
+}).catch((error: unknown) => {
+  // Named by kind only; exit code 1 lets the platform start her again.
+  console.log(`Mia's messaging did not start: ${failureName(error)}`)
+  return exitAfterWatch(1)
 })
 writeFileSync(join(localDir, 'mia-inbox.txt'), `${client.inboxId}\n`)
 console.log(`Mia inbox: ${client.inboxId}`)
@@ -563,4 +583,4 @@ try {
   health?.close()
   await client.end()
 }
-if (exitCode !== 0) process.exit(exitCode)
+if (exitCode !== 0) await exitAfterWatch(exitCode)

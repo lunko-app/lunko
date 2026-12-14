@@ -9,7 +9,10 @@ import { UpstreamError } from '../src/http.ts'
 import {
   DOWN_MARK_MS,
   MemoryProbeMarks,
+  PROBE_BUDGET,
+  PROBE_RUN_MS,
   probeMarkIds,
+  probeWorstCaseMs,
   readProbeStatus,
   runProbe,
   STORE_ALERT_EVERY_MS,
@@ -139,7 +142,10 @@ describe('Lunko Edge · watcher', () => {
     assert.deepEqual(down.failing, ['rpc'])
     assert.equal(down.checks.rpc.tries, 2, 'one more try before it counts')
     assert.equal(down.checks.rpc.detail, 'http_429')
-    assert.match(h.sent.at(-1) ?? '', /⚠️ Solana mainnet \(Helius\) не працює: відмовляє: ліміт запитів або кредити вичерпано\./)
+    assert.match(
+      h.sent.at(-1) ?? '',
+      /⚠️ Solana mainnet \(Helius\) не працює: відмовляє: ліміт запитів або кредити вичерпано\./,
+    )
     for (let i = 0; i < 3; i += 1) {
       h.clock.now += 600_000
       assert.equal((await h.run()).alert, 'none', 'still failing: no repeat')
@@ -150,11 +156,81 @@ describe('Lunko Edge · watcher', () => {
     assert.deepEqual(status.failing, [{ target: 'rpc', since: new Date(START + 600_000).toISOString() }])
     h.reads.rpc = OK
     h.clock.now += 600_000
+    const answering = await h.run()
+    assert.deepEqual(answering.changed, [], 'one good run is not a recovery yet')
+    assert.deepEqual(answering.failing, ['rpc'])
+    assert.deepEqual(answering.recovering, ['rpc'])
+    assert.equal(answering.alert, 'none')
+    assert.equal((await readProbeStatus(h.marks, h.ids)).status, 'failing')
+    h.clock.now += 600_000
     const up = await h.run()
     assert.deepEqual(up.changed, [{ target: 'rpc', to: 'ok' }])
+    assert.deepEqual(up.recovering, [])
     assert.match(h.sent.at(-1) ?? '', /✅ Solana mainnet \(Helius\) знову працює\./)
     assert.equal(h.sent.length, 3)
     assert.equal((await readProbeStatus(h.marks, h.ids)).status, 'ok')
+  })
+
+  it('tells a provider that fails every other run once, and its recovery only after two good runs', async () => {
+    const h = harness()
+    await h.run()
+    for (let i = 0; i < 6; i += 1) {
+      h.reads.swap = i % 2 === 0 ? FAIL(503) : OK
+      h.clock.now += 600_000
+      await h.run()
+    }
+    assert.equal(h.sent.length, 2, 'the start, then one failure: no message per flip')
+    assert.match(h.sent[1] ?? '', /Обмін і акції \(DFlow\) не працює/)
+    assert.equal((await readProbeStatus(h.marks, h.ids)).status, 'failing')
+    h.clock.now += 600_000
+    const back = await h.run()
+    assert.deepEqual(back.changed, [{ target: 'swap', to: 'ok' }], 'the second good run in a row')
+    assert.equal(h.sent.length, 3)
+  })
+
+  it('counts two runs only when one is over before the other: overlapping good runs are one', async () => {
+    const h = harness()
+    await h.run()
+    h.reads.market = FAIL(500)
+    h.clock.now += 600_000
+    await h.run()
+    h.reads.market = OK
+    h.clock.now += 600_000
+    await h.run()
+    h.clock.now += PROBE_RUN_MS - 1_000
+    const tooSoon = await h.run()
+    assert.deepEqual(tooSoon.changed, [], 'a run still within the first one is not a second good run')
+    assert.deepEqual(tooSoon.recovering, ['market'])
+    h.clock.now += 2_000
+    assert.deepEqual((await h.run()).changed, [{ target: 'market', to: 'ok' }])
+  })
+
+  it('forgets a provider switched off on this Edge without a message', async () => {
+    const h = harness()
+    await h.run()
+    h.reads.swap = FAIL(503)
+    h.answer('not_sent')
+    h.clock.now += 600_000
+    await h.run()
+    assert.equal((await readProbeStatus(h.marks, h.ids)).status, 'failing')
+    h.answer('sent')
+    const sentBefore = h.sent.length
+    h.clock.now += 600_000
+    const off = await h.run({ reads: { rpc: OK, market: OK, swap: null } })
+    assert.deepEqual(off.changed, [])
+    assert.deepEqual(off.told, [], 'its owed failure is dropped, not told')
+    assert.equal(off.alert, 'none')
+    assert.equal(h.sent.length, sentBefore)
+    assert.equal((await readProbeStatus(h.marks, h.ids)).status, 'ok')
+    const all = [h.ids.down.swap, h.ids.recovering.swap, h.ids.retell.swap.failing, h.ids.retell.swap.ok]
+    assert.equal((await h.marks.read(all)).size, 0)
+  })
+
+  it("takes a person's recent good answer as the market check", async () => {
+    const h = harness()
+    const run = await h.run({ reads: { rpc: OK, market: async () => 'seen', swap: OK } })
+    assert.deepEqual(run.checks.market, { ok: true, tries: 0, ms: 0, detail: 'seen' })
+    assert.match(h.logs.at(-1) ?? '', /^probe rpc=ok market=seen swap=ok /)
   })
 
   it('lets a single blip pass: the second try works, so nothing is said', async () => {
@@ -191,13 +267,121 @@ describe('Lunko Edge · watcher', () => {
     assert.match(h.sent.at(-1) ?? '', /Обмін і акції \(DFlow\) не працює: збій на боці постачальника/)
     h.clock.now += 600_000
     assert.equal((await h.run()).alert, 'none', 'once told, it is owed no more')
-    // `unsure` may have reached the chat: it is kept, never repeated.
+    // `unsure` may not have reached the chat: it is said again, at worst once more.
     h.reads.swap = OK
     h.answer('unsure')
     h.clock.now += 600_000
-    assert.equal((await h.run()).alert, 'unsure')
+    await h.run()
+    h.clock.now += 600_000
+    const unsure = await h.run()
+    assert.equal(unsure.alert, 'unsure')
+    assert.deepEqual(unsure.changed, [{ target: 'swap', to: 'ok' }])
+    h.answer('sent')
+    h.clock.now += 600_000
+    const repeated = await h.run()
+    assert.deepEqual(repeated.told, [{ target: 'swap', to: 'ok' }])
+    assert.equal(repeated.alert, 'sent')
     h.clock.now += 600_000
     assert.equal((await h.run()).alert, 'none')
+  })
+
+  it('says the start again when Telegram answered unsure', async () => {
+    const h = harness()
+    h.answer('unsure')
+    assert.equal((await h.run()).first, true)
+    h.answer('sent')
+    h.clock.now += 600_000
+    const again = await h.run()
+    assert.equal(again.first, true)
+    assert.equal(again.alert, 'sent')
+    h.clock.now += 600_000
+    assert.equal((await h.run()).first, false)
+  })
+
+  it('keeps a change owed from its transaction on: a run cut off after it, or one that cannot cross it out, costs a repeat', async () => {
+    const h = harness()
+    await h.run()
+    // The message never comes back: past the limit the answer is unsure, and the change stays owed.
+    h.reads.rpc = FAIL(503)
+    h.clock.now += 600_000
+    const hung = await h.run({ send: () => new Promise(() => undefined), budget: { sendMs: 20 } })
+    assert.equal(hung.alert, 'unsure')
+    assert.deepEqual(hung.changed, [{ target: 'rpc', to: 'failing' }])
+    h.clock.now += 600_000
+    const retold = await h.run()
+    assert.deepEqual(retold.told, [{ target: 'rpc', to: 'failing' }])
+    assert.equal(retold.alert, 'sent')
+    // Told, but crossing it out fails: said once more by the next run, then no more.
+    h.reads.rpc = OK
+    h.clock.now += 600_000
+    await h.run()
+    h.clock.now += 600_000
+    const cannotClear: ProbeMarks = {
+      kind: 'memory',
+      add: (id, expiresAt) => h.marks.add(id, expiresAt),
+      remove: async () => {
+        throw new Error('connection lost')
+      },
+      read: (ids) => h.marks.read(ids),
+      transaction: (work) => h.marks.transaction(work),
+    }
+    const told = await h.run({ marks: cannotClear })
+    assert.equal(told.alert, 'sent')
+    assert.deepEqual(told.changed, [{ target: 'rpc', to: 'ok' }])
+    assert.ok(h.logs.some((line) => line === 'probe retell marks failed Error'))
+    h.clock.now += 600_000
+    assert.deepEqual((await h.run()).told, [{ target: 'rpc', to: 'ok' }])
+    h.clock.now += 600_000
+    assert.equal((await h.run()).alert, 'none')
+  })
+
+  it('leaves a message another run still owes to that run', async () => {
+    const h = harness()
+    await h.run()
+    h.reads.market = FAIL(429)
+    h.clock.now += 600_000
+    let release: (answer: 'sent') => void = () => undefined
+    let called: () => void = () => undefined
+    const sending = new Promise<void>((resolve) => {
+      called = resolve
+    })
+    const slow = h.run({
+      send: (text) => {
+        h.sent.push(text)
+        called()
+        return new Promise((resolve) => {
+          release = resolve
+        })
+      },
+    })
+    await sending
+    h.clock.now += 5_000
+    const meanwhile = await h.run()
+    assert.deepEqual(meanwhile.told, [], 'the slow run will cross it out itself')
+    assert.equal(meanwhile.alert, 'none')
+    release('sent')
+    assert.equal((await slow).alert, 'sent')
+    h.clock.now += 600_000
+    assert.equal((await h.run()).alert, 'none')
+    assert.equal(h.sent.length, 2)
+  })
+
+  it("fits the function's limit even when the database and Telegram never answer", async () => {
+    assert.ok(probeWorstCaseMs() < PROBE_RUN_MS, `${probeWorstCaseMs()} ms`)
+    assert.ok(probeWorstCaseMs(PROBE_BUDGET) <= PROBE_RUN_MS - 2_000, 'two seconds to spare for the answer')
+    const h = harness()
+    const hanging: ProbeMarks = {
+      kind: 'postgres',
+      add: () => new Promise(() => undefined),
+      remove: () => new Promise(() => undefined),
+      read: () => new Promise(() => undefined),
+      transaction: () => new Promise(() => undefined),
+    }
+    const started = Date.now()
+    const run = await h.run({ marks: hanging, budget: { marksMs: 30, sendMs: 30 } })
+    assert.ok(Date.now() - started < 1_000)
+    assert.equal(run.state, 'unavailable')
+    assert.ok(h.logs.includes('probe marks failed timeout'))
   })
 
   it('keeps the status to what it saw while the bot refuses: failing stays failing, a recovery stays ok', async () => {
@@ -213,6 +397,11 @@ describe('Lunko Edge · watcher', () => {
       assert.equal((await readProbeStatus(h.marks, h.ids)).status, 'failing')
     }
     h.reads.market = OK
+    h.clock.now += 600_000
+    const answering = await h.run()
+    assert.deepEqual(answering.told, [], 'on its first good run the owed failure waits')
+    assert.equal(answering.alert, 'none')
+    assert.equal((await readProbeStatus(h.marks, h.ids)).status, 'failing')
     for (let i = 0; i < 3; i += 1) {
       h.clock.now += 600_000
       const run = await h.run()
@@ -275,7 +464,10 @@ describe('Lunko Edge · watcher', () => {
     assert.equal(down.first, false)
     assert.equal(down.alert, 'sent')
     assert.equal(h.sent.length, sentBefore + 1)
-    assert.match(h.sent.at(-1) ?? '', /^Lunko Edge 9\.9\.9 · сторож\n⚠️ Сторож не може прочитати чи записати свій стан у базі реєстру/)
+    assert.match(
+      h.sent.at(-1) ?? '',
+      /^Lunko Edge 9\.9\.9 · сторож\n⚠️ Сторож не може прочитати чи записати свій стан у базі реєстру/,
+    )
     assert.match(h.sent.at(-1) ?? '', /⚠️ Ринкові дані \(CoinGecko\) — відмовляє: ліміт запитів або кредити вичерпано/)
     assert.ok(h.logs.some((line) => line === 'probe marks failed Error'))
     for (let i = 0; i < 5; i += 1) {
@@ -319,10 +511,11 @@ describe('Lunko Edge · watcher', () => {
     const b = probeMarkIds(SECRET, '1.0.1')
     const c = probeMarkIds(Buffer.alloc(32, 6), '1.0.0')
     const retell = Object.values(a.retell).flatMap(({ failing, ok }) => [failing, ok])
-    const all = [a.lastRun, a.started, ...Object.values(a.down), ...retell]
+    const all = [a.lastRun, a.started, a.startOwed, ...Object.values(a.down), ...Object.values(a.recovering), ...retell]
     for (const id of all) assert.match(id, /^[0-9a-f]{64}$/)
     assert.equal(new Set(all).size, all.length, 'every mark has an id of its own')
     assert.notEqual(a.started, b.started)
+    assert.notEqual(a.startOwed, b.startOwed)
     assert.equal(a.lastRun, b.lastRun)
     assert.deepEqual(a.down, b.down)
     assert.notEqual(a.lastRun, c.lastRun)
@@ -365,17 +558,19 @@ async function startWatchedEdge(
   }) as typeof fetch
   const logs: string[] = []
   const clock = { now: START }
-  const config = change(loadConfig({
-    COINGECKO_API_KEY: CG_KEY,
-    COINGECKO_PLAN: 'pro',
-    DFLOW_API_KEY: DFLOW_KEY,
-    RPC_MAINNET_URL: 'https://mainnet.rpc.invalid/',
-    RATE_LIMIT_PER_MINUTE: '1000',
-    TELEGRAM_FEEDBACK_BOT_TOKEN: BOT_TOKEN,
-    TELEGRAM_FEEDBACK_CHAT_ID: '-1001234567890',
-    ...REPORT_ENV,
-    ...env,
-  }))
+  const config = change(
+    loadConfig({
+      COINGECKO_API_KEY: CG_KEY,
+      COINGECKO_PLAN: 'pro',
+      DFLOW_API_KEY: DFLOW_KEY,
+      RPC_MAINNET_URL: 'https://mainnet.rpc.invalid/',
+      RATE_LIMIT_PER_MINUTE: '1000',
+      TELEGRAM_FEEDBACK_BOT_TOKEN: BOT_TOKEN,
+      TELEGRAM_FEEDBACK_CHAT_ID: '-1001234567890',
+      ...REPORT_ENV,
+      ...env,
+    }),
+  )
   const app = createEdgeApp(config, { fetchImpl, log: (line) => logs.push(line), now: () => clock.now, probeMarks })
   const server = createServer((req, res) => void app.handle(req, res))
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
@@ -410,7 +605,7 @@ describe('Lunko Edge · watcher routes', () => {
       assert.equal(JSON.parse(edge.calls[0]?.body ?? '{}').method, 'getSlot')
       const sent = JSON.parse(edge.telegram()[0]?.body ?? '{}')
       assert.equal(sent.chat_id, '-1001234567890')
-      assert.match(sent.text, /^Lunko Edge 0\.3\.13: сторож перевіряє постачальників\./)
+      assert.match(sent.text, /^Lunko Edge 0\.3\.14: сторож перевіряє постачальників\./)
 
       edge.fails.market = 429
       edge.clock.now += 600_000
@@ -426,7 +621,11 @@ describe('Lunko Edge · watcher routes', () => {
       for (const secret of [CG_KEY, DFLOW_KEY, BOT_TOKEN, '-1001234567890', 'mainnet.rpc.invalid']) {
         assert.ok(!text.includes(secret), secret)
       }
-      assert.ok(edge.logs.some((line) => /^probe rpc=ok market=http_429 swap=ok changed=1 first=0 alert=sent state=memory$/.test(line)))
+      assert.ok(
+        edge.logs.some((line) =>
+          /^probe rpc=ok market=http_429 swap=ok changed=1 first=0 alert=sent state=memory$/.test(line),
+        ),
+      )
     } finally {
       edge.close()
     }
@@ -447,7 +646,7 @@ describe('Lunko Edge · watcher routes', () => {
       assert.deepEqual(after.body, { status: 'failing', checkedAt: new Date(START).toISOString() })
       assert.ok(!/swap|dflow/i.test(after.text), 'which provider fails is not public')
 
-      assert.deepEqual((await edge.get('/health')).body, { status: 'ok', version: '0.3.13' })
+      assert.deepEqual((await edge.get('/health')).body, { status: 'ok', version: '0.3.14' })
       const full = await edge.get('/health', REPORT_HEADERS)
       assert.equal(full.body.watcher.marks, 'memory')
       assert.equal(full.body.watcher.status, 'failing')
@@ -501,6 +700,43 @@ describe('Lunko Edge · watcher routes', () => {
       assert.equal(again.body.alert, 'none')
       assert.equal(edge.telegram().length, 1)
       assert.deepEqual((await edge.get('/health/upstream')).body, { status: 'unknown', checkedAt: null })
+    } finally {
+      edge.close()
+    }
+  })
+
+  it("takes a person's good market answer in the past ten minutes as the check, and calls only when quiet", async () => {
+    const edge = await startWatchedEdge()
+    const priceCalls = () =>
+      edge.calls.filter((call) => call.host === 'pro-api.coingecko.com' && call.path === '/api/v3/simple/price').length
+    try {
+      assert.equal((await edge.get('/market/price?ids=solana&vs=usd')).status, 200)
+      assert.equal(priceCalls(), 1)
+      edge.clock.now += 9 * 60_000
+      const seen = await edge.get('/cron/probe', REPORT_HEADERS)
+      assert.deepEqual(seen.body.checks.market, { ok: true, tries: 0, ms: 0, detail: 'seen' })
+      assert.equal(priceCalls(), 1, 'no call of its own')
+      assert.deepEqual((await edge.get('/health', REPORT_HEADERS)).body.marketData.probe, { calls: 0, seen: 1 })
+
+      edge.clock.now += 2 * 60_000
+      const quiet = await edge.get('/cron/probe', REPORT_HEADERS)
+      assert.equal(quiet.body.checks.market.detail, 'ok')
+      assert.equal(priceCalls(), 2, 'past ten minutes it calls')
+
+      // A person's read that fails after a good one: the watcher calls, and sees it.
+      edge.clock.now += 60_000
+      assert.equal((await edge.get('/market/price?ids=solana,usd-coin&vs=usd')).status, 200)
+      edge.clock.now += 60_000
+      edge.fails.market = 429
+      assert.equal((await edge.get('/market/price?ids=bitcoin&vs=usd')).status, 503)
+      const failing = await edge.get('/cron/probe', REPORT_HEADERS)
+      assert.equal(failing.body.checks.market.detail, 'http_429')
+      assert.deepEqual(failing.body.failing, ['market'])
+      assert.deepEqual(
+        (await edge.get('/health', REPORT_HEADERS)).body.marketData.probe,
+        { calls: 3, seen: 1 },
+        'one quiet call, two tries',
+      )
     } finally {
       edge.close()
     }

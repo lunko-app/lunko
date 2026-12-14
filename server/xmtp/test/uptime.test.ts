@@ -26,6 +26,9 @@ const CASES: Record<string, () => { code: number; body: unknown }> = {
   down: () => healthAnswer({ funds: 'ok', realMoney: true, streaming: false }),
 }
 
+/** Edge's watcher, as GET /health/upstream answers it: when it last ran, minutes ago (null: unknown). */
+let watcherRanMinutesAgo: number | null = 3
+
 let web: Server
 let grpc: Http2Server
 let base = ''
@@ -34,8 +37,14 @@ let messaging = ''
 before(async () => {
   web = createServer((request, response) => {
     const path = (request.url ?? '').slice(1)
+    const checkedAt =
+      watcherRanMinutesAgo === null ? null : new Date(Date.now() - watcherRanMinutesAgo * 60_000).toISOString()
     const answer =
-      path === 'edge' ? { body: { status: 'ok', version: '1.2.3' }, code: 200 } : (CASES[path] ?? (() => null))()
+      path === 'edge'
+        ? { body: { status: 'ok', version: '1.2.3' }, code: 200 }
+        : path === 'health/upstream'
+          ? { body: { checkedAt, status: checkedAt ? 'ok' : 'unknown' }, code: 200 }
+          : (CASES[path] ?? (() => null))()
     if (!answer) return void response.writeHead(404).end()
     response.writeHead(answer.code, { 'content-type': 'application/json' }).end(JSON.stringify(answer.body))
   })
@@ -96,6 +105,29 @@ describe('the uptime check', () => {
     )
     assert.match(miaLine(lines), /^✓ Mia — real money off · \d+ ms$/)
     assert.equal(code, 0)
+  })
+
+  it("fails while Edge's watcher has not run lately, or its state is unknown", async () => {
+    try {
+      watcherRanMinutesAgo = 45
+      const stale = await check('off')
+      assert.ok(
+        stale.lines.some((line) =>
+          /^✗ Edge providers \(127\.0\.0\.1:\d+\) — the watcher last ran 45 min ago/.test(line),
+        ),
+        stale.lines.join('\n'),
+      )
+      assert.equal(stale.code, 1)
+      watcherRanMinutesAgo = null
+      const unknown = await check('off')
+      assert.ok(
+        unknown.lines.some((line) => line.includes('state unknown')),
+        unknown.lines.join('\n'),
+      )
+      assert.equal(unknown.code, 1)
+    } finally {
+      watcherRanMinutesAgo = 3
+    }
   })
 
   it('passes Mia with real money on only while her funds are ok', async () => {
