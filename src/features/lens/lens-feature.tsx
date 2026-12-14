@@ -147,6 +147,8 @@ export function LensFeature() {
         <Image
           accessibilityIgnoresInvertColors
           accessible={false}
+          // The still is 1024 px and drawn at 64: Android decodes it at the size it is drawn.
+          resizeMethod="resize"
           resizeMode="contain"
           source={LUNKO_STILL}
           style={styles.helperMascot}

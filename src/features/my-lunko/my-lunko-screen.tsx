@@ -843,6 +843,8 @@ export function MyLunkoScreen() {
                       <Image
                         accessibilityIgnoresInvertColors
                         accessible={false}
+                        // The still is 1024 px and drawn at 48: Android decodes it at the size it is drawn.
+                        resizeMethod="resize"
                         resizeMode="contain"
                         source={LUNKO_CALM_STILL}
                         style={styles.lunkoStill}

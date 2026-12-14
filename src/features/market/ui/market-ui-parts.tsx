@@ -37,6 +37,8 @@ export function MarketUiLogo({
     <Image
       accessibilityIgnoresInvertColors
       onError={() => setFailed(true)}
+      // Token logos arrive at 250 px or more and are drawn at 40: decoded at the size they are drawn.
+      resizeMethod="resize"
       source={{ uri: image }}
       style={{ backgroundColor: palette.sunken, borderRadius: size / 2, height: size, width: size }}
     />
