@@ -94,6 +94,16 @@ describe('opening the chats at start', () => {
     expect(mockPhone.secure.has('messaging.opened-inbox')).toBe(false)
   })
 
+  it('opens the chats the phone keeps without the server, but does not count that inbox as opened', async () => {
+    mockPhone.failCreate = true
+    const session = await open()
+    expect(mockPhone.calls).toEqual(['create', 'build offline inbox-from-key'])
+    expect(session.inboxId).toBe('inbox-from-key')
+    await Promise.resolve()
+    // The next start goes the full way again, with the server.
+    expect(mockPhone.secure.has('messaging.opened-inbox')).toBe(false)
+  })
+
   it('forgets the opened inbox with the keys at account deletion', async () => {
     mockPhone.secure.set('messaging.opened-inbox', 'inbox-me')
     const { forgetMessagingKeys } = jest.requireActual<typeof import('./xmtp')>('./xmtp')

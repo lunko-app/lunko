@@ -165,24 +165,32 @@ async function quietly(work: () => Promise<unknown>): Promise<void> {
  * reader follow over the network. Such a start trusts the identity state the database keeps, which
  * can predate a removal of this phone on another one; the server still refuses a removed phone.
  * A first start, or a database that does not open that way, goes the full way: with the server, and
- * without a network from the database alone.
+ * without a network from the database alone. `online` is true only when the server opened it.
  */
 async function openClient(signer: LocalSigningKey, clientOptions: ClientOptions, opened: string | null) {
   if (opened) {
     try {
-      return await Client.build(await signer.identity(), { ...clientOptions, allowOffline: true }, opened)
+      const client = await Client.build(await signer.identity(), { ...clientOptions, allowOffline: true }, opened)
+      return { client, online: false }
     } catch {
       // The full way below.
     }
   }
-  return Client.create(signer, clientOptions).catch(async (error: unknown) => {
+  try {
+    return { client: await Client.create(signer, clientOptions), online: true }
+  } catch (error) {
     // No answer from the server (no network): open the chats this phone already keeps, encrypted.
     // New messages wait until the network is back. A phone that never opened its chats cannot.
     const identity = await signer.identity()
-    return Client.build(identity, { ...clientOptions, allowOffline: true }, generateInboxId(identity)).catch(() => {
+    const client = await Client.build(
+      identity,
+      { ...clientOptions, allowOffline: true },
+      generateInboxId(identity),
+    ).catch(() => {
       throw error
     })
-  })
+    return { client, online: false }
+  }
 }
 
 export async function connectMessaging(options: MessagingOptions): Promise<MessagingSession> {
@@ -206,9 +214,11 @@ export async function connectMessaging(options: MessagingOptions): Promise<Messa
     },
     storage: { location: 'default', encryptionKey },
   }
-  const client = await openClient(signer, clientOptions, opened)
+  const { client, online } = await openClient(signer, clientOptions, opened)
   const inboxId = client.inboxId
-  if (opened !== inboxId) void SecureStore.setItemAsync(OPENED_KEY, inboxId).catch(() => undefined)
+  // Only an inbox the server opened counts as opened: one from the phone's database alone goes the
+  // full way again at the next start.
+  if (online && opened !== inboxId) void SecureStore.setItemAsync(OPENED_KEY, inboxId).catch(() => undefined)
 
   /** A person is blocked when their inbox is denied on this account (XMTP consent, synced between phones). */
   const isDenied = async (peer: string) =>
