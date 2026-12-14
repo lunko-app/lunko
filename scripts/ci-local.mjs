@@ -12,9 +12,12 @@ import { join } from 'node:path'
 
 const gitleaks = process.env.GITLEAKS_BIN || 'gitleaks'
 const osvScanner = process.env.OSV_SCANNER_BIN || 'osv-scanner'
-const lockfiles = ['package-lock.json', 'server/edge/package-lock.json', 'server/xmtp/package-lock.json'].filter(
-  (file) => existsSync(file),
-)
+const lockfiles = [
+  'package-lock.json',
+  'server/edge/package-lock.json',
+  'server/xmtp/package-lock.json',
+  'desktop/src-tauri/Cargo.lock',
+].filter((file) => existsSync(file))
 const report = join(mkdtempSync(join(tmpdir(), 'lunko-ci-')), 'osv-report.json')
 
 // On Windows, npm and npx are .cmd shims that only a shell can start. The shell gets one
@@ -54,6 +57,16 @@ if (existsSync('server/edge/package.json')) {
 }
 if (existsSync('server/xmtp/package.json')) {
   run('Messaging server · types', 'npm', ['run', 'typecheck'], { cwd: 'server/xmtp' })
+}
+if (existsSync('desktop/src-tauri/Cargo.toml')) {
+  run('Desktop shell · format', 'cargo', ['fmt', '--check'], { cwd: 'desktop/src-tauri' })
+  // The shell embeds the window's files when it compiles. CI puts a stand-in page there; here the real web
+  // build is used, so it has to exist.
+  if (!existsSync('dist-desktop/index.html')) {
+    console.error("✖ Desktop shell · unit tests need the window's files: run npm run desktop:web first")
+    process.exit(1)
+  }
+  run('Desktop shell · unit tests', 'cargo', ['test', '--locked'], { cwd: 'desktop/src-tauri' })
 }
 run('Secrets · gitleaks (full history)', gitleaks, ['git', '--redact', '--exit-code', '1', '.'])
 run(
