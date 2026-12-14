@@ -27,6 +27,8 @@ export const GOLD = address(15)
 export const AAPL = address(21)
 export const TSLA = address(22)
 export const NVDA = address(23)
+/** A stock DFlow lists whose entry fails Edge's checks for showing (its ticker): traded, never shown. */
+export const HIDDEN_STOCK = address(24)
 export const UNKNOWN = address(30)
 export const USER = address(40)
 export const SIGNATURE = '4'.repeat(88)
@@ -66,6 +68,8 @@ export interface Call {
 export interface ProviderState {
   /** Status of the stock list; anything but 200 fails it. */
   equitiesStatus: number
+  /** A body the stock list answers with instead of the usual one, with status 200. */
+  equitiesBody?: unknown
   /** How the stock submit endpoint answers. */
   submit:
     | 'ok'
@@ -427,9 +431,10 @@ function dflowTrade(state: ProviderState, url: URL): Response {
   }
   if (url.pathname === '/equities') {
     if (state.equitiesStatus !== 200) return json(state.equitiesStatus, { msg: 'list unavailable' })
+    if (state.equitiesBody !== undefined) return json(200, state.equitiesBody)
     return json(200, [
       ...EQUITIES,
-      { ticker: 'lower case', mint: address(24), provider: 'xstocks' },
+      { ticker: 'lower case', mint: HIDDEN_STOCK, provider: 'xstocks' },
       { ticker: 'META', mint: 'not-a-mint', provider: 'xstocks' },
     ])
   }

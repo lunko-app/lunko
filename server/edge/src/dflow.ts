@@ -41,6 +41,21 @@ export interface Equity {
   provider: string
 }
 
+/** DFlow's stock list as Edge keeps it. */
+interface EquityList {
+  /** What the app may show: the entries whose ticker and provider pass the checks for showing. */
+  list: Equity[]
+  /** Every valid mint in the list, shown or not: what makes an order a stock order. */
+  mints: ReadonlySet<string>
+}
+
+/** The tokenized stock among an order's two mints. */
+export interface StockMatch {
+  mint: string
+  /** Its entry in the list the app is shown; null when the entry fails the checks for showing. */
+  shown: Equity | null
+}
+
 export interface OrderQuery {
   inputMint: string
   outputMint: string
@@ -191,26 +206,31 @@ export class DflowClient {
   private readonly apiKey: string | undefined
   private readonly fetchImpl: Fetch
   private readonly now: () => number
-  private readonly lists: TtlCache<Equity[]>
+  private readonly lists: TtlCache<EquityList>
 
   constructor(config: EdgeConfig['dflow'], fetchImpl: Fetch = fetch, now: () => number = Date.now) {
     this.mode = config.mode
     this.apiKey = config.apiKey
     this.fetchImpl = fetchImpl
     this.now = now
-    this.lists = new TtlCache<Equity[]>(4, now, { maxAgeMs: EQUITIES_MAX_AGE_MS })
+    this.lists = new TtlCache<EquityList>(4, now, { maxAgeMs: EQUITIES_MAX_AGE_MS })
   }
 
-  /** Tradable tokenized stocks, from cache for an hour; the last good list for up to a day. */
-  async equities(): Promise<{ list: Equity[]; asOf: string; cache: 'hit' | 'miss'; stale?: true }> {
-    const cached = await this.lists.get(
+  /** DFlow's stock list, from cache for an hour; the last good list for up to a day. */
+  private stockList() {
+    return this.lists.get(
       'equities',
       EQUITIES_TTL_MS,
       async () => parseEquities(await this.getJson('/equities', new URLSearchParams())),
       { staleForMs: EQUITIES_MAX_AGE_MS, canServeStale: (error) => error instanceof UpstreamError },
     )
+  }
+
+  /** Tradable tokenized stocks the app may show, from cache for an hour; the last good list for up to a day. */
+  async equities(): Promise<{ list: Equity[]; asOf: string; cache: 'hit' | 'miss'; stale?: true }> {
+    const cached = await this.stockList()
     return {
-      list: cached.value,
+      list: cached.value.list,
       asOf: new Date(cached.storedAt).toISOString(),
       cache: cached.hit ? 'hit' : 'miss',
       ...(cached.stale ? { stale: true as const } : {}),
@@ -218,21 +238,28 @@ export class DflowClient {
   }
 
   /**
-   * The tokenized stock among an order's two mints: null for two ordinary tokens, `unknown` while the
-   * stock list cannot be read (not even a stale copy).
+   * The tokenized stock among an order's two mints, the one bought first: null for two ordinary tokens,
+   * `unknown` while the stock list cannot be read (not even a stale copy). Every valid mint DFlow lists
+   * counts, also one whose entry the app is not shown. A stock DFlow lists after Edge's copy was read
+   * counts once the copy is renewed, within the hour.
    */
-  async stockOf(query: Pick<OrderQuery, 'inputMint' | 'outputMint'>): Promise<Equity | null | 'unknown'> {
-    return this.equities().then(
-      ({ list }) => list.find((item) => item.mint === query.outputMint || item.mint === query.inputMint) ?? null,
-      () => 'unknown' as const,
-    )
+  async stockOf(query: Pick<OrderQuery, 'inputMint' | 'outputMint'>): Promise<StockMatch | null | 'unknown'> {
+    let stocks: EquityList
+    try {
+      stocks = (await this.stockList()).value
+    } catch {
+      return 'unknown'
+    }
+    const mint = [query.outputMint, query.inputMint].find((candidate) => stocks.mints.has(candidate))
+    if (mint === undefined) return null
+    return { mint, shown: stocks.list.find((item) => item.mint === mint) ?? null }
   }
 
   /**
    * Price, fees and the unsigned transaction of a swap. Never cached: every quote is fresh. `known` is
    * what `stockOf` already found for this query, so the list is not looked up twice.
    */
-  async order(query: OrderQuery, known?: Equity | null | 'unknown'): Promise<OrderAnswer> {
+  async order(query: OrderQuery, known?: StockMatch | null | 'unknown'): Promise<OrderAnswer> {
     // A swap of two ordinary tokens must not fail because the stock list is unavailable.
     const found = known === undefined ? await this.stockOf(query) : known
     const stock = found === 'unknown' ? null : found
@@ -256,7 +283,8 @@ export class DflowClient {
       data,
       execution: data.executionMode,
       submit: data.submitEndpointRequired === true ? 'edge' : 'rpc',
-      stock: stock ? { ticker: stock.ticker, provider: stock.provider } : null,
+      // A stock whose entry the app is not shown is still traded as one; the answer just names none.
+      stock: stock?.shown ? { ticker: stock.shown.ticker, provider: stock.shown.provider } : null,
       asOf: new Date(this.now()).toISOString(),
     }
   }
@@ -504,22 +532,33 @@ function outcomeOf(
   return sums.returned === 0n ? 'filled' : 'filled_partly'
 }
 
-function parseEquities(raw: unknown): Equity[] {
+/**
+ * DFlow's stock list: the entries the app may show, and every valid mint. An entry whose ticker or
+ * provider fails the checks for showing is not shown, yet its mint is still a stock: recognising a stock
+ * never depends on how its entry looks.
+ */
+function parseEquities(raw: unknown): EquityList {
   if (!Array.isArray(raw)) throw new UpstreamError(0)
   const list: Equity[] = []
+  const mints = new Set<string>()
   for (const item of raw) {
-    const entry = item as Record<string, unknown>
+    const entry = (item ?? {}) as Record<string, unknown>
+    if (!isWalletAddress(entry.mint)) continue
+    mints.add(entry.mint)
     if (
       typeof entry.ticker === 'string' &&
       /^[A-Z0-9.\-]{1,16}$/.test(entry.ticker) &&
-      isWalletAddress(entry.mint) &&
       typeof entry.provider === 'string' &&
       /^[a-z0-9_-]{1,32}$/.test(entry.provider)
     ) {
       list.push({ ticker: entry.ticker, mint: entry.mint, provider: entry.provider })
     }
   }
-  return list.sort((a, b) => a.ticker.localeCompare(b.ticker) || a.provider.localeCompare(b.provider))
+  // A list without a single mint is no list: taken for good, it would make every stock an ordinary token
+  // for an hour. It fails like an answer nobody can read, so the last good copy serves, or orders wait.
+  if (mints.size === 0) throw new UpstreamError(0)
+  list.sort((a, b) => a.ticker.localeCompare(b.ticker) || a.provider.localeCompare(b.provider))
+  return { list, mints }
 }
 
 /** A signed transaction in base64: at most the 4096 bytes of a v1 envelope. */

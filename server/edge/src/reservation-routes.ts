@@ -80,6 +80,12 @@ export interface RegistryDeps {
   signedKey: (body: SignedBody, message: (nonce: string) => string) => { publicKey: Buffer; hex: string; nonce: string }
   /** Spends a device challenge, so a signed request acts once (`409 nonce_used` the second time). */
   spendChallenge: (nonce: string) => Promise<void>
+  /**
+   * Counts `count` requests that read Solana mainnet against the client's network in the limit every route
+   * that reads mainnet shares; `429 rate_limited` past it. Here called once per request that reads past
+   * Edge's copy, however many reads it makes, never for a kept answer.
+   */
+  takeMainnet: (req: IncomingMessage, count?: number) => void
 }
 
 export interface SignedBody {
@@ -165,7 +171,8 @@ export function registryRoutes(deps: RegistryDeps): Route[] {
 
   /**
    * The wallet that owns `<handle>.skr` now, or null. When mainnet cannot be read, however it fails,
-   * the answer is `503 name_check_unavailable`, and the name is not looked up again for a minute.
+   * the answer is `503 name_check_unavailable`, and the name is not looked up again for a minute. The
+   * caller has counted the read in the shared mainnet limit.
    */
   async function skrOwner(handle: string): Promise<string | null> {
     if (skrFailures.peek(handle)) throw nameCheckUnavailable()
@@ -178,9 +185,15 @@ export function registryRoutes(deps: RegistryDeps): Route[] {
     }
   }
 
-  /** Whether `handle` equals a registered `.skr` name while the hold lasts. */
-  async function heldForSkr(handle: string): Promise<boolean> {
+  /**
+   * Whether `handle` equals a registered `.skr` name while the hold lasts. Each answer, yes or no, is kept
+   * ten minutes; a name not kept counts once for the asking network first, so a stream of new names from
+   * one network stops at the limit all mainnet requests share, not at Edge's provider credits.
+   */
+  async function heldForSkr(req: IncomingMessage, handle: string): Promise<boolean> {
     if (!skrHoldOn(config.reservations.skrHoldUntil, now())) return false
+    if (skrFailures.peek(handle)) throw nameCheckUnavailable()
+    if (skrHolds.peek(handle) === undefined) deps.takeMainnet(req)
     const held = await skrHolds.get(handle, SKR_HOLD_TTL_MS, async () => (await skrOwner(handle)) !== null)
     return held.value
   }
@@ -189,10 +202,12 @@ export function registryRoutes(deps: RegistryDeps): Route[] {
    * A held name goes only to the wallet that owns `<name>.skr` now, signing in for this very name and
    * the key (`subject`) that takes it; the address is checked and forgotten.
    */
-  async function requireSkrOwner(handle: string, proof: unknown, subject: string): Promise<void> {
-    if (!(await heldForSkr(handle))) return
+  async function requireSkrOwner(req: IncomingMessage, handle: string, proof: unknown, subject: string): Promise<void> {
+    if (!(await heldForSkr(req, handle))) return
     if (!isProof(proof)) throw heldForSkrConflict()
     const signIn = verifyWalletSignIn(proof as WalletSignIn, secret, site, now(), 'seeker', { handle, subject })
+    // Counted before the sign-in is spent: a network over the limit keeps its sign-in for a later try.
+    deps.takeMainnet(req)
     if (!(await wallets.spendNonce(signIn.nonce, signIn.nonceExpiresAt))) {
       throw conflict('nonce_used', 'this sign-in was used already; start again')
     }
@@ -442,7 +457,7 @@ export function registryRoutes(deps: RegistryDeps): Route[] {
   }
 
   /** Whether a name can be claimed, and why not. */
-  async function availability(rawHandle: unknown): Promise<object> {
+  async function availability(req: IncomingMessage, rawHandle: unknown): Promise<object> {
     const handle = parseHandle(rawHandle)
     // The reserve answers before the registry is asked: a reserved name never costs a lookup.
     const group = reserveGroup(handle)
@@ -455,7 +470,7 @@ export function registryRoutes(deps: RegistryDeps): Route[] {
         details: { rule },
       })
     if (state === 'look_alike') return { handle, available: false, reason: 'look_alike' }
-    if (await heldForSkr(handle)) return { handle, available: false, reason: 'held_for_skr' }
+    if (await heldForSkr(req, handle)) return { handle, available: false, reason: 'held_for_skr' }
     return { handle, available: true }
   }
 
@@ -488,7 +503,7 @@ export function registryRoutes(deps: RegistryDeps): Route[] {
       method: 'POST',
       name: '/names/check',
       pattern: /^\/names\/check$/,
-      handler: async ({ req, res }) => sendJson(res, 200, await availability((await readBody(req, 256)).handle)),
+      handler: async ({ req, res }) => sendJson(res, 200, await availability(req, (await readBody(req, 256)).handle)),
     },
     {
       // A new @name from the app (README «Names»). The device key signs it over a challenge that works
@@ -524,7 +539,7 @@ export function registryRoutes(deps: RegistryDeps): Route[] {
         // Reserved names are kept for our own services (the demo bot's `mia_demo`).
         if (!service) {
           if (reserveGroup(handle)) throw conflict('reserved', 'this name is reserved')
-          await requireSkrOwner(handle, body.skr, subject)
+          await requireSkrOwner(req, handle, body.skr, subject)
         }
         let count: Counted | null = null
         if (!service) {
@@ -620,7 +635,7 @@ export function registryRoutes(deps: RegistryDeps): Route[] {
         if (state === 'look_alike') throw conflict('look_alike', 'this name looks like a taken one')
         // The .skr hold too: a name that cannot be checked right now (503), or one held for a .skr
         // owner without the owner's sign-in, spends none of them.
-        if ((await heldForSkr(handle)) && !isProof(body.skr)) throw heldForSkrConflict()
+        if ((await heldForSkr(req, handle)) && !isProof(body.skr)) throw heldForSkrConflict()
 
         const pow = await checkPow(secret, body.pow, now())
         const day = dayOf(now())
@@ -650,7 +665,7 @@ export function registryRoutes(deps: RegistryDeps): Route[] {
         } else {
           throw new HttpError(400, 'invalid_key', 'key.kind: key or passkey')
         }
-        await requireSkrOwner(handle, body.skr, subject)
+        await requireSkrOwner(req, handle, body.skr, subject)
         // Counted in every bucket, or in none.
         const over = await reservations.admit(buckets, day)
         if (over !== null) {
@@ -918,6 +933,8 @@ export function registryRoutes(deps: RegistryDeps): Route[] {
       pattern: /^\/seeker\/verify$/,
       handler: async ({ req, res }) => {
         const body = await readBody(req, 16 * 1024)
+        // Counted before any proof or sign-in is spent: over the limit, they stay good for a later try.
+        deps.takeMainnet(req)
         const proven = await prove(body.proof, 'seeker', ['key', 'passkey', 'session', 'code'], { codeKind: 'seeker' })
         const reservation = await reservationOf(proven.subject)
         // The sign-in counts only for the name and the key it was issued for.

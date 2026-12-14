@@ -33,7 +33,7 @@ import {
   sendJson,
   sendJsonBytes,
 } from './http.ts'
-import type { Equity } from './dflow.ts'
+import type { StockMatch } from './dflow.ts'
 import { TtlCache } from './cache.ts'
 import { createPostgresInboxStore, MemoryInboxStore, type InboxStore } from './inboxes.ts'
 import {
@@ -88,7 +88,7 @@ import { telegramReady, telegramRoutes } from './telegram.ts'
 import { inboxIdOf, parseInboxId, signerAddress } from './xmtp-identity.ts'
 import { createTokenIssuer } from './xmtp-tokens.ts'
 
-export const VERSION = '0.3.13'
+export const VERSION = '0.3.14'
 
 /**
  * "Is this inbox @handle's?" per account (a device key with a @name, or a service key), on top of the
@@ -144,10 +144,13 @@ const SECRET_ROUTE = /^\/(telegram\/webhook|cron\/sweep|cron\/probe)$/
 /**
  * The routes of signing in and of the account itself: a device challenge, the messaging token, a new
  * @name, binding or unbinding an inbox or a wallet, finding a person by @name, the Seeker badge, deleting
- * the account, a report and a feedback. None of them asks a market or swap provider; a few read Solana
- * mainnet for a `.skr` name or the Seeker badge, cached per name or wallet. They count per network in a
- * limit of their own, the same size as the general one, so a burst of market or RPC reads from the same
- * network never starves them, and they never take from what those reads have.
+ * the account, a report and a feedback. None of them asks a market or swap provider. A few read Solana
+ * mainnet: `/names/check` for a `.skr` name during the hold (each name's answer kept ten minutes),
+ * `/names/seeker` for a badge (kept a minute per wallet), and, uncached but behind a signature and a
+ * single-use challenge, `/wallet/seeker-badge` and the `.skr` owner check of a claim. Each such request
+ * also counts once in the limit all mainnet requests share (`takeMainnet`), however many reads it makes. The routes count per network in a limit
+ * of their own, the same size as the general one, so a burst of other requests from the same network
+ * never starves them, and they never take from what those requests have.
  */
 export const SIGN_IN_PATHS: ReadonlySet<string> = new Set([
   '/auth/challenge',
@@ -168,6 +171,13 @@ export const SIGN_IN_PATHS: ReadonlySet<string> = new Set([
   '/reports',
   '/feedback',
 ])
+
+/**
+ * Market data, Solana RPC and the private rings' calls: the app's reads, often in bursts. They count per
+ * network in a limit of their own, the same size as the general one, so a burst of them never starves a
+ * swap or an account route, and a batch of RPC calls takes from it alone.
+ */
+export const READ_ROUTE = /^\/(market|rpc|spr)\//
 
 /** How long the CDN may keep a successful answer, and serve it stale while it fetches a new one. */
 interface CdnPolicy {
@@ -254,6 +264,15 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
   const tokens = createTokenIssuer(config.xmtpTokens, now)
   const limiter = new RateLimiter(config.rateLimitPerMinute, 60_000, now)
   const signInLimiter = new RateLimiter(config.rateLimitPerMinute, 60_000, now)
+  const readLimiter = new RateLimiter(config.rateLimitPerMinute, 60_000, now)
+  /**
+   * Every request that reads Solana mainnet, whichever route, counts here per network: each call of
+   * `/rpc/mainnet` (answers from the cache included), and once each request that reads a `.skr` name or
+   * the Seeker badge past Edge's copy, however many reads it makes. One network makes at most
+   * `RATE_LIMIT_PER_MINUTE` counted requests a minute per instance, however they spread over the limits
+   * above.
+   */
+  const mainnetLimiter = new RateLimiter(config.rateLimitPerMinute, 60_000, now)
   const aiLimiter = new RateLimiter(config.ai.ratePerMinute, 60_000, now)
   // One registry for every store; its certificate is checked when its CA is given (src/postgres.ts).
   const database: Database | undefined = config.names.databaseUrl
@@ -314,14 +333,16 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
   }
 
   /** The Seeker badge of @name and its primary .skr name, only while mainnet still agrees. */
-  async function seekerOf(rawHandle: unknown): Promise<object> {
+  async function seekerOf(req: IncomingMessage, rawHandle: unknown): Promise<object> {
     const handle = parseHandle(rawHandle)
     const subject = await names.ownerOf(handle)
     const binding = subject ? await wallets.get(subject) : null
     // Shown only after the person's own tap.
     if (!subject || !binding?.sgtMint) return { handle, seeker: false, skr: null }
     const mint = binding.sgtMint
-    const facts = await seekerFacts.get(`${binding.address}|${mint}`, SEEKER_FACTS_TTL_MS, async () => {
+    const key = `${binding.address}|${mint}`
+    if (seekerFacts.peek(key) === undefined) takeMainnet(req)
+    const facts = await seekerFacts.get(key, SEEKER_FACTS_TTL_MS, async () => {
       const held = await holdsToken(mainnet, binding.address, mint)
       return { holdsToken: held, skr: held ? await primarySkrName(mainnet, binding.address, nowSeconds()) : null }
     })
@@ -352,6 +373,14 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
   /** The client's keys in every per-address limit in memory: its network, and an IPv6 client's /48. */
   const networkOf = (req: IncomingMessage) => limitKeys(clientIp(req, config.trustProxy))
 
+  /** Counts `count` mainnet requests for the client's network: `429 rate_limited` past the shared limit. */
+  function takeMainnet(req: IncomingMessage, count = 1): void {
+    const network = networkOf(req)
+    if (!mainnetLimiter.take(network, count)) {
+      throw limited(mainnetLimiter, network, 'too many Solana reads from this network')
+    }
+  }
+
   /** A `429` for `keys` from `limit`, with the seconds until their windows start over. */
   function limited(limit: RateLimiter, keys: readonly LimitKey[], message: string): HttpError {
     return new HttpError(429, 'rate_limited', message, {
@@ -369,7 +398,7 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
    * Refuses a stock buy or sell from a place where stocks are not traded (src/geo.ts). Two ordinary
    * tokens pass. While the stock list cannot be read, an order from such a place waits for it.
    */
-  function checkStockTrade(req: IncomingMessage, stock: Equity | null | 'unknown'): void {
+  function checkStockTrade(req: IncomingMessage, stock: StockMatch | null | 'unknown'): void {
     if (stock === null) return
     const where = stockTradingAt(placeOf(req, config.geo))
     if (where === 'allowed') return
@@ -397,9 +426,7 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
       ids: probeIds,
       version: VERSION,
       now,
-      send: feedbackReady(config.feedback)
-        ? (text) => sendOperatorText(config.feedback, text, deps.fetchImpl)
-        : null,
+      send: feedbackReady(config.feedback) ? (text) => sendOperatorText(config.feedback, text, deps.fetchImpl) : null,
       log,
       storeAlerts: probeStoreAlerts,
     })
@@ -426,6 +453,8 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
             cacheEntries: market.cache.size,
             cacheHits: market.cache.hits,
             staleServed: market.cache.staleServed,
+            // The watcher's market checks: calls, and checks a person's recent good answer stood in for.
+            probe: { calls: market.probeCalls, seen: market.probeSeen },
           },
           swap: { mode: dflow.mode, calls: dflow.calls, failures: dflow.failures },
           rpc: rpc.report(),
@@ -726,10 +755,13 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
       handler: async ({ req, res, params }) => {
         const cluster = parseCluster(params[0])
         const body = await readJsonBodyExact(req)
-        // A batch of N costs N: the general limit took one already, the rest is taken here, all or none.
-        const extra = requestCount(validateRpcBody(body, cluster)) - 1
+        // A batch of N costs N: the read limit took one already, the rest is taken here, all or none.
+        const count = requestCount(validateRpcBody(body, cluster))
         const network = networkOf(req)
-        if (extra > 0 && !limiter.take(network, extra)) throw limited(limiter, network, 'too many requests')
+        if (count > 1 && !readLimiter.take(network, count - 1)) throw limited(readLimiter, network, 'too many requests')
+        // Mainnet calls also count in the limit all mainnet requests share, one per call of a batch,
+        // answers from the cache included.
+        if (cluster === 'mainnet') takeMainnet(req, count)
         // Bytes as the answers came: a u64 such as `rentEpoch` keeps its exact value.
         sendJsonBytes(res, 200, await rpc.forward(cluster, body))
       },
@@ -740,11 +772,12 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
       pattern: /^\/spr\/([a-z]+)\/rpc$/,
       handler: async ({ req, res, params }) => {
         const cluster = parseSprCluster(params[0])
-        // A batch of N costs N, as on /rpc: the general limit took one, the rest is taken once the
+        // A batch of N costs N, as on /rpc: the read limit took one, the rest is taken once the
         // batch is checked, all or none, before anything goes out.
         const network = networkOf(req)
         const answer = await spr.rpc(cluster, await readJsonBodyExact(req), (count) => {
-          if (count > 1 && !limiter.take(network, count - 1)) throw limited(limiter, network, 'too many requests')
+          if (count > 1 && !readLimiter.take(network, count - 1))
+            throw limited(readLimiter, network, 'too many requests')
         })
         sendJsonBytes(res, answer.status, answer.body)
       },
@@ -807,7 +840,7 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
       method: 'POST',
       name: '/names/seeker',
       pattern: /^\/names\/seeker$/,
-      handler: async ({ req, res }) => sendJson(res, 200, await seekerOf((await handleBody(req)).handle)),
+      handler: async ({ req, res }) => sendJson(res, 200, await seekerOf(req, (await handleBody(req)).handle)),
     },
     {
       // Asked with the reader's own device key, and counted per account (INBOX_CHECKS_PER_*).
@@ -913,6 +946,8 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
         if (typeof body.show !== 'boolean') throw new HttpError(400, 'invalid_show', 'show: true or false')
         const show = body.show
         const { publicKey, nonce } = signedKey(body, (challenge) => SIGNED_MESSAGE.seekerBadge(show, challenge))
+        // Counted before the challenge is spent: over the limit, it stays good for a later try.
+        if (show) takeMainnet(req)
         await spendChallenge(nonce)
         const subject = keySubject(publicKey)
         const binding = await wallets.get(subject)
@@ -948,6 +983,7 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
       log,
       signedKey,
       spendChallenge,
+      takeMainnet,
     }),
     ...telegramRoutes({ config, reservations, log }),
     {
@@ -1198,10 +1234,11 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
       }
       const path = parsed?.pathname ?? ''
       // Counted per network: an IPv4 address, an IPv6 /64 and its /48, one shared bucket for an
-      // unreadable address. Signing in and the account count in a limit of their own (SIGN_IN_PATHS).
+      // unreadable address. Signing in and the account (SIGN_IN_PATHS), and the app's reads
+      // (READ_ROUTE), count in limits of their own; everything else in the general one.
       const network = networkOf(req)
       const secretRoute = SECRET_ROUTE.test(path) && liveRoutes.some((route) => route.pattern.test(path))
-      const bucket = SIGN_IN_PATHS.has(path) ? signInLimiter : limiter
+      const bucket = SIGN_IN_PATHS.has(path) ? signInLimiter : READ_ROUTE.test(path) ? readLimiter : limiter
       if (!secretRoute && !bucket.take(network)) throw limited(bucket, network, 'too many requests')
       if (parsed === null) throw new HttpError(400, 'invalid_path', 'the request path cannot be read')
       const url = parsed
@@ -1248,6 +1285,8 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
 
   return {
     handle,
+    /** The names of the routes this Edge answers (tests check that every limit names real routes). */
+    routeNames: liveRoutes.map((route) => route.name),
     sweep,
     probe,
     tokens,
