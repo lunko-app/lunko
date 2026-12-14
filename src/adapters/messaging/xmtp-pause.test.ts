@@ -37,7 +37,8 @@ jest.mock('@xmtp/react-native-sdk', () => ({
   LocalSigningKey: { fromHex: () => ({}) },
 }))
 jest.mock('expo-secure-store', () => ({
-  getItemAsync: async (key: string) => (key === 'messaging.database-key' ? 'ab'.repeat(32) : 'cd'.repeat(32)),
+  getItemAsync: async (key: string) =>
+    key === 'messaging.opened-inbox' ? null : key === 'messaging.database-key' ? 'ab'.repeat(32) : 'cd'.repeat(32),
   setItemAsync: async () => undefined,
 }))
 jest.mock('expo-file-system', () => ({ Directory: class {}, Paths: { document: {} } }))

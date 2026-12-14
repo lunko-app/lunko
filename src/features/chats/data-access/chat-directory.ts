@@ -272,8 +272,8 @@ export function refreshChats(): Promise<void> {
   }
   refreshing = (async () => {
     try {
-      const session = await openSharedMessaging()
-      await loadContacts()
+      // The names this phone keeps are read while the session opens.
+      const [session] = await Promise.all([openSharedMessaging(), loadContacts()])
       // The phone's copy shows at once; the list then follows what the server has (without a
       // network that sync waits a long time).
       if ($chatList.get().status !== 'ready') await showChats(session, true)

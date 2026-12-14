@@ -50,6 +50,8 @@ export type {
 
 const IDENTITY_KEY = 'messaging.identity-key'
 const DATABASE_KEY = 'messaging.database-key'
+/** The inbox this phone has opened with the network: later starts open it from the phone at once. */
+const OPENED_KEY = 'messaging.opened-inbox'
 /** The SDK's folder of databases on the phone (`<files>/xmtp_db/<deployment>/<inbox>/xmtp.db3`). */
 const DATABASE_ROOT = 'xmtp_db'
 
@@ -88,6 +90,7 @@ async function loadOrCreateSigner(): Promise<LocalSigningKey> {
 export async function forgetMessagingKeys(): Promise<void> {
   await SecureStore.deleteItemAsync(IDENTITY_KEY)
   await SecureStore.deleteItemAsync(DATABASE_KEY)
+  await SecureStore.deleteItemAsync(OPENED_KEY)
 }
 
 /**
@@ -145,9 +148,39 @@ async function quietly(work: () => Promise<unknown>): Promise<void> {
   }
 }
 
+/**
+ * The client of this phone's inbox. A phone that opened its inbox with the network before opens it
+ * from its own encrypted database at once, without waiting for the server; new messages and the live
+ * reader follow over the network. Such a start trusts the identity state the database keeps, which
+ * can predate a removal of this phone on another one; the server still refuses a removed phone.
+ * A first start, or a database that does not open that way, goes the full way: with the server, and
+ * without a network from the database alone.
+ */
+async function openClient(signer: LocalSigningKey, clientOptions: ClientOptions, opened: string | null) {
+  if (opened) {
+    try {
+      return await Client.build(await signer.identity(), { ...clientOptions, allowOffline: true }, opened)
+    } catch {
+      // The full way below.
+    }
+  }
+  return Client.create(signer, clientOptions).catch(async (error: unknown) => {
+    // No answer from the server (no network): open the chats this phone already keeps, encrypted.
+    // New messages wait until the network is back. A phone that never opened its chats cannot.
+    const identity = await signer.identity()
+    return Client.build(identity, { ...clientOptions, allowOffline: true }, generateInboxId(identity)).catch(() => {
+      throw error
+    })
+  })
+}
+
 export async function connectMessaging(options: MessagingOptions): Promise<MessagingSession> {
-  const signer = await loadOrCreateSigner()
-  const encryptionKey = await loadOrCreateDatabaseKey()
+  // Each read from the secure store waits on the phone's keystore: the three go together.
+  const [signer, encryptionKey, opened] = await Promise.all([
+    loadOrCreateSigner(),
+    loadOrCreateDatabaseKey(),
+    SecureStore.getItemAsync(OPENED_KEY).catch(() => null),
+  ])
   if (encryptionKey.length !== 32) throw new Error('the messaging database key must be 32 bytes')
 
   const clientOptions: ClientOptions = {
@@ -162,15 +195,9 @@ export async function connectMessaging(options: MessagingOptions): Promise<Messa
     },
     storage: { location: 'default', encryptionKey },
   }
-  const client = await Client.create(signer, clientOptions).catch(async (error: unknown) => {
-    // No answer from the server (no network): open the chats this phone already keeps, encrypted.
-    // New messages wait until the network is back. A phone that never opened its chats cannot.
-    const identity = await signer.identity()
-    return Client.build(identity, { ...clientOptions, allowOffline: true }, generateInboxId(identity)).catch(() => {
-      throw error
-    })
-  })
+  const client = await openClient(signer, clientOptions, opened)
   const inboxId = client.inboxId
+  if (opened !== inboxId) void SecureStore.setItemAsync(OPENED_KEY, inboxId).catch(() => undefined)
 
   /** A person is blocked when their inbox is denied on this account (XMTP consent, synced between phones). */
   const isDenied = async (peer: string) =>
