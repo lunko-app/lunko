@@ -3,8 +3,9 @@ import { beforeEach, describe, expect, it, jest } from '@jest/globals'
 import { type Invite, inviteUrl } from '@/features/chats/util/invite'
 
 // Where a link from another app lands (src/app/+native-intent.tsx): the invite screen when the person has an
-// account, the start screen with the invite kept for after sign-in when not, the app's own launch address as it is,
-// and the start screen for every other link.
+// account, the start screen with the invite kept for after sign-in when not, and the start screen for every other
+// link. A cold start (the app's own launch address, or a link that lands on the start screen) opens the start tab
+// the person chose at once; before sign-in and for Money it keeps the root.
 
 let mockStatus = 'ready'
 const mockRemembered: Invite[] = []
@@ -23,6 +24,13 @@ jest.mock('@/features/dev/dev-mode', () => ({
 jest.mock('@/features/chats/data-access/pending-invite', () => ({
   rememberInvite: (invite: Invite) => void mockRemembered.push(invite),
 }))
+let mockStartTab = 'chats'
+jest.mock('@/features/my-lunko/data-access/features-store', () => {
+  const { ALL_ON } = jest.requireActual<typeof import('@/features/my-lunko/util/features')>(
+    '@/features/my-lunko/util/features',
+  )
+  return { $features: { get: () => ({ ...ALL_ON, startTab: mockStartTab }) } }
+})
 
 const MARTA: Invite = { code: '0123456789abcdef', handle: 'marta', inboxId: 'c'.repeat(64) }
 const SCREEN = `/chats/invite?h=marta&i=${'c'.repeat(64)}&c=0123456789abcdef`
@@ -41,6 +49,7 @@ describe('a link from another app', () => {
     mockDeveloperMode = false
     mockLaunchUrl = 'lunko:///'
     mockRemembered.length = 0
+    mockStartTab = 'chats'
   })
 
   it('opens the invite screen when the person has an account', async () => {
@@ -56,28 +65,44 @@ describe('a link from another app', () => {
   })
 
   it('goes to the start for a broken invite or another page of our site', async () => {
-    expect(await land('https://lunko.app/i/uk/#marta.broken')).toBe('/')
-    expect(await land('https://lunko.app/faq/')).toBe('/')
+    expect(await land('https://lunko.app/i/uk/#marta.broken')).toBe('/chats')
+    expect(await land('https://lunko.app/faq/', false)).toBe('/')
     expect(mockRemembered).toHaveLength(0)
   })
 
   it('opens the start screen for every other link of the app', async () => {
-    expect(await land('lunko://chats/qr')).toBe('/')
+    expect(await land('lunko://chats/qr')).toBe('/chats')
     expect(await land('lunko://swap?amount=1000', false)).toBe('/')
-    expect(await land('lunko://tools/name?n=Olena')).toBe('/')
+    expect(await land('lunko://tools/name?n=Olena', false)).toBe('/')
+    mockStatus = 'new'
     expect(await land('lunko://tools/language?code=de')).toBe('/')
   })
 
   it('opens a language tool from a link only with developer mode on', async () => {
     mockDeveloperMode = true
     expect(await land('lunko://tools/language?code=de&n=Olena')).toBe('/tools/language?code=de')
-    expect(await land('lunko://tools/name?n=Olena')).toBe('/')
+    expect(await land('lunko://tools/name?n=Olena', false)).toBe('/')
   })
 
-  it("keeps the app's own launch address, so a normal start lands where it always did", async () => {
-    expect(await land('lunko:///')).toBe('lunko:///')
+  it('opens the chosen start tab at a cold start, so no other tab is drawn first', async () => {
+    expect(await land('lunko:///')).toBe('/chats')
+    mockStartTab = 'lunko'
+    expect(await land('lunko:///')).toBe('/lunko')
     mockLaunchUrl = 'lunko://10.0.2.2:8081/'
-    expect(await land('lunko://10.0.2.2:8081/')).toBe('lunko://10.0.2.2:8081/')
-    expect(await land('lunko://10.0.2.2:8082/')).toBe('/')
+    mockStartTab = 'chats'
+    expect(await land('lunko://10.0.2.2:8081/')).toBe('/chats')
+  })
+
+  it("keeps the app's own launch address before sign-in, for Money and once the app runs", async () => {
+    mockStatus = 'new'
+    expect(await land('lunko:///')).toBe('lunko:///')
+    mockStatus = 'ready'
+    mockStartTab = 'money'
+    expect(await land('lunko:///')).toBe('lunko:///')
+    mockStartTab = 'chats'
+    expect(await land('lunko:///', false)).toBe('lunko:///')
+    mockLaunchUrl = 'lunko://10.0.2.2:8081/'
+    expect(await land('lunko://10.0.2.2:8081/', false)).toBe('lunko://10.0.2.2:8081/')
+    expect(await land('lunko://10.0.2.2:8082/', false)).toBe('/')
   })
 })

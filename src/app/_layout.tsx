@@ -1,7 +1,7 @@
 import '../global.css'
 
 import { useStore } from '@nanostores/react'
-import { useFonts } from 'expo-font'
+import { loadAsync as loadFonts, useFonts } from 'expo-font'
 import { type Href, usePathname, useRouter } from 'expo-router'
 import { Tabs } from 'expo-router/js-tabs'
 import { ShareIntentProvider } from 'expo-share-intent'
@@ -22,6 +22,7 @@ import { LensShareListener } from '@/features/lens/lens-share-listener'
 import { $features, useFeatures, useLunkoPosition } from '@/features/my-lunko/data-access/features-store'
 import { useResolvedBar } from '@/features/my-lunko/data-access/layout-store'
 import { effectiveStartTab } from '@/features/my-lunko/util/features'
+import { START_ROUTES } from '@/features/my-lunko/util/start-route'
 import { SETTINGS_COPY } from '@/features/settings/settings-copy'
 import { useCopy } from '@/i18n/language'
 import { Icon } from '@/ui/icon'
@@ -33,6 +34,9 @@ import { FONT_FILES } from '@/ui/text'
 // The splash stays on screen until AppTabs is ready to draw; without this the router hides it on its
 // first render, and the empty window shows before the first screen.
 SplashScreen.preventAutoHideAsync().catch(() => undefined)
+// The typeface starts loading with this file, while a cold start still reads the account for its start tab
+// (+native-intent.tsx); `useFonts` below waits for the same load.
+loadFonts(FONT_FILES).catch(() => undefined)
 
 export default function Layout() {
   useEffect(() => {
@@ -49,8 +53,6 @@ export default function Layout() {
     </ShareIntentProvider>
   )
 }
-
-const START_ROUTES = { chats: '/chats', lunko: '/lunko', money: '/(wallet)' } as const
 
 function AppTabs() {
   const palette = usePalette()
@@ -71,10 +73,10 @@ function AppTabs() {
   const ready = account.status !== 'loading' && (fontsLoaded || Boolean(fontError))
   const signedIn = account.status === 'ready'
 
-  // The app opens on the start tab the person chose in My LUNKO, once per launch. The
-  // bare root "/" is Money's own address (its group adds no segment), so the root goes to the start
-  // tab; a link that opened the app on another screen keeps that screen, and so does an invite that
-  // waited for sign-in (below).
+  // The app opens on the start tab the person chose in My LUNKO, once per launch. A cold start already
+  // lands there (+native-intent.tsx); a root reached any other way still goes to the start tab here.
+  // The bare root "/" is Money's own address (its group adds no segment). A link that opened the app
+  // on another screen keeps that screen, and so does an invite that waited for sign-in (below).
   const firstScreen = useRef<string | null>(null)
   useEffect(() => {
     if (!ready || !signedIn || opened.current) return
