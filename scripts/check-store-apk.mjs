@@ -269,6 +269,14 @@ check(
     devIds.length === 0,
   `deviceTools=${config.extra?.deviceTools} community=${flags.community} pq=${flags.pq} testBot=${config.extra?.xmtpTestBot ?? 'none'} dev ids=${devIds.length}`,
 )
+// The phone's app: the computer's app has a route tree of its own (src/desktop/app), and app.config.ts
+// switches to it with LUNKO_DESKTOP=1 or LUNKO_FLAVOR=desktop. Whatever set it, a store APK never has it.
+const routerRoot = config.extra?.router?.root
+check(
+  "the phone's app, not the computer's",
+  flags.desktop === false && flags.flavor !== 'desktop' && !/(^|[\\/])desktop([\\/]|$)/.test(String(routerRoot ?? '')),
+  `desktop=${flags.desktop} flavor=${flags.flavor} router root=${routerRoot ?? 'default'}`,
+)
 const servers = ['edgeUrl', 'xmtpUrl', 'identityUri'].map((key) => [key, config.extra?.[key]])
 check(
   'servers over https only',

@@ -50,6 +50,18 @@ function storeBuildProblems(env = process.env) {
       'LUNKO_COMMUNITY=1 cannot go into a store build: the community screens are samples, not a working feature yet.',
     )
   }
+  // The computer's app has a route tree of its own (src/desktop/app): LUNKO_DESKTOP=1 or LUNKO_FLAVOR=desktop
+  // switches app.config.ts and metro.config.js to it. A store build is the phone's app, so it carries no
+  // desktop setting at all; only an empty value or 0 passes.
+  const desktop = trimmed(env.LUNKO_DESKTOP)
+  if (desktop !== '' && desktop !== '0') {
+    problems.push(
+      `LUNKO_DESKTOP=${desktop} cannot go into a store build: it builds the computer's app, not the phone's.`,
+    )
+  }
+  if (trimmed(env.LUNKO_FLAVOR).toLowerCase() === 'desktop') {
+    problems.push("LUNKO_FLAVOR=desktop cannot go into a store build: it builds the computer's app, not the phone's.")
+  }
   if (trimmed(env.LUNKO_MARKET_EDGE_URL) !== '') {
     problems.push('LUNKO_MARKET_EDGE_URL cannot go into a store build: it is for development only.')
   }

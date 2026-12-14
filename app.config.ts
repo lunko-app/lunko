@@ -30,7 +30,8 @@ import { assertStoreBuild, isPeopleBuild, STORE_PACKAGE } from './plugins/store-
 //                       a build for people (no device tools, see below) without the development
 //                       client (its scheme, menu and native modules). With it this file stops
 //                       on LUNKO_DEVICE_TOOLS=1, LUNKO_LOCAL_CLEARTEXT=1, LUNKO_PQ=1,
-//                       LUNKO_MARKET_EDGE_URL, LUNKO_XMTP_TEST_BOT, LUNKO_MIA_INBOX or a server
+//                       LUNKO_DESKTOP, LUNKO_FLAVOR=desktop, LUNKO_MARKET_EDGE_URL,
+//                       LUNKO_XMTP_TEST_BOT, LUNKO_MIA_INBOX or a server
 //                       address that is not https, also when the value comes from a .env file
 //                       (plugins/store-build.js), and the native project made for it stops a
 //                       Gradle run whose environment says otherwise (plugins/with-pq-flag.js).
@@ -39,6 +40,7 @@ import { assertStoreBuild, isPeopleBuild, STORE_PACKAGE } from './plugins/store-
 //                       By default a build with another id carries them behind developer mode,
 //                       off until seven quick taps on the version line in Settings.
 // LUNKO_FLAVOR          target build flavor: `seeker` (default), `play`, `ios` or `desktop`.
+//                       `desktop` is refused with the store's id, like LUNKO_DESKTOP.
 // LUNKO_SAFE            `1` enables the Vault ("Safe" / Squads Smart Account) module gate.
 // LUNKO_PQ              `1` adds the optional module in modules/practice-vault: its screens, words
 //                       and native signer. Off by default: a build without it carries none of them
@@ -46,7 +48,9 @@ import { assertStoreBuild, isPeopleBuild, STORE_PACKAGE } from './plugins/store-
 //                       file refuses it with the store's id, and the native project made for that
 //                       id stops a Gradle run that has it.
 // LUNKO_DESKTOP         `1` builds the desktop / extension companion surface,
-//                       forcing the device role to `companion_no_money_keys`.
+//                       forcing the device role to `companion_no_money_keys`, with the route tree
+//                       in src/desktop/app (scripts/desktop.mjs sets it for its own steps only).
+//                       Never in a store build: any value but 0 is refused with the store's id.
 // LUNKO_COMMUNITY       `1` shows the community preview: sample spaces and channels, the voice room
 //                       and the Moments strip. Off by default: a build without it shows none of
 //                       them, because they are samples and not yet a working feature. Never in a
