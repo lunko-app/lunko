@@ -73,6 +73,7 @@ import {
   type ProbeMarks,
   type ProbeResult,
   type ProbeStatus,
+  type ProbeStoreAlerts,
 } from './probe.ts'
 import { registryRoutes, skrHoldOn } from './reservation-routes.ts'
 import { createPostgresReservationStore, MemoryReservationStore, type ReservationStore } from './reservations.ts'
@@ -141,13 +142,32 @@ const ALWAYS_ROUTE =
  */
 const SECRET_ROUTE = /^\/(telegram\/webhook|cron\/sweep|cron\/probe)$/
 /**
- * The routes an app needs to sign in and set an account up: a device challenge, the messaging token, a
- * new @name, and binding an inbox or a wallet. They count per network in a limit of their own, the same
- * size as the general one, so a burst of market or RPC reads from the same network never starves them,
- * and they never take from what those reads have.
+ * The routes of signing in and of the account itself: a device challenge, the messaging token, a new
+ * @name, binding or unbinding an inbox or a wallet, finding a person by @name, the Seeker badge, deleting
+ * the account, a report and a feedback. None of them asks a market or swap provider; a few read Solana
+ * mainnet for a `.skr` name or the Seeker badge, cached per name or wallet. They count per network in a
+ * limit of their own, the same size as the general one, so a burst of market or RPC reads from the same
+ * network never starves them, and they never take from what those reads have.
  */
-const SIGN_IN_ROUTE =
-  /^\/(auth\/challenge|auth\/messaging-token|names|names\/check|names\/pow|inbox\/bind|wallet\/challenge|wallet\/bind|seeker\/challenge)$/
+export const SIGN_IN_PATHS: ReadonlySet<string> = new Set([
+  '/auth/challenge',
+  '/auth/messaging-token',
+  '/names',
+  '/names/check',
+  '/names/pow',
+  '/inbox/bind',
+  '/wallet/challenge',
+  '/wallet/bind',
+  '/seeker/challenge',
+  '/names/inbox',
+  '/names/seeker',
+  '/names/wallet',
+  '/wallet/unbind',
+  '/wallet/seeker-badge',
+  '/account/delete',
+  '/reports',
+  '/feedback',
+])
 
 /** How long the CDN may keep a successful answer, and serve it stale while it fetches a new one. */
 interface CdnPolicy {
@@ -250,6 +270,7 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
   const probeIds = probeMarkIds(config.auth.challengeSecret, VERSION)
   /** The last run of the watcher on this instance (the full health report shows it). */
   let lastProbe: ProbeResult | null = null
+  const probeStoreAlerts: ProbeStoreAlerts = { lastAt: null }
   const probeStatus = new TtlCache<ProbeStatus>(1, now)
   // The operator panel exists only with a wallet that may open it (README «Operator panel»).
   const adminOn = config.admin.wallets.size > 0
@@ -380,6 +401,7 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
         ? (text) => sendOperatorText(config.feedback, text, deps.fetchImpl)
         : null,
       log,
+      storeAlerts: probeStoreAlerts,
     })
     lastProbe = result
     return result
@@ -1066,8 +1088,10 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
       pattern: /^\/cron\/probe$/,
       handler: async ({ req, res }) => {
         if (!bearerMatches(req, config.cron.secret)) throw new HttpError(401, 'unauthorized', 'unauthorized')
-        // The run itself worked whatever the providers said: their state is in the answer.
-        sendJson(res, 200, await probe())
+        // The run worked whatever the providers said: their state is in the answer. Without its marks
+        // it cannot tell a change from a repeat, so the scheduler sees the run fail.
+        const result = await probe()
+        sendJson(res, result.state === 'unavailable' ? 503 : 200, result)
       },
     },
     {
@@ -1174,10 +1198,10 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
       }
       const path = parsed?.pathname ?? ''
       // Counted per network: an IPv4 address, an IPv6 /64 and its /48, one shared bucket for an
-      // unreadable address. Signing in counts in a limit of its own (SIGN_IN_ROUTE).
+      // unreadable address. Signing in and the account count in a limit of their own (SIGN_IN_PATHS).
       const network = networkOf(req)
       const secretRoute = SECRET_ROUTE.test(path) && liveRoutes.some((route) => route.pattern.test(path))
-      const bucket = SIGN_IN_ROUTE.test(path) ? signInLimiter : limiter
+      const bucket = SIGN_IN_PATHS.has(path) ? signInLimiter : limiter
       if (!secretRoute && !bucket.take(network)) throw limited(bucket, network, 'too many requests')
       if (parsed === null) throw new HttpError(400, 'invalid_path', 'the request path cannot be read')
       const url = parsed

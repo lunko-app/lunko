@@ -1,11 +1,43 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 
+import { SIGN_IN_PATHS } from '../src/app.ts'
 import { getJson, startEdge, type Edge } from './fake-providers.ts'
 
-// Signing in counts per network in a limit of its own: market and RPC reads never starve it.
+// Signing in and the account count per network in a limit of their own: market and RPC reads never starve them.
 
 const LIMIT = 3
+const FEEDBACK_ENV = { TELEGRAM_FEEDBACK_BOT_TOKEN: `7000000002:${'B'.repeat(35)}`, TELEGRAM_FEEDBACK_CHAT_ID: '-1001234567890' }
+
+/** Each route's own answer to an empty request: its method, status and error code. */
+const OWN_ANSWER: Record<string, { method: 'GET' | 'POST'; status: number; error?: string }> = {
+  '/auth/challenge': { method: 'POST', status: 200 },
+  '/auth/messaging-token': { method: 'POST', status: 400, error: 'invalid_nonce' },
+  '/names': { method: 'POST', status: 400, error: 'invalid_handle' },
+  '/names/check': { method: 'POST', status: 400, error: 'invalid_handle' },
+  '/names/pow': { method: 'GET', status: 200 },
+  '/inbox/bind': { method: 'POST', status: 400, error: 'invalid_nonce' },
+  '/wallet/challenge': { method: 'POST', status: 200 },
+  '/wallet/bind': { method: 'POST', status: 400, error: 'invalid_address' },
+  '/seeker/challenge': { method: 'POST', status: 400, error: 'invalid_for' },
+  '/names/inbox': { method: 'POST', status: 400, error: 'invalid_handle' },
+  '/names/seeker': { method: 'POST', status: 400, error: 'invalid_handle' },
+  '/names/wallet': { method: 'POST', status: 400, error: 'invalid_handle' },
+  '/wallet/unbind': { method: 'POST', status: 400, error: 'invalid_nonce' },
+  '/wallet/seeker-badge': { method: 'POST', status: 400, error: 'invalid_show' },
+  '/account/delete': { method: 'POST', status: 400, error: 'invalid_handle' },
+  '/reports': { method: 'POST', status: 400, error: 'invalid_report' },
+  '/feedback': { method: 'POST', status: 400, error: 'invalid_nonce' },
+}
+
+const call = (edge: Edge, path: string, ip: string) => {
+  const { method } = OWN_ANSWER[path] ?? { method: 'POST' }
+  return getJson(edge, path, {
+    method,
+    headers: { 'x-real-ip': ip, ...(method === 'POST' ? { 'content-type': 'application/json' } : {}) },
+    ...(method === 'POST' ? { body: '{}' } : {}),
+  })
+}
 
 const challenge = (edge: Edge, ip: string) =>
   getJson(edge, '/auth/challenge', { method: 'POST', headers: { 'x-real-ip': ip } })
@@ -59,12 +91,34 @@ describe('Lunko Edge · sign-in limit', () => {
         })
       }
       assert.equal((await marketRead(edge, ip)).status, 429, 'the general limit is used up')
-      assert.equal((await challenge(edge, ip)).status, 200)
-      assert.equal(
-        (await getJson(edge, '/names/check', { method: 'POST', headers: { 'x-real-ip': ip } })).status === 429,
-        false,
-        'the name check of a new account counts with sign-in',
-      )
+      const device = await call(edge, '/seeker/challenge', ip)
+      assert.deepEqual([device.status, device.body.error], [400, 'invalid_for'], 'the device challenge answers itself')
+      const check = await call(edge, '/names/check', ip)
+      assert.deepEqual([check.status, check.body.error], [400, 'invalid_handle'], 'the name check of a new account answers itself')
+    } finally {
+      edge.server.close()
+    }
+  })
+
+  it('counts every sign-in and account route in that limit, never in the general one', async () => {
+    assert.deepEqual([...SIGN_IN_PATHS].sort(), Object.keys(OWN_ANSWER).sort(), 'each route has its own answer here')
+    const edge = await startEdge({ RATE_LIMIT_PER_MINUTE: String(LIMIT), TRUST_PROXY: '1', ...FEEDBACK_ENV })
+    try {
+      let host = 10
+      for (const path of SIGN_IN_PATHS) {
+        const ip = `198.51.100.${host}`
+        host += 1
+        for (let i = 0; i < LIMIT; i += 1) assert.equal((await marketRead(edge, ip)).status, 200)
+        assert.equal((await marketRead(edge, ip)).status, 429, `${path}: the general limit is used up`)
+        const own = OWN_ANSWER[path]
+        for (let i = 0; i < LIMIT; i += 1) {
+          const answer = await call(edge, path, ip)
+          assert.equal(answer.status, own?.status, `${path} answers itself`)
+          assert.equal(answer.body?.error, own?.error, path)
+        }
+        const after = await challenge(edge, ip)
+        assert.deepEqual([after.status, after.body.error], [429, 'rate_limited'], `${path} took from the sign-in limit`)
+      }
     } finally {
       edge.server.close()
     }

@@ -12,9 +12,12 @@ import {
   probeMarkIds,
   readProbeStatus,
   runProbe,
+  STORE_ALERT_EVERY_MS,
   type ProbeDeps,
+  type ProbeMarkOps,
   type ProbeMarks,
   type ProbeReads,
+  type ProbeStoreAlerts,
 } from '../src/probe.ts'
 import { CG_KEY, DFLOW_KEY } from './fake-providers.ts'
 import { REPORT_ENV, REPORT_HEADERS } from './health-report.ts'
@@ -27,6 +30,48 @@ const BOT_TOKEN = `7000000002:${'B'.repeat(35)}`
 const OK = async () => undefined
 const FAIL = (status: number) => async () => {
   throw new UpstreamError(status)
+}
+
+/** Marks that cannot be reached at all. */
+const BROKEN: ProbeMarks = {
+  kind: 'postgres',
+  add: async () => {
+    throw new Error('database down')
+  },
+  remove: async () => {
+    throw new Error('database down')
+  },
+  read: async () => {
+    throw new Error('database down')
+  },
+  transaction: async () => {
+    throw new Error('database down')
+  },
+}
+
+/** Memory marks whose transaction fails at one call: the `add` of `id`, the next `times` times. */
+function failingAt(marks: MemoryProbeMarks, id: string, times = 1): ProbeMarks {
+  let left = times
+  return {
+    kind: 'memory',
+    add: (mark, expiresAt) => marks.add(mark, expiresAt),
+    remove: (mark) => marks.remove(mark),
+    read: (ids) => marks.read(ids),
+    transaction: (work) =>
+      marks.transaction((tx) => {
+        const ops: ProbeMarkOps = {
+          ...tx,
+          add: async (mark, expiresAt) => {
+            if (mark === id && left > 0) {
+              left -= 1
+              throw new Error('connection lost')
+            }
+            return tx.add(mark, expiresAt)
+          },
+        }
+        return work(ops)
+      }),
+  }
 }
 
 function harness(version = '9.9.9') {
@@ -134,13 +179,18 @@ describe('Lunko Edge · watcher', () => {
     h.reads.swap = FAIL(500)
     h.answer('not_sent')
     h.clock.now += 600_000
-    assert.equal((await h.run()).alert, 'not_sent')
+    const refused = await h.run()
+    assert.equal(refused.alert, 'not_sent')
+    assert.deepEqual(refused.changed, [{ target: 'swap', to: 'failing' }])
     h.answer('sent')
     h.clock.now += 600_000
     const retold = await h.run()
-    assert.deepEqual(retold.changed, [{ target: 'swap', to: 'failing' }])
+    assert.deepEqual(retold.changed, [], 'the failure was recorded when it was seen')
+    assert.deepEqual(retold.told, [{ target: 'swap', to: 'failing' }])
     assert.equal(retold.alert, 'sent')
     assert.match(h.sent.at(-1) ?? '', /Обмін і акції \(DFlow\) не працює: збій на боці постачальника/)
+    h.clock.now += 600_000
+    assert.equal((await h.run()).alert, 'none', 'once told, it is owed no more')
     // `unsure` may have reached the chat: it is kept, never repeated.
     h.reads.swap = OK
     h.answer('unsure')
@@ -150,7 +200,59 @@ describe('Lunko Edge · watcher', () => {
     assert.equal((await h.run()).alert, 'none')
   })
 
-  it('reminds of a provider that fails for a week, and stays quiet when the marks cannot be read', async () => {
+  it('keeps the status to what it saw while the bot refuses: failing stays failing, a recovery stays ok', async () => {
+    const h = harness()
+    await h.run()
+    h.answer('not_sent')
+    h.reads.market = FAIL(503)
+    for (let i = 0; i < 3; i += 1) {
+      h.clock.now += 600_000
+      const run = await h.run()
+      assert.equal(run.alert, 'not_sent', 'the owed message is tried on every run')
+      assert.deepEqual(run.told, [{ target: 'market', to: 'failing' }])
+      assert.equal((await readProbeStatus(h.marks, h.ids)).status, 'failing')
+    }
+    h.reads.market = OK
+    for (let i = 0; i < 3; i += 1) {
+      h.clock.now += 600_000
+      const run = await h.run()
+      assert.equal(run.alert, 'not_sent')
+      assert.deepEqual(run.told, [{ target: 'market', to: 'ok' }], 'the recovery overtakes the untold failure')
+      assert.equal((await readProbeStatus(h.marks, h.ids)).status, 'ok')
+    }
+    h.answer('sent')
+    h.clock.now += 600_000
+    const told = await h.run()
+    assert.deepEqual(told.told, [{ target: 'market', to: 'ok' }])
+    assert.match(h.sent.at(-1) ?? '', /✅ Ринкові дані \(CoinGecko\) знову працює\./)
+    assert.ok(!/не працює/.test(h.sent.at(-1) ?? ''))
+    h.clock.now += 600_000
+    assert.equal((await h.run()).alert, 'none')
+  })
+
+  it('records all of a run or none of it, and still tells a change it saw before the marks failed', async () => {
+    const h = harness()
+    await h.run()
+    h.reads.rpc = FAIL(500)
+    h.clock.now += 600_000
+    const cut = await h.run({ marks: failingAt(h.marks, h.ids.lastRun) })
+    assert.equal(cut.state, 'unavailable')
+    assert.deepEqual(cut.changed, [{ target: 'rpc', to: 'failing' }])
+    assert.equal(cut.alert, 'sent', 'a repeat costs less than a miss')
+    assert.match(h.sent.at(-1) ?? '', /не може прочитати чи записати свій стан/)
+    assert.match(h.sent.at(-1) ?? '', /⚠️ Solana mainnet \(Helius\) — збій на боці постачальника/)
+    const status = await readProbeStatus(h.marks, h.ids)
+    assert.deepEqual(status.failing, [], 'the failing mark went back with the rest of the run')
+    assert.equal(status.checkedAt, new Date(START).toISOString(), 'the last run is the one before')
+    h.clock.now += 600_000
+    const next = await h.run()
+    assert.equal(next.state, 'memory')
+    assert.deepEqual(next.changed, [{ target: 'rpc', to: 'failing' }], 'the next run sees the change again')
+    assert.equal(next.alert, 'sent')
+    assert.equal((await readProbeStatus(h.marks, h.ids)).status, 'failing')
+  })
+
+  it('reminds of a provider that fails for a week', async () => {
     const h = harness()
     await h.run()
     h.reads.rpc = FAIL(402)
@@ -159,24 +261,39 @@ describe('Lunko Edge · watcher', () => {
     h.clock.now += DOWN_MARK_MS
     const reminded = await h.run()
     assert.deepEqual(reminded.changed, [{ target: 'rpc', to: 'failing' }])
-    const broken: ProbeMarks = {
-      kind: 'postgres',
-      add: async () => {
-        throw new Error('database down')
-      },
-      remove: async () => {
-        throw new Error('database down')
-      },
-      read: async () => {
-        throw new Error('database down')
-      },
-    }
+  })
+
+  it('says that its marks cannot be reached, with what fails right then, once an hour per instance', async () => {
+    const h = harness()
+    await h.run()
+    h.reads.market = FAIL(429)
+    const storeAlerts: ProbeStoreAlerts = { lastAt: null }
     const sentBefore = h.sent.length
-    const quiet = await h.run({ marks: broken })
-    assert.equal(quiet.state, 'unavailable')
-    assert.equal(quiet.alert, 'none')
-    assert.equal(h.sent.length, sentBefore)
+    h.clock.now += 600_000
+    const down = await h.run({ marks: BROKEN, storeAlerts })
+    assert.equal(down.state, 'unavailable')
+    assert.equal(down.first, false)
+    assert.equal(down.alert, 'sent')
+    assert.equal(h.sent.length, sentBefore + 1)
+    assert.match(h.sent.at(-1) ?? '', /^Lunko Edge 9\.9\.9 · сторож\n⚠️ Сторож не може прочитати чи записати свій стан у базі реєстру/)
+    assert.match(h.sent.at(-1) ?? '', /⚠️ Ринкові дані \(CoinGecko\) — відмовляє: ліміт запитів або кредити вичерпано/)
     assert.ok(h.logs.some((line) => line === 'probe marks failed Error'))
+    for (let i = 0; i < 5; i += 1) {
+      h.clock.now += 600_000
+      const quiet = await h.run({ marks: BROKEN, storeAlerts })
+      assert.equal(quiet.state, 'unavailable')
+      assert.equal(quiet.alert, 'none', 'not again within the hour')
+    }
+    h.clock.now = START + 600_000 + STORE_ALERT_EVERY_MS
+    assert.equal((await h.run({ marks: BROKEN, storeAlerts })).alert, 'sent')
+    assert.equal(h.sent.length, sentBefore + 2)
+    // A refused message is tried again on the next run.
+    h.answer('not_sent')
+    h.clock.now += STORE_ALERT_EVERY_MS
+    assert.equal((await h.run({ marks: BROKEN, storeAlerts })).alert, 'not_sent')
+    h.answer('sent')
+    h.clock.now += 600_000
+    assert.equal((await h.run({ marks: BROKEN, storeAlerts })).alert, 'sent')
   })
 
   it('reads nothing that is not set up, and needs no bot to run', async () => {
@@ -201,7 +318,10 @@ describe('Lunko Edge · watcher', () => {
     const a = probeMarkIds(SECRET, '1.0.0')
     const b = probeMarkIds(SECRET, '1.0.1')
     const c = probeMarkIds(Buffer.alloc(32, 6), '1.0.0')
-    for (const id of [a.lastRun, a.started, ...Object.values(a.down)]) assert.match(id, /^[0-9a-f]{64}$/)
+    const retell = Object.values(a.retell).flatMap(({ failing, ok }) => [failing, ok])
+    const all = [a.lastRun, a.started, ...Object.values(a.down), ...retell]
+    for (const id of all) assert.match(id, /^[0-9a-f]{64}$/)
+    assert.equal(new Set(all).size, all.length, 'every mark has an id of its own')
     assert.notEqual(a.started, b.started)
     assert.equal(a.lastRun, b.lastRun)
     assert.deepEqual(a.down, b.down)
@@ -210,7 +330,11 @@ describe('Lunko Edge · watcher', () => {
 })
 
 /** An Edge with every provider faked in one fetch; each can be made to fail. */
-async function startWatchedEdge(env: Record<string, string> = {}, change: (config: EdgeConfig) => EdgeConfig = (c) => c) {
+async function startWatchedEdge(
+  env: Record<string, string> = {},
+  change: (config: EdgeConfig) => EdgeConfig = (c) => c,
+  probeMarks?: ProbeMarks,
+) {
   const fails = { rpc: 0, market: 0, swap: 0, telegram: 0 }
   const calls: { host: string; path: string; body: string }[] = []
   const fetchImpl = (async (input: string | URL | Request, init?: RequestInit) => {
@@ -252,7 +376,7 @@ async function startWatchedEdge(env: Record<string, string> = {}, change: (confi
     ...REPORT_ENV,
     ...env,
   }))
-  const app = createEdgeApp(config, { fetchImpl, log: (line) => logs.push(line), now: () => clock.now })
+  const app = createEdgeApp(config, { fetchImpl, log: (line) => logs.push(line), now: () => clock.now, probeMarks })
   const server = createServer((req, res) => void app.handle(req, res))
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
@@ -356,6 +480,29 @@ describe('Lunko Edge · watcher routes', () => {
       assert.equal(again.body.alert, 'sent')
     } finally {
       refused.close()
+    }
+  })
+
+  it('answers 503 when its marks cannot be reached, and tells the operator once an hour', async () => {
+    const edge = await startWatchedEdge({}, (config) => config, BROKEN)
+    try {
+      edge.fails.swap = 503
+      const run = await edge.get('/cron/probe', REPORT_HEADERS)
+      assert.equal(run.status, 503)
+      assert.equal(run.body.state, 'unavailable')
+      assert.deepEqual(run.body.failing, ['swap'])
+      assert.equal(run.body.alert, 'sent')
+      const text = JSON.parse(edge.telegram()[0]?.body ?? '{}').text as string
+      assert.match(text, /базі реєстру/)
+      assert.match(text, /Обмін і акції \(DFlow\) — збій на боці постачальника/)
+      edge.clock.now += 600_000
+      const again = await edge.get('/cron/probe', REPORT_HEADERS)
+      assert.equal(again.status, 503)
+      assert.equal(again.body.alert, 'none')
+      assert.equal(edge.telegram().length, 1)
+      assert.deepEqual((await edge.get('/health/upstream')).body, { status: 'unknown', checkedAt: null })
+    } finally {
+      edge.close()
     }
   })
 

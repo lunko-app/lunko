@@ -17,8 +17,9 @@ One line per change, newest first.
   which one fails (`watcher`). Tokenized stocks are neither bought nor sold from the places «Where stocks
   are traded» lists: `POST /swap/order` with a wallet and `POST /swap/submit` answer
   `422 stocks_unavailable_here`; prices, quotes without a wallet, the stock list, order status and swaps
-  of ordinary tokens stay open everywhere. Signing in and setting an account up count in a per-minute
-  limit of their own, so market and RPC reads never starve them. No new secret and no migration.
+  of ordinary tokens stay open everywhere while the stock list can be read. Signing in and the account's
+  own routes count in a per-minute limit of their own, so market and RPC reads never starve them. No new
+  secret and no migration.
 - 2026-12-13 · v0.3.12 · Limits that new accounts and other instances do not lift (see «Limits»): new
   @names (`POST /names`), wallet checks, reports and feedback count a UTC day per client network in the
   database, so every instance counts the same. A new @name may carry a proof of work (`GET /names/pow`);
@@ -192,8 +193,8 @@ One line per change, newest first.
 | Codes             | 400 bad input · 401 bad or expired proof · 403 not allowed · 404 no such thing · 405 wrong method · 409 conflict · 413 body too large · 415 not JSON · 422 the provider refused the request · 429 too many requests · 502/503/504 a provider is unavailable or too slow                                                                                                                                                                                                                                                                                                     |
 | Provider failures | `502 upstream_unavailable`, `503` when the provider is rate limiting us, `504 upstream_timeout` when it does not answer in time. The message never names the provider, its URL, status or body                                                                                                                                                                                                                                                                                                                                                                              |
 | Paths             | An unknown path answers `404 not_found`; a path no URL parser can read (such as `//`) answers `400 invalid_path`                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| Rate limit        | 120 requests per minute per client network on every route (`RATE_LIMIT_PER_MINUTE`), and as many again in a limit of their own for the routes of signing in and setting an account up (`POST /auth/challenge`, `/auth/messaging-token`, `/names`, `/names/check`, `/inbox/bind`, `/wallet/challenge`, `/wallet/bind`, `/seeker/challenge`, `GET /names/pow`), so a burst of market or RPC reads never starves them: an IPv4 address, or an IPv6 /64 and, at 16 times the limit, the /48 around it, read from the proxy's header after trimming brackets, port and zone id (an IPv4 address mapped into IPv6 counts as itself; an address that cannot be read counts in one shared bucket). Counted in memory per instance; `429 rate_limited` with `retry-after` in seconds. A JSON-RPC batch of N on `/rpc/:cluster` or `/spr/:cluster/rpc` costs N. Some actions also count a day per network («Limits») |
-| CDN caching       | Successful `200` GET answers of the public market routes carry `cache-control: public, max-age=0, s-maxage=<S>, stale-while-revalidate=<W>` and `vary: origin`: prices, global, a token and its info, pools and holders, pools and trades 10/20 s; list, trending, search, a coin and `/swap/equities` 30/60 s; charts, candles and holder history 60/300 s. Every answer carries its own `asOf`. Every other route, every error and every other method answer `no-store`                                                                                                   |
+| Rate limit        | Two separate limits of 120 requests per minute per client network (`RATE_LIMIT_PER_MINUTE`): one for the routes of signing in and of the account itself (`POST /auth/challenge`, `/auth/messaging-token`, `/names`, `/names/check`, `/inbox/bind`, `/wallet/challenge`, `/wallet/bind`, `/seeker/challenge`, `/names/inbox`, `/names/seeker`, `/names/wallet`, `/wallet/unbind`, `/wallet/seeker-badge`, `/account/delete`, `/reports`, `/feedback`, `GET /names/pow`), none of which asks a market or swap provider (a few read Solana mainnet for a `.skr` name or the Seeker badge, cached per name or wallet), and one for every other route, so a burst of market or RPC reads never starves the first. A network is an IPv4 address, or an IPv6 /64 and, at 16 times the limit, the /48 around it, read from the proxy's header after trimming brackets, port and zone id (an IPv4 address mapped into IPv6 counts as itself; an address that cannot be read counts in one shared bucket). Counted in memory per instance; `429 rate_limited` with `retry-after` in seconds. A JSON-RPC batch of N on `/rpc/:cluster` or `/spr/:cluster/rpc` costs N. Some actions also count a day per network («Limits») |
+| CDN caching       | Successful `200` GET answers of the public market routes carry `cache-control: public, max-age=0, s-maxage=<S>, stale-while-revalidate=<W>` and `vary: origin`: prices, global, a token and its info, pools and holders, pools and trades 10/20 s; list, trending, search, a coin and `/swap/equities` 30/60 s; charts, candles and holder history 60/300 s. Every answer carries its own `asOf`. `GET /health/upstream` 60/60 s. Every other route, every error and every other method answer `no-store`                                                                                                   |
 | CORS              | Only `https://lunko.app` and, outside production, the site's local addresses `http://127.0.0.1:4180`, `:4181`, `:5180` and the same ports on `localhost` (`CORS_ORIGINS`). Preflight `OPTIONS` from another origin gets `403 origin_not_allowed`. The app sends no `Origin` and is not affected                                                                                                                                                                                                                                                                             |
 | Logs              | One line per request: method, route template, status, time. Never a @name, a key, an address, a code, a message text or a body                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | Lookups           | A @name, an address, an inbox or a watch token goes in a JSON body, never in a path or a query: the hosting provider's request log keeps the path and the query beside the caller's address, and would show who looks up whom. Each such route is a `POST`; the old path forms answer `404`. A public card (`GET /cards/:code`) is a link made to be shared and stays                                                                                                                                                                                                       |
@@ -977,7 +978,9 @@ for stocks; no platform fee.
 Errors: `400 invalid_request` · `422 order_rejected` with `reason` (a short code such as
 `route_not_found`; never the provider's text) · `422 stocks_unavailable_here` for a stock buy or sell
 with a wallet from a place where stocks are not traded («Where stocks are traded») · `503
-upstream_unavailable` for such an order while the stock list cannot be read · `502`/`503` as above.
+upstream_unavailable` for any order with a wallet from a listed or unknown place while the stock list
+cannot be read (a new instance with the provider down), swaps of ordinary tokens included · `502`/`503`
+as above.
 
 #### `POST /swap/submit`
 
@@ -1006,22 +1009,27 @@ Body `{ "transaction": "<base64 signed transaction>" }` (at most 8 KB).
 
 Tokenized stocks are neither bought nor sold from the United States with its territories (American
 Samoa, Guam, the Northern Mariana Islands, Puerto Rico, the outlying islands, the US Virgin Islands), the
-United Kingdom, Cuba, Iran, North Korea, Syria, Russia and Belarus, nor from the occupied regions of
-Ukraine (Crimea, Sevastopol, Donetsk, Luhansk) — the swap provider's condition for stocks, and ours. The
-lists are in `src/geo.ts`.
+United Kingdom, Cuba, Iran, North Korea, Syria, Russia and Belarus. The swap provider asks for the United
+States; the rest is LUNKO's own list. An address tells a region, not a town, so LUNKO also closes a whole
+region of Ukraine where most of its people live under occupation: Crimea, Sevastopol, Donetsk and
+Luhansk. A region whose main city is free stays open. This is our rule, not a list of every occupied
+place. The lists are in `src/geo.ts`.
 
 - Edge reads the country and the first-level region of the client's address from Vercel's network
   (`x-vercel-ip-country`, `x-vercel-ip-country-region`), and only on Vercel: anywhere else a client could
   write those headers itself. Off Vercel the country is `DEV_COUNTRY`, which production refuses at start.
 - A country that cannot be read (no header, `XX`, `ZZ`) trades no stocks. A known country without a
-  region counts by the country.
+  region header counts by the country. In a country with closed regions, a region header that cannot be
+  read (two values joined, such as `43, 30`) counts as an unknown place.
 - `POST /swap/order` with `userPublicKey` (the answer carries a transaction to sign) and `POST /swap/submit`
   answer `422 { "error": "stocks_unavailable_here", "reason": "no_route", "place": "listed" | "unknown" }`
   before asking the provider. `reason: no_route` lets an app that does not know the code yet show its
   sentence for a pair without a route; an app that knows it says that buying and selling stocks is not
   available where the person is, and that prices stay open.
-- Prices, charts, the stock list, a quote without a wallet, the status of an order already made and swaps
-  of ordinary tokens stay open everywhere.
+- Prices, charts, the stock list, a quote without a wallet and the status of an order already made stay
+  open everywhere, and so do swaps of ordinary tokens while the stock list can be read. While it cannot
+  (a new instance with the provider down), any order with a wallet from a listed or unknown place answers
+  `503 upstream_unavailable`, swaps of ordinary tokens included: Edge cannot tell a stock from a token then.
 - The full `/health` report shows how the instance read the asking request (`geo: { header: "trusted" |
   "not_trusted", country, region }`).
 
@@ -1563,23 +1571,34 @@ once, with one more try a second later before a failure counts, 7 s a try:
 | Swaps                 | One quote of 0.01 SOL → USDC without a wallet: no transaction, no order  | 144 (288); none while swaps are off |
 
 The answer is the run: `200 { checkedAt, checks: { rpc, market, swap: { ok, tries, ms, detail } }, failing,
-changed, first, alert, state }`, where `detail` is `ok`, `off`, `http_<status>`, `timeout`, `no_answer`,
-`unreadable` or an Edge error code.
+changed, told, first, alert, state }`, where `detail` is `ok`, `off`, `http_<status>`, `timeout`, `no_answer`,
+`unreadable` or an Edge error code, `changed` what this run saw change and `told` what its message said. It
+is `503` with `state: unavailable` when the marks cannot be read or written, so the scheduler shows the run
+as failed.
 
 - **The operator's chat.** A provider that starts failing, and one that works again, is said once in the
   chat of `TELEGRAM_FEEDBACK_CHAT_ID`, in plain Ukrainian, through the feedback bot (no secret of its own).
   A provider still failing after 7 days is said again. The first run of each version says once which
-  providers are read and how they are. Nothing else is sent; a message Telegram surely did not take is
-  said again at the next run. Without the bot the watcher runs and says nothing (`alert: off`).
-- **The marks.** What failed and since when, the last run and each version's start are rows of
-  `edge.spent_proofs` (an id that is a keyed hash, and an expiry), so every instance shares them without
-  a migration; two runs at once say a change once. While the database cannot be read nothing is said
-  (`state: unavailable`). Without a database the marks live in the instance's memory.
+  providers are read and how they are. Nothing else is sent. A message Telegram surely did not take stays
+  owed in a mark of its own and is said by the next run that reaches the chat (a recovery overtakes an
+  untold failure); one that may have arrived (`alert: unsure`) is not repeated. Without the bot the
+  watcher runs and says nothing (`alert: off`).
+- **The marks.** What failed and since when, the last run, each version's start and a message still owed
+  are rows of `edge.spent_proofs` (an id that is a keyed hash, and an expiry), so every instance shares
+  them without a migration; two runs at once say a change once. A failing mark is what the watcher saw,
+  whatever Telegram did. One run writes its marks in one transaction: a run cut halfway records nothing,
+  says what it saw anyway, and the next run sees the same change again. Without a database the marks
+  live in the instance's memory.
+- **When the marks cannot be reached** (`state: unavailable`), the run answers `503` and the chat hears it,
+  with the providers failing right then, at most once an hour per instance, or at once when the run saw a
+  change before the marks failed.
 - `GET /health/upstream` — public, `{ "status": "ok" | "failing" | "unknown", "checkedAt" }`: whether every
-  provider worked at the last run (`unknown`: no run in the past day), kept 30 s in the instance and 60 s
-  in the CDN. Which provider fails, and why, is only in the full `/health` report (`watcher`) and the chat.
-- The uptime check on GitHub (`server/uptime/check.mjs`) reads it too and fails on `failing`, or on a
-  last run older than 30 minutes; it stays the second line for the case where Edge itself is down.
+  provider worked at the last run (`unknown`: no run in the past day, or the marks cannot be read), kept
+  30 s in the instance and up to about 2 minutes in the CDN (60 s fresh, 60 s stale). Which provider
+  fails, and why, is only in the full `/health` report (`watcher`) and the chat.
+- The uptime check on GitHub (`server/uptime/check.mjs`) reads it too and fails on `failing`, on `unknown`,
+  or on a last run older than 30 minutes; a `404` passes only while `/health` names a version before
+  0.3.13. It stays the second line for the case where Edge itself is down.
 
 ## Configuration
 

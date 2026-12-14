@@ -68,6 +68,21 @@ describe('Lunko Edge · where stocks are traded', () => {
     assert.equal(stockTradingAt({ country: null, region: null }), 'unknown')
   })
 
+  it('counts a region it cannot read as an unknown place where the country has closed regions', () => {
+    const trusted = { trustHeader: true, devCountry: null }
+    // Two values joined by the network: a client's own copy appended to the real one, in either order.
+    for (const joined of ['43, 30', '30, 43', '43,30', '4300']) {
+      const place = placeOf(fakeRequest(from('UA', joined)), trusted)
+      assert.deepEqual(place, { country: 'UA', region: null, regionUnreadable: true }, joined)
+      assert.equal(stockTradingAt(place), 'unknown', joined)
+    }
+    // A country without closed regions counts by the country alone.
+    assert.equal(stockTradingAt(placeOf(fakeRequest(from('PL', '14, 02')), trusted)), 'allowed')
+    assert.equal(stockTradingAt(placeOf(fakeRequest(from('US', '?')), trusted)), 'off')
+    // No region header at all is still read by the country.
+    assert.equal(stockTradingAt(placeOf(fakeRequest(from('UA')), trusted)), 'allowed')
+  })
+
   it('takes DEV_COUNTRY only outside production, and only as two capital letters', () => {
     assert.equal(loadConfig({ DEV_COUNTRY: 'PL' }).geo.devCountry, 'PL')
     assert.equal(loadConfig({ DEV_COUNTRY: ' ' }).geo.devCountry, null)
@@ -108,6 +123,8 @@ describe('Lunko Edge · where stocks are traded', () => {
         assert.equal(refused.status, 422, `${country}-${region}`)
         assert.equal(refused.body.error, STOCKS_UNAVAILABLE_HERE)
       }
+      const joined = await post(edge, '/swap/order', BUY_TSLA, from('UA', '43, 30'))
+      assert.deepEqual([joined.status, joined.body.error, joined.body.place], [422, STOCKS_UNAVAILABLE_HERE, 'unknown'])
     } finally {
       edge.server.close()
     }
