@@ -4,7 +4,9 @@ import { address, getAddressEncoder, getBase64Decoder } from '@solana/kit'
 import type { WalletChallenge } from '@/features/account/data-access/edge-account'
 import {
   type ChallengeWalletSession,
+  linkJoinsConnect,
   runSignWalletChallenge,
+  SIGN_IN_CHAIN_ID,
   signInMessageText,
 } from '@/features/wallet/util/sign-wallet-challenge-core'
 
@@ -93,5 +95,93 @@ describe('runSignWalletChallenge', () => {
     expect(new TextDecoder().decode(signed.signedMessage)).toBe(signInMessageText(CHALLENGE, SAMPLE_ADDRESS))
     expect(signed.signature).toEqual(sigBytes)
     expect(signed.address).toBe(SAMPLE_ADDRESS)
+  })
+})
+
+/**
+ * A wallet like Phantom: native sign-in advertised, and a network setting of its own. It refuses a session (and a
+ * native sign-in) for a network it is not set to, the way Phantom refused the Practice money link on the Honor.
+ */
+function networkWallet(setTo: string, log: string[]): ChallengeWalletSession {
+  const sigBytes = new Uint8Array(64).fill(5)
+  return {
+    authorize: async (params) => {
+      log.push(`authorize:${params.chain}:${params.sign_in_payload ? 'siws' : 'plain'}`)
+      if (params.chain !== setTo) throw Object.assign(new Error('chain not supported'), { code: -7 })
+      if (params.sign_in_payload?.chainId && params.sign_in_payload.chainId !== setTo) {
+        throw Object.assign(new Error('chain not supported'), { code: -7 })
+      }
+      return { accounts: [{ address: SAMPLE_ADDRESS_B64, label: 'Phantom' }], auth_token: `tok-${setTo}` }
+    },
+    getCapabilities: async () => {
+      log.push('capabilities')
+      return { features: ['solana:signTransactions', 'solana:signInWithSolana'] }
+    },
+    signMessages: async ({ payloads }) => {
+      log.push('signMessages')
+      const out = new Uint8Array((payloads[0]?.length ?? 0) + 64)
+      if (payloads[0]) out.set(payloads[0], 0)
+      out.set(sigBytes, payloads[0]?.length ?? 0)
+      return [out]
+    },
+  }
+}
+
+describe('the wallet link in the network of the money mode', () => {
+  it('in Practice money asks the wallet for devnet and signs the mainnet sign-in text as a message', async () => {
+    const log: string[] = []
+    const wallet = networkWallet('solana:devnet', log)
+
+    const signed = await runSignWalletChallenge(wallet, IDENTITY, CHALLENGE, { now: NOW }, 'solana:devnet')
+
+    // No native sign-in: its payload names mainnet, and a wallet set to devnet refuses it.
+    expect(log).toEqual(['authorize:solana:devnet:plain', 'signMessages'])
+    // The text Edge checks still names mainnet, where the account's identity lives.
+    const text = new TextDecoder().decode(signed.signedMessage)
+    expect(text).toBe(signInMessageText(CHALLENGE, SAMPLE_ADDRESS))
+    expect(text).toContain(`Chain ID: ${SIGN_IN_CHAIN_ID}`)
+    // The saved authorization belongs to the practice network, the one its payments use.
+    expect(signed.authorization.authToken).toBe('tok-solana:devnet')
+  })
+
+  it('on real money keeps one native sign-in in mainnet', async () => {
+    const log: string[] = []
+    const text = signInMessageText(CHALLENGE, SAMPLE_ADDRESS)
+    const base = networkWallet('solana:mainnet', log)
+    const wallet: ChallengeWalletSession = {
+      ...base,
+      authorize: async (params) => {
+        await base.authorize(params)
+        return {
+          accounts: [{ address: SAMPLE_ADDRESS_B64 }],
+          auth_token: 'tok-solana:mainnet',
+          sign_in_result: {
+            address: SAMPLE_ADDRESS_B64,
+            signature: getBase64Decoder().decode(new Uint8Array(64).fill(3)),
+            signed_message: getBase64Decoder().decode(new TextEncoder().encode(text)),
+          },
+        }
+      },
+    }
+
+    const signed = await runSignWalletChallenge(wallet, IDENTITY, CHALLENGE, { now: NOW }, 'solana:mainnet')
+
+    expect(log).toEqual(['capabilities', 'authorize:solana:mainnet:siws'])
+    expect(new TextDecoder().decode(signed.signedMessage)).toBe(text)
+  })
+
+  it('without a session network keeps the sign-in network (the old call)', async () => {
+    const log: string[] = []
+    await expect(
+      runSignWalletChallenge(networkWallet('solana:devnet', log), IDENTITY, CHALLENGE, { now: NOW }),
+    ).rejects.toMatchObject({
+      code: -7,
+    })
+    expect(log).toEqual(['capabilities', 'authorize:solana:mainnet:siws'])
+  })
+
+  it('joins the link to the first connection only on real money', () => {
+    expect(linkJoinsConnect('solana:mainnet')).toBe(true)
+    expect(linkJoinsConnect('solana:devnet')).toBe(false)
   })
 })

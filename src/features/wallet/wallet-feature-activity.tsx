@@ -92,7 +92,9 @@ export function WalletFeatureActivity() {
           <Txt tone="secondary" variant="body">
             {copy.connectBody}
           </Txt>
-          {connection.problem ? <PayUiLine text={connection.problem} tone="caution" /> : null}
+          {connection.problem ? (
+            <PayUiLine info={connection.problemInfo} text={connection.problem} tone="caution" />
+          ) : null}
           <Button icon="wallet" loading={connection.connecting} onPress={() => void connection.connect()}>
             {copy.connect}
           </Button>

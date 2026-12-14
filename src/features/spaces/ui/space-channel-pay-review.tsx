@@ -453,7 +453,9 @@ function SpaceChannelPayReviewInner({
           </View>
         </Card>
 
-        {connection.problem && !wallet.account ? <PayUiLine text={connection.problem} tone="caution" /> : null}
+        {connection.problem && !wallet.account ? (
+          <PayUiLine info={connection.problemInfo} text={connection.problem} tone="caution" />
+        ) : null}
         {problem ? <PayUiLine text={problem} tone="danger" /> : null}
 
         {!creatorWallet ? <PayUiLine text={copy.paidChannel.noPayee} tone="caution" /> : null}

@@ -95,6 +95,12 @@ export interface PayCopy {
   connectClosed: string
   connectTimedOut: string
   connectFailed: string
+  /** The wallet refused the network the app asked for. The name of the network waits under the (i). */
+  connectOtherNetwork: string
+  /** In Practice money a failed connection most often means the wallet is set to its main network. */
+  connectCheckNetwork: string
+  /** Under the (i) of a refused network in real money: how to set the wallet back. */
+  realNetworkSteps: string
   checks: CheckWords
   problems: ProblemWords
   /** Sending money to a person in a chat. */
@@ -138,6 +144,10 @@ const EN: PayCopy = {
   connectClosed: 'The wallet closed before it connected. Try again when you are ready.',
   connectFailed: 'The wallet did not connect. Open your wallet app and try again.',
   connectTimedOut: 'The wallet did not answer in time. Try again.',
+  connectOtherNetwork: 'Your wallet is set to another network. Switch the network in your wallet and try again.',
+  connectCheckNetwork: 'The wallet did not connect. Check the network in your wallet and try again.',
+  realNetworkSteps:
+    'Real money runs on the main Solana network. Open your wallet’s settings, find the network and choose its main network.',
   connectToPay: 'Connect a wallet to pay. Your wallet shows the payment for you to approve.',
   connectWallet: 'Connect wallet',
   earlierUnchecked: 'The app could not check the earlier payment yet. Check again in a minute.',
@@ -241,6 +251,10 @@ const UK: PayCopy = {
   connectClosed: 'Гаманець закрився до підключення. Спробуй ще раз, коли буде зручно.',
   connectFailed: 'Гаманець не підключився. Відкрий застосунок гаманця й спробуй ще раз.',
   connectTimedOut: 'Гаманець не відповів вчасно. Спробуй ще раз.',
+  connectOtherNetwork: 'Гаманець працює з іншою мережею. Перемкни мережу в гаманці й спробуй ще раз.',
+  connectCheckNetwork: 'Гаманець не підключився. Перевір мережу в гаманці й спробуй ще раз.',
+  realNetworkSteps:
+    'Справжні гроші працюють в основній мережі Solana. Відкрий налаштування гаманця, знайди мережу й обери основну.',
   connectToPay: 'Підключи гаманець, щоб оплатити. Гаманець покаже оплату — підтвердиш там.',
   connectWallet: 'Підключити гаманець',
   earlierUnchecked: 'Поки не вдалося перевірити попередню оплату. Перевір ще раз за хвилину.',

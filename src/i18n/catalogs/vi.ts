@@ -633,6 +633,10 @@ export const vi: Catalog = {
     notLunko: 'Đây không phải khoản thanh toán LUNKO, nên không có biên nhận để hiển thị.',
     connectClosed: 'Ví đã đóng trước khi kết nối. Hãy thử lại khi bạn sẵn sàng.',
     connectTimedOut: 'Ví không phản hồi kịp. Hãy thử lại.',
+    connectOtherNetwork: 'Ví của bạn đang dùng mạng khác. Hãy đổi mạng trong ví, rồi thử lại.',
+    connectCheckNetwork: 'Ví chưa kết nối được. Hãy kiểm tra mạng trong ví, rồi thử lại.',
+    realNetworkSteps:
+      'Tiền thật chạy trên mạng chính của Solana. Mở cài đặt của ví, tìm mục mạng và chọn mạng chính của nó.',
     connectFailed: 'Ví chưa kết nối được. Hãy mở ứng dụng ví, rồi thử lại.',
     checks: {
       expired: 'Yêu cầu này đã hết hạn.',

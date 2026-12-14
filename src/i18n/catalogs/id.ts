@@ -634,6 +634,10 @@ export const id: Catalog = {
     notLunko: 'Ini bukan pembayaran LUNKO, jadi tidak ada tanda terima untuk ditampilkan.',
     connectClosed: 'Dompet tertutup sebelum terhubung. Coba lagi saat Anda siap.',
     connectTimedOut: 'Dompet tidak menjawab tepat waktu. Coba lagi.',
+    connectOtherNetwork: 'Dompet Anda memakai jaringan lain. Ganti jaringan di dompet Anda, lalu coba lagi.',
+    connectCheckNetwork: 'Dompet tidak terhubung. Periksa jaringan di dompet Anda, lalu coba lagi.',
+    realNetworkSteps:
+      'Uang sungguhan berjalan di jaringan utama Solana. Buka pengaturan dompet, cari jaringan, lalu pilih jaringan utamanya.',
     connectFailed: 'Dompet tidak terhubung. Buka aplikasi dompet Anda, lalu coba lagi.',
     checks: {
       expired: 'Permintaan ini sudah kedaluwarsa.',

@@ -29,6 +29,7 @@ import { MONEY_COPY } from '@/features/wallet/money-copy'
 import { MoneyUiFunds } from '@/features/wallet/ui/money-ui-funds'
 import { MoneyUiWallet } from '@/features/wallet/ui/money-ui-wallet'
 import { formatError } from '@/features/wallet/util/format-error'
+import { linkJoinsConnect } from '@/features/wallet/util/sign-wallet-challenge-core'
 import { useCopy } from '@/i18n/language'
 import { Button, LinkText } from '@/ui/button'
 import { Icon } from '@/ui/icon'
@@ -60,10 +61,12 @@ export function MoneyFeatureHome() {
   const [linkUnfinished, setLinkUnfinished] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
 
-  // With a @name, one wallet visit connects and links: the wallet approves and signs Edge's sign-in.
+  // With a @name on real money, one wallet visit connects and links: the wallet approves and signs Edge's
+  // sign-in. In Practice money the wallet is set to the practice network, so it connects there alone and
+  // the link waits on the wallet card as its own step.
   async function connectAndLink() {
     setLinkUnfinished(false)
-    if (!handle) {
+    if (!handle || !linkJoinsConnect(cluster.id)) {
       await connect()
       return
     }
@@ -143,7 +146,9 @@ export function MoneyFeatureHome() {
                   {copy.fundsInfo}
                 </Txt>
               </View>
-              {connection.problem ? <PayUiLine text={connection.problem} tone="caution" /> : null}
+              {connection.problem ? (
+                <PayUiLine info={connection.problemInfo} text={connection.problem} tone="caution" />
+              ) : null}
               <Button icon="wallet" loading={connection.connecting} onPress={() => void connection.connect()}>
                 {copy.connect}
               </Button>

@@ -2,12 +2,16 @@ import { useState } from 'react'
 import { Pressable, StyleSheet, View } from 'react-native'
 
 import { openExternal } from '@/core/open-external'
+import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
+import { PRACTICE_CLUSTER_ID } from '@/features/cluster/data-access/practice-choice'
 import { formatClock } from '@/features/market/util/format'
 import { PAY_COPY } from '@/features/pay/pay-copy'
 import { useFiatEstimate } from '@/features/pay/data-access/use-fiat-estimate'
 import type { PayCurrency } from '@/features/pay/util/pay-request'
+import { MONEY_COPY } from '@/features/wallet/money-copy'
 import { isWalletConnectionCanceled } from '@/features/wallet/ui/wallet-ui-connect-button'
 import { formatError } from '@/features/wallet/util/format-error'
+import { walletConnectProblem } from '@/features/wallet/util/wallet-errors'
 import { approxFiat } from '@/i18n/currency'
 import { formatWords } from '@/i18n/format'
 import { useCopy, useUiLanguage } from '@/i18n/language'
@@ -29,14 +33,25 @@ const LINE_ICON: Record<LineTone, IconName> = {
   quiet: 'clock',
 }
 
-/** One state of a card: a mood colour, always with its icon and words; `live` lines are read out when they appear. */
+/** A word of explanation under an info icon. */
+export interface PayUiInfo {
+  title: string
+  body: string
+}
+
+/**
+ * One state of a card: a mood colour, always with its icon and words; `live` lines are read out when they appear.
+ * What to do next, when it needs more words, waits under an info icon at the end of the line.
+ */
 export function PayUiLine({
   icon,
+  info,
   live = false,
   text,
   tone,
 }: {
   icon?: IconName
+  info?: PayUiInfo | null
   live?: boolean
   text: string
   tone: LineTone
@@ -52,6 +67,7 @@ export function PayUiLine({
       <Txt color={look.text} style={styles.flex} variant="subhead">
         {text}
       </Txt>
+      {info ? <InfoButton body={info.body} size={18} title={info.title} /> : null}
     </View>
   )
 }
@@ -145,12 +161,16 @@ export function PayUiFiatLine({ amount, currency }: { amount: string; currency: 
 /** Connects a wallet; when it fails, the card says why in plain words instead of a toast. */
 export function useWalletConnect(connect: () => Promise<unknown>) {
   const copy = useCopy(PAY_COPY)
+  const moneyCopy = useCopy(MONEY_COPY)
+  const practice = useAppCluster().cluster.id === PRACTICE_CLUSTER_ID
   const [problem, setProblem] = useState<string | null>(null)
+  const [problemInfo, setProblemInfo] = useState<PayUiInfo | null>(null)
   const [connecting, setConnecting] = useState(false)
 
   async function run() {
     if (connecting) return
     setProblem(null)
+    setProblemInfo(null)
     setConnecting(true)
     try {
       await connect()
@@ -158,15 +178,31 @@ export function useWalletConnect(connect: () => Promise<unknown>) {
       const reason = formatError(error)
       const canceled = isWalletConnectionCanceled(error)
       if (__DEV__ && !canceled) console.warn('Wallet connection failed:', reason)
+      const kind = walletConnectProblem(error, { canceled, practice, reason })
       setProblem(
-        canceled ? copy.connectClosed : /timed out|timeout/i.test(reason) ? copy.connectTimedOut : copy.connectFailed,
+        {
+          checkNetwork: copy.connectCheckNetwork,
+          closed: copy.connectClosed,
+          failed: copy.connectFailed,
+          otherNetwork: copy.connectOtherNetwork,
+          timedOut: copy.connectTimedOut,
+        }[kind],
       )
+      // Where the person must switch the network in the wallet, the steps (with the network's own name in
+      // Practice money) wait under the info icon, never in the line itself.
+      if (kind === 'checkNetwork' || kind === 'otherNetwork') {
+        setProblemInfo(
+          practice
+            ? { body: moneyCopy.practiceSteps, title: moneyCopy.practice }
+            : { body: copy.realNetworkSteps, title: copy.network },
+        )
+      }
     } finally {
       setConnecting(false)
     }
   }
 
-  return { connect: run, connecting, problem }
+  return { connect: run, connecting, problem, problemInfo }
 }
 
 const styles = StyleSheet.create({

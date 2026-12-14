@@ -604,6 +604,10 @@ export const pl: Catalog = {
     connectClosed: 'Portfel zamknął się przed połączeniem. Spróbuj ponownie, kiedy zechcesz.',
     connectFailed: 'Portfel się nie połączył. Otwórz aplikację portfela i spróbuj ponownie.',
     connectTimedOut: 'Portfel nie odpowiedział na czas. Spróbuj ponownie.',
+    connectOtherNetwork: 'Portfel korzysta z innej sieci. Przełącz sieć w portfelu i spróbuj ponownie.',
+    connectCheckNetwork: 'Portfel się nie połączył. Sprawdź sieć w portfelu i spróbuj ponownie.',
+    realNetworkSteps:
+      'Prawdziwe pieniądze działają w głównej sieci Solana. Otwórz ustawienia portfela, znajdź sieć i wybierz jego główną sieć.',
     connectToPay: 'Połącz portfel, żeby zapłacić. Portfel pokaże ci płatność do zatwierdzenia.',
     connectWallet: 'Połącz portfel',
     earlierUnchecked: 'Aplikacja nie mogła jeszcze sprawdzić wcześniejszej płatności. Sprawdź ponownie za minutę.',

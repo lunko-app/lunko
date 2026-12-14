@@ -618,6 +618,12 @@ export const de: Catalog = {
       'Die Wallet wurde geschlossen, bevor sie sich verbunden hat. Versuch es noch mal, wenn du so weit bist.',
     connectFailed: 'Die Wallet hat sich nicht verbunden. Öffne deine Wallet-App und versuch es noch mal.',
     connectTimedOut: 'Die Wallet hat nicht rechtzeitig geantwortet. Versuch es noch mal.',
+    connectOtherNetwork:
+      'Deine Wallet nutzt ein anderes Netzwerk. Stell das Netzwerk in deiner Wallet um und versuch es noch mal.',
+    connectCheckNetwork:
+      'Die Wallet hat sich nicht verbunden. Prüf das Netzwerk in deiner Wallet und versuch es noch mal.',
+    realNetworkSteps:
+      'Echtes Geld läuft im Solana-Hauptnetzwerk. Öffne die Einstellungen deiner Wallet, such das Netzwerk und wähle ihr Hauptnetzwerk.',
     connectToPay: 'Verbinde eine Wallet, um zu zahlen. Deine Wallet zeigt dir die Zahlung zur Freigabe.',
     connectWallet: 'Wallet verbinden',
     earlierUnchecked: 'Die App konnte die frühere Zahlung noch nicht prüfen. Prüf in einer Minute noch mal.',

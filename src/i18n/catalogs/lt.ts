@@ -617,6 +617,10 @@ export const lt: Catalog = {
     connectClosed: 'Piniginė užsidarė anksčiau, nei prisijungė. Pabandyk dar kartą, kai tik norėsi.',
     connectFailed: 'Piniginė neprisijungė. Atidaryk piniginės programėlę ir pabandyk dar kartą.',
     connectTimedOut: 'Piniginė laiku neatsakė. Pabandyk dar kartą.',
+    connectOtherNetwork: 'Piniginė naudoja kitą tinklą. Perjunk tinklą piniginėje ir pabandyk dar kartą.',
+    connectCheckNetwork: 'Piniginė neprisijungė. Patikrink piniginės tinklą ir pabandyk dar kartą.',
+    realNetworkSteps:
+      'Tikri pinigai veikia pagrindiniame Solana tinkle. Atidaryk piniginės nustatymus, rask tinklą ir pasirink jos pagrindinį tinklą.',
     connectToPay: 'Prijunk piniginę, kad galėtum mokėti. Piniginė parodys mokėjimą, kad jį patvirtintum.',
     connectWallet: 'Prijungti piniginę',
     earlierUnchecked: 'Programėlė dar nespėjo patikrinti ankstesnio mokėjimo. Patikrink dar kartą po minutės.',

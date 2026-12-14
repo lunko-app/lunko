@@ -367,7 +367,9 @@ function PayUiVerifiedRequestInner({
           ))}
           {busy ? <PayUiLine text={stageText[stage as Exclude<Stage, 'idle'>]} tone="quiet" /> : null}
           {problem ? <PayUiLine text={problem} tone="danger" /> : null}
-          {connection.problem && !wallet.account ? <PayUiLine text={connection.problem} tone="caution" /> : null}
+          {connection.problem && !wallet.account ? (
+            <PayUiLine info={connection.problemInfo} text={connection.problem} tone="caution" />
+          ) : null}
           {!blocked && quoteProblem && !busy ? <PayUiLine text={quoteProblem} tone="caution" /> : null}
           {!blocked && quote.data && !quoteProblem ? (
             <PayUiFacts

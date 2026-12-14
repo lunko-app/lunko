@@ -604,6 +604,10 @@ export const lv: Catalog = {
     connectClosed: 'Maks aizvērās, pirms pieslēdzās. Mēģini vēlreiz, kad tev der.',
     connectFailed: 'Maks nepieslēdzās. Atver savu maka lietotni un mēģini vēlreiz.',
     connectTimedOut: 'Maks laikus neatbildēja. Mēģini vēlreiz.',
+    connectOtherNetwork: 'Maks izmanto citu tīklu. Pārslēdz tīklu makā un mēģini vēlreiz.',
+    connectCheckNetwork: 'Maks nepieslēdzās. Pārbaudi maka tīklu un mēģini vēlreiz.',
+    realNetworkSteps:
+      'Reālā nauda darbojas Solana galvenajā tīklā. Atver maka iestatījumus, atrodi tīklu un izvēlies tā galveno tīklu.',
     connectToPay: 'Pieslēdz maku, lai maksātu. Tavs maks parāda maksājumu apstiprināšanai.',
     connectWallet: 'Pieslēgt maku',
     earlierUnchecked: 'Lietotne vēl nav varējusi pārbaudīt iepriekšējo maksājumu. Pārbaudi vēlreiz pēc minūtes.',

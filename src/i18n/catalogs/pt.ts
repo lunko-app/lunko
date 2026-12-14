@@ -604,6 +604,10 @@ export const pt: Catalog = {
     connectClosed: 'A carteira fechou antes de conectar. Tente de novo quando puder.',
     connectFailed: 'A carteira não conectou. Abra o app da sua carteira e tente de novo.',
     connectTimedOut: 'A carteira não respondeu a tempo. Tente de novo.',
+    connectOtherNetwork: 'Sua carteira está em outra rede. Troque a rede na sua carteira e tente de novo.',
+    connectCheckNetwork: 'A carteira não conectou. Confira a rede da sua carteira e tente de novo.',
+    realNetworkSteps:
+      'O dinheiro real funciona na rede principal da Solana. Abra as configurações da carteira, encontre a rede e escolha a rede principal dela.',
     connectToPay: 'Conecte uma carteira para pagar. Sua carteira mostra o pagamento para você aprovar.',
     connectWallet: 'Conectar carteira',
     earlierUnchecked: 'O app ainda não conseguiu verificar o pagamento anterior. Verifique de novo em um minuto.',

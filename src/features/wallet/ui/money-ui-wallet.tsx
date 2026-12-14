@@ -2,11 +2,14 @@ import type { Account } from '@/adapters/wallet'
 import { useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 
-import { PayUiLine } from '@/features/pay/ui/pay-ui-parts'
+import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
+import { PRACTICE_CLUSTER_ID } from '@/features/cluster/data-access/practice-choice'
+import { PAY_COPY } from '@/features/pay/pay-copy'
+import { PayUiLine, type PayUiInfo } from '@/features/pay/ui/pay-ui-parts'
 import { useWalletLink } from '@/features/wallet/data-access/use-wallet-link'
 import { MONEY_COPY } from '@/features/wallet/money-copy'
 import { formatError } from '@/features/wallet/util/format-error'
-import { isWalletClosedByPerson } from '@/features/wallet/util/wallet-errors'
+import { isWalletClosedByPerson, isWalletOnOtherNetwork } from '@/features/wallet/util/wallet-errors'
 import { walletName } from '@/features/wallet/util/wallet-name'
 import { useCopy } from '@/i18n/language'
 import { Button, LinkText } from '@/ui/button'
@@ -20,10 +23,12 @@ import { Txt, useLargeText } from '@/ui/text'
 // The address waits under (i), ready to copy. The badge and the `.skr` name are shown only
 // after Edge checked them for this very account.
 
-type Problem = { text: string; tone: 'caution' | 'danger' } | null
+type Problem = { info?: PayUiInfo; text: string; tone: 'caution' | 'danger' } | null
 
 export function MoneyUiWallet({ account, disconnect }: { account: Account; disconnect: () => Promise<void> }) {
   const copy = useCopy(MONEY_COPY)
+  const payCopy = useCopy(PAY_COPY)
+  const practice = useAppCluster().cluster.id === PRACTICE_CLUSTER_ID
   const palette = usePalette()
   const largeText = useLargeText()
   const { badge, handle, identity, link, linked } = useWalletLink()
@@ -54,6 +59,14 @@ export function MoneyUiWallet({ account, disconnect }: { account: Account; disco
       onError: (error) => {
         if (isWalletClosedByPerson(error)) {
           setProblem({ text: copy.linkClosed, tone: 'caution' })
+          return
+        }
+        if (isWalletOnOtherNetwork(error)) {
+          // The link asks the wallet for the network the app's money runs in; its steps wait under the (i).
+          const info = practice
+            ? { body: copy.practiceSteps, title: copy.practice }
+            : { body: payCopy.realNetworkSteps, title: payCopy.network }
+          setProblem({ info, text: payCopy.connectOtherNetwork, tone: 'caution' })
           return
         }
         if (__DEV__) console.warn('Wallet link failed:', formatError(error))
@@ -137,7 +150,7 @@ export function MoneyUiWallet({ account, disconnect }: { account: Account; disco
         )
       ) : null}
 
-      {problem ? <PayUiLine text={problem.text} tone={problem.tone} /> : null}
+      {problem ? <PayUiLine info={problem.info} text={problem.text} tone={problem.tone} /> : null}
 
       <Button
         disabled={disconnecting}

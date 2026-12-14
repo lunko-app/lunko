@@ -176,7 +176,9 @@ function ChatUiPaymentRequestInner({
         <View style={styles.body}>
           {busy ? <PayUiLine text={stageText[stage as Exclude<Stage, 'idle'>]} tone="quiet" /> : null}
           {problem ? <PayUiLine text={problem} tone="danger" /> : null}
-          {connection.problem && !wallet.account ? <PayUiLine text={connection.problem} tone="caution" /> : null}
+          {connection.problem && !wallet.account ? (
+            <PayUiLine info={connection.problemInfo} text={connection.problem} tone="caution" />
+          ) : null}
           {!wallet.account ? (
             <Button icon="wallet" loading={connection.connecting} onPress={() => void connection.connect()}>
               {copy.connectWallet}

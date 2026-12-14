@@ -15,6 +15,15 @@ const SIWS_FEATURE = 'solana:signInWithSolana'
 
 /** Every sign-in Edge issues names mainnet, whichever network the app shows. */
 export const SIGN_IN_CHAIN_ID = 'solana:mainnet'
+
+/**
+ * Whether the first wallet connection also links the wallet to the @name, in one wallet visit. Only when the
+ * app's money runs in the network the sign-in names: in Practice money the wallet is set to another network,
+ * so the connection asks for that network alone and the link is the wallet card's own step.
+ */
+export function linkJoinsConnect(sessionChain: string): boolean {
+  return sessionChain === SIGN_IN_CHAIN_ID
+}
 const SIGN_IN_VERSION = '1'
 /** The statement of the sign-in that links a wallet to the account. */
 export const LINK_WALLET_STATEMENT = 'Link this wallet to your LUNKO account.'
@@ -204,18 +213,25 @@ function toAuthorizedAccounts(accounts: readonly ChallengeRawAccount[]): Authori
  * The fields are checked first (checkWalletChallenge, against the identity address the wallet is shown),
  * so a text that is not ours never reaches the wallet; what the wallet signed must then be exactly the
  * expected text for the account it signed with.
+ *
+ * `sessionChain` is the network the app's money runs in, and the wallet session asks for that network. When it
+ * is not the one the sign-in names (Practice money), the wallet signs the same text as a message: a signature
+ * over a text does not depend on a network, and a wallet set to devnet refuses a session or a native sign-in
+ * that asks for mainnet.
  */
 export async function runSignWalletChallenge(
   session: ChallengeWalletSession,
   identity: AppIdentity,
   challenge: WalletChallenge,
   expected: Omit<ChallengeExpectation, 'identityUri'> = {},
+  sessionChain: string = challenge.chainId,
 ): Promise<SignedWalletChallenge> {
   const expectation: ChallengeExpectation = { ...expected, identityUri: identity.uri ?? '' }
   checkWalletChallenge(challenge, expectation)
-  const capabilities = await session.getCapabilities().catch(() => null)
+  const chain = sessionChain as WalletChainId
+  const sameNetwork = sessionChain === challenge.chainId
+  const capabilities = sameNetwork ? await session.getCapabilities().catch(() => null) : null
   const nativeSiws = Boolean(capabilities?.features?.includes(SIWS_FEATURE))
-  const chain = challenge.chainId as WalletChainId
 
   if (nativeSiws) {
     const auth = await session.authorize({

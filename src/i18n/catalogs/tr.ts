@@ -598,6 +598,10 @@ export const tr: Catalog = {
     connectClosed: 'Cüzdan, bağlanmadan kapandı. Hazır olduğunuzda tekrar deneyin.',
     connectFailed: 'Cüzdan bağlanmadı. Cüzdan uygulamanızı açıp tekrar deneyin.',
     connectTimedOut: 'Cüzdan zamanında yanıt vermedi. Tekrar deneyin.',
+    connectOtherNetwork: 'Cüzdanınız başka bir ağ kullanıyor. Cüzdanınızda ağı değiştirip tekrar deneyin.',
+    connectCheckNetwork: 'Cüzdan bağlanmadı. Cüzdanınızdaki ağı kontrol edip tekrar deneyin.',
+    realNetworkSteps:
+      'Gerçek para Solana ana ağında çalışır. Cüzdanınızın ayarlarını açın, ağı bulun ve ana ağını seçin.',
     connectToPay: 'Ödemek için bir cüzdan bağlayın. Cüzdanınız ödemeyi onayınız için gösterir.',
     connectWallet: 'Cüzdan bağla',
     earlierUnchecked: 'Uygulama önceki ödemeyi henüz kontrol edemedi. Bir dakika sonra tekrar kontrol edin.',

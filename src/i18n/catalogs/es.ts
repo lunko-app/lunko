@@ -611,6 +611,10 @@ export const es: Catalog = {
     connectClosed: 'La billetera se cerró antes de conectarse. Vuelve a intentarlo cuando quieras.',
     connectFailed: 'La billetera no se conectó. Abre la app de tu billetera y vuelve a intentarlo.',
     connectTimedOut: 'La billetera no respondió a tiempo. Vuelve a intentarlo.',
+    connectOtherNetwork: 'Tu billetera usa otra red. Cambia la red en tu billetera y vuelve a intentarlo.',
+    connectCheckNetwork: 'La billetera no se conectó. Revisa la red de tu billetera y vuelve a intentarlo.',
+    realNetworkSteps:
+      'El dinero real funciona en la red principal de Solana. Abre los ajustes de tu billetera, busca la red y elige su red principal.',
     connectToPay: 'Conecta una billetera para pagar. Tu billetera te muestra el pago para que lo apruebes.',
     connectWallet: 'Conectar billetera',
     earlierUnchecked: 'La app aún no pudo comprobar el pago anterior. Vuelve a comprobarlo en un minuto.',

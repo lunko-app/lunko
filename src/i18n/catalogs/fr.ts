@@ -614,6 +614,12 @@ export const fr: Catalog = {
     connectClosed: 'Le portefeuille s’est fermé avant de se connecter. Réessayez quand vous serez prêt.',
     connectFailed: 'Le portefeuille ne s’est pas connecté. Ouvrez votre app de portefeuille et réessayez.',
     connectTimedOut: 'Le portefeuille n’a pas répondu à temps. Réessayez.',
+    connectOtherNetwork:
+      'Votre portefeuille utilise un autre réseau. Changez de réseau dans votre portefeuille et réessayez.',
+    connectCheckNetwork:
+      'Le portefeuille ne s’est pas connecté. Vérifiez le réseau de votre portefeuille et réessayez.',
+    realNetworkSteps:
+      'L’argent réel fonctionne sur le réseau principal de Solana. Ouvrez les réglages de votre portefeuille, trouvez le réseau et choisissez son réseau principal.',
     connectToPay: 'Connectez un portefeuille pour payer. Votre portefeuille vous montre le paiement à approuver.',
     connectWallet: 'Connecter le portefeuille',
     earlierUnchecked: 'L’app n’a pas encore pu vérifier le paiement précédent. Vérifiez à nouveau dans une minute.',
