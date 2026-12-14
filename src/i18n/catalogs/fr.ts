@@ -67,6 +67,7 @@ export const fr: Catalog = {
     opening: 'Ouverture de la discussion…',
     sayHi: 'Dire bonjour 👋',
     send: 'Envoyer',
+    sending: 'Envoi en cours…',
     showOriginal: 'Original',
     showOriginalLabel: 'Afficher l’original',
     title: 'Discussions',

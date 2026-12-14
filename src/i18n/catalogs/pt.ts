@@ -67,6 +67,7 @@ export const pt: Catalog = {
     opening: 'Abrindo a conversa…',
     sayHi: 'Dizer oi 👋',
     send: 'Enviar',
+    sending: 'Enviando…',
     showOriginal: 'Ver original',
     showOriginalLabel: 'Mostrar original',
     title: 'Conversas',

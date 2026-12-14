@@ -77,6 +77,7 @@ export const lt: Catalog = {
     opening: 'Atidaromas pokalbis…',
     sayHi: 'Pasisveikink 👋',
     send: 'Siųsti',
+    sending: 'Siunčiama…',
     showOriginal: 'Originalas',
     showOriginalLabel: 'Rodyti originalą',
     title: 'Pokalbiai',

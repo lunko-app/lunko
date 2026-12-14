@@ -16,6 +16,8 @@ export interface ChatsCopy {
   checkConnection: string
   tryAgain: string
   notSent: string
+  /** A message of mine on its way to the server (a clock beside its time, said by screen readers). */
+  sending: string
   message: string
   send: string
   clear: string
@@ -145,6 +147,7 @@ const EN: ChatsCopy = {
   opening: 'Opening the chat…',
   sayHi: 'Say hi 👋',
   send: 'Send',
+  sending: 'Sending…',
   showOriginal: 'Original',
   showOriginalLabel: 'Show original',
   title: 'Chats',
@@ -260,6 +263,7 @@ const UK: ChatsCopy = {
   opening: 'Відкриваю чат…',
   sayHi: 'Привітатися 👋',
   send: 'Надіслати',
+  sending: 'Надсилається…',
   showOriginal: 'Оригінал',
   showOriginalLabel: 'Показати оригінал',
   title: 'Чати',

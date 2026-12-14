@@ -75,6 +75,7 @@ export const ru: Catalog = {
     opening: 'Открываю чат…',
     sayHi: 'Поздороваться 👋',
     send: 'Отправить',
+    sending: 'Отправляется…',
     showOriginal: 'Оригинал',
     showOriginalLabel: 'Показать оригинал',
     title: 'Чаты',

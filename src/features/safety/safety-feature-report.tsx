@@ -51,7 +51,10 @@ export function SafetyFeatureReport({ inboxId, block: blockFirst }: { inboxId: s
   const contacts = useStore($contacts)
   const handle = contacts[inboxId]?.handle
   const name = handle ? `@${handle}` : copy.thisPerson
-  const { state, texts } = useConversation(inboxId)
+  const conversation = useConversation(inboxId)
+  const { state } = conversation
+  // Only messages the server has can be reported: one of mine still on its way has no id there.
+  const texts = conversation.texts.filter((text) => !text.delivery)
   const [reason, setReason] = useState<ReportReason | null>(null)
   const [marked, setMarked] = useState<Set<string>>(() => new Set())
   const [alsoBlock, setAlsoBlock] = useState(blockFirst)

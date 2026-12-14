@@ -60,6 +60,7 @@ export const vi: Catalog = {
     notSent: 'Chưa gửi được',
     message: 'Tin nhắn',
     send: 'Gửi',
+    sending: 'Đang gửi…',
     clear: 'Xóa cuộc trò chuyện trên điện thoại này',
     clearTitle: 'Xóa cuộc trò chuyện trên điện thoại này?',
     clearBody: 'Tin nhắn chỉ biến mất khỏi điện thoại này.',

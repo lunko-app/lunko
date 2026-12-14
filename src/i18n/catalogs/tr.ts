@@ -71,6 +71,7 @@ export const tr: Catalog = {
     opening: 'Sohbet açılıyor…',
     sayHi: 'Merhaba de 👋',
     send: 'Gönder',
+    sending: 'Gönderiliyor…',
     showOriginal: 'Orijinal',
     showOriginalLabel: 'Orijinali göster',
     title: 'Sohbetler',

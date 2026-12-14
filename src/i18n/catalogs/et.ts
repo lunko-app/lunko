@@ -74,6 +74,7 @@ export const et: Catalog = {
     opening: 'Avan vestlust…',
     sayHi: 'Ütle tere 👋',
     send: 'Saada',
+    sending: 'Saatmisel…',
     showOriginal: 'Originaal',
     showOriginalLabel: 'Näita originaali',
     title: 'Vestlused',

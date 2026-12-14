@@ -342,6 +342,12 @@ export interface MessagingText {
   peerInboxId: string | null
   fromMe: boolean
   sentAt: Date
+  /**
+   * A text of this person's that the server does not have yet: kept on the phone and on its way
+   * (`sending`), or one the messaging library gave up on (`failed`). Unset once the server has it, and
+   * on every text from someone else.
+   */
+  delivery?: 'sending' | 'failed'
 }
 
 /** XMTP consent: a chat the person accepted, one nobody decided on yet (a request), or one they hid. */
@@ -385,6 +391,13 @@ export interface MessagingSession {
   readonly inboxId: string
   /** Opens (or reuses) the direct conversation with `peerInboxId`, sends `text` and returns its id. */
   sendText(peerInboxId: string, text: string): Promise<string>
+  /**
+   * Keeps `text` in the encrypted database of the phone as a text of the chat with `peerInboxId` that is
+   * not sent yet, and returns its id. It survives the app being closed; `publishText` sends it.
+   */
+  prepareText?(peerInboxId: string, text: string): Promise<string>
+  /** Sends a text `prepareText` kept; resolves with the text as the phone keeps it once the server has it. */
+  publishText?(peerInboxId: string, id: string): Promise<MessagingText | null>
   /**
    * The latest texts of the direct conversation with `peerInboxId`, oldest first, after a sync;
    * with `local`, at once from the phone's copy (without a network a sync waits a long time).

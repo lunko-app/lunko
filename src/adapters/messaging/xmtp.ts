@@ -13,6 +13,7 @@ import {
   Client,
   type ClientOptions,
   type Credential,
+  encodeText,
   generateInboxId,
   LocalSigningKey,
   type Message,
@@ -128,14 +129,24 @@ function isReaderHeldElsewhere(error: unknown): boolean {
 
 function toText(message: Message, ownInboxId: string, peerInboxId: string | null): MessagingText | undefined {
   if (message.content.kind !== 'text') return undefined
+  const fromMe = message.senderInboxId === ownInboxId
+  // A text of mine the server does not have yet: kept on the phone, or given up on by the library.
+  const delivery = !fromMe
+    ? undefined
+    : message.deliveryStatus === 'unpublished'
+      ? 'sending'
+      : message.deliveryStatus === 'failed'
+        ? 'failed'
+        : undefined
   return {
     conversationId: message.conversationId,
     id: message.id,
     text: message.content.value,
     senderInboxId: message.senderInboxId,
     peerInboxId,
-    fromMe: message.senderInboxId === ownInboxId,
+    fromMe,
     sentAt: new Date(Number(message.sentAt.ns / 1_000_000n)),
+    ...(delivery ? { delivery } : {}),
   }
 }
 
@@ -256,6 +267,22 @@ export async function connectMessaging(options: MessagingOptions): Promise<Messa
       const dm = await client.conversations.createDm(peerInboxId)
       peers.set(dm.id, peerInboxId)
       return dm.sendText(text)
+    },
+    async prepareText(peerInboxId, text) {
+      const dm = await client.conversations.createDm(peerInboxId)
+      peers.set(dm.id, peerInboxId)
+      return dm.prepareMessage(encodeText(text))
+    },
+    async publishText(peerInboxId, id) {
+      const dm = await client.conversations.createDm(peerInboxId)
+      // A text a sync already sent is not sent again.
+      if ((await client.conversations.getMessageById(id))?.deliveryStatus !== 'published') await dm.publishMessage(id)
+      const kept = await client.conversations.getMessageById(id)
+      const text = kept ? toText(kept, inboxId, peerInboxId) : undefined
+      if (!text) return null
+      // The server has it: the phone's copy may say so only after the next sync.
+      const { delivery: _delivery, ...sent } = text
+      return sent
     },
     async history(peerInboxId, limit = 20, local = false) {
       const dm = await client.conversations.getDmByInboxId(peerInboxId)

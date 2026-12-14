@@ -77,6 +77,7 @@ export const de: Catalog = {
     opening: 'Chat wird geöffnet…',
     sayHi: 'Sag Hallo 👋',
     send: 'Senden',
+    sending: 'Wird gesendet…',
     showOriginal: 'Original',
     showOriginalLabel: 'Original zeigen',
     title: 'Chats',

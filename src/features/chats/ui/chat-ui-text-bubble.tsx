@@ -26,15 +26,22 @@ function time(date: Date) {
 
 export function ChatUiTextBubble({ text }: { text: MessagingText }) {
   const palette = usePalette()
+  const copy = useCopy(CHATS_COPY)
   if (text.fromMe) {
     return (
       <View style={[styles.bubble, styles.out, { backgroundColor: palette.bubbleOut }]}>
         <MessageTxt color={palette.bubbleText} variant="body">
           {text.text}
         </MessageTxt>
-        <Txt align="right" color={palette.bubbleMeta} tabular variant="caption" weight={500}>
-          {time(text.sentAt)}
-        </Txt>
+        <View style={styles.meta}>
+          {/* On its way: a clock beside the time, in the line the time already takes. */}
+          {text.delivery === 'sending' ? (
+            <Icon accessibilityLabel={copy.sending} color={palette.bubbleMeta} name="clock" size={12} />
+          ) : null}
+          <Txt color={palette.bubbleMeta} tabular variant="caption" weight={500}>
+            {time(text.sentAt)}
+          </Txt>
+        </View>
       </View>
     )
   }
@@ -161,6 +168,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   line: { alignItems: 'center', flexDirection: 'row', flexWrap: 'wrap', gap: space[1] },
+  meta: { alignItems: 'center', flexDirection: 'row', gap: space[1], justifyContent: 'flex-end' },
   original: { paddingTop: 2 },
   out: { alignSelf: 'flex-end', borderBottomRightRadius: 6, borderRadius: radius.bubble },
   route: { alignItems: 'center', flexDirection: 'row', gap: space[1] },

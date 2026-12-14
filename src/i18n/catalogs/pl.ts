@@ -71,6 +71,7 @@ export const pl: Catalog = {
     opening: 'Otwieram czat…',
     sayHi: 'Przywitaj się 👋',
     send: 'Wyślij',
+    sending: 'Wysyłanie…',
     showOriginal: 'Oryginał',
     showOriginalLabel: 'Pokaż oryginał',
     title: 'Czaty',

@@ -13,6 +13,7 @@ import { useKeyboardOverlap } from '@/features/chats/data-access/use-keyboard-ov
 import { ChatUiCheckBar } from '@/features/chats/ui/chat-ui-check-bar'
 import { ChatUiLivingCard } from '@/features/chats/ui/chat-ui-living-card'
 import { ChatUiMoneyBar } from '@/features/chats/ui/chat-ui-money-bar'
+import { ChatUiOutgoing } from '@/features/chats/ui/chat-ui-outgoing'
 import { ChatUiPaymentRequest } from '@/features/chats/ui/chat-ui-payment-request'
 import { ChatUiReceipt } from '@/features/chats/ui/chat-ui-receipt'
 import { ChatUiTextBubble } from '@/features/chats/ui/chat-ui-text-bubble'
@@ -96,7 +97,7 @@ export function ChatUiConversation({
   const palette = usePalette()
   const router = useRouter()
   const insets = useSafeAreaInsets()
-  const { clear, retry, send, state, texts } = useConversation(peer)
+  const { clear, retry, retrySend, send, state, texts } = useConversation(peer)
   const [draft, setDraft] = useState('')
   const [dismissedDraft, setDismissedDraft] = useState<string | null>(null)
   const [sending, setSending] = useState(false)
@@ -151,6 +152,15 @@ export function ChatUiConversation({
   async function sendLateReceipt() {
     const draft = sendDrafts.get(peer)
     if (!draft?.signature) return
+    // Already in the chat, or on its way there: never a second receipt for one payment.
+    const shown = texts.find((text) => {
+      const link = text.fromMe ? parseChatLink(text.text) : null
+      return link?.kind === 'paid' && link.signature === draft.signature
+    })
+    if (shown) {
+      if (!shown.delivery) sendDrafts.clear(peer)
+      return
+    }
     try {
       await send(paidLink(draft.signature, draft.request.cluster, draft.request.requestId))
       sendDrafts.clear(peer)
@@ -244,17 +254,12 @@ export function ChatUiConversation({
       }
     }
     // The text shows in the chat at once and goes out in the background: the field is free for the
-    // next one. A text that does not go out comes back into the field.
+    // next one. A text that does not go out stays in the chat as not sent, with "Try again"; it never
+    // comes back into the field.
     setSendError(null)
     setDraft('')
     setDismissedDraft(null)
-    try {
-      await send(text)
-      markFirstChatReplySeen()
-    } catch (error) {
-      setSendError(formatError(error))
-      setDraft((current) => (current.trim().length > 0 ? current : text))
-    }
+    await send(text).then(markFirstChatReplySeen, () => undefined)
   }
 
   const canSend = state.status === 'ready' && !sending && draft.trim().length > 0
@@ -344,6 +349,7 @@ export function ChatUiConversation({
               send(paidLink(signature, payRequest.cluster, payRequest.requestId))
             }
             moneyName={moneyName(peerHandle, peerName)}
+            onRetry={retrySend}
             peerName={peerName}
             receipts={receipts}
             recipientName={recipientName}
@@ -572,7 +578,39 @@ function RequestNotice() {
   )
 }
 
-function ChatMessage({
+type ChatMessageProps = {
+  fromBot: boolean
+  lastShareAt: number | undefined
+  /** The @name money cards put inside their sentences (`moneyName`). */
+  moneyName: string
+  /** Unset where this chat cannot send money: the shared address is then only shown. */
+  onOpenSend: ((mint?: string) => void) | undefined
+  onShare: (address: string) => Promise<void>
+  onPaid: (signature: string) => Promise<void>
+  onPaidRequest: (signature: string, request: PayRequest) => Promise<void>
+  /** "Try again" on a message of mine that did not go out. */
+  onRetry: (id: string) => void
+  peerName: string
+  receipts: SentReceipt[]
+  /** The person's own name with the @name it belongs to, for a payment card that names them. */
+  recipientName: { handle: string; name: string } | undefined
+  request: boolean
+  text: MessagingText
+}
+
+/** A message, and for one of mine that the server does not have yet, how it is doing. */
+function ChatMessage(props: ChatMessageProps) {
+  const { onRetry, text } = props
+  const message = <MessageBody {...props} />
+  if (!text.fromMe || !text.delivery) return message
+  return (
+    <ChatUiOutgoing card={parseChatLink(text.text) !== null} delivery={text.delivery} onRetry={() => onRetry(text.id)}>
+      {message}
+    </ChatUiOutgoing>
+  )
+}
+
+function MessageBody({
   fromBot,
   lastShareAt,
   moneyName: sayName,
@@ -585,23 +623,7 @@ function ChatMessage({
   recipientName,
   request,
   text,
-}: {
-  fromBot: boolean
-  lastShareAt: number | undefined
-  /** The @name money cards put inside their sentences (`moneyName`). */
-  moneyName: string
-  /** Unset where this chat cannot send money: the shared address is then only shown. */
-  onOpenSend: ((mint?: string) => void) | undefined
-  onShare: (address: string) => Promise<void>
-  onPaid: (signature: string) => Promise<void>
-  onPaidRequest: (signature: string, request: PayRequest) => Promise<void>
-  peerName: string
-  receipts: SentReceipt[]
-  /** The person's own name with the @name it belongs to, for a payment card that names them. */
-  recipientName: { handle: string; name: string } | undefined
-  request: boolean
-  text: MessagingText
-}) {
+}: ChatMessageProps) {
   const features = useFeatures()
   // A name message says nothing to a person: the chat keeps it as the name.
   if (readName(text.text) !== null) return null

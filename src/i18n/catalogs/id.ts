@@ -60,6 +60,7 @@ export const id: Catalog = {
     notSent: 'Tidak terkirim',
     message: 'Pesan',
     send: 'Kirim',
+    sending: 'Mengirim…',
     clear: 'Hapus chat di ponsel ini',
     clearTitle: 'Hapus chat di ponsel ini?',
     clearBody: 'Pesan hanya hilang dari ponsel ini.',

@@ -67,6 +67,7 @@ export const lv: Catalog = {
     opening: 'Atver tērzēšanu…',
     sayHi: 'Pasveicināt 👋',
     send: 'Sūtīt',
+    sending: 'Sūta…',
     showOriginal: 'Oriģināls',
     showOriginalLabel: 'Rādīt oriģinālu',
     title: 'Tērzēšanas',
