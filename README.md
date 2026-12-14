@@ -312,7 +312,7 @@ node scripts/check-store-apk.mjs android/app/build/outputs/apk/release/app-relea
 
 ## Tests and checks
 
-Run the app, server, secrets and dependency checks of [.github/workflows/ci.yml](.github/workflows/ci.yml) locally with [scripts/ci-local.mjs](scripts/ci-local.mjs): TypeScript across all three packages, ESLint, Prettier, app unit tests (Jest), Lunko Edge tests, `gitleaks` across full git history, and `osv-scanner` across all three lockfiles:
+Run the app, server, secrets and dependency checks of [.github/workflows/ci.yml](.github/workflows/ci.yml) locally with [scripts/ci-local.mjs](scripts/ci-local.mjs): TypeScript across all three packages, ESLint, Prettier, app unit tests (Jest), Lunko Edge tests, the desktop shell's `cargo fmt --check` and Rust unit tests, `gitleaks` across full git history, and `osv-scanner` across all four lockfiles (the three npm ones and `desktop/src-tauri/Cargo.lock`). The desktop shell steps need `cargo` with `rustfmt` on PATH; without a web build in `dist-desktop/` they use a one-line stand-in page, as CI does:
 
 ```bash
 npm run ci:local

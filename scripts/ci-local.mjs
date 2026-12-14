@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 // Runs the CI checks of .github/workflows/ci.yml on this machine, in the same order,
 // and stops at the first failure. Needs gitleaks and osv-scanner on PATH, or their
-// paths in GITLEAKS_BIN and OSV_SCANNER_BIN.
+// paths in GITLEAKS_BIN and OSV_SCANNER_BIN, and cargo (with rustfmt) for the desktop shell.
 //
 // Usage: npm run ci:local
 
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -60,11 +60,13 @@ if (existsSync('server/xmtp/package.json')) {
 }
 if (existsSync('desktop/src-tauri/Cargo.toml')) {
   run('Desktop shell · format', 'cargo', ['fmt', '--check'], { cwd: 'desktop/src-tauri' })
-  // The shell embeds the window's files when it compiles. CI puts a stand-in page there; here the real web
-  // build is used, so it has to exist.
+  // The shell embeds the window's files when it compiles. Its unit tests never load them, so without a web
+  // build the same one-line page as in CI stands in. `npm run desktop:build` exports the window again first
+  // (expo export empties dist-desktop), so a stand-in is never shipped.
   if (!existsSync('dist-desktop/index.html')) {
-    console.error("✖ Desktop shell · unit tests need the window's files: run npm run desktop:web first")
-    process.exit(1)
+    mkdirSync('dist-desktop', { recursive: true })
+    writeFileSync('dist-desktop/index.html', '<!doctype html><title>LUNKO</title>\n')
+    console.log('  (no web build in dist-desktop: a stand-in page, as in CI)')
   }
   run('Desktop shell · unit tests', 'cargo', ['test', '--locked'], { cwd: 'desktop/src-tauri' })
 }
