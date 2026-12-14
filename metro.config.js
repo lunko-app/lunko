@@ -87,6 +87,18 @@ if (PQ_BUILD) {
   ])
 }
 
+// Modules on demand, on the phone: an imported module runs the first time the code that imports it uses it,
+// not when that code's file loads, so the first screen runs only what it draws. Side-effect imports
+// (`import './polyfill'`) still run in order. The computer's web build keeps the default.
+const upstreamTransformOptions = uniwindConfig.transformer.getTransformOptions
+uniwindConfig.transformer.getTransformOptions = async (entryPoints, options, getDependenciesOf) => {
+  const upstream = upstreamTransformOptions
+    ? await upstreamTransformOptions(entryPoints, options, getDependenciesOf)
+    : { transform: {} }
+  if (options.platform === 'web') return upstream
+  return { ...upstream, transform: { ...upstream.transform, inlineRequires: true } }
+}
+
 // Cache transforms per project; the machine-wide Metro cache can serve stale transforms from other projects.
 // Each kind of build keeps its own cache.
 const FLAVOR_TAG = process.env.LUNKO_FLAVOR?.trim().toLowerCase()
