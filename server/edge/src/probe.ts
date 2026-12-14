@@ -6,7 +6,9 @@
 //   market  one SOL price from CoinGecko, past the cache; when a person's market read had a good answer
 //           from CoinGecko in the past ten minutes, that answer is the check and no call is made
 //           (src/coingecko.ts, `probe`);
-//   swap    one DFlow quote of 0.01 SOL to USDC without a wallet: no transaction is built, nothing placed.
+//   swap    one DFlow quote of 0.01 SOL to USDC without a wallet: no transaction is built, nothing placed;
+//           with the production key also the stock list, from Edge's copy while it is under an hour old.
+//           In production, swaps switched off (no key) count as failing (src/app.ts).
 //
 // A read that fails is tried once more a second later; only two failures in a row count. A provider fails
 // from its first failed run and works again after two good runs in a row, so one that fails every other
@@ -19,12 +21,14 @@
 // hashes with an expiry, the same form as a spent challenge). No other table and no other setting. A
 // failing mark is what the watcher saw, whatever Telegram did with the message: the public status follows
 // it. Every message is written down as owed in the same transaction that records its change, and crossed
-// out only once Telegram took it. A run cut off after its transaction, a refused message and an unsure
-// answer all leave it owed, and the next run says it again: a fault costs at most a repeated message,
-// never a lost one. A run says an owed message only once the run that wrote it is surely over (it was
-// written more than 30 s before, the longest a run may last), so two overlapping runs do not both say it.
-// A failing mark lasts a week: a provider that fails all that time is named again once a week. A provider
-// switched off on this Edge loses its marks without a message.
+// out only once Telegram took it. A run cut off after its transaction and a refused message leave it
+// owed, and the next run says it again; an unsure answer (Telegram may have taken it) is said once more,
+// then counted as told. A fault costs at most a repeated message, never a lost one. A run says an owed
+// message only once the run that wrote it is surely over (it was written more than 30 s before, the
+// longest a run may last), and claims it in its own transaction first, so of two overlapping runs only
+// one says it. A provider that fails a whole week is named again and its mark renewed, so the mark
+// never lapses while the watcher runs; one that lapsed anyway (no run for a day) still needs two good
+// runs before it is said to work. A provider switched off on this Edge loses its marks without a message.
 //
 // One run fits the function's 30 s: each read 6 s, a pause and a second try (13 s at most); the marks
 // 5 s, connecting included; the message 8 s; crossing it out 2 s. When the marks cannot be read or
@@ -57,8 +61,10 @@ export const PROBE_SEND_MS = 8_000
 export const PROBE_CLEAR_MS = 2_000
 /** The longest one run may last: the function's limit on Vercel (src/vercel-config.ts). */
 export const PROBE_RUN_MS = MAX_DURATION_SECONDS * 1000
-/** A failing mark lasts this long; past it a provider still failing is named again. */
-export const DOWN_MARK_MS = 7 * 86_400_000
+/** A provider failing this long is named again, and its failing mark renewed. */
+export const DOWN_REMIND_MS = 7 * 86_400_000
+/** A failing mark lasts this long: a day past the reminder, so a run renews it before it lapses. */
+export const DOWN_MARK_MS = DOWN_REMIND_MS + 86_400_000
 /** The mark of the last run lasts this long: older than that, nobody knows how the providers are. */
 export const LAST_RUN_KEEP_MS = 86_400_000
 /** A first good run after failing is remembered this long: the second must come within it. */
@@ -94,8 +100,12 @@ export function probeWorstCaseMs(budget: ProbeBudget = PROBE_BUDGET): number {
 export interface ProbeMarkOps {
   /** Sets the mark; true when it was not there (or had expired). */
   add(id: string, expiresAt: number): Promise<boolean>
-  /** Takes the mark away; true when it was there. */
-  remove(id: string): Promise<boolean>
+  /**
+   * Takes the mark away; true when it was there. `only`: only while it still has that expiry, so of two
+   * runs that read the same mark one takes it, even one that starts after the other kept a new one under
+   * the same id; `lapsed`: only once it has expired.
+   */
+  remove(id: string, only?: number | 'lapsed'): Promise<boolean>
   /** The marks among `ids` that have not expired, with their expiry (ms since epoch). */
   read(ids: readonly string[]): Promise<Map<string, number>>
 }
@@ -125,7 +135,10 @@ export class MemoryProbeMarks implements ProbeMarks {
     return true
   }
 
-  async remove(id: string): Promise<boolean> {
+  async remove(id: string, only?: number | 'lapsed'): Promise<boolean> {
+    const current = this.marks.get(id)
+    if (current === undefined) return false
+    if (only === 'lapsed' ? current > this.now() : only !== undefined && current !== only) return false
     return this.marks.delete(id)
   }
 
@@ -152,9 +165,9 @@ export class MemoryProbeMarks implements ProbeMarks {
         if (added) undo.push(restore(id, before))
         return added
       },
-      remove: async (id) => {
+      remove: async (id, only) => {
         const before = this.marks.get(id)
-        const removed = await this.remove(id)
+        const removed = await this.remove(id, only)
         if (removed) undo.push(restore(id, before))
         return removed
       },
@@ -179,8 +192,13 @@ function postgresMarkOps(sql: postgres.Sql | postgres.TransactionSql, now: () =>
         on conflict do nothing returning id`
       return rows.length > 0
     },
-    async remove(id) {
-      const rows = await sql`delete from edge.spent_proofs where id = ${id} returning id`
+    async remove(id, only) {
+      const rows =
+        only === undefined
+          ? await sql`delete from edge.spent_proofs where id = ${id} returning id`
+          : only === 'lapsed'
+            ? await sql`delete from edge.spent_proofs where id = ${id} and expires_at <= ${new Date(now())} returning id`
+            : await sql`delete from edge.spent_proofs where id = ${id} and expires_at = ${new Date(only)} returning id`
       return rows.length > 0
     },
     async read(ids) {
@@ -219,10 +237,14 @@ export function probeMarkIds(secret: Buffer, version: string) {
     recovering: perTarget((target) => id(`recovering.${target}`)),
     /** A message about a provider still owed to the operator: it started failing, or works again. */
     retell: perTarget((target) => ({ failing: id(`retell.${target}.failing`), ok: id(`retell.${target}.ok`) })),
+    /** An owed message whose sending got an unsure answer once: the next unsure answer counts it as told. */
+    retried: perTarget((target) => ({ failing: id(`retried.${target}.failing`), ok: id(`retried.${target}.ok`) })),
     lastRun: id('last-run'),
     started: id(`started.${version}`),
     /** The version's first message, still owed to the operator. */
     startOwed: id(`retell.started.${version}`),
+    /** The version's first message got an unsure answer once. */
+    startRetried: id(`retried.started.${version}`),
   }
 }
 
@@ -271,6 +293,8 @@ export interface ProbeResult {
 /** When this instance last told the operator that the marks cannot be reached. */
 export interface ProbeStoreAlerts {
   lastAt: number | null
+  /** The last message got an unsure answer: the next one is the last try, told or not. */
+  unsure?: boolean
 }
 
 /**
@@ -357,6 +381,8 @@ function reasonOf(detail: string): string {
   if (detail === 'timeout') return 'не відповідає вчасно'
   if (detail === 'no_answer' || detail === 'upstream_timeout') return 'не відповідає'
   if (/^http_5\d\d$/.test(detail)) return 'збій на боці постачальника'
+  if (detail === 'stock_list_unreadable') return 'не дає списку акцій'
+  if (detail === 'not_configured') return 'вимкнено: на цьому Edge немає ключа'
   return 'відповідає без потрібних даних'
 }
 
@@ -406,19 +432,23 @@ export function storeMessage(result: Pick<ProbeResult, 'checks' | 'changed'>, ve
   ].join('\n')
 }
 
-const opposite = (to: ProbeChange['to']): ProbeChange['to'] => (to === 'failing' ? 'ok' : 'failing')
-
 /** What one run's transaction recorded. */
 interface Recorded {
   status: Record<ProbeTarget, ProbeChange['to']>
   told: ProbeChange[]
   first: boolean
+  /** Of what is told, the messages an earlier try already got an unsure answer for. */
+  retried: ProbeChange[]
+  /** Whether the version's first message already got an unsure answer once. */
+  firstRetried: boolean
 }
 
 /**
  * The marks of one run, in its one transaction: what each provider's status is now, what changed (pushed
- * to `changed` as it is seen, so a run whose marks fail can still tell it), what is owed to the operator,
- * and the last run.
+ * to `changed` as it is seen, so a run whose marks fail can still tell it), what is owed to the operator
+ * and claimed by this run to say, and the last run. The marks are taken in one order (per provider, then
+ * the messages per provider, then the run's own), so two overlapping runs wait for each other, never
+ * lock each other out.
  */
 async function recordRun(
   tx: ProbeMarkOps,
@@ -430,70 +460,99 @@ async function recordRun(
   /** A mark written at least a whole run ago belongs to a run that is surely over. */
   const settled = (expiresAt: number | undefined, lasts: number) =>
     expiresAt !== undefined && expiresAt - lasts <= at - PROBE_RUN_MS
+  const messageIds = (target: ProbeTarget) => [
+    ids.retell[target].failing,
+    ids.retell[target].ok,
+    ids.retried[target].failing,
+    ids.retried[target].ok,
+  ]
   const live = await tx.read([
-    ...PROBE_TARGETS.flatMap((target) => [
-      ids.down[target],
-      ids.recovering[target],
-      ids.retell[target].failing,
-      ids.retell[target].ok,
-    ]),
+    ...PROBE_TARGETS.flatMap((target) => [ids.down[target], ids.recovering[target], ...messageIds(target)]),
     ids.started,
     ids.startOwed,
+    ids.startRetried,
   ])
   const status = {} as Recorded['status']
   for (const target of PROBE_TARGETS) {
     const check = checks[target]
     if (check.skipped) {
       // Switched off on this Edge: not watched, so its marks go, and nothing is said.
-      for (const id of [ids.down[target], ids.recovering[target], ids.retell[target].failing, ids.retell[target].ok]) {
-        await tx.remove(id)
-      }
+      for (const id of [ids.down[target], ids.recovering[target], ...messageIds(target)]) await tx.remove(id)
       status[target] = 'ok'
     } else if (!check.ok) {
       if (live.has(ids.recovering[target])) await tx.remove(ids.recovering[target])
-      // A new failure, or one past its week, is a change; one already marked is not.
-      if (!live.has(ids.down[target]) && (await tx.add(ids.down[target], at + DOWN_MARK_MS))) {
+      const down = live.get(ids.down[target])
+      if (down === undefined) {
+        // A new failure is a change; the add is taken by one run only.
+        if (await tx.add(ids.down[target], at + DOWN_MARK_MS)) changed.push({ target, to: 'failing' })
+      } else if (down - DOWN_MARK_MS <= at - DOWN_REMIND_MS && (await tx.remove(ids.down[target], down))) {
+        // Failing a whole week: named again, and its mark renewed a day before it would lapse.
+        await tx.add(ids.down[target], at + DOWN_MARK_MS)
         changed.push({ target, to: 'failing' })
       }
       status[target] = 'failing'
-    } else if (live.has(ids.down[target])) {
-      if (settled(live.get(ids.recovering[target]), RECOVERING_MARK_MS)) {
+    } else {
+      // Failing until now: its mark says so, or the mark lapsed with no run to renew it (none for a whole
+      // day) and is taken away here. Either way a failure the operator heard of: it ends after two good runs.
+      const down = live.get(ids.down[target])
+      const lapsed = down === undefined && (await tx.remove(ids.down[target], 'lapsed'))
+      if (down === undefined && !lapsed) {
+        if (live.has(ids.recovering[target])) await tx.remove(ids.recovering[target])
+        status[target] = 'ok'
+      } else if (settled(live.get(ids.recovering[target]), RECOVERING_MARK_MS)) {
         // The second good run in a row: it works again.
         await tx.remove(ids.recovering[target])
-        if (await tx.remove(ids.down[target])) changed.push({ target, to: 'ok' })
+        if (lapsed || (await tx.remove(ids.down[target], down))) changed.push({ target, to: 'ok' })
         status[target] = 'ok'
       } else {
         // The first good run after failing: it stays failing until the next run answers too.
+        if (lapsed) await tx.add(ids.down[target], at + DOWN_MARK_MS)
         if (!live.has(ids.recovering[target])) await tx.add(ids.recovering[target], at + RECOVERING_MARK_MS)
         status[target] = 'failing'
       }
-    } else {
-      if (live.has(ids.recovering[target])) await tx.remove(ids.recovering[target])
-      // A failing mark past its week is still a failure the operator heard of: its end is a change.
-      if (await tx.remove(ids.down[target])) changed.push({ target, to: 'ok' })
-      status[target] = 'ok'
     }
   }
-  // Every change is owed to the operator from this moment; a message still owed the other way is overtaken.
-  for (const { target, to } of changed) {
-    if (live.has(ids.retell[target][opposite(to)])) await tx.remove(ids.retell[target][opposite(to)])
-    if (!live.has(ids.retell[target][to])) await tx.add(ids.retell[target][to], at + RETELL_MARK_MS)
-  }
-  const told = PROBE_TARGETS.flatMap((target): ProbeChange[] => {
-    if (checks[target].skipped) return []
+  const told: ProbeChange[] = []
+  const retried: ProbeChange[] = []
+  for (const target of PROBE_TARGETS) {
+    if (checks[target].skipped) continue
     const to = status[target]
-    // On its first good run a provider is neither surely failing nor back: what it is owed waits a run.
-    if (to === 'failing' && checks[target].ok) return []
-    const fresh = changed.some((change) => change.target === target)
-    return fresh || settled(live.get(ids.retell[target][to]), RETELL_MARK_MS) ? [{ target, to }] : []
-  })
+    const owed = ids.retell[target][to]
+    if (changed.some((change) => change.target === target)) {
+      // A change is owed to the operator from this moment, as a new message: one still owed the other way
+      // is overtaken, and an unsure answer to an earlier one is forgotten.
+      for (const id of messageIds(target)) if (live.has(id)) await tx.remove(id)
+      await tx.add(owed, at + RETELL_MARK_MS)
+      told.push({ target, to })
+    } else if (to === 'failing' && checks[target].ok) {
+      // On its first good run a provider is neither surely failing nor back: what it is owed waits a run.
+    } else if (settled(live.get(owed), RETELL_MARK_MS) && (await tx.remove(owed, live.get(owed)))) {
+      // Owed by a run that is surely over, and claimed: written again as this run's, so of two
+      // overlapping runs only the one whose remove took it says it.
+      await tx.add(owed, at + RETELL_MARK_MS)
+      told.push({ target, to })
+      if (live.has(ids.retried[target][to])) retried.push({ target, to })
+    }
+  }
   // No UPDATE on the table: the last run is taken away and set again, which nobody sees in between.
   await tx.remove(ids.lastRun)
   await tx.add(ids.lastRun, at + LAST_RUN_KEEP_MS)
-  const claimed = !live.has(ids.started) && (await tx.add(ids.started, at + VERSION_MARK_MS))
-  if (claimed) await tx.add(ids.startOwed, at + RETELL_MARK_MS)
-  const first = claimed || settled(live.get(ids.startOwed), RETELL_MARK_MS)
-  return { status, told, first }
+  let first = false
+  let firstRetried = false
+  if (!live.has(ids.started) && (await tx.add(ids.started, at + VERSION_MARK_MS))) {
+    if (live.has(ids.startRetried)) await tx.remove(ids.startRetried)
+    await tx.add(ids.startOwed, at + RETELL_MARK_MS)
+    first = true
+  } else if (
+    settled(live.get(ids.startOwed), RETELL_MARK_MS) &&
+    (await tx.remove(ids.startOwed, live.get(ids.startOwed)))
+  ) {
+    // The version's first message still owed: claimed like any other.
+    await tx.add(ids.startOwed, at + RETELL_MARK_MS)
+    first = true
+    firstRetried = live.has(ids.startRetried)
+  }
+  return { status, told, first, retried, firstRetried }
 }
 
 /** One run: read every provider, note what changed, tell the operator. Never throws for a provider. */
@@ -550,8 +609,14 @@ export async function runProbe(deps: ProbeDeps): Promise<ProbeResult> {
     const due = storeAlerts.lastAt === null || at - storeAlerts.lastAt >= STORE_ALERT_EVERY_MS
     if (changed.length > 0 || due) {
       alert = await deliver(storeMessage({ checks, changed }, deps.version, at))
-      // An unsure answer is said again on the next run, like a refused one.
-      if (alert === 'sent') storeAlerts.lastAt = at
+      // Refused: said again on the next run. Unsure (Telegram may have taken it): said once more, then
+      // counted as told.
+      if (alert === 'sent' || (alert === 'unsure' && storeAlerts.unsure === true)) {
+        storeAlerts.lastAt = at
+        storeAlerts.unsure = false
+      } else if (alert === 'unsure') {
+        storeAlerts.unsure = true
+      }
     }
   } else {
     const status = recorded.status
@@ -561,23 +626,36 @@ export async function runProbe(deps: ProbeDeps): Promise<ProbeResult> {
     recovering = failing.filter((target) => checks[target].ok)
     const message = probeMessage({ checks, told, first, recovering }, deps.version, at)
     if (message !== null) alert = await deliver(message)
-    if (alert === 'sent' || alert === 'off') {
-      // Told, or no bot to tell: crossed out only now, so a run cut off before this line leaves them owed.
-      // Refused or unsure, they stay owed and the next run says them again.
-      const done = [...told.map(({ target, to }) => ids.retell[target][to]), ...(first ? [ids.startOwed] : [])]
-      if (done.length > 0) {
-        try {
-          await withDeadline(
-            (async () => {
-              for (const id of done) await marks.remove(id)
-            })(),
-            budget.clearMs,
-          )
-        } catch (error) {
-          deps.log(
-            `probe retell marks failed ${error instanceof ProbeTimeout ? 'timeout' : error instanceof Error ? error.name : 'unknown'}`,
-          )
-        }
+    // Told, or no bot to tell: crossed out only now, so a run cut off before this point leaves them owed.
+    // Refused: they stay owed and the next run says them again. Unsure (Telegram may have taken it): said
+    // once more by a later run, and crossed out after that try whatever its answer.
+    const { retried, firstRetried } = recorded
+    const owed = [
+      ...told.map(({ target, to }) => ({
+        retell: ids.retell[target][to],
+        retried: ids.retried[target][to],
+        again: retried.some((one) => one.target === target && one.to === to),
+      })),
+      ...(first ? [{ retell: ids.startOwed, retried: ids.startRetried, again: firstRetried }] : []),
+    ]
+    const over = (again: boolean) => alert === 'sent' || alert === 'off' || (alert === 'unsure' && again)
+    const done = owed
+      .filter((one) => over(one.again))
+      .flatMap((one) => (one.again ? [one.retell, one.retried] : [one.retell]))
+    const retry = alert === 'unsure' ? owed.filter((one) => !one.again).map((one) => one.retried) : []
+    if (done.length + retry.length > 0) {
+      try {
+        await withDeadline(
+          (async () => {
+            for (const id of retry) await marks.add(id, at + RETELL_MARK_MS)
+            for (const id of done) await marks.remove(id)
+          })(),
+          budget.clearMs,
+        )
+      } catch (error) {
+        deps.log(
+          `probe retell marks failed ${error instanceof ProbeTimeout ? 'timeout' : error instanceof Error ? error.name : 'unknown'}`,
+        )
       }
     }
   }

@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/screenshots/00-hero-banner.png" alt="LUNKO — Private chat. One-tap stocks. Available first on Solana Seeker." width="100%" />
+  <img src="docs/screenshots/00-hero-banner.png" alt="LUNKO — Private chat. One-tap stocks." width="100%" />
 </p>
 
 <h1 align="center">LUNKO</h1>
@@ -7,20 +7,21 @@
 <p align="center">
   <strong>Private chat. One-tap stocks.</strong><br />
   <a href="https://github.com/lunko-app/lunko/actions/workflows/ci.yml"><img src="https://github.com/lunko-app/lunko/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
-  <a href="https://github.com/lunko-app/lunko/releases/latest"><img src="https://img.shields.io/badge/Android_APK-v1.0.3_(arm64--v8a)-7C5CFF" alt="Android APK v1.0.3" /></a>
+  <a href="https://github.com/lunko-app/lunko/releases/latest"><img src="https://img.shields.io/badge/Android_APK-v1.1.1_(arm64--v8a)-7C5CFF" alt="Android APK v1.1.1" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-3B82F6" alt="Apache 2.0" /></a>
   <a href="https://lunko.app"><img src="https://img.shields.io/badge/Web-lunko.app-9FE870" alt="lunko.app" /></a>
 </p>
 
 LUNKO is the private messenger with money on Solana. Messages are encrypted on your device using the open MLS standard: our server can't see the text of messages between people. Money is non-custodial: keys stay in your wallet, and we can't move your money. One private app. You decide what it becomes.
 
-LUNKO `1.0.3` is available first on **Solana Seeker** through the Solana dApp Store, and as a signed APK for other Android phones. This repository contains the React Native + Expo mobile app ([src/](src/)), its zero-key proxy and identity server **Lunko Edge** ([server/edge/](server/edge/)), and the self-hosted XMTP 8.0.0 messaging stack with **Mia**, our scripted demo contact ([server/xmtp/](server/xmtp/)).
+LUNKO `1.1.1` is available first on **Solana Seeker** through the Solana dApp Store, and as a signed APK for other Android phones. This repository contains the React Native + Expo mobile app ([src/](src/)), its zero-key proxy and identity server **Lunko Edge** ([server/edge/](server/edge/)), and the self-hosted XMTP 8.0.0 messaging stack with **Mia**, our scripted demo contact ([server/xmtp/](server/xmtp/)).
 
 > **Install on Solana Seeker or Android (`arm64-v8a`):**
-> Download **[`lunko-1.0.3.apk`](https://github.com/lunko-app/lunko/releases/download/v1.0.3/lunko-1.0.3.apk)** from [GitHub Releases](https://github.com/lunko-app/lunko/releases/tag/v1.0.3) · `SHA-256: 91aa2e08ce56bc1ca90e50788d0011440834021762e529da7f952511047c427f` · Signed with LUNKO's publisher key (`DB:B8:03:56…91:80:01:EE`, verified via [`lunko.app/.well-known/assetlinks.json`](https://lunko.app/.well-known/assetlinks.json)).
+> Download **[`lunko-1.1.1.apk`](https://github.com/lunko-app/lunko/releases/download/v1.1.1/lunko-1.1.1.apk)** from [GitHub Releases](https://github.com/lunko-app/lunko/releases/tag/v1.1.1) · `SHA-256: 7c38bc712c271019c853f823dbc34008fe3011f80f4ed69e1076d1edede744d2` · Signed with LUNKO's publisher key (`DB:B8:03:56…91:80:01:EE`, verified via [`lunko.app/.well-known/assetlinks.json`](https://lunko.app/.well-known/assetlinks.json)).
 
-### New in `1.1.0`
+### New in `1.1.1`
 
+- **Recovery key:** back up your account when you sign up or later in **Menu**, and bring your `@name` back after a reinstall or on a new phone with **I already have an account**. The key brings back your `@name`; earlier chats stay only on the old phone.
 - **My LUNKO:** eight themes, a chat wallpaper, text and icons under **Look**; the bar at the **Bottom**, as an **Island**, at the **Top**, at the **Side** or in a **Custom** layout; every feature outside chats, calls and security switched on and off one by one or with four ready modes (**Messenger only**, **Friends & trips**, **Market & analytics**, **Wallet only**); and **Rearrange**, to drag the bar and screen blocks into place, with every change undoable.
 - **Saved:** a chat with yourself for notes, photos and files, pinned at the top of **Chats**: notes with a title, folders, search, export for Obsidian as one `.md` file, and a Living Card kept with a note.
 - **Stocks beside your money, amounts in your own currency:** a tokenized stock you bought shows in **My money** beside `SOL`, `USDC` and `SKR`, with its amount and an estimate in the currency you pick in **Menu** (by default the one of your phone's country); a tap opens its Living Card.
@@ -28,7 +29,7 @@ LUNKO `1.0.3` is available first on **Solana Seeker** through the Solana dApp St
 - **Safer links and sign-in:** from outside, the app opens invitations only and everything else lands on the start screen; the wallet sign-in text is checked before you sign.
 - **Half the download:** about 53 MB instead of 111 MB: native libraries are packed compressed, and the store build carries no development client.
 
-### Key capabilities in `1.0.3`
+### Key capabilities
 
 - **Terms of Use and Privacy Policy before sign-up:** readable in all 14 interface languages on the welcome and `@handle` screens, before an account exists, and later in **Menu** and **About LUNKO**.
 - **Private conversations with no language barrier:** End-to-end encrypted 1:1 chats over IETF MLS (`@xmtp/react-native-sdk` 8.0.0), `@name` onboarding with no phone number, no ads, and no data selling, plus per-reader on-device translation across **14 interface languages** (`de`, `en`, `es`, `et`, `fr`, `id`, `lt`, `lv`, `pl`, `pt`, `ru`, `tr`, `uk`, `vi`) after decryption — everyone reads in their own language, and the original is always one tap away.
@@ -36,11 +37,20 @@ LUNKO `1.0.3` is available first on **Solana Seeker** through the Solana dApp St
 - **Non-custodial Solana money & one-tap tokenized stocks:** Person-to-person `SOL`, `USDC`, and `SKR` transfers with **Verified Requests** and confirmed on-chain **Receipts** (`Lunko charges nothing for person-to-person transfers. The Solana network fee is shown before you sign.`), plus public Solana swaps and data cards for tokenized stocks via DFlow (`Swaps run through DFlow as ordinary public Solana transactions.`).
 - **Native Solana Seeker experience:** Mobile Wallet Adapter + **Seed Vault** biometric signing (with runtime capability detection across MWA 1.0 and 2.0 wallets), mainnet Sign-In With Solana (SIWS) bound to `https://lunko.app`, one-tap `.skr` wallet ownership verification right on the `@handle` sign-in screen, server-verified Seeker Genesis Token badge and primary `.skr` name, and transactions clean for hardware wallets (`TransferChecked`, no lookup tables, no on-chain `Memo`).
 
-|                                                             `Lunko, check` Living Card                                                             |                                          Money & Market Colour                                           |                            Tokenized Stocks Directory                             |                             `NVIDIA xStock` Chart                             |                                      Public Solana Swap                                      |
-| :------------------------------------------------------------------------------------------------------------------------------------------------: | :------------------------------------------------------------------------------------------------------: | :-------------------------------------------------------------------------------: | :---------------------------------------------------------------------------: | :------------------------------------------------------------------------------------------: |
-| ![Chat with Mia, on-device translation, NVDAx Living Card, OHLCV mini-chart, AI summary and pool trades](docs/screenshots/01-chat-living-card.png) | ![Money screen with veiled balance and Lunko Market colour](docs/screenshots/02-money-market-colour.png) | ![Tokenized stocks directory on Solana](docs/screenshots/05-stocks-directory.png) | ![NVIDIA xStock data card and chart](docs/screenshots/03-tokenized-stock.png) | ![Swap screen showing minimum received and Solana network fee](docs/screenshots/04-swap.png) |
+<table>
+  <tr>
+    <td align="center" width="33%"><img src="docs/screenshots/01-chat-mia.png" alt="Chat with Mia, a demo bot: a Living Card with risk signals and a Verified Request in practice money" /><br /><sub>Chat with a Living Card</sub></td>
+    <td align="center" width="33%"><img src="docs/screenshots/02-tokenized-stock.png" alt="NVIDIA xStock: price chart, Buy and Sell, and Use like money" /><br /><sub>Tokenized stock</sub></td>
+    <td align="center" width="33%"><img src="docs/screenshots/03-swap.png" alt="Swap screen with the minimum received, the network fee and the network" /><br /><sub>Public Solana swap</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/04-lens.png" alt="Lens: paste a token address or scan a QR code to see a Living Card" /><br /><sub>Lens</sub></td>
+    <td align="center"><img src="docs/screenshots/05-money.png" alt="Money screen with a veiled balance and the market colour" /><br /><sub>Money</sub></td>
+    <td align="center"><img src="docs/screenshots/06-my-lunko.png" alt="My LUNKO: look and layout of the app" /><br /><sub>My LUNKO</sub></td>
+  </tr>
+</table>
 
-<sub>Screenshots captured on physical Solana Seeker hardware (`1.0.1`). Market prices & charts: <a href="https://www.coingecko.com/en/api">Data provided by CoinGecko</a> · On-chain pool, holder & trade data: <a href="https://www.geckoterminal.com">On-chain data provided by GeckoTerminal</a>.</sub>
+<sub>Screens captured on a Solana Seeker. Market prices & charts: <a href="https://www.coingecko.com/en/api">Data provided by CoinGecko</a> · On-chain pool, holder & trade data: <a href="https://www.geckoterminal.com">On-chain data provided by GeckoTerminal</a>.</sub>
 
 ---
 
@@ -67,7 +77,7 @@ flowchart LR
     MIA["Mia Scripted Demo Bot\n(22h Auto-Retention Purge)"]
   end
 
-  subgraph Edge["Lunko Edge v0.3.10 — Zero-Key Proxy (server/edge/)"]
+  subgraph Edge["Lunko Edge — Zero-Key Proxy (server/edge/)"]
     MKT["/market/* Bounded TTL Cache"]
     RPC["/rpc/* Allowlisted JSON-RPC\n+ Mainnet SIWS / SGT / .skr Verifier"]
     SWP["/swap/* DFlow Quote & Submit"]
@@ -202,7 +212,7 @@ Lunko is an AI helper. He only sees what you show him. Lunko explains. He doesn'
 | [src/](src/)                 | Android app source: Expo SDK 58, React Native 0.88, Expo Router, 14-language i18n catalogs (`src/i18n/`), chats, Lens, Living Cards, non-custodial payments, DFlow swaps, and Mobile Wallet Adapter integration.                                                                                                                                                                  |
 | [modules/](modules/)         | First-party native Expo modules, including `modules/translate-native` (on-device Google ML Kit translation + logcat filter) and `modules/invite-native`. The native code has host tests: `modules/*/test/` for the logcat filter and the optional ML-DSA-44 signer (against NIST's ACVP vectors), and `modules/private-rings/rust/run-host-tests.sh` for the private rings crate. |
 | [plugins/](plugins/)         | Expo config plugins: R8 release keep rules, 3-minute MWA wallet wait, `arm64-v8a` store ABI, compressed native libraries and no development client in store builds, QR-only camera permissions, backup blocking, and ML Kit telemetry opt-out.                                                                                                                                    |
-| [server/edge/](server/edge/) | **Lunko Edge** (`v0.3.10`, Node 24, TypeScript): CoinGecko & GeckoTerminal caching proxy, allowlisted Solana JSON-RPC proxy, DFlow swap & tokenized-stock proxy, zero-data-retention AI explanation gateway, SIWS & Seeker Genesis Token / `.skr` mainnet verifier, `@name` registry, and XMTP JWT issuer. Full API contract: [server/edge/README.md](server/edge/README.md).     |
+| [server/edge/](server/edge/) | **Lunko Edge** (Node 24, TypeScript): CoinGecko & GeckoTerminal caching proxy, allowlisted Solana JSON-RPC proxy, DFlow swap & tokenized-stock proxy, zero-data-retention AI explanation gateway, SIWS & Seeker Genesis Token / `.skr` mainnet verifier, `@name` registry, and XMTP JWT issuer. Full API contract: [server/edge/README.md](server/edge/README.md).                |
 | [server/xmtp/](server/xmtp/) | Self-hosted XMTP 8.0.0 + PostgreSQL 17 Docker setup, end-to-end messaging smoke check, and **Mia** (`mia.ts`). Details: [server/xmtp/README.md](server/xmtp/README.md).                                                                                                                                                                                                           |
 | [scripts/](scripts/)         | Local CI runner ([scripts/ci-local.mjs](scripts/ci-local.mjs)), OSV dependency vulnerability gate ([scripts/osv-gate.mjs](scripts/osv-gate.mjs)), and the store build with its APK check ([scripts/build-store-apk.sh](scripts/build-store-apk.sh), [scripts/check-store-apk.mjs](scripts/check-store-apk.mjs)).                                                                  |
 
@@ -257,7 +267,7 @@ cd server/edge
 npm ci
 cp .env.example .env                            # add optional provider keys locally; never commit .env
 npm start                                       # http://127.0.0.1:8787
-npm test                                        # run all 274 Edge unit & integration tests
+npm test                                        # run all Lunko Edge unit & integration tests
 ```
 
 Key routes served by Lunko Edge (complete specification in [server/edge/README.md](server/edge/README.md)):
@@ -326,7 +336,7 @@ bash modules/practice-vault/test/run-signer-tests.sh         # the ML-DSA-44 sig
 bash modules/private-rings/rust/run-host-tests.sh            # the private rings crate, with its wallet SDK at the pinned commit
 ```
 
-At `1.1.0` the suites hold 1517 app tests in 142 Jest suites, 274 Lunko Edge tests and 138 tests for the messaging server and Mia. The native host tests make 12 checks of the log filter, 14 of the signer core plus 25 NIST key generation and 15 signature verification vectors, and 2 unit tests of the private rings crate.
+At `1.1.1` the suites hold 1575 app tests, 324 Lunko Edge tests and 138 tests for the messaging server and Mia. The native host tests make 12 checks of the log filter, 14 of the signer core plus 25 NIST key generation and 15 signature verification vectors, and 2 unit tests of the private rings crate.
 
 To enable the pre-commit secret-scanning hook locally:
 

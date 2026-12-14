@@ -320,7 +320,38 @@ describe("Mia's exits wait for the Edge watch", () => {
     assert.ok(handler && text(handler).includes('return exitAfterWatch(1)'))
     assert.ok(text(handler).includes('failureName(error)'), 'named by its kind only')
     const exits = callsOf('process.exit').map(text)
-    assert.deepEqual(exits.sort(), ['process.exit(1)', 'process.exit(code)'], 'no other way out but the settings check')
-    assert.equal(callsOf('exitAfterWatch').map(text).sort().join(' · '), 'exitAfterWatch(1) · exitAfterWatch(exitCode)')
+    assert.deepEqual(exits.sort(), ['process.exit(1)', 'process.exit(code)'], 'no process.exit but the settings check')
+    assert.equal(
+      callsOf('exitAfterWatch').map(text).sort().join(' · '),
+      'exitAfterWatch(1) · exitAfterWatch(1) · exitAfterWatch(1) · exitAfterWatch(exitCode)',
+    )
+  })
+
+  it('lets no error end her past the watch once it runs: no top-level throw, and each top-level await caught', () => {
+    const insideFunction = (node: ts.Node) => {
+      for (let parent = node.parent; parent; parent = parent.parent) if (ts.isFunctionLike(parent)) return true
+      return false
+    }
+    const watchStarts = source.statements.findIndex((statement) => text(statement).includes('startEdgeWatch('))
+    assert.ok(watchStarts >= 0, 'the watch starts at the top level')
+    const afterWatch = (node: ts.Node) => {
+      const statement = topLevel(node)
+      return statement !== undefined && source.statements.indexOf(statement) > watchStarts
+    }
+    const topThrows = every(ts.isThrowStatement).filter((node) => !insideFunction(node) && afterWatch(node))
+    assert.deepEqual(topThrows.map(text), [], 'a throw at the top level would end her without the round')
+    // What a top-level await waits for: caught into the watch, the watch's own way out, or a promise
+    // that never rejects (readMessages answers an exit code; allSettled and a timer settle).
+    const safe = (expression: ts.Expression): boolean => {
+      if (ts.isParenthesizedExpression(expression)) return safe(expression.expression)
+      if (ts.isConditionalExpression(expression)) return safe(expression.whenTrue) && safe(expression.whenFalse)
+      if (!ts.isCallExpression(expression)) return false
+      const callee = expression.expression
+      if (ts.isPropertyAccessExpression(callee) && callee.name.text === 'catch') return true
+      return ['exitAfterWatch', 'readMessages', 'Promise.race'].includes(text(callee))
+    }
+    const awaits = every(ts.isAwaitExpression).filter((node) => !insideFunction(node) && afterWatch(node))
+    assert.ok(awaits.length >= 6, `${awaits.length} top-level awaits`)
+    for (const awaited of awaits) assert.ok(safe(awaited.expression), text(awaited))
   })
 })

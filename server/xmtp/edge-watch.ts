@@ -2,11 +2,12 @@
 // Edge's public GET /health and GET /health/upstream and tells the operator's Telegram chat, once per
 // change, when Edge stops answering or its own watcher (server/edge/src/probe.ts) stops running, and when
 // either comes back. Which provider fails is Edge's watcher's to tell; this tells what Edge cannot tell
-// about itself. A change counts once two rounds in a row agree, so one slow answer is never a message.
+// about itself. A change counts once two rounds in a row, at least four minutes apart, agree, so one slow
+// answer is never a message, and neither is a short break while the platform starts her again and again.
 //
 // What was seen and what was told live in a small file on her volume: what is still to tell stays owed
-// until Telegram has taken it (a restart neither loses it nor repeats what was told; a fault gives at most
-// one more copy). Off without EDGE_WATCH_TELEGRAM_TOKEN and EDGE_WATCH_TELEGRAM_CHAT (Fly secrets). It
+// until Telegram has taken it (a restart neither loses it nor repeats what was told). One Telegram may have
+// taken is said once more, a round later, and then counted as told: a fault gives at most one more copy. Off without EDGE_WATCH_TELEGRAM_TOKEN and EDGE_WATCH_TELEGRAM_CHAT (Fly secrets). It
 // reads public answers only, its messages name no person and no conversation, and the token is never
 // logged.
 
@@ -20,6 +21,12 @@ export type Delivery = 'sent' | 'unsure' | 'not_sent'
 
 /** How often a round runs: two in a row make a change, so a change is told in about ten minutes. */
 export const EDGE_WATCH_EVERY_MS = 5 * 60_000
+/**
+ * A round agrees with a verdict only this long after the round that first saw it, and a message Telegram
+ * may have taken is said again only this long after: rounds of a running watch are five minutes apart, so
+ * only starts in quick succession (the platform starting her again and again) wait.
+ */
+export const CONFIRM_AFTER_MS = 4 * 60_000
 /** Edge's watcher runs every ten minutes: past this it counts as silent. */
 export const WATCHER_STALE_MINUTES = 30
 /** One read of Edge waits this long. */
@@ -89,16 +96,20 @@ export interface WatchState {
   seen: Pair
   /** What the chat was last told. Where it differs from `seen`, a message is owed. */
   told: Pair
-  /** A verdict seen once, waiting for the next round to agree. */
+  /** A verdict seen once, waiting for a later round to agree. */
   next: Partial<Pair>
+  /** When the round that first saw each verdict of `next` started. */
+  nextAt: Partial<Record<keyof Pair, number>>
   /** Whether the chat was told that she watches (the first message, once per volume). */
   started: boolean
+  /** A message Telegram may have taken (no answer in time, a 5xx), and when: said once more, then told. */
+  unsure: { at: number; text: string } | null
 }
 
 const GOOD: Pair = { edge: 'up', watcher: 'running' }
 
 export function freshState(): WatchState {
-  return { next: {}, seen: { ...GOOD }, started: false, told: { ...GOOD } }
+  return { next: {}, nextAt: {}, seen: { ...GOOD }, started: false, told: { ...GOOD }, unsure: null }
 }
 
 /** The saved state, or a fresh one when there is none or it cannot be read. */
@@ -117,7 +128,17 @@ export function readState(path: string): WatchState {
     const next: Partial<Pair> = {}
     if (saved.next?.edge === 'up' || saved.next?.edge === 'down') next.edge = saved.next.edge
     if (saved.next?.watcher === 'running' || saved.next?.watcher === 'silent') next.watcher = saved.next.watcher
-    return { next, seen, started: saved.started, told }
+    // A verdict without its time (a file from before) is agreed with by the next round, as it was then.
+    const nextAt: Partial<Record<keyof Pair, number>> = {}
+    for (const target of Object.keys(next) as (keyof Pair)[]) {
+      const at = saved.nextAt?.[target]
+      nextAt[target] = typeof at === 'number' && Number.isFinite(at) ? at : 0
+    }
+    const unsure =
+      typeof saved.unsure?.at === 'number' && Number.isFinite(saved.unsure.at) && typeof saved.unsure.text === 'string'
+        ? { at: saved.unsure.at, text: saved.unsure.text }
+        : null
+    return { next, nextAt, seen, started: saved.started, told, unsure }
   } catch {
     return freshState()
   }
@@ -159,21 +180,36 @@ export function owedMessage(state: WatchState): { text: string | null; owed: (ke
   return { owed, text: lines.length === 0 ? null : lines.join('\n') }
 }
 
-/** One round's verdicts into the state: a new verdict counts once the next round agrees with it. */
-export function applyVerdicts(state: WatchState, edge: EdgeState, watcher: WatcherState | null): WatchState {
+/**
+ * The verdicts of a round that started at `at` into the state: a new verdict counts once a round at least
+ * CONFIRM_AFTER_MS later agrees with it. One that agrees sooner leaves it waiting, with its first time.
+ */
+export function applyVerdicts(
+  state: WatchState,
+  edge: EdgeState,
+  watcher: WatcherState | null,
+  at: number,
+): WatchState {
   const next: Partial<Pair> = {}
+  const nextAt: Partial<Record<keyof Pair, number>> = {}
   const seen = { ...state.seen }
-  if (edge !== seen.edge) {
-    if (state.next.edge === edge) seen.edge = edge
-    else next.edge = edge
+  const verdict = <K extends keyof Pair>(target: K, value: Pair[K]) => {
+    const since = state.next[target] === value ? (state.nextAt[target] ?? 0) : at
+    if (state.next[target] === value && at - since >= CONFIRM_AFTER_MS) {
+      seen[target] = value
+      return
+    }
+    next[target] = value
+    nextAt[target] = since
   }
-  if (seen.edge === 'up' && watcher !== null && watcher !== seen.watcher) {
-    if (state.next.watcher === watcher) seen.watcher = watcher
-    else next.watcher = watcher
-  }
+  if (edge !== seen.edge) verdict('edge', edge)
+  if (seen.edge === 'up' && watcher !== null && watcher !== seen.watcher) verdict('watcher', watcher)
   // No verdict on the watcher this round (Edge down, or its answer unreadable): a pending one waits.
-  if (seen.edge === 'up' && watcher === null && state.next.watcher !== undefined) next.watcher = state.next.watcher
-  return { ...state, next, seen }
+  if (seen.edge === 'up' && watcher === null && state.next.watcher !== undefined) {
+    next.watcher = state.next.watcher
+    nextAt.watcher = state.nextAt.watcher ?? 0
+  }
+  return { ...state, next, nextAt, seen }
 }
 
 type Fetch = typeof fetch
@@ -188,7 +224,9 @@ export interface WatchDeps {
 export interface RoundReport {
   edge: EdgeState
   watcher: WatcherState | null
+  /** What the chat counts as told after this round: taken by Telegram, or said twice without an answer. */
   told: (keyof Pair)[]
+  /** null: nothing was sent (nothing owed, or a message said a moment ago waits a round). */
   delivery: Delivery | null
 }
 
@@ -277,26 +315,40 @@ export function createEdgeWatch(settings: EdgeWatchSettings, deps: WatchDeps = {
   /** One round; a call while a round runs waits for that round. */
   function round(): Promise<RoundReport> {
     running ??= (async (): Promise<RoundReport> => {
+      const at = now()
       const edge = await readEdge()
       const watcher = edge === 'up' ? await readWatcher() : null
-      let state = applyVerdicts(readState(settings.statePath), edge, watcher)
-      writeState(settings.statePath, state)
+      let state = applyVerdicts(readState(settings.statePath), edge, watcher, at)
       const { owed, text } = owedMessage(state)
+      // What Telegram may have taken counts only for that very message: another one starts afresh.
+      const unsure = text !== null && state.unsure?.text === text ? state.unsure : null
+      state = { ...state, unsure }
+      writeState(settings.statePath, state)
       let delivery: Delivery | null = null
-      if (text !== null) {
+      let told = false
+      if (text !== null && (unsure === null || at - unsure.at >= CONFIRM_AFTER_MS)) {
         delivery = await send(text)
-        if (delivery === 'sent') {
-          const told = { ...state.told }
-          for (const target of owed) (told as Record<string, string>)[target] = state.seen[target]
-          state = { ...state, started: true, told }
-          writeState(settings.statePath, state)
+        // Said twice without an answer: counted as told, so a slow Telegram never floods the chat.
+        told = delivery === 'sent' || (delivery === 'unsure' && unsure !== null)
+        if (told) {
+          const toldPair = { ...state.told }
+          for (const target of owed) (toldPair as Record<string, string>)[target] = state.seen[target]
+          state = { ...state, started: true, told: toldPair, unsure: null }
+        } else if (delivery === 'unsure') {
+          state = { ...state, unsure: { at, text } }
         }
+        writeState(settings.statePath, state)
       }
+      const said = owed.join('+') || 'start'
       log(
         `Edge watch: edge ${edge} · watcher ${watcher ?? 'not read'} · seen ${state.seen.edge}/${state.seen.watcher}` +
-          (delivery === null ? '' : ` · told ${owed.join('+') || 'start'}: ${delivery}`),
+          (delivery !== null
+            ? ` · told ${said}: ${delivery}${told && delivery === 'unsure' ? ', said twice: counted' : ''}`
+            : text !== null
+              ? ` · ${said} said a moment ago, maybe taken: again a round later`
+              : ''),
       )
-      return { delivery, edge, told: delivery === 'sent' ? owed : [], watcher }
+      return { delivery, edge, told: told ? owed : [], watcher }
     })().finally(() => {
       running = null
     })
@@ -316,7 +368,8 @@ export interface RunningWatch {
  * The watch in Mia's process: a round now and every EDGE_WATCH_EVERY_MS. The timer never keeps her
  * process alive on its own, and a failed round (her volume unwritable) is logged by its kind only.
  * When her messaging cannot start, or its stream ends, she settles the round before she exits: each
- * start then adds a round to the saved state, and two starts in a row tell a down Edge.
+ * start then adds a round to the saved state, and starts in a row tell a down Edge once one comes at
+ * least CONFIRM_AFTER_MS after the first that saw it.
  */
 export function startEdgeWatch(
   settings: EdgeWatchSettings,

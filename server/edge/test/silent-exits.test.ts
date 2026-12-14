@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, it } from 'node:test'
+import { pathToFileURL } from 'node:url'
 
-import { exitMeaning, silentExits } from '../src/silent-exits.ts'
+import { exitMeaning, silentExits, unfinishedFiles, type RunEvent } from '../src/silent-exits.ts'
 
 // The TAP report of a run where one file ended before its first test and another failed a test.
 const TAP = [
@@ -53,5 +58,64 @@ describe('Lunko Edge · test files that fail as a whole', () => {
     assert.match(exitMeaning(1, null), /exited quietly or was ended from outside/)
     assert.equal(exitMeaning(null, 'SIGKILL'), 'stopped by SIGKILL')
     assert.match(exitMeaning(3221225477, null), /crashed/)
+  })
+})
+
+describe('Lunko Edge · test files that end before their tests are done', () => {
+  it('are the files without a summary of their own, with the tests they queued and never finished', () => {
+    // The runner names a file by its full path, and the file itself by the path it was given.
+    const at = (name: string) => `/work/edge/test/${name}`
+    const events: RunEvent[] = [
+      { type: 'test:enqueue', file: at('a.test.ts'), name: 'test\\a.test.ts', nesting: 0 },
+      { type: 'test:enqueue', file: at('b.test.ts'), name: 'test\\b.test.ts', nesting: 0 },
+      { type: 'test:enqueue', file: at('a.test.ts'), name: 'reads', nesting: 0 },
+      { type: 'test:pass', file: at('a.test.ts'), name: 'reads', nesting: 0 },
+      { type: 'test:summary', file: at('a.test.ts') },
+      { type: 'test:enqueue', file: at('b.test.ts'), name: 'first', nesting: 0 },
+      { type: 'test:enqueue', file: at('b.test.ts'), name: 'second', nesting: 0 },
+      { type: 'test:enqueue', file: at('b.test.ts'), name: 'third', nesting: 0 },
+      { type: 'test:pass', file: at('b.test.ts'), name: 'first', nesting: 0 },
+      { type: 'test:summary' },
+    ]
+    assert.deepEqual(unfinishedFiles(events), [{ file: at('b.test.ts'), unfinished: ['second', 'third'] }])
+  })
+
+  it("are found in a real run of Node's runner, which itself passes them", () => {
+    const dir = mkdtempSync(join(tmpdir(), 'edge-unfinished-'))
+    try {
+      mkdirSync(join(dir, 'test'))
+      const write = (name: string, text: string) => writeFileSync(join(dir, 'test', name), text)
+      write('a-whole.test.mjs', "import { test } from 'node:test'\ntest('runs', () => {})\n")
+      write(
+        'b-quiet.test.mjs',
+        [
+          "import { test } from 'node:test'",
+          "test('first', () => {})",
+          "test('exits', async () => { setTimeout(() => process.exit(0), 10); await new Promise(() => {}) })",
+          "test('never', () => {})",
+        ].join('\n'),
+      )
+      write('c-empty.test.mjs', '// no test\n')
+      const log = join(dir, 'events.jsonl')
+      const reporter = pathToFileURL(join(import.meta.dirname, '..', 'scripts', 'run-events.mjs')).href
+      const run = spawnSync(
+        process.execPath,
+        ['--test', `--test-reporter=${reporter}`, `--test-reporter-destination=${log}`, 'test/*.test.mjs'],
+        // Without the context this run gives its own files: a run inside a test file otherwise reports to it.
+        { cwd: dir, encoding: 'utf8', env: { ...process.env, NODE_TEST_CONTEXT: undefined } },
+      )
+      assert.equal(run.status, 0, 'the runner passes them')
+      const events = readFileSync(log, 'utf8')
+        .split('\n')
+        .filter(Boolean)
+        .map((line) => JSON.parse(line) as RunEvent)
+      const found = unfinishedFiles(events).map((file) => ({ ...file, file: file.file.replace(/^.*[\\/]/, '') }))
+      assert.deepEqual(found, [
+        { file: 'b-quiet.test.mjs', unfinished: ['exits', 'never'] },
+        { file: 'c-empty.test.mjs', unfinished: [] },
+      ])
+    } finally {
+      rmSync(dir, { force: true, recursive: true })
+    }
   })
 })

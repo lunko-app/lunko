@@ -23,6 +23,13 @@ const ENDPOINTS = {
 /** The list of tradable stocks changes rarely. */
 export const EQUITIES_TTL_MS = 60 * 60_000
 const EQUITIES_MAX_AGE_MS = 24 * 60 * 60_000
+/**
+ * A mint stays a stock this long after DFlow last listed it: a list that comes back shorter (a stock
+ * dropped, or a cut answer) never turns a stock into an ordinary token at once.
+ */
+export const EQUITY_MINT_KEEP_MS = EQUITIES_MAX_AGE_MS
+/** After a failed read of the stock list, DFlow is not asked for it again for this long. */
+export const EQUITIES_RETRY_MS = 60_000
 const ORDER_TIMEOUT_MS = 15_000
 /** The largest answer read: the stock list is far below it, an order with its transaction smaller still. */
 const MAX_ANSWER_BYTES = 2 * 1024 * 1024
@@ -45,7 +52,10 @@ export interface Equity {
 interface EquityList {
   /** What the app may show: the entries whose ticker and provider pass the checks for showing. */
   list: Equity[]
-  /** Every valid mint in the list, shown or not: what makes an order a stock order. */
+  /**
+   * Every valid mint in the list, shown or not, and every mint an earlier list of the past day held:
+   * what makes an order a stock order.
+   */
   mints: ReadonlySet<string>
 }
 
@@ -203,10 +213,16 @@ export class DflowClient {
   readonly mode: EdgeConfig['dflow']['mode']
   calls = 0
   failures = 0
+  /** Reads of the stock list that failed (also counted in `failures`), and when the last good one came. */
+  readonly stockList = { failures: 0, lastGoodAt: null as number | null }
   private readonly apiKey: string | undefined
   private readonly fetchImpl: Fetch
   private readonly now: () => number
   private readonly lists: TtlCache<EquityList>
+  /** Every mint DFlow listed in the past day, with when it was last listed. */
+  private readonly listedMints = new Map<string, number>()
+  /** When a read of the stock list last failed; DFlow is not asked again within EQUITIES_RETRY_MS. */
+  private listFailedAt: number | null = null
 
   constructor(config: EdgeConfig['dflow'], fetchImpl: Fetch = fetch, now: () => number = Date.now) {
     this.mode = config.mode
@@ -216,19 +232,70 @@ export class DflowClient {
     this.lists = new TtlCache<EquityList>(4, now, { maxAgeMs: EQUITIES_MAX_AGE_MS })
   }
 
-  /** DFlow's stock list, from cache for an hour; the last good list for up to a day. */
-  private stockList() {
-    return this.lists.get(
-      'equities',
-      EQUITIES_TTL_MS,
-      async () => parseEquities(await this.getJson('/equities', new URLSearchParams())),
-      { staleForMs: EQUITIES_MAX_AGE_MS, canServeStale: (error) => error instanceof UpstreamError },
-    )
+  /**
+   * DFlow's stock list, from cache for an hour; the last good list for up to a day while a new one cannot
+   * be read. A failed read is remembered a minute: until then the copy serves, or the read fails at once.
+   */
+  private cachedStockList() {
+    return this.lists.get('equities', EQUITIES_TTL_MS, () => this.readStockList(true), {
+      staleForMs: EQUITIES_MAX_AGE_MS,
+      canServeStale: (error) => error instanceof UpstreamError,
+    })
+  }
+
+  /**
+   * One read of the stock list from DFlow. Its mints join those listed in the past day, so a stock that
+   * drops out of one answer stays a stock for a day. `memo`: within a minute of a failed read, fail at
+   * once without asking.
+   */
+  private async readStockList(memo: boolean): Promise<EquityList> {
+    if (memo && this.listFailedAt !== null && this.now() - this.listFailedAt < EQUITIES_RETRY_MS) {
+      throw new UpstreamError(0)
+    }
+    let fresh: EquityList
+    try {
+      const raw = await this.getJson('/equities', new URLSearchParams())
+      try {
+        fresh = parseEquities(raw)
+      } catch (error) {
+        // An answer that holds no list: getJson counted the failures it saw, this one is counted here.
+        this.failures += 1
+        throw error
+      }
+    } catch (error) {
+      if (error instanceof UpstreamError) {
+        this.listFailedAt = this.now()
+        this.stockList.failures += 1
+      }
+      throw error
+    }
+    const at = this.now()
+    this.listFailedAt = null
+    this.stockList.lastGoodAt = at
+    for (const mint of fresh.mints) this.listedMints.set(mint, at)
+    for (const [mint, listedAt] of this.listedMints) {
+      if (at - listedAt > EQUITY_MINT_KEEP_MS) this.listedMints.delete(mint)
+    }
+    return { list: fresh.list, mints: new Set(this.listedMints.keys()) }
+  }
+
+  /**
+   * For the watcher (src/probe.ts): resolves when the stock list can be read, throws when it cannot. A
+   * copy read within its hour counts; past it DFlow is asked, whatever a person's read found a moment ago.
+   */
+  async probeStocks(): Promise<void> {
+    if (this.lists.peek('equities') !== undefined) return
+    try {
+      this.lists.set('equities', await this.readStockList(false), EQUITIES_TTL_MS)
+    } catch (error) {
+      if (!(error instanceof UpstreamError)) throw error
+      throw new HttpError(502, 'stock_list_unreadable', 'the stock list cannot be read')
+    }
   }
 
   /** Tradable tokenized stocks the app may show, from cache for an hour; the last good list for up to a day. */
   async equities(): Promise<{ list: Equity[]; asOf: string; cache: 'hit' | 'miss'; stale?: true }> {
-    const cached = await this.stockList()
+    const cached = await this.cachedStockList()
     return {
       list: cached.value.list,
       asOf: new Date(cached.storedAt).toISOString(),
@@ -241,12 +308,12 @@ export class DflowClient {
    * The tokenized stock among an order's two mints, the one bought first: null for two ordinary tokens,
    * `unknown` while the stock list cannot be read (not even a stale copy). Every valid mint DFlow lists
    * counts, also one whose entry the app is not shown. A stock DFlow lists after Edge's copy was read
-   * counts once the copy is renewed, within the hour.
+   * counts once the copy is renewed, within the hour; one it stops listing still counts for a day.
    */
   async stockOf(query: Pick<OrderQuery, 'inputMint' | 'outputMint'>): Promise<StockMatch | null | 'unknown'> {
     let stocks: EquityList
     try {
-      stocks = (await this.stockList()).value
+      stocks = (await this.cachedStockList()).value
     } catch {
       return 'unknown'
     }

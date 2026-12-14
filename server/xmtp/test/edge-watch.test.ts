@@ -9,7 +9,9 @@ import { after, describe, it } from 'node:test'
 
 import {
   applyVerdicts,
+  CONFIRM_AFTER_MS,
   createEdgeWatch,
+  EDGE_WATCH_EVERY_MS,
   edgeWatchFromEnv,
   freshState,
   owedMessage,
@@ -86,24 +88,57 @@ describe('the settings', () => {
 })
 
 describe('a change', () => {
+  const T = Date.parse('2026-12-14T09:00:00Z')
+  const round = (n: number) => T + n * EDGE_WATCH_EVERY_MS
+
   it('counts once two rounds in a row agree', () => {
     let state = freshState()
-    state = applyVerdicts(state, 'down', null)
+    state = applyVerdicts(state, 'down', null, round(0))
     assert.equal(state.seen.edge, 'up', 'one round is not enough')
-    state = applyVerdicts(state, 'up', 'running')
+    state = applyVerdicts(state, 'up', 'running', round(1))
     assert.deepEqual([state.seen.edge, state.next], ['up', {}], 'a round that disagrees forgets it')
-    state = applyVerdicts(applyVerdicts(state, 'down', null), 'down', null)
+    state = applyVerdicts(applyVerdicts(state, 'down', null, round(2)), 'down', null, round(3))
     assert.equal(state.seen.edge, 'down')
   })
 
+  it('counts a round that agrees only some minutes after the first, so starts in quick succession wait', () => {
+    let state = applyVerdicts(freshState(), 'down', null, T)
+    state = applyVerdicts(state, 'down', null, T + 30_000)
+    state = applyVerdicts(state, 'down', null, T + CONFIRM_AFTER_MS - 1)
+    assert.deepEqual([state.seen.edge, state.next, state.nextAt], ['up', { edge: 'down' }, { edge: T }])
+    assert.equal(applyVerdicts(state, 'down', null, T + CONFIRM_AFTER_MS).seen.edge, 'down')
+    // A break shorter than that: the start after it finds Edge up, and the verdict is forgotten.
+    const back = applyVerdicts(state, 'up', 'running', T + 60_000)
+    assert.deepEqual([back.seen.edge, back.next, back.nextAt], ['up', {}, {}])
+    assert.ok(
+      CONFIRM_AFTER_MS < EDGE_WATCH_EVERY_MS - 45_000,
+      'a running watch never waits: its rounds are 5 min apart',
+    )
+  })
+
   it("reads Edge's watcher only while Edge answers, and keeps a pending verdict through an unread round", () => {
-    let state = applyVerdicts(freshState(), 'up', 'silent')
-    state = applyVerdicts(state, 'up', null)
-    assert.equal(state.next.watcher, 'silent')
-    state = applyVerdicts(state, 'up', 'silent')
+    let state = applyVerdicts(freshState(), 'up', 'silent', round(0))
+    state = applyVerdicts(state, 'up', null, round(1))
+    assert.deepEqual([state.next.watcher, state.nextAt.watcher], ['silent', round(0)])
+    state = applyVerdicts(state, 'up', 'silent', round(2))
     assert.equal(state.seen.watcher, 'silent')
-    const down = applyVerdicts(applyVerdicts(freshState(), 'down', null), 'down', 'silent')
+    const down = applyVerdicts(applyVerdicts(freshState(), 'down', null, round(0)), 'down', 'silent', round(1))
     assert.equal(down.seen.watcher, 'running', 'Edge down says it all')
+  })
+
+  it('agrees at once with a pending verdict saved without its time, as before', () => {
+    const dir = dataDir()
+    const path = join(dir, 'edge-watch.json')
+    const old = {
+      next: { edge: 'down' },
+      seen: { edge: 'up', watcher: 'running' },
+      started: true,
+      told: { edge: 'up', watcher: 'running' },
+    }
+    writeFileSync(path, JSON.stringify(old))
+    const saved = readState(path)
+    assert.deepEqual([saved.nextAt, saved.unsure], [{ edge: 0 }, null])
+    assert.equal(applyVerdicts(saved, 'down', null, T).seen.edge, 'down')
   })
 })
 
@@ -183,7 +218,23 @@ function rig(dir: string) {
     },
   }
   const log = (line: string) => world.logs.push(line)
-  const make = () => createEdgeWatch(settings, { ...deps, log })
+  /**
+   * Her watch as it runs: each round comes EDGE_WATCH_EVERY_MS after the one before, and Edge's watcher,
+   * once it ran, keeps running in step.
+   */
+  const make = () => {
+    const watch = createEdgeWatch(settings, { ...deps, log })
+    return {
+      ...watch,
+      round: () => {
+        world.clock += EDGE_WATCH_EVERY_MS
+        if (world.checkedAt !== null) {
+          world.checkedAt = new Date(Date.parse(world.checkedAt) + EDGE_WATCH_EVERY_MS).toISOString()
+        }
+        return watch.round()
+      },
+    }
+  }
   /** Her process starting: the watch as mia.ts starts it, with its timer stopped right after. */
   const start = () => {
     const running = startEdgeWatch(settings, log, deps)
@@ -256,6 +307,48 @@ describe('a round', () => {
     assert.equal(world.sent.at(-1), '🟢 Сторож Lunko Edge знову перевіряє постачальників.')
   })
 
+  it('says a message Telegram may have taken once more a round later, then counts it as told', async () => {
+    const { make, settings, world } = rig(dataDir())
+    const watch = make()
+    await watch.round()
+    world.edge = 'down'
+    world.telegram = 'cut'
+    await watch.round()
+    assert.equal((await watch.round()).delivery, 'unsure')
+    const second = await watch.round()
+    assert.deepEqual([second.delivery, second.told], ['unsure', ['edge']], 'said twice: counted')
+    assert.deepEqual([readState(settings.statePath).told.edge, readState(settings.statePath).unsure], ['down', null])
+    assert.equal((await watch.round()).delivery, null, 'and not said a third time')
+    assert.ok(world.logs.some((line) => line.endsWith('told edge: unsure, said twice: counted')))
+  })
+
+  it('says it again no sooner than a running round would, however often she starts', async () => {
+    const { settings, start, world } = rig(dataDir())
+    await start().settle()
+    world.edge = 'down'
+    world.clock += EDGE_WATCH_EVERY_MS
+    await start().settle()
+    world.clock += EDGE_WATCH_EVERY_MS
+    world.telegram = 'cut'
+    await start().settle()
+    assert.equal(readState(settings.statePath).unsure?.at, world.clock, 'maybe taken')
+    const tries = world.logs.length
+    for (let i = 0; i < 4; i++) {
+      world.clock += 30_000
+      await start().settle()
+    }
+    assert.equal(
+      world.logs.slice(tries).filter((line) => line.includes('said a moment ago, maybe taken')).length,
+      4,
+      'starts 30 s apart wait',
+    )
+    world.telegram = 'ok'
+    world.clock += CONFIRM_AFTER_MS
+    await start().settle()
+    assert.equal(world.sent.filter((text) => text.startsWith('🔴')).length, 1)
+    assert.equal(readState(settings.statePath).told.edge, 'down')
+  })
+
   it('keeps what is owed until Telegram takes it, and a restart neither loses nor repeats it', async () => {
     const dir = dataDir()
     const { make, settings, world } = rig(dir)
@@ -300,7 +393,7 @@ describe('a round', () => {
     assert.equal(JSON.parse(readFileSync(settings.statePath, 'utf8')).started, true)
   })
 
-  it('adds a round on every start whose messaging fails at once, so the second start tells a down Edge', async () => {
+  it('adds a round on every start whose messaging fails at once, and tells a down Edge some minutes on', async () => {
     const { settings, start, world } = rig(dataDir())
     world.edge = 'down'
     // First start: the round under way is settled before she exits.
@@ -308,13 +401,37 @@ describe('a round', () => {
     assert.equal(readState(settings.statePath).next.edge, 'down', 'the round is recorded')
     assert.equal(world.sent.length, 1, 'only the line that she watches')
     assert.ok(!world.sent[0]?.includes('🔴'), 'one round is not enough to tell')
-    // The platform starts her again: the second round agrees, and the chat hears it.
+    // The platform starts her again at once: the round agrees, but too soon to count.
+    world.clock += 30_000
+    await start().settle()
+    assert.equal(world.sent.length, 1)
+    // Starts go on while Edge stays down: one some minutes after the first tells it.
+    world.clock += CONFIRM_AFTER_MS
     await start().settle()
     assert.equal(world.sent.length, 2)
     assert.match(world.sent[1] ?? '', /^🔴 Lunko Edge не відповідає/)
     assert.equal(readState(settings.statePath).told.edge, 'down')
+    world.clock += 30_000
     await start().settle()
-    assert.equal(world.sent.length, 2, 'a third start tells nothing new')
+    assert.equal(world.sent.length, 2, 'a later start tells nothing new')
+  })
+
+  it('tells nothing of a break under a minute, however many times the platform starts her in it', async () => {
+    const { make, settings, start, world } = rig(dataDir())
+    await start().settle()
+    world.edge = 'down'
+    world.clock += 5 * 60_000
+    await start().settle()
+    world.clock += 30_000
+    await start().settle()
+    world.edge = 'ok'
+    world.clock += 30_000
+    await start().settle()
+    assert.deepEqual(readState(settings.statePath).next, {}, 'forgotten')
+    const watch = make()
+    await watch.round()
+    await watch.round()
+    assert.equal(world.sent.length, 1, 'only the line that she watches')
   })
 
   it('waits for the round under way at most the time given, and not at all when none runs', async () => {

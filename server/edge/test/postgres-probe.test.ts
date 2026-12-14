@@ -101,6 +101,44 @@ describe('Postgres watcher marks', { skip }, () => {
     assert.deepEqual([...(await marks.read([kept, gone, added])).keys()].sort(), [kept, added].sort())
   })
 
+  it('takes a mark away only while it has the expiry read, or only once it lapsed', async () => {
+    const mark = id()
+    const expiresAt = clock + MINUTE
+    await marks.add(mark, expiresAt)
+    assert.equal(await marks.remove(mark, expiresAt + 1), false, 'another expiry: kept')
+    assert.equal(await marks.remove(mark, 'lapsed'), false, 'not lapsed yet: kept')
+    assert.equal(await marks.remove(mark, expiresAt), true)
+    await marks.add(mark, clock + MINUTE)
+    clock += 2 * MINUTE
+    assert.equal(await marks.remove(mark, 'lapsed'), true, 'a lapsed mark is taken away')
+    assert.equal(await marks.remove(mark, 'lapsed'), false)
+  })
+
+  it('lets one of two runs that read the same owed mark take it, while the other holds it and after it is kept', async () => {
+    const mark = id()
+    const owed = clock + MINUTE
+    const claimed = clock + 2 * MINUTE
+    await marks.add(mark, owed)
+    let taken: () => void = () => undefined
+    const takenByFirst = new Promise<void>((resolve) => {
+      taken = resolve
+    })
+    const first = marks.transaction(async (tx) => {
+      assert.equal(await tx.remove(mark, owed), true)
+      await tx.add(mark, claimed)
+      taken()
+      await new Promise((resolve) => setTimeout(resolve, 200))
+    })
+    await takenByFirst
+    // The second waits for the first run's lock, then finds the mark it read gone.
+    const second = marks.transaction((tx) => tx.remove(mark, owed))
+    await first
+    assert.equal(await second, false)
+    // A third that read it before the first run started, and tries only now: the mark is the first run's.
+    assert.equal(await marks.transaction((tx) => tx.remove(mark, owed)), false)
+    assert.equal((await marks.read([mark])).get(mark), claimed)
+  })
+
   it('lives beside spent proofs: neither takes the other away, and the sweep in spend() keeps live marks', async () => {
     const proof = id()
     const mark = id()

@@ -244,6 +244,99 @@ describe('Lunko Edge · wallet binding and the Seeker badge', () => {
   })
 })
 
+describe('Lunko Edge · the Solana limit on the Seeker badge', () => {
+  const LIMIT = 6
+  const SOLANA_LIMITED = 'too many Solana reads from this network'
+
+  it('counts a badge lookup past the kept minute and a badge tap, and a kept answer not at all', async () => {
+    let clock = Date.parse('2026-12-06T10:00:00Z')
+    const chain = fakeMainnet()
+    const config = loadConfig({
+      RATE_LIMIT_PER_MINUTE: String(LIMIT),
+      RPC_MAINNET_URL: MAINNET,
+      SKR_HOLD_UNTIL: '2026-12-01T00:00:00Z',
+    })
+    const app = createEdgeApp(config, {
+      fetchImpl: chain.fetchImpl,
+      log: () => undefined,
+      names: new MemoryNameStore(),
+      now: () => clock,
+      wallets: new MemoryWalletStore(() => clock),
+    })
+    const server = createServer((req, res) => void app.handle(req, res))
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+    const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+    const challenge = async () => (await json(await post(`${base}/auth/challenge`, {}))).nonce as string
+    const rpcReads = (count: number) =>
+      post(
+        `${base}/rpc/mainnet`,
+        Array.from({ length: count }, (_, id) => ({
+          jsonrpc: '2.0',
+          id,
+          method: 'getAccountInfo',
+          params: [newKeys().address],
+        })),
+      )
+    const tap = async (device: Keys) => {
+      const nonce = await challenge()
+      return post(`${base}/wallet/seeker-badge`, {
+        nonce,
+        publicKey: device.hex,
+        show: true,
+        signature: signWith(device, SIGNED_MESSAGE.seekerBadge(true, nonce)).toString('hex'),
+      })
+    }
+    try {
+      // A @name with a bound wallet that holds a Genesis Token, its badge shown.
+      const device = newKeys()
+      const wallet = newKeys()
+      const nonce = await challenge()
+      const claimed = await post(`${base}/names`, {
+        handle: 'marta_b',
+        nonce,
+        publicKey: device.hex,
+        signature: signWith(device, SIGNED_MESSAGE.nameClaim('marta_b', nonce)).toString('hex'),
+      })
+      assert.equal(claimed.status, 201)
+      const signIn = (await json(await post(`${base}/wallet/challenge`, {}))) as WalletChallenge
+      const message = Buffer.from(signInMessageText(signIn, wallet.address), 'utf8')
+      const bound = await post(`${base}/wallet/bind`, {
+        publicKey: device.hex,
+        signature: signWith(device, SIGNED_MESSAGE.walletBind(wallet.address, signIn.nonce)).toString('hex'),
+        wallet: {
+          address: wallet.address,
+          message: message.toString('base64'),
+          signature: signWith(wallet, message.toString('utf8')).toString('base64'),
+        },
+      })
+      assert.equal(bound.status, 200)
+      clock += 61_000
+      const mint = newKeys().address
+      chain.mints.set(mint, sgtMintData())
+      chain.holdings.set(wallet.address, [mint])
+      assert.equal((await json(await tap(device))).seeker, true)
+
+      clock += 61_000
+      const seekerOf = () => post(`${base}/names/seeker`, { handle: 'marta_b' })
+      assert.equal((await json(await seekerOf())).seeker, true, 'read past the kept minute: counted')
+      assert.notEqual((await rpcReads(LIMIT - 1)).status, 429, 'the rest of the minute used up on /rpc')
+      const reads = chain.calls()
+      assert.equal((await json(await seekerOf())).seeker, true, 'a kept answer takes nothing, even at the limit')
+      const tapped = await tap(device)
+      assert.deepEqual([tapped.status, (await json(tapped)).message], [429, SOLANA_LIMITED], 'a badge tap')
+      assert.equal(chain.calls(), reads, 'nothing was read over the limit')
+      clock += 61_000
+      assert.notEqual((await rpcReads(LIMIT)).status, 429)
+      const readsThen = chain.calls()
+      const old = await seekerOf()
+      assert.deepEqual([old.status, (await json(old)).message], [429, SOLANA_LIMITED], 'past the kept minute')
+      assert.equal(chain.calls(), readsThen, 'nothing was read over the limit')
+    } finally {
+      server.close()
+    }
+  })
+})
+
 describe('Lunko Edge · wallet checks', () => {
   let clock = Date.parse('2026-12-13T10:00:00Z')
 
