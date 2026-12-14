@@ -503,6 +503,42 @@ describe('Lunko Edge · /rpc/:cluster answers kept in memory', () => {
     }
   })
 
+  it('charges the Solana limit only for what goes to the provider: no kept answer, no joined call, no signed transaction', async () => {
+    const edge = await startEdge()
+    try {
+      edge.chain.transactions.set(SIG_OLD, 900)
+      const charged: number[] = []
+      const forward = (body: unknown) => edge.app.rpc.forward('mainnet', body, (reads) => charged.push(reads))
+      await forward(call('getTransaction', receiptParams(SIG_OLD)))
+      await edge.app.rpc.settled()
+      await forward(call('getTransaction', receiptParams(SIG_OLD), 2))
+      assert.deepEqual(charged, [1], 'a kept answer is not charged')
+      await forward([
+        call('getTransaction', receiptParams(SIG_OLD), 1),
+        call('getBalance', [WALLET], 2),
+        call('sendTransaction', ['AQID'], 3),
+      ])
+      assert.deepEqual(charged, [1, 1], 'of a batch, only the read that goes out')
+      await forward(call('sendTransaction', ['AQID']))
+      assert.deepEqual(charged, [1, 1], 'a signed transaction alone is not charged at all')
+      // Two lookups at once: the second joins the first one's call.
+      await Promise.all([forward(call('getBalance', [WALLET])), forward(call('getBalance', [WALLET], 2))])
+      assert.deepEqual(charged, [1, 1, 1])
+      // A refused request leaves no call behind for others to join: the next one goes out and is answered.
+      await assert.rejects(
+        edge.app.rpc.forward('mainnet', call('getBalance', [WALLET]), () => {
+          throw new Error('limited')
+        }),
+        /limited/,
+      )
+      const before = edge.provider('getBalance').length
+      assert.equal(JSON.parse((await forward(call('getBalance', [WALLET]))).toString()).result.value, 5_000_000)
+      assert.equal(edge.provider('getBalance').length, before + 1)
+    } finally {
+      edge.close()
+    }
+  })
+
   it('still charges every request against the client limit, kept or not', async () => {
     const edge = await startEdge({ RATE_LIMIT_PER_MINUTE: '2' })
     try {
@@ -626,7 +662,7 @@ describe('Lunko Edge · /rpc/:cluster when the provider refuses', () => {
       const text = JSON.stringify(report)
       assert.ok(!text.includes(SIG_OLD) && !text.includes('invalid') && !text.includes('https'))
       const open = await (await fetch(`${edge.base}/health`)).json()
-      assert.deepEqual(open, { status: 'ok', version: '0.3.14' }, 'the public answer is unchanged')
+      assert.deepEqual(open, { status: 'ok', version: '0.3.15' }, 'the public answer is unchanged')
     } finally {
       edge.close()
     }

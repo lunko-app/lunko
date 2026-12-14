@@ -55,6 +55,14 @@ export const ALLOWED_METHODS: Record<Cluster, ReadonlySet<string>> = {
 const MAX_BATCH = 20
 
 /**
+ * The items of a request that count in the limit every Solana provider call shares (src/app.ts): all but
+ * a signed transaction, which the read limit alone counts, so reads never hold back a payment.
+ */
+export function chargedCount(items: readonly JsonRpcRequest[]): number {
+  return items.filter((item) => item.method !== 'sendTransaction').length
+}
+
+/**
  * The largest RPC answer Edge passes on, whether it comes from the provider or is put together from
  * memory; a larger one answers 502. The platform's own limit on a response is 4.5 MB.
  */
@@ -422,8 +430,10 @@ export class RpcProxy {
    * Answers a JSON-RPC body (single or batch) as JSON bytes, in the shape it came: kept answers from
    * memory, the rest in one call. What goes out is the very value that was checked, serialised again
    * (with ids of our own), so a repeated key cannot make the forwarded method differ from the checked one.
+   * `charge` hears how many items go to the provider (`chargedCount`: not a kept answer, not one joining
+   * a call on its way, not a signed transaction), before any goes, and may refuse them all by throwing.
    */
-  async forward(cluster: Cluster, body: unknown): Promise<Buffer> {
+  async forward(cluster: Cluster, body: unknown, charge: (reads: number) => void = () => {}): Promise<Buffer> {
     const request = validateRpcBody(body, cluster)
     const items = Array.isArray(request) ? request : [request]
     // Only a request of one item shares a call: a batch fails as a whole, and would fail whoever joined it.
@@ -431,6 +441,8 @@ export class RpcProxy {
     const finalizedSlot = this.finalized[cluster].slot
     const answers: (Answer | Promise<Answer>)[] = []
     const toSend: Sent[] = []
+    let joined = 0
+    const sharing: [string, Promise<Answer>][] = []
     for (const item of items) {
       const keeping = keepingOf(item.method)
       if (keeping === 'never' || (keeping === 'share' && !single)) {
@@ -451,16 +463,22 @@ export class RpcProxy {
       } else {
         const pending = this.inflight.get(key)
         if (pending) {
-          this.shared += 1
+          joined += 1
           answers.push(pending)
           continue
         }
       }
       const answer = defer<Answer>()
-      if (keeping === 'share') this.inflight.set(key, answer.promise)
+      if (keeping === 'share') sharing.push([key, answer.promise])
       toSend.push({ answer, item, key })
       answers.push(answer.promise)
     }
+    // Charged before anything is shared or sent, with no wait in between: a refused request leaves no
+    // call for others to join, and what it counts is what goes to the provider.
+    const reads = chargedCount(toSend.map(({ item }) => item))
+    if (reads > 0) charge(reads)
+    this.shared += joined
+    for (const [key, promise] of sharing) this.inflight.set(key, promise)
     if (toSend.length > 0) await this.send(cluster, toSend)
     const parts = (await Promise.all(answers)).map((answer, index) => answerText(items[index]?.id, answer))
     const bytes = Buffer.from(Array.isArray(request) ? `[${parts.join(',')}]` : (parts[0] ?? ''), 'utf8')

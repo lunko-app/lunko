@@ -88,7 +88,7 @@ import { telegramReady, telegramRoutes } from './telegram.ts'
 import { inboxIdOf, parseInboxId, signerAddress } from './xmtp-identity.ts'
 import { createTokenIssuer } from './xmtp-tokens.ts'
 
-export const VERSION = '0.3.14'
+export const VERSION = '0.3.15'
 
 /**
  * "Is this inbox @handle's?" per account (a device key with a @name, or a service key), on top of the
@@ -147,8 +147,10 @@ const SECRET_ROUTE = /^\/(telegram\/webhook|cron\/sweep|cron\/probe)$/
  * the account, a report and a feedback. None of them asks a market or swap provider. A few read Solana
  * mainnet: `/names/check` for a `.skr` name during the hold (each name's answer kept ten minutes),
  * `/names/seeker` for a badge (kept a minute per wallet), and, uncached but behind a signature and a
- * single-use challenge, `/wallet/seeker-badge` and the `.skr` owner check of a claim. Each such request
- * also counts once in the limit all mainnet requests share (`takeMainnet`), however many reads it makes. The routes count per network in a limit
+ * single-use challenge, `/wallet/seeker-badge` and the `.skr` owner check of a claim. Each lookup past
+ * Edge's copy also counts once in the limit every Solana provider call shares (`takeSolana`), however
+ * many reads it makes; a claim of a held `.skr` name looks up twice (the hold, then the owner) and
+ * counts twice. The routes count per network in a limit
  * of their own, the same size as the general one, so a burst of other requests from the same network
  * never starves them, and they never take from what those requests have.
  */
@@ -266,13 +268,15 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
   const signInLimiter = new RateLimiter(config.rateLimitPerMinute, 60_000, now)
   const readLimiter = new RateLimiter(config.rateLimitPerMinute, 60_000, now)
   /**
-   * Every request that reads Solana mainnet, whichever route, counts here per network: each call of
-   * `/rpc/mainnet` (answers from the cache included), and once each request that reads a `.skr` name or
-   * the Seeker badge past Edge's copy, however many reads it makes. One network makes at most
-   * `RATE_LIMIT_PER_MINUTE` counted requests a minute per instance, however they spread over the limits
-   * above.
+   * Every call to the Solana providers (Helius, and the RPC endpoints behind `/rpc`), whichever route
+   * and network, counts here per client network: each item of `/rpc/:cluster` and `/spr/:cluster/rpc`
+   * that goes to the provider (not an answer from Edge's cache, not one joining a call on its way, not a
+   * signed transaction), each `/spr/:cluster/indexer` call, and once each lookup of a `.skr` name or the
+   * Seeker badge past Edge's copy, however many reads it makes. One network makes at most
+   * `RATE_LIMIT_PER_MINUTE` counted calls a minute per instance, however they spread over the limits
+   * above. A signed transaction counts only in the read limit, so reads never hold back a payment.
    */
-  const mainnetLimiter = new RateLimiter(config.rateLimitPerMinute, 60_000, now)
+  const solanaLimiter = new RateLimiter(config.rateLimitPerMinute, 60_000, now)
   const aiLimiter = new RateLimiter(config.ai.ratePerMinute, 60_000, now)
   // One registry for every store; its certificate is checked when its CA is given (src/postgres.ts).
   const database: Database | undefined = config.names.databaseUrl
@@ -341,7 +345,7 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
     if (!subject || !binding?.sgtMint) return { handle, seeker: false, skr: null }
     const mint = binding.sgtMint
     const key = `${binding.address}|${mint}`
-    if (seekerFacts.peek(key) === undefined) takeMainnet(req)
+    if (seekerFacts.peek(key) === undefined) takeSolana(req)
     const facts = await seekerFacts.get(key, SEEKER_FACTS_TTL_MS, async () => {
       const held = await holdsToken(mainnet, binding.address, mint)
       return { holdsToken: held, skr: held ? await primarySkrName(mainnet, binding.address, nowSeconds()) : null }
@@ -373,11 +377,11 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
   /** The client's keys in every per-address limit in memory: its network, and an IPv6 client's /48. */
   const networkOf = (req: IncomingMessage) => limitKeys(clientIp(req, config.trustProxy))
 
-  /** Counts `count` mainnet requests for the client's network: `429 rate_limited` past the shared limit. */
-  function takeMainnet(req: IncomingMessage, count = 1): void {
+  /** Counts `count` Solana provider calls for the client's network: `429 rate_limited` past the shared limit. */
+  function takeSolana(req: IncomingMessage, count = 1): void {
     const network = networkOf(req)
-    if (!mainnetLimiter.take(network, count)) {
-      throw limited(mainnetLimiter, network, 'too many Solana reads from this network')
+    if (!solanaLimiter.take(network, count)) {
+      throw limited(solanaLimiter, network, 'too many Solana reads from this network')
     }
   }
 
@@ -408,6 +412,27 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
     throw stockTradingRefused(where)
   }
 
+  /**
+   * The watcher's read of swaps: one quote, and with the production key the stock list too, since without
+   * it stock orders from listed or unknown places wait. In production, swaps switched off (no key) are a
+   * failure and are told like one; in development they are simply not read.
+   */
+  function swapRead(): (() => Promise<void>) | null {
+    if (dflow.mode === 'off') {
+      if (!config.production) return null
+      return async () => {
+        throw new HttpError(503, 'not_configured', 'swaps are not configured')
+      }
+    }
+    if (dflow.mode !== 'production') return () => dflow.probe()
+    return async () => {
+      const [quote, list] = await Promise.allSettled([dflow.probe(), dflow.probeStocks()])
+      // A failed quote says more than a failed list: it is told first.
+      if (quote.status === 'rejected') throw quote.reason
+      if (list.status === 'rejected') throw list.reason
+    }
+  }
+
   /** One run of the watcher (src/probe.ts) over the providers this Edge has set up. */
   async function probe(): Promise<ProbeResult> {
     const result = await runProbe({
@@ -420,7 +445,7 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
           }
         },
         market: () => market.probe(),
-        swap: config.dflow.mode === 'off' ? null : () => dflow.probe(),
+        swap: swapRead(),
       },
       marks: probeMarks,
       ids: probeIds,
@@ -456,7 +481,17 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
             // The watcher's market checks: calls, and checks a person's recent good answer stood in for.
             probe: { calls: market.probeCalls, seen: market.probeSeen },
           },
-          swap: { mode: dflow.mode, calls: dflow.calls, failures: dflow.failures },
+          swap: {
+            mode: dflow.mode,
+            calls: dflow.calls,
+            failures: dflow.failures,
+            // Failed reads of the stock list (also in `failures`), and when the last good one came.
+            stockList: {
+              failures: dflow.stockList.failures,
+              lastGoodAt:
+                dflow.stockList.lastGoodAt === null ? null : new Date(dflow.stockList.lastGoodAt).toISOString(),
+            },
+          },
           rpc: rpc.report(),
           privateRings: { configured: spr.configured, calls: spr.calls, failures: spr.failures },
           messagingTokens: { kid: tokens.kid, devIssuance: config.xmtpTokens.devIssuance },
@@ -759,11 +794,10 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
         const count = requestCount(validateRpcBody(body, cluster))
         const network = networkOf(req)
         if (count > 1 && !readLimiter.take(network, count - 1)) throw limited(readLimiter, network, 'too many requests')
-        // Mainnet calls also count in the limit all mainnet requests share, one per call of a batch,
-        // answers from the cache included.
-        if (cluster === 'mainnet') takeMainnet(req, count)
-        // Bytes as the answers came: a u64 such as `rentEpoch` keeps its exact value.
-        sendJsonBytes(res, 200, await rpc.forward(cluster, body))
+        // The items that go to the provider also count in the limit every Solana provider call shares,
+        // on either network: not an answer from Edge's cache, not one joining a call on its way, not a
+        // signed transaction. Bytes as the answers came: a u64 such as `rentEpoch` keeps its exact value.
+        sendJsonBytes(res, 200, await rpc.forward(cluster, body, (reads) => takeSolana(req, reads)))
       },
     },
     {
@@ -773,11 +807,13 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
       handler: async ({ req, res, params }) => {
         const cluster = parseSprCluster(params[0])
         // A batch of N costs N, as on /rpc: the read limit took one, the rest is taken once the
-        // batch is checked, all or none, before anything goes out.
+        // batch is checked, all or none, before anything goes out; its reads also count in the limit
+        // every Solana provider call shares (Helius bills the private rings too).
         const network = networkOf(req)
-        const answer = await spr.rpc(cluster, await readJsonBodyExact(req), (count) => {
+        const answer = await spr.rpc(cluster, await readJsonBodyExact(req), (count, reads) => {
           if (count > 1 && !readLimiter.take(network, count - 1))
             throw limited(readLimiter, network, 'too many requests')
+          if (reads > 0) takeSolana(req, reads)
         })
         sendJsonBytes(res, answer.status, answer.body)
       },
@@ -788,7 +824,8 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
       pattern: /^\/spr\/([a-z]+)\/indexer\/([A-Za-z]{1,64})$/,
       handler: async ({ req, res, params }) => {
         const cluster = parseSprCluster(params[0])
-        const answer = await spr.indexer(cluster, params[1] ?? '', await readJsonBodyExact(req))
+        const body = await readJsonBodyExact(req)
+        const answer = await spr.indexer(cluster, params[1] ?? '', body, () => takeSolana(req))
         sendJsonBytes(res, answer.status, answer.body)
       },
     },
@@ -947,7 +984,7 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
         const show = body.show
         const { publicKey, nonce } = signedKey(body, (challenge) => SIGNED_MESSAGE.seekerBadge(show, challenge))
         // Counted before the challenge is spent: over the limit, it stays good for a later try.
-        if (show) takeMainnet(req)
+        if (show) takeSolana(req)
         await spendChallenge(nonce)
         const subject = keySubject(publicKey)
         const binding = await wallets.get(subject)
@@ -983,7 +1020,7 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
       log,
       signedKey,
       spendChallenge,
-      takeMainnet,
+      takeSolana,
     }),
     ...telegramRoutes({ config, reservations, log }),
     {

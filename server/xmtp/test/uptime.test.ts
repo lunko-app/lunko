@@ -71,8 +71,29 @@ after(() => {
   grpc.close()
 })
 
-/** Runs the check once against Mia's answer `name`; its lines and exit code. */
-function check(name: string): Promise<{ code: number; lines: string[] }> {
+/** One run of the check: what it printed, and how its process ended. */
+interface Run {
+  code: number
+  lines: string[]
+  /** How the process ended, for a failure message: exit code, signal and the start of its error output. */
+  ended: string
+}
+
+/**
+ * Runs the check against Mia's answer `name`; its lines and exit code. The check prints its lines before it
+ * ends, every time: a run that printed nothing never got that far (on a loaded Windows machine a new
+ * process sometimes cannot start, 0xC0000142), so it is tried once more, and a second such run fails the
+ * test with how both ended.
+ */
+async function check(name: string): Promise<Run> {
+  const first = await runCheck(name)
+  if (first.lines.join('') !== '') return first
+  const second = await runCheck(name)
+  if (second.lines.join('') !== '') return second
+  assert.fail(`the check printed nothing, twice: ${first.ended}; then ${second.ended}`)
+}
+
+function runCheck(name: string): Promise<Run> {
   const env: NodeJS.ProcessEnv = {
     ...process.env,
     EDGE_HEALTH_URLS: `${base}/edge`,
@@ -83,9 +104,11 @@ function check(name: string): Promise<{ code: number; lines: string[] }> {
   }
   delete env.GITHUB_STEP_SUMMARY
   return new Promise((resolve) => {
-    execFile(process.execPath, [CHECK], { env, timeout: 30_000 }, (error, stdout) => {
+    execFile(process.execPath, [CHECK], { env, timeout: 30_000 }, (error, stdout, stderr) => {
       const code = error ? Number((error as { code?: unknown }).code ?? 1) : 0
-      resolve({ code, lines: stdout.trim().split('\n') })
+      const signal = (error as { signal?: unknown } | null)?.signal ?? null
+      const ended = `exit code ${code}, signal ${String(signal)}, error output ${JSON.stringify(stderr.slice(0, 300))}`
+      resolve({ code, ended, lines: stdout.trim().split('\n') })
     })
   })
 }

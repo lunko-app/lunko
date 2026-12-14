@@ -3,9 +3,11 @@ import type { IncomingMessage } from 'node:http'
 import { describe, it } from 'node:test'
 
 import { loadConfig } from '../src/config.ts'
+import { EQUITIES_RETRY_MS, EQUITY_MINT_KEEP_MS } from '../src/dflow.ts'
 import { placeOf, stockTradingAt, STOCKS_UNAVAILABLE_HERE } from '../src/geo.ts'
 import { WSOL_MINT } from '../src/market.ts'
 import {
+  EQUITIES,
   getJson,
   HIDDEN_STOCK,
   JUP,
@@ -43,6 +45,7 @@ const orderCalls = (edge: Edge) => edge.calls.filter((call) => call.path === '/o
 /** The query of the last order Edge asked DFlow for. */
 const lastOrder = (edge: Edge) =>
   new URL(edge.calls.findLast((call) => call.path === '/order')?.url ?? 'http://none/').searchParams
+const listCalls = (edge: Edge) => edge.calls.filter((call) => call.path === '/equities').length
 const submitCalls = (edge: Edge) => edge.calls.filter((call) => call.url.includes('submit-transaction')).length
 
 function fakeRequest(headers: Record<string, string>): IncomingMessage {
@@ -285,11 +288,17 @@ describe('Lunko Edge · where stocks are traded', () => {
     }
   })
 
-  it('asks for market makers only for a stock from an allowed place', async () => {
+  it('asks market makers for a stock: a wallet order only from an allowed place, a price without a wallet from anywhere', async () => {
     const edge = await startEdge(ON_VERCEL)
     try {
       assert.equal((await post(edge, '/swap/order', BUY_TSLA, from('DE'))).status, 200)
       assert.equal(lastOrder(edge).get('enableRfq'), 'true')
+      for (const headers of [from('US'), {}]) {
+        const price = await post(edge, '/swap/order', { ...BUY_TSLA, userPublicKey: undefined }, headers)
+        assert.equal(price.status, 200, 'a price without a wallet builds no transaction')
+        assert.equal(lastOrder(edge).get('userPublicKey'), null)
+        assert.equal(lastOrder(edge).get('enableRfq'), 'true', 'a stock price is asked as a stock')
+      }
       assert.equal((await post(edge, '/swap/order', SWAP_SOL, from('US'))).status, 200)
       assert.equal(lastOrder(edge).get('enableRfq'), null, 'an ordinary swap from a listed place')
       const before = orderCalls(edge)
@@ -324,6 +333,7 @@ describe('Lunko Edge · where stocks are traded', () => {
       const quote = await post(edge, '/swap/order', { ...SWAP_SOL, userPublicKey: undefined }, from('US'))
       assert.equal(quote.status, 200, 'a price without a wallet stays open')
       edge.state.equitiesStatus = 200
+      edge.advance(EQUITIES_RETRY_MS)
       assert.equal((await post(edge, '/swap/order', SWAP_SOL, from('US'))).status, 200, 'once the list is read')
     } finally {
       edge.server.close()
@@ -344,6 +354,69 @@ describe('Lunko Edge · where stocks are traded', () => {
       edge.advance(23 * 60 * 60_000)
       const old = await post(edge, '/swap/order', SWAP_SOL, from('US'))
       assert.deepEqual([old.status, old.body.error], [503, 'upstream_unavailable'], 'past a day the copy is gone')
+    } finally {
+      edge.server.close()
+    }
+  })
+
+  it('keeps a stock that drops out of a new list a stock for a day', async () => {
+    const edge = await startEdge(ON_VERCEL)
+    try {
+      assert.equal((await getJson(edge, '/swap/equities')).status, 200)
+      edge.state.equitiesBody = EQUITIES.filter((equity) => equity.ticker === 'NVDA')
+      edge.advance(61 * 60_000)
+      const shown = await getJson(edge, '/swap/equities', { headers: from('DE') })
+      assert.deepEqual(
+        shown.body.data.map((equity: { ticker: string }) => equity.ticker),
+        ['NVDA'],
+        'the app is shown the new list',
+      )
+      const before = orderCalls(edge)
+      for (const body of [BUY_TSLA, SELL_TSLA, { ...BUY_TSLA, outputMint: HIDDEN_STOCK }]) {
+        const refused = await post(edge, '/swap/order', body, from('US'))
+        assert.deepEqual([refused.status, refused.body.error], [422, STOCKS_UNAVAILABLE_HERE], 'still a stock')
+      }
+      assert.equal(orderCalls(edge), before)
+      assert.equal((await post(edge, '/swap/order', BUY_TSLA, from('DE'))).status, 200)
+      assert.equal(lastOrder(edge).get('enableRfq'), 'true', 'traded as a stock')
+      edge.advance(EQUITY_MINT_KEEP_MS)
+      assert.equal((await post(edge, '/swap/order', BUY_TSLA, from('US'))).status, 200, 'a day later an ordinary token')
+      assert.equal(lastOrder(edge).get('enableRfq'), null)
+    } finally {
+      edge.server.close()
+    }
+  })
+
+  it('asks DFlow for the list at most once a minute while it fails, and counts each failure', async () => {
+    const edge = await startEdge(ON_VERCEL)
+    try {
+      edge.state.equitiesStatus = 503
+      for (let i = 0; i < 3; i += 1) {
+        assert.equal((await post(edge, '/swap/order', BUY_TSLA, from('US'))).status, 503)
+      }
+      const reads = listCalls(edge)
+      assert.ok(reads >= 1)
+      edge.advance(EQUITIES_RETRY_MS - 1_000)
+      assert.equal((await post(edge, '/swap/order', SWAP_SOL, from('US'))).status, 503)
+      assert.equal(listCalls(edge), reads, 'within the minute DFlow is not asked again')
+      const failed = await getJson(edge, '/health', { headers: REPORT_HEADERS })
+      assert.deepEqual(failed.body.swap.stockList, { failures: 1, lastGoodAt: null })
+      assert.ok(failed.body.swap.failures >= 1)
+
+      edge.state.equitiesStatus = 200
+      edge.state.equitiesBody = []
+      edge.advance(1_000)
+      assert.equal((await post(edge, '/swap/order', SWAP_SOL, from('US'))).status, 503, 'an empty list is no list')
+      const empty = await getJson(edge, '/health', { headers: REPORT_HEADERS })
+      assert.equal(empty.body.swap.stockList.failures, 2)
+      assert.equal(empty.body.swap.failures, failed.body.swap.failures + 1, 'counted with the provider failures')
+
+      edge.state.equitiesBody = undefined
+      edge.advance(EQUITIES_RETRY_MS)
+      assert.equal((await post(edge, '/swap/order', BUY_TSLA, from('US'))).status, 422)
+      const good = await getJson(edge, '/health', { headers: REPORT_HEADERS })
+      assert.equal(good.body.swap.stockList.failures, 2)
+      assert.equal(typeof good.body.swap.stockList.lastGoodAt, 'string')
     } finally {
       edge.server.close()
     }

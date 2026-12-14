@@ -1424,6 +1424,55 @@ describe('Lunko Edge · the backup Name Key of a passkey reservation', () => {
   })
 })
 
+describe('Lunko Edge · the Solana limit on the .skr and Seeker routes', () => {
+  const LIMIT = 6
+  const SOLANA_LIMITED = 'too many Solana reads from this network'
+  /** `count` reads of Solana mainnet through /rpc, none kept: each counts in the Solana limit. */
+  const rpcReads = (edge: Edge, count: number) =>
+    post(
+      `${edge.base}/rpc/mainnet`,
+      Array.from({ length: count }, (_, id) => ({
+        jsonrpc: '2.0',
+        id,
+        method: 'getAccountInfo',
+        params: [newKeys().address],
+      })),
+    )
+
+  it('counts a hold lookup, a claim owner check and a Seeker check, each before it spends a proof, and a kept answer not at all', async () => {
+    const edge = await startEdge({ RATE_LIMIT_PER_MINUTE: String(LIMIT) })
+    try {
+      const owner = newKeys()
+      await edge.chain.registerSkr('bohdan', owner.address)
+      assert.equal((await claimInApp(edge, newKeys(), 'bohdan')).status, 409, 'held: the lookup is kept ten minutes')
+      clock += 61_000
+      const phone = newKeys()
+      const signIn = await seekerSignIn(edge, owner, 'bohdan', forDevice(phone))
+      assert.notEqual((await rpcReads(edge, LIMIT)).status, 429, 'the minute used up on /rpc')
+      const reads = edge.chain.calls()
+      const owned = await claimInApp(edge, phone, 'bohdan', signIn)
+      assert.deepEqual(
+        [owned.status, (await json(owned)).message],
+        [429, SOLANA_LIMITED],
+        'the kept hold takes nothing, the owner check counts',
+      )
+      const fresh = await claimInApp(edge, newKeys(), 'bohdana')
+      assert.deepEqual([fresh.status, (await json(fresh)).message], [429, SOLANA_LIMITED], 'a new name in the hold')
+      const verify = await post(`${edge.base}/seeker/verify`, {})
+      assert.deepEqual([verify.status, (await json(verify)).message], [429, SOLANA_LIMITED], 'a Seeker check')
+      assert.equal(edge.chain.calls(), reads, 'nothing was read over the limit')
+      clock += 61_000
+      assert.equal(
+        (await claimInApp(edge, phone, 'bohdan', signIn)).status,
+        201,
+        "the owner's sign-in was not spent: it serves in the next minute",
+      )
+    } finally {
+      edge.close()
+    }
+  })
+})
+
 describe('Lunko Edge · the terms of the privacy notice', () => {
   it('keeps every reservation term as the privacy notice states it', () => {
     const minute = 60_000

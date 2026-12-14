@@ -226,6 +226,40 @@ describe('Lunko Edge · private rings under the per-minute limit', () => {
     }
   })
 
+  it('counts the private rings and devnet in the limit every Solana provider call shares, never a signed transaction', async () => {
+    const edge = await startEdge({ HELIUS_API_KEY: FAKE_KEY, RATE_LIMIT_PER_MINUTE: '4' }, () => ({
+      status: 200,
+      body: RPC_ANSWER,
+    }))
+    const nameCheck = (handle: string) =>
+      fetch(`${edge.base}/names/check`, {
+        body: JSON.stringify({ handle }),
+        headers: { 'content-type': 'application/json' },
+        method: 'POST',
+      })
+    try {
+      assert.equal(
+        (await post(`${edge.base}/spr/devnet/indexer/getUserRecords`, indexerBody('getUserRecords'))).status,
+        200,
+      )
+      assert.equal((await post(`${edge.base}/spr/devnet/rpc`, rpcBody('getSlot'))).status, 200)
+      assert.notEqual((await post(`${edge.base}/rpc/devnet`, rpcBody('getSlot'))).status, 429)
+      // Three of four used on devnet and the private rings: one new .skr name lookup on mainnet is left.
+      assert.notEqual((await nameCheck('nadiya_first')).status, 429)
+      const over = await nameCheck('nadiya_second')
+      assert.deepEqual(
+        [over.status, ((await over.json()) as { message?: string }).message],
+        [429, 'too many Solana reads from this network'],
+      )
+      // A signed transaction counts only in the read limit, which has one left.
+      const calls = edge.calls.length
+      assert.equal((await post(`${edge.base}/spr/devnet/rpc`, rpcBody('sendTransaction'))).status, 200)
+      assert.equal(edge.calls.length, calls + 1)
+    } finally {
+      edge.server.close()
+    }
+  })
+
   it('takes no batch on the indexer route: one request for the method in the path', async () => {
     const edge = await startEdge({ HELIUS_API_KEY: FAKE_KEY }, () => ({ status: 200, body: '{}' }))
     try {

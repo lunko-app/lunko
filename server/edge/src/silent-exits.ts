@@ -48,3 +48,54 @@ export function silentExits(tap: string): SilentExit[] {
   }
   return found
 }
+
+/** One event of the test runner, as scripts/run-events.mjs writes it. */
+export interface RunEvent {
+  type: string
+  file?: string
+  name?: string
+  nesting?: number
+}
+
+export interface UnfinishedFile {
+  file: string
+  /** The tests it queued and never passed or failed, in the order queued. */
+  unfinished: string[]
+}
+
+/**
+ * The test files that did not run to their end: each file's own run reports a summary of it as it ends,
+ * and a file that exits with code 0 before its tests are done reports none. The runner passes such a
+ * file (a process that exits 0 has not failed), and a file that reported some tests first does not even
+ * appear under its own name, so only its missing summary shows it. A file with no test at all is one too.
+ */
+export function unfinishedFiles(events: RunEvent[]): UnfinishedFile[] {
+  const slash = (path: string) => path.replace(/\\/g, '/')
+  const files: string[] = []
+  const summed = new Set<string>()
+  const open = new Map<string, Map<string, number>>()
+  for (const event of events) {
+    if (event.file === undefined) continue
+    if (!files.includes(event.file)) files.push(event.file)
+    if (event.type === 'test:summary') {
+      summed.add(event.file)
+      continue
+    }
+    // The file itself, as the runner names it beside its tests: a path the file's own path ends with.
+    const name = event.name ?? ''
+    if (event.nesting === 0 && /\.test\.[cm]?[jt]s$/.test(name) && slash(event.file).endsWith(slash(name))) continue
+    const tests = open.get(event.file) ?? new Map<string, number>()
+    open.set(event.file, tests)
+    const key = `${event.nesting ?? 0}\u0000${name}`
+    if (event.type === 'test:enqueue') tests.set(key, (tests.get(key) ?? 0) + 1)
+    else if (event.type === 'test:pass' || event.type === 'test:fail') tests.set(key, (tests.get(key) ?? 0) - 1)
+  }
+  return files
+    .filter((file) => !summed.has(file))
+    .map((file) => ({
+      file,
+      unfinished: [...(open.get(file) ?? new Map<string, number>())]
+        .filter(([, count]) => count > 0)
+        .map(([key]) => key.slice(key.indexOf('\u0000') + 1)),
+    }))
+}

@@ -198,7 +198,8 @@ if (!edgeWatch.settings) console.log(`Edge watch off: ${edgeWatch.off}`)
 
 /**
  * Stops her with `code` once the Edge watch's round under way is over (at most a minute), so that every
- * start the platform makes adds a round to the watch's saved state, and two in a row tell a down Edge.
+ * start the platform makes adds a round to the watch's saved state, and starts in a row tell a down Edge
+ * once one comes some minutes after the first that saw it (edge-watch.ts).
  */
 async function exitAfterWatch(code: number): Promise<never> {
   await watch?.settle()
@@ -285,10 +286,17 @@ console.log(
     : 'Requests use the older practice link',
 )
 
-// Refunds sign with her wallet key, which must be the key of the address she holds the name with.
-const refundSigner = refundRules ? await walletSigner(walletPkcs8) : undefined
+// Refunds sign with her wallet key, which must be the key of the address she holds the name with. A
+// key that does not fit stops her, through the watch like every other way out.
+const refundSigner = refundRules
+  ? await walletSigner(walletPkcs8).catch((error: unknown) => {
+      console.log(`Mia's wallet key cannot sign: ${failureName(error)}`)
+      return exitAfterWatch(1)
+    })
+  : undefined
 if (refundSigner && refundSigner.address !== walletAddress) {
-  throw new Error('MIA_WALLET_ADDRESS is not the address of MIA_WALLET_PKCS8')
+  console.log('MIA_WALLET_ADDRESS is not the address of MIA_WALLET_PKCS8')
+  await exitAfterWatch(1)
 }
 /** Opened whether refunds are on or not, so a ledger left from before still loses its old records. */
 const ledger = new RefundLedger(join(localDir, 'refunds.jsonl'))
@@ -581,6 +589,7 @@ try {
     clearTimeout(timer)
   }
   health?.close()
-  await client.end()
+  // A client that fails to close must not stop her before the watch's round is over.
+  await client.end().catch((error: unknown) => console.log(`Mia's client did not close: ${failureName(error)}`))
 }
 if (exitCode !== 0) await exitAfterWatch(exitCode)

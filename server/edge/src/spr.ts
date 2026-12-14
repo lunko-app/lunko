@@ -16,7 +16,7 @@ import type { ReadableStream as NodeReadableStream } from 'node:stream/web'
 import type { Fetch } from './coingecko.ts'
 import type { EdgeConfig } from './config.ts'
 import { HttpError, readCappedBody, UpstreamError } from './http.ts'
-import { validateJsonRpcBody, type JsonRpcRequest } from './rpc.ts'
+import { chargedCount, validateJsonRpcBody, type JsonRpcRequest } from './rpc.ts'
 
 export type SprCluster = 'devnet'
 
@@ -126,23 +126,33 @@ export class SprProxy {
   /**
    * Forwards a Solana JSON-RPC request (single or batch) to the pool's RPC. `body` comes from
    * `readJsonBodyExact`, so its numbers keep their exact text. `charge` hears how many requests the
-   * checked body holds before anything goes out, and may refuse it by throwing.
+   * checked body holds, and how many of them are reads (`chargedCount`), before anything goes out, and
+   * may refuse it by throwing.
    */
-  async rpc(cluster: SprCluster, body: unknown, charge: (count: number) => void = () => {}): Promise<SprAnswer> {
+  async rpc(
+    cluster: SprCluster,
+    body: unknown,
+    charge: (count: number, reads: number) => void = () => {},
+  ): Promise<SprAnswer> {
     const request = validateJsonRpcBody(body, SPR_RPC_METHODS, `${cluster} private rings`)
-    charge(Array.isArray(request) ? request.length : 1)
+    const items = Array.isArray(request) ? request : [request]
+    charge(items.length, chargedCount(items))
     const key = this.apiKey()
     this.log(`spr ${cluster} rpc ${methodsOf(request).join(',')}`)
     return this.post('rpc', keyed(this.config[cluster].rpcUrl, key), request, key, RPC_TIMEOUT_MS)
   }
 
-  /** Forwards one indexer request; the body's method must be the path's. */
-  async indexer(cluster: SprCluster, method: string, body: unknown): Promise<SprAnswer> {
+  /**
+   * Forwards one indexer request; the body's method must be the path's. `charge` hears of it once the
+   * body is checked, before it goes out, and may refuse it by throwing.
+   */
+  async indexer(cluster: SprCluster, method: string, body: unknown, charge: () => void = () => {}): Promise<SprAnswer> {
     if (!SPR_INDEXER_METHODS.has(method)) throw new HttpError(404, 'not_found', 'no such indexer method')
     const request = validateJsonRpcBody(body, SPR_INDEXER_METHODS, `${cluster} private-ring indexer`)
     if (Array.isArray(request) || request.method !== method) {
       throw new HttpError(400, 'method_mismatch', 'the body must hold one request for the method in the path')
     }
+    charge()
     const key = this.apiKey()
     this.log(`spr ${cluster} indexer ${method}`)
     const base = this.config[cluster].indexerUrl.replace(/\/+$/, '')

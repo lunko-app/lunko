@@ -81,11 +81,12 @@ export interface RegistryDeps {
   /** Spends a device challenge, so a signed request acts once (`409 nonce_used` the second time). */
   spendChallenge: (nonce: string) => Promise<void>
   /**
-   * Counts `count` requests that read Solana mainnet against the client's network in the limit every route
-   * that reads mainnet shares; `429 rate_limited` past it. Here called once per request that reads past
-   * Edge's copy, however many reads it makes, never for a kept answer.
+   * Counts `count` Solana provider calls against the client's network in the limit every such call
+   * shares; `429 rate_limited` past it. Here called once per lookup past Edge's copy, however many reads
+   * it makes, never for a kept answer: a claim of a held `.skr` name looks up twice (the hold, then the
+   * owner) and counts twice.
    */
-  takeMainnet: (req: IncomingMessage, count?: number) => void
+  takeSolana: (req: IncomingMessage, count?: number) => void
 }
 
 export interface SignedBody {
@@ -188,12 +189,12 @@ export function registryRoutes(deps: RegistryDeps): Route[] {
   /**
    * Whether `handle` equals a registered `.skr` name while the hold lasts. Each answer, yes or no, is kept
    * ten minutes; a name not kept counts once for the asking network first, so a stream of new names from
-   * one network stops at the limit all mainnet requests share, not at Edge's provider credits.
+   * one network stops at the limit every Solana provider call shares, not at Edge's provider credits.
    */
   async function heldForSkr(req: IncomingMessage, handle: string): Promise<boolean> {
     if (!skrHoldOn(config.reservations.skrHoldUntil, now())) return false
     if (skrFailures.peek(handle)) throw nameCheckUnavailable()
-    if (skrHolds.peek(handle) === undefined) deps.takeMainnet(req)
+    if (skrHolds.peek(handle) === undefined) deps.takeSolana(req)
     const held = await skrHolds.get(handle, SKR_HOLD_TTL_MS, async () => (await skrOwner(handle)) !== null)
     return held.value
   }
@@ -207,7 +208,7 @@ export function registryRoutes(deps: RegistryDeps): Route[] {
     if (!isProof(proof)) throw heldForSkrConflict()
     const signIn = verifyWalletSignIn(proof as WalletSignIn, secret, site, now(), 'seeker', { handle, subject })
     // Counted before the sign-in is spent: a network over the limit keeps its sign-in for a later try.
-    deps.takeMainnet(req)
+    deps.takeSolana(req)
     if (!(await wallets.spendNonce(signIn.nonce, signIn.nonceExpiresAt))) {
       throw conflict('nonce_used', 'this sign-in was used already; start again')
     }
@@ -934,7 +935,7 @@ export function registryRoutes(deps: RegistryDeps): Route[] {
       handler: async ({ req, res }) => {
         const body = await readBody(req, 16 * 1024)
         // Counted before any proof or sign-in is spent: over the limit, they stay good for a later try.
-        deps.takeMainnet(req)
+        deps.takeSolana(req)
         const proven = await prove(body.proof, 'seeker', ['key', 'passkey', 'session', 'code'], { codeKind: 'seeker' })
         const reservation = await reservationOf(proven.subject)
         // The sign-in counts only for the name and the key it was issued for.

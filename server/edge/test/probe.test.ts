@@ -8,6 +8,7 @@ import { loadConfig, type EdgeConfig } from '../src/config.ts'
 import { UpstreamError } from '../src/http.ts'
 import {
   DOWN_MARK_MS,
+  DOWN_REMIND_MS,
   MemoryProbeMarks,
   PROBE_BUDGET,
   PROBE_RUN_MS,
@@ -22,7 +23,7 @@ import {
   type ProbeReads,
   type ProbeStoreAlerts,
 } from '../src/probe.ts'
-import { CG_KEY, DFLOW_KEY } from './fake-providers.ts'
+import { CG_KEY, DFLOW_KEY, EQUITIES } from './fake-providers.ts'
 import { REPORT_ENV, REPORT_HEADERS } from './health-report.ts'
 
 // The watcher reads each provider once a run and tells the operator only what changed.
@@ -58,7 +59,7 @@ function failingAt(marks: MemoryProbeMarks, id: string, times = 1): ProbeMarks {
   return {
     kind: 'memory',
     add: (mark, expiresAt) => marks.add(mark, expiresAt),
-    remove: (mark) => marks.remove(mark),
+    remove: (mark, only) => marks.remove(mark, only),
     read: (ids) => marks.read(ids),
     transaction: (work) =>
       marks.transaction((tx) => {
@@ -441,15 +442,190 @@ describe('Lunko Edge · watcher', () => {
     assert.equal((await readProbeStatus(h.marks, h.ids)).status, 'failing')
   })
 
-  it('reminds of a provider that fails for a week', async () => {
+  it('reminds of a provider that fails for a week and renews its mark, so one good run never ends it', async () => {
     const h = harness()
     await h.run()
     h.reads.rpc = FAIL(402)
     h.clock.now += 600_000
     await h.run()
-    h.clock.now += DOWN_MARK_MS
+    const since = h.clock.now
+    h.clock.now = since + DOWN_REMIND_MS - 600_000
+    assert.equal((await h.run()).alert, 'none', 'within the week: no reminder')
+    h.clock.now = since + DOWN_REMIND_MS
     const reminded = await h.run()
     assert.deepEqual(reminded.changed, [{ target: 'rpc', to: 'failing' }])
+    assert.match(h.sent.at(-1) ?? '', /Solana mainnet \(Helius\) не працює/)
+    const renewed = await readProbeStatus(h.marks, h.ids)
+    assert.deepEqual(renewed.failing, [{ target: 'rpc', since: new Date(h.clock.now).toISOString() }])
+    // Past the old week a good run is a first good run, not a recovery.
+    h.reads.rpc = OK
+    h.clock.now = since + DOWN_MARK_MS + 600_000
+    const answering = await h.run()
+    assert.deepEqual(answering.changed, [])
+    assert.deepEqual(answering.recovering, ['rpc'])
+    h.clock.now += 600_000
+    assert.deepEqual((await h.run()).changed, [{ target: 'rpc', to: 'ok' }])
+    assert.equal(h.sent.length, 4)
+  })
+
+  it('needs two good runs even after a failing mark lapsed with no run to renew it', async () => {
+    const h = harness()
+    await h.run()
+    h.reads.swap = FAIL(503)
+    h.clock.now += 600_000
+    await h.run()
+    // No run for longer than the mark lasts: it has lapsed, but it is still in the table.
+    h.reads.swap = OK
+    h.clock.now += DOWN_MARK_MS + 600_000
+    const answering = await h.run()
+    assert.deepEqual(answering.changed, [], 'one good run is not a recovery')
+    assert.deepEqual(answering.failing, ['swap'])
+    assert.equal(answering.alert, 'none')
+    h.clock.now += 600_000
+    const back = await h.run()
+    assert.deepEqual(back.changed, [{ target: 'swap', to: 'ok' }])
+    assert.match(h.sent.at(-1) ?? '', /Обмін і акції \(DFlow\) знову працює/)
+    assert.equal(h.sent.length, 3)
+  })
+
+  it('lets only one of two overlapping runs say a message an earlier run still owes, or the owed start', async () => {
+    const h = harness()
+    h.answer('not_sent')
+    await h.run()
+    h.reads.rpc = FAIL(503)
+    h.clock.now += 600_000
+    const refused = await h.run()
+    assert.equal(refused.first, true)
+    assert.deepEqual(refused.told, [{ target: 'rpc', to: 'failing' }])
+    h.answer('sent')
+    h.clock.now += 600_000
+    const sentBefore = h.sent.length
+    const runs = await Promise.all([h.run(), h.run()])
+    assert.equal(runs.filter((run) => run.first).length, 1, 'one start message')
+    assert.equal(runs.filter((run) => run.told.length > 0).length, 1, 'one failure message')
+    // The two runs may share them out: each is said once, by whichever run took it.
+    const said = h.sent.slice(sentBefore)
+    assert.equal(said.filter((text) => /сторож перевіряє постачальників/.test(text)).length, 1)
+    assert.equal(said.filter((text) => /Solana mainnet \(Helius\) не працює/.test(text)).length, 1)
+    h.clock.now += 600_000
+    assert.equal((await h.run()).alert, 'none', 'and it is owed no more')
+  })
+
+  it('does not take an owed message that another run claimed after this one read it', async () => {
+    const h = harness()
+    h.answer('not_sent')
+    await h.run()
+    h.reads.rpc = FAIL(503)
+    h.clock.now += 600_000
+    await h.run()
+    h.answer('sent')
+    h.clock.now += 600_000
+    // The late run reads the marks, then waits while the other run keeps its claims and sends.
+    let readDone: () => void = () => undefined
+    const lateRead = new Promise<void>((resolve) => {
+      readDone = resolve
+    })
+    let goOn: () => void = () => undefined
+    const gate = new Promise<void>((resolve) => {
+      goOn = resolve
+    })
+    const late: ProbeMarks = {
+      kind: 'memory',
+      add: (id, expiresAt) => h.marks.add(id, expiresAt),
+      remove: (id, only) => h.marks.remove(id, only),
+      read: (ids) => h.marks.read(ids),
+      transaction: (work) =>
+        h.marks.transaction((tx) =>
+          work({
+            ...tx,
+            read: async (ids) => {
+              const found = await tx.read(ids)
+              readDone()
+              await gate
+              return found
+            },
+          }),
+        ),
+    }
+    const second = h.run({ marks: late })
+    await lateRead
+    let release: (answer: 'sent') => void = () => undefined
+    let sending: () => void = () => undefined
+    const called = new Promise<void>((resolve) => {
+      sending = resolve
+    })
+    const first = h.run({
+      send: (text) => {
+        h.sent.push(text)
+        sending()
+        return new Promise((resolve) => {
+          release = resolve
+        })
+      },
+    })
+    await called
+    goOn()
+    const lateRun = await second
+    assert.equal(lateRun.first, false, "the start is the other run's")
+    assert.deepEqual(lateRun.told, [], 'so is the failure')
+    assert.equal(lateRun.alert, 'none')
+    release('sent')
+    const early = await first
+    assert.equal(early.first, true)
+    assert.deepEqual(early.told, [{ target: 'rpc', to: 'failing' }])
+  })
+
+  it('says a message Telegram answered unsure for once more, then counts it as told', async () => {
+    const h = harness()
+    h.answer('unsure')
+    assert.equal((await h.run()).first, true)
+    h.clock.now += 600_000
+    assert.equal((await h.run()).first, true, 'the start once more')
+    h.clock.now += 600_000
+    assert.equal((await h.run()).first, false, 'then no more')
+    h.reads.rpc = FAIL(503)
+    h.clock.now += 600_000
+    assert.deepEqual((await h.run()).changed, [{ target: 'rpc', to: 'failing' }])
+    h.clock.now += 600_000
+    assert.deepEqual((await h.run()).told, [{ target: 'rpc', to: 'failing' }])
+    for (let i = 0; i < 3; i += 1) {
+      h.clock.now += 600_000
+      const quiet = await h.run()
+      assert.deepEqual(quiet.told, [])
+      assert.equal(quiet.alert, 'none')
+    }
+    assert.equal(h.sent.length, 4)
+    const left = [h.ids.retell.rpc.failing, h.ids.retried.rpc.failing, h.ids.startOwed, h.ids.startRetried]
+    assert.equal((await h.marks.read(left)).size, 0, 'nothing left owed')
+    // An unsure answer to an earlier message is forgotten once a change overtakes it.
+    h.reads.rpc = OK
+    h.clock.now += 600_000
+    await h.run()
+    h.clock.now += 600_000
+    const back = await h.run()
+    assert.deepEqual(back.changed, [{ target: 'rpc', to: 'ok' }])
+    assert.equal(back.alert, 'unsure')
+    h.clock.now += 600_000
+    assert.deepEqual((await h.run()).told, [{ target: 'rpc', to: 'ok' }], 'the new message gets its one more try')
+    h.clock.now += 600_000
+    assert.equal((await h.run()).alert, 'none')
+  })
+
+  it('says the store message once more after an unsure answer, then waits the hour', async () => {
+    const h = harness()
+    await h.run()
+    const storeAlerts: ProbeStoreAlerts = { lastAt: null }
+    h.answer('unsure')
+    h.clock.now += 600_000
+    assert.equal((await h.run({ marks: BROKEN, storeAlerts })).alert, 'unsure')
+    h.clock.now += 600_000
+    assert.equal((await h.run({ marks: BROKEN, storeAlerts })).alert, 'unsure', 'once more')
+    for (let i = 0; i < 4; i += 1) {
+      h.clock.now += 600_000
+      assert.equal((await h.run({ marks: BROKEN, storeAlerts })).alert, 'none', 'then counted as told')
+    }
+    h.clock.now += STORE_ALERT_EVERY_MS
+    assert.equal((await h.run({ marks: BROKEN, storeAlerts })).alert, 'unsure', 'the next hour')
   })
 
   it('says that its marks cannot be reached, with what fails right then, once an hour per instance', async () => {
@@ -510,12 +686,21 @@ describe('Lunko Edge · watcher', () => {
     const a = probeMarkIds(SECRET, '1.0.0')
     const b = probeMarkIds(SECRET, '1.0.1')
     const c = probeMarkIds(Buffer.alloc(32, 6), '1.0.0')
-    const retell = Object.values(a.retell).flatMap(({ failing, ok }) => [failing, ok])
-    const all = [a.lastRun, a.started, a.startOwed, ...Object.values(a.down), ...Object.values(a.recovering), ...retell]
+    const retell = [...Object.values(a.retell), ...Object.values(a.retried)].flatMap(({ failing, ok }) => [failing, ok])
+    const all = [
+      a.lastRun,
+      a.started,
+      a.startOwed,
+      a.startRetried,
+      ...Object.values(a.down),
+      ...Object.values(a.recovering),
+      ...retell,
+    ]
     for (const id of all) assert.match(id, /^[0-9a-f]{64}$/)
     assert.equal(new Set(all).size, all.length, 'every mark has an id of its own')
     assert.notEqual(a.started, b.started)
     assert.notEqual(a.startOwed, b.startOwed)
+    assert.notEqual(a.startRetried, b.startRetried)
     assert.equal(a.lastRun, b.lastRun)
     assert.deepEqual(a.down, b.down)
     assert.notEqual(a.lastRun, c.lastRun)
@@ -528,7 +713,7 @@ async function startWatchedEdge(
   change: (config: EdgeConfig) => EdgeConfig = (c) => c,
   probeMarks?: ProbeMarks,
 ) {
-  const fails = { rpc: 0, market: 0, swap: 0, telegram: 0 }
+  const fails = { rpc: 0, market: 0, swap: 0, stocks: 0, telegram: 0 }
   const calls: { host: string; path: string; body: string }[] = []
   const fetchImpl = (async (input: string | URL | Request, init?: RequestInit) => {
     const url = new URL(typeof input === 'string' || input instanceof URL ? input : input.url)
@@ -544,6 +729,10 @@ async function startWatchedEdge(
     if (url.host === 'pro-api.coingecko.com' && url.pathname === '/api/v3/simple/price') {
       if (fails.market) return json(fails.market, { error: 'busy' })
       return json(200, { solana: { usd: 123.45 } })
+    }
+    if (url.host === 'quote-api.dflow.net' && url.pathname === '/equities') {
+      if (fails.stocks) return json(fails.stocks, { msg: 'busy' })
+      return json(200, EQUITIES)
     }
     if (url.host === 'quote-api.dflow.net' && url.pathname === '/order') {
       if (fails.swap) return json(fails.swap, { msg: 'busy' })
@@ -599,13 +788,18 @@ describe('Lunko Edge · watcher routes', () => {
       assert.deepEqual(first.body.failing, [])
       assert.deepEqual(
         edge.calls.filter((call) => call.host !== 'api.telegram.org').map((call) => `${call.host}${call.path}`),
-        ['mainnet.rpc.invalid/', 'pro-api.coingecko.com/api/v3/simple/price', 'quote-api.dflow.net/order'],
-        'one cheap read per provider',
+        [
+          'mainnet.rpc.invalid/',
+          'pro-api.coingecko.com/api/v3/simple/price',
+          'quote-api.dflow.net/order',
+          'quote-api.dflow.net/equities',
+        ],
+        'one cheap read per provider, and the stock list',
       )
       assert.equal(JSON.parse(edge.calls[0]?.body ?? '{}').method, 'getSlot')
       const sent = JSON.parse(edge.telegram()[0]?.body ?? '{}')
       assert.equal(sent.chat_id, '-1001234567890')
-      assert.match(sent.text, /^Lunko Edge 0\.3\.14: сторож перевіряє постачальників\./)
+      assert.match(sent.text, /^Lunko Edge 0\.3\.15: сторож перевіряє постачальників\./)
 
       edge.fails.market = 429
       edge.clock.now += 600_000
@@ -646,7 +840,7 @@ describe('Lunko Edge · watcher routes', () => {
       assert.deepEqual(after.body, { status: 'failing', checkedAt: new Date(START).toISOString() })
       assert.ok(!/swap|dflow/i.test(after.text), 'which provider fails is not public')
 
-      assert.deepEqual((await edge.get('/health')).body, { status: 'ok', version: '0.3.14' })
+      assert.deepEqual((await edge.get('/health')).body, { status: 'ok', version: '0.3.15' })
       const full = await edge.get('/health', REPORT_HEADERS)
       assert.equal(full.body.watcher.marks, 'memory')
       assert.equal(full.body.watcher.status, 'failing')
@@ -742,7 +936,55 @@ describe('Lunko Edge · watcher routes', () => {
     }
   })
 
-  it('does not read swaps when they are off', async () => {
+  it('reads the stock list with the production key, and says when DFlow does not give it', async () => {
+    const edge = await startWatchedEdge()
+    const listCalls = () => edge.calls.filter((call) => call.path === '/equities').length
+    try {
+      await edge.get('/cron/probe', REPORT_HEADERS)
+      assert.equal(listCalls(), 1)
+      edge.clock.now += 600_000
+      await edge.get('/cron/probe', REPORT_HEADERS)
+      assert.equal(listCalls(), 1, 'a copy within its hour is the check')
+      edge.fails.stocks = 503
+      edge.clock.now += 60 * 60_000
+      const down = await edge.get('/cron/probe', REPORT_HEADERS)
+      assert.equal(down.body.checks.swap.detail, 'stock_list_unreadable')
+      assert.deepEqual(down.body.failing, ['swap'])
+      assert.equal(listCalls(), 3, 'past its hour DFlow is asked, twice')
+      assert.match(
+        JSON.parse(edge.telegram().at(-1)?.body ?? '{}').text,
+        /Обмін і акції \(DFlow\) не працює: не дає списку акцій/,
+      )
+      const report = await edge.get('/health', REPORT_HEADERS)
+      assert.equal(report.body.swap.stockList.failures, 2)
+      assert.equal(report.body.swap.stockList.lastGoodAt, new Date(START).toISOString())
+    } finally {
+      edge.close()
+    }
+  })
+
+  it('counts swaps switched off in production as failing, and says so', async () => {
+    const edge = await startWatchedEdge({}, (config) => ({
+      ...config,
+      production: true,
+      dflow: { apiKey: undefined, mode: 'off' },
+    }))
+    try {
+      const run = await edge.get('/cron/probe', REPORT_HEADERS)
+      assert.equal(run.status, 200)
+      assert.equal(run.body.checks.swap.detail, 'not_configured')
+      assert.deepEqual(run.body.failing, ['swap'])
+      assert.ok(!edge.calls.some((call) => call.host === 'quote-api.dflow.net'))
+      assert.match(
+        JSON.parse(edge.telegram()[0]?.body ?? '{}').text,
+        /⚠️ Обмін і акції \(DFlow\) — вимкнено: на цьому Edge немає ключа/,
+      )
+    } finally {
+      edge.close()
+    }
+  })
+
+  it('does not read swaps when they are off outside production', async () => {
     const edge = await startWatchedEdge({}, (config) => ({ ...config, dflow: { apiKey: undefined, mode: 'off' } }))
     try {
       const run = await edge.get('/cron/probe', REPORT_HEADERS)
