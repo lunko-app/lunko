@@ -18,13 +18,13 @@ function sharedWith(session: Partial<MessagingSession> | null): { shared: Shared
     }),
     forgetMessagingOnDevice: jest.fn(async () => undefined),
   }
-  let shared: Shared | undefined
-  jest.isolateModules(() => {
-    jest.doMock('@/adapters/messaging/xmtp', () => adapter)
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    shared = require('./shared-messaging') as Shared
-  })
-  return { adapter, shared: shared as Shared }
+  // A fresh registry with the adapter in it: the session module reads the adapter only when it opens a
+  // session, so the stand-in must still be there then, not only while the module loads.
+  jest.resetModules()
+  jest.doMock('@/adapters/messaging/xmtp', () => adapter)
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const shared = require('./shared-messaging') as Shared
+  return { adapter, shared }
 }
 
 describe('erasing the shared messaging session at account deletion', () => {

@@ -7,7 +7,7 @@ import { Tabs } from 'expo-router/js-tabs'
 import { ShareIntentProvider } from 'expo-share-intent'
 import * as SplashScreen from 'expo-splash-screen'
 import { StatusBar } from 'expo-status-bar'
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import { loadAccount, useAccount } from '@/features/account/data-access/account-store'
 import { InviteSheetHost } from '@/features/chats/chats-feature-invite-sheet'
@@ -101,12 +101,16 @@ function AppTabs() {
   // moment. It goes two frames after the move has landed, once that screen is drawn under the mark;
   // a move that never lands still lets it go after a second.
   const splashGone = useRef(false)
+  // Work the first screen does not need waits until it is on screen: the messaging session (its library
+  // alone is a large script) opens after that.
+  const [firstScreenShown, setFirstScreenShown] = useState(false)
   useEffect(() => {
     if (!ready || splashGone.current) return
     const hide = () => {
       if (splashGone.current) return
       splashGone.current = true
       SplashScreen.hide()
+      requestAnimationFrame(() => setFirstScreenShown(true))
     }
     const fallback = setTimeout(hide, 1000)
     let frame = 0
@@ -131,8 +135,9 @@ function AppTabs() {
       {/* A share from another app opens the Lens; before sign-in it waits, because the intent stays
           until it is handled. */}
       {signedIn && features.lens ? <LensShareListener /> : null}
-      {/* A messenger keeps its chats current while it runs: new messages, new chats, requests. */}
-      {signedIn ? <ChatsListener /> : null}
+      {/* A messenger keeps its chats current while it runs: new messages, new chats, requests. It starts
+          once the first screen is drawn. */}
+      {signedIn && firstScreenShown ? <ChatsListener /> : null}
       {/* «Invite to LUNKO»: one sheet, opened from Chats and from Menu. */}
       {signedIn ? <InviteSheetHost /> : null}
       <Tabs
