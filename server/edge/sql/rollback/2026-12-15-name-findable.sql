@@ -1,4 +1,4 @@
--- Undoes ../pending/name-findable.sql (under its date in sql/ once applied). Run it only on purpose,
+-- Undoes ../2026-12-15-name-findable.sql. Run it only on purpose,
 -- and only once Edge is back on a version without `POST /names/findable` (v0.3.15 or older): it drops every
 -- account's «Findable by handle», so nobody can be found until they turn it on again. Nothing else changes.
 -- One script, one transaction, like the migration: at the first error, nothing of it stays.

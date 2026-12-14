@@ -1,7 +1,7 @@
 -- Search by exact @name: the switch «Findable by handle» of an account with a @name. Edge v0.3.16 reads
 -- and writes this on `POST /names/findable` and `POST /names/find`: it goes in before that version, after
--- 2026-12-10-feedback-counters.sql. It only adds: one table, its grants and policies. It then moves to sql/
--- under the date it is applied (its undo, rollback/name-findable.sql, takes the same name).
+-- 2026-12-10-feedback-counters.sql. It only adds: one table, its grants and policies. Its undo is
+-- rollback/2026-12-15-name-findable.sql.
 --
 -- One row per account that turned search on; no row means off, which is where every account starts. The
 -- key is the account's subject, the one that holds the name in edge.names, not the name: the switch follows
