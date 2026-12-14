@@ -68,9 +68,10 @@ export async function markChatCleared(peerInboxId: string, until: number): Promi
  * named, every person this phone keeps a contact for and every chat in the index.
  */
 export async function forgetClearedChats(peerInboxIds: readonly string[]): Promise<void> {
+  // Memory first: a step below that fails leaves nothing of this account for the next one.
+  knownMarks.clear()
   await noting
   await loadContacts()
-  knownMarks.clear()
   const peers = new Set([...peerInboxIds, ...Object.keys($contacts.get()), ...(await readClearedIndex())])
   await Promise.all([...peers].map((peer) => SecureStore.deleteItemAsync(clearedKey(peer))))
   await SecureStore.deleteItemAsync(CLEARED_INDEX_KEY)

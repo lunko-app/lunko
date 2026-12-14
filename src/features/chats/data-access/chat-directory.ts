@@ -8,6 +8,7 @@ import { checkInboxOf, EdgeBusyError } from '@/features/account/data-access/edge
 import { forgetSentNames, learnNames, shareMyName } from '@/features/chats/data-access/chat-names'
 import { $pendingChatSend } from '@/features/chats/data-access/pending-chat-send'
 import { forgetInvitesOnDevice } from '@/features/chats/data-access/pending-invite'
+import { forgetOutbox } from '@/features/chats/data-access/outbox'
 import { forgetShownTexts } from '@/features/chats/data-access/shown-chats'
 import { newestFirstKey, withNewText } from '@/features/chats/util/chat-list-update'
 import { type Contact, nameToCheck, needsCheck, pauseAfter, withCheck, withClaim } from '@/features/chats/util/contacts'
@@ -259,6 +260,9 @@ export function applyNewText(text: MessagingText): boolean {
   const next = withNewText(list, text)
   if (next === null) return false
   if (next !== list) $chatList.set({ chats: next.chats, requests: next.requests, status: 'ready' })
+  // A full read that runs now read the chats before this text and would put the row back as it was:
+  // one more read follows it.
+  if (refreshing) again = true
   return true
 }
 
@@ -347,10 +351,11 @@ export async function unblockPerson(peerInboxId: string): Promise<void> {
 
 /** Account deletion: the contacts, invite codes and translations this phone keeps go, and the lists start empty. */
 export async function forgetChatsOnDevice(): Promise<void> {
-  await SecureStore.deleteItemAsync(CONTACTS_KEY)
-  await SecureStore.deleteItemAsync(CODES_KEY)
-  await forgetSentNames()
-  await forgetInvitesOnDevice()
+  // What memory holds goes first: a step below that fails must not leave the texts of this account
+  // for the next one in the same run of the app.
+  forgetOutbox()
+  forgetShownTexts()
+  forgetTranslations()
   contactsLoaded = null
   looked.clear()
   namesRead.clear()
@@ -359,6 +364,8 @@ export async function forgetChatsOnDevice(): Promise<void> {
   $contacts.set({})
   $chatList.set({ status: 'loading' })
   $blocked.set({ status: 'loading' })
-  forgetTranslations()
-  forgetShownTexts()
+  await SecureStore.deleteItemAsync(CONTACTS_KEY)
+  await SecureStore.deleteItemAsync(CODES_KEY)
+  await forgetSentNames()
+  await forgetInvitesOnDevice()
 }
