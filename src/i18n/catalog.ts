@@ -1,6 +1,7 @@
 import type { DesktopCopy } from '@/desktop/desktop-copy'
 import type { RecoveryCopy } from '@/features/account/recovery-copy'
 import type { ChatsCopy } from '@/features/chats/chats-copy'
+import type { FindCopy } from '@/features/chats/find-copy'
 import type { InviteCopy } from '@/features/chats/invite-copy'
 import type { LensCopy } from '@/features/lens/lens-copy'
 import type { DuressCopy } from '@/features/lock/duress-copy'
@@ -83,6 +84,7 @@ export interface Catalog {
   lock: LockCopy
   /** The duress PIN: what it wipes, what stays, the recovery key check. */
   duress: DuressCopy
+  find: FindCopy
   market: MarketCopy
   marketScreen: MarketScreenCopy
   /** The risk signals of a Living Card: signals, never a verdict. */

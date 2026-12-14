@@ -60,7 +60,14 @@ import { placeOf, stockTradingAt, stockTradingRefused } from './geo.ts'
 import { RateLimiter, type LimitKey } from './rate-limit.ts'
 import { createReportStore, parseReport, REPORT_KEEP_MS, REPORT_MAX_BYTES, type ReportStore } from './reports.ts'
 import { createPostgresNameStore, MemoryNameStore, parseHandle, type NameStore } from './names.ts'
-import { admitCount, giveBack, networkCounters } from './network-limits.ts'
+import {
+  accountFindLimit,
+  createFindableStore,
+  nameFindCounters,
+  onlyFields,
+  type FindableStore,
+} from './name-lookup.ts'
+import { admitCount, giveBack, networkCounters, secondsToMidnight } from './network-limits.ts'
 import { limitKeys } from './network.ts'
 import { createOperatorStore, operatorRoutes, TrafficClient, type OperatorStore } from './operator.ts'
 import type { Database } from './postgres.ts'
@@ -88,7 +95,7 @@ import { telegramReady, telegramRoutes } from './telegram.ts'
 import { inboxIdOf, parseInboxId, signerAddress } from './xmtp-identity.ts'
 import { createTokenIssuer } from './xmtp-tokens.ts'
 
-export const VERSION = '0.3.15'
+export const VERSION = '0.3.16'
 
 /**
  * "Is this inbox @handle's?" per account (a device key with a @name, or a service key), on top of the
@@ -98,6 +105,12 @@ export const VERSION = '0.3.15'
 export const INBOX_CHECKS_PER_MINUTE = 30
 export const INBOX_CHECKS_PER_DAY = 300
 
+/**
+ * Searches by exact @name one account makes in a minute, in memory per instance, before its daily limit
+ * in the registry (README «Search by @name»): a burst never reaches the database.
+ */
+export const NAME_FINDS_PER_MINUTE = 10
+
 export interface EdgeDeps {
   fetchImpl?: Fetch
   log?: (line: string) => void
@@ -106,6 +119,8 @@ export interface EdgeDeps {
   reservations?: ReservationStore
   wallets?: WalletStore
   inboxes?: InboxStore
+  /** The switch «Findable by handle»; by default over the stores above. */
+  findable?: FindableStore
   /** The operator panel's figures; by default read from the stores above. */
   operator?: OperatorStore
   /** Account deletion; by default over the stores above. */
@@ -165,6 +180,8 @@ export const SIGN_IN_PATHS: ReadonlySet<string> = new Set([
   '/wallet/bind',
   '/seeker/challenge',
   '/names/inbox',
+  '/names/find',
+  '/names/findable',
   '/names/seeker',
   '/names/wallet',
   '/wallet/unbind',
@@ -286,7 +303,8 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
   const reservations = deps.reservations ?? createReservationStore(database, names, now)
   const wallets = deps.wallets ?? (database ? createPostgresWalletStore(database, now) : new MemoryWalletStore(now))
   const inboxes = deps.inboxes ?? (database ? createPostgresInboxStore(database, now) : new MemoryInboxStore(now))
-  const accounts = deps.accounts ?? createAccountStore(database, { inboxes, names, wallets }, now)
+  const findable = deps.findable ?? createFindableStore(database, { inboxes, names, wallets }, now)
+  const accounts = deps.accounts ?? createAccountStore(database, { findable, inboxes, names, wallets }, now)
   const reports = deps.reports ?? createReportStore(database, { inboxes, names }, now)
   const feedback = deps.feedback ?? createFeedbackStore(database, now)
   const probeMarks = deps.probeMarks ?? (database ? createPostgresProbeMarks(database, now) : new MemoryProbeMarks(now))
@@ -303,6 +321,7 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
   const traffic = new TrafficClient(config.admin.traffic, deps.fetchImpl, now, log)
   const inboxChecksMinute = new RateLimiter(INBOX_CHECKS_PER_MINUTE, 60_000, now)
   const inboxChecksDay = new RateLimiter(INBOX_CHECKS_PER_DAY, 86_400_000, now)
+  const nameFindsMinute = new RateLimiter(NAME_FINDS_PER_MINUTE, 60_000, now)
   const mainnet = new SolanaReader(config.rpc.mainnet, deps.fetchImpl)
   const seekerFacts = new TtlCache<SeekerFacts>(5000, now)
   const nowSeconds = () => Math.floor(now() / 1000)
@@ -396,6 +415,43 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
   function countNetwork(req: IncomingMessage, action: 'wallet_check' | 'report' | 'feedback', message: string) {
     const counters = networkCounters(config.auth.challengeSecret, action, clientIp(req, config.trustProxy), now())
     return admitCount(reservations, counters, now(), { code: 'rate_limited', message })
+  }
+
+  /** A search's place in the account's minute, in memory: `429 rate_limited` past NAME_FINDS_PER_MINUTE. */
+  function takeNameFindMinute(subject: string): void {
+    if (nameFindsMinute.take(subject)) return
+    throw new HttpError(429, 'rate_limited', 'too many searches from this account', {
+      headers: { 'retry-after': String(Math.max(1, Math.ceil(nameFindsMinute.resetInMs(subject) / 1000))) },
+    })
+  }
+
+  /**
+   * Counts a search a UTC day for the account and its networks in one step: all or none, so a network
+   * past its limit never takes from the account's own. Past the account's: `429 rate_limited`; past a
+   * network's: `429 network_limited`, which the app words differently (one address can be many people).
+   */
+  async function countNameFind(req: IncomingMessage, subject: string): Promise<void> {
+    const at = now()
+    const limits = config.names.find
+    const accountLimit = accountFindLimit(limits, await findable.askerFacts(subject), at)
+    const counters = nameFindCounters(
+      config.auth.challengeSecret,
+      subject,
+      clientIp(req, config.trustProxy),
+      at,
+      limits,
+      accountLimit,
+    )
+    const over = await reservations.admit(counters, dayOf(at))
+    if (over === null) return
+    const headers = { 'retry-after': String(secondsToMidnight(at)) }
+    if (over === 0) throw new HttpError(429, 'rate_limited', 'too many searches from this account today', { headers })
+    throw new HttpError(429, 'network_limited', 'too many searches from this network today', { headers })
+  }
+
+  /** The handle and every other field of a lookup ride in the body: a query sits in the hosting provider's log. */
+  function noQuery(url: URL): void {
+    if (url.search !== '') throw new HttpError(400, 'query_not_allowed', 'send the fields in the JSON body')
   }
 
   /**
@@ -898,6 +954,54 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
         const owner = await names.ownerOf(handle)
         const binding = owner ? await inboxes.get(owner) : null
         sendJson(res, 200, { handle, bound: binding?.inboxId === inboxId })
+      },
+    },
+    {
+      // «Findable by handle»: the account's own switch, off until the person turns it on (README «Search
+      // by @name»). Without `findable` the request only reads it. Every call is signed over a fresh
+      // challenge it spends.
+      method: 'POST',
+      name: '/names/findable',
+      pattern: /^\/names\/findable$/,
+      handler: async ({ req, res, url }) => {
+        noQuery(url)
+        const fields = onlyFields(await readJsonBody(req, 512), ['findable', 'publicKey', 'nonce', 'signature'])
+        const wanted = fields.findable
+        if (wanted !== undefined && typeof wanted !== 'boolean') {
+          throw new HttpError(400, 'bad_findable', 'findable: true, false, or left out to read it')
+        }
+        const state = wanted === undefined ? 'read' : wanted ? 'on' : 'off'
+        const { publicKey, nonce } = signedKey(fields, (challenge) => SIGNED_MESSAGE.findable(state, challenge))
+        await spendChallenge(nonce)
+        const subject = keySubject(publicKey)
+        if ((await names.nameOf(subject)) === null) throw new HttpError(403, 'no_name', 'claim a @name first')
+        sendJson(res, 200, {
+          findable: wanted === undefined ? await findable.get(subject) : await findable.set(subject, wanted),
+        })
+      },
+    },
+    {
+      // A search by exact @name: the inbox of a person who turned search on, or null for every other
+      // case with the same status, headers and body. Only an account with a @name and a bound inbox may
+      // search, and its searches are counted; whom it looked for is never written (README «Search by
+      // @name»).
+      method: 'POST',
+      name: '/names/find',
+      pattern: /^\/names\/find$/,
+      handler: async ({ req, res, url }) => {
+        noQuery(url)
+        const fields = onlyFields(await readJsonBody(req, 512), ['handle', 'publicKey', 'nonce', 'signature'])
+        const handle = parseHandle(fields.handle)
+        const { publicKey, nonce } = signedKey(fields, (challenge) => SIGNED_MESSAGE.nameFind(handle, challenge))
+        await spendChallenge(nonce)
+        const subject = keySubject(publicKey)
+        // Service keys get no way around it: searching is for people.
+        if ((await names.nameOf(subject)) === null) throw new HttpError(403, 'no_name', 'claim a @name first')
+        // Without an inbox of its own the account could not write to whoever it finds.
+        if ((await inboxes.get(subject)) === null) throw new HttpError(403, 'no_inbox', 'bind your inbox first')
+        takeNameFindMinute(subject)
+        await countNameFind(req, subject)
+        sendJson(res, 200, { handle, inboxId: await findable.find(handle) })
       },
     },
     {

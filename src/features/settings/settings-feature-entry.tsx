@@ -10,6 +10,7 @@ import { CHATS_COPY } from '@/features/chats/chats-copy'
 import { openInviteSheet } from '@/features/chats/chats-feature-invite-sheet'
 import { useUnreadChatsCount } from '@/features/chats/data-access/unread-count'
 import { INVITE_COPY } from '@/features/chats/invite-copy'
+import { ChatsUiFindableRow } from '@/features/chats/ui/chats-ui-findable-row'
 import { selfView } from '@/features/chats/util/display-name'
 import { languageOwnName } from '@/features/chats/util/reader-language'
 import { ClusterUiPracticeSwitch } from '@/features/cluster/ui/cluster-ui-practice-switch'
@@ -359,6 +360,8 @@ export function SettingsFeatureEntry() {
       </Card>
       {profile ? (
         <Card padded={false} style={styles.links}>
+          {/* Who can reach me: found by exact @name only when I turn it on, and the people I blocked. */}
+          <ChatsUiFindableRow />
           <Row
             chevron
             leading={

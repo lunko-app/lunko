@@ -24,7 +24,7 @@ import { assetLink, paidLink, parseChatLink, walletAskLink, walletLink } from '@
 import { parseCheckCommand, presetMatches } from '@/features/chats/util/check-command'
 import { isBotHello } from '@/features/chats/util/bot-hello'
 import { moneyName, readName } from '@/features/chats/util/display-name'
-import { readHello } from '@/features/chats/util/invite'
+import { isFoundHello, readHello } from '@/features/chats/util/invite'
 import { parseMoneyCommand } from '@/features/chats/util/money-command'
 import { setFeature, useFeatures, useLunkoPosition } from '@/features/my-lunko/data-access/features-store'
 import { markFirstChatReplySeen } from '@/features/my-lunko/data-access/layout-store'
@@ -623,7 +623,8 @@ function MessageBody({
   const features = useFeatures()
   // A name message says nothing to a person: the chat keeps it as the name.
   if (readName(text.text) !== null) return null
-  if (readHello(text.text)) return <SystemLine text={text} />
+  // A search's hello says nothing: the chat was not started by an invite.
+  if (readHello(text.text)) return isFoundHello(text.text) ? null : <SystemLine text={text} />
   // "Say hi" to Mia carries the app's network; the person sees the wave they tapped.
   if (fromBot && isBotHello(text.text)) return <ChatUiTextBubble text={{ ...text, text: '👋' }} />
   const link = parseChatLink(text.text)

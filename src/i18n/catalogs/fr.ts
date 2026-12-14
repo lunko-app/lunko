@@ -1514,6 +1514,28 @@ export const fr: Catalog = {
     walletInfo:
       'Votre portefeuille peut encore afficher LUNKO parmi les applications connectées. Vous pouvez l’y retirer.',
   },
+  find: {
+    failed: 'La recherche n’a pas abouti. Réessayez.',
+    field: '@nom',
+    fieldInfo:
+      'LUNKO n’a pas d’annuaire de personnes : vous ne pouvez trouver quelqu’un que par son @nom exact. Le nombre de recherches par jour est limité, et LUNKO n’enregistre pas qui vous avez cherché.',
+    find: 'Rechercher',
+    foundNote: 'Cette personne décidera si elle répond.',
+    limited: 'Trop de recherches aujourd’hui. Réessayez demain ou demandez son lien ou son code QR.',
+    menuInfo:
+      'On ne peut vous trouver par votre @nom que si vous activez ceci. Toute personne qui connaît votre @nom exact pourra alors vous écrire. Le premier message d’une nouvelle personne arrive dans « Demandes », et vous ne verrez pas les messages des personnes que vous avez bloquées.',
+    menuRow: 'Trouvable par @nom',
+    needName: 'Choisissez d’abord votre propre @nom pour trouver des personnes.',
+    networkLimited:
+      'La recherche n’est pas disponible depuis ce réseau pour le moment. Réessayez plus tard ou demandez son lien ou son code QR.',
+    newChat: 'Nouvelle discussion',
+    notFound: (handle) =>
+      `@${handle} introuvable. Cette personne n’a peut-être pas activé « Trouvable par @nom ». Demandez-lui son lien ou son code QR.`,
+    offline: 'Une connexion Internet est nécessaire pour trouver quelqu’un.',
+    self: 'C’est votre @nom.',
+    switchFailed: 'Impossible de modifier ce réglage. Vérifiez votre connexion Internet et réessayez.',
+    write: 'Écrire',
+  },
   feedback: {
     addShot: 'Ajouter',
     back: 'Retour',

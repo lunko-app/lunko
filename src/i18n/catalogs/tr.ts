@@ -1479,6 +1479,27 @@ export const tr: Catalog = {
     walletInfo:
       'Cüzdanınız LUNKO’yu bağlı uygulamalar arasında göstermeye devam edebilir. Cüzdandan kaldırabilirsiniz.',
   },
+  find: {
+    failed: 'Arama yapılamadı. Tekrar deneyin.',
+    field: '@ad',
+    fieldInfo:
+      'LUNKO’da kişi rehberi yok: birini yalnızca tam @adıyla bulabilirsiniz. Günlük arama sayısı sınırlıdır ve LUNKO kimi aradığınızı kaydetmez.',
+    find: 'Bul',
+    foundNote: 'Yanıt verip vermeyeceğine kişi kendisi karar verir.',
+    limited: 'Bugün için çok fazla arama yaptınız. Yarın tekrar deneyin veya bağlantı ya da QR kodu isteyin.',
+    menuInfo:
+      'Sizi @adınızla yalnızca bunu açarsanız bulabilirler. Tam @adınızı bilen herkes size yazabilir. Yeni birinden gelen ilk mesaj “İstekler”e düşer ve engellediğiniz kişilerin mesajlarını görmezsiniz.',
+    menuRow: '@ad ile bulunabilir',
+    needName: 'Kişi bulmak için önce kendi @adınızı alın.',
+    networkLimited: 'Arama şu anda bu ağdan kullanılamıyor. Daha sonra deneyin veya bağlantı ya da QR kodu isteyin.',
+    newChat: 'Yeni sohbet',
+    notFound: (handle) =>
+      `@${handle} bulunamadı. Kişi “@ad ile bulunabilir” seçeneğini açmamış olabilir. Bağlantısını veya QR kodunu isteyin.`,
+    offline: 'Birini bulmak için internet bağlantısı gerekir.',
+    self: 'Bu sizin @adınız.',
+    switchFailed: 'Değiştirilemedi. İnternet bağlantınızı kontrol edip tekrar deneyin.',
+    write: 'Yaz',
+  },
   feedback: {
     addShot: 'Ekle',
     back: 'Geri',

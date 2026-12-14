@@ -1482,6 +1482,27 @@ export const et: Catalog = {
     tooClose: 'Sinu häire-PIN on sinu PIN-ile liiga lähedane: võid selle kogemata sisestada. Vali teised numbrid.',
     walletInfo: 'Sinu rahakott võib LUNKOt ühendatud rakenduste seas veel näidata. Saad selle rahakotis eemaldada.',
   },
+  find: {
+    failed: 'Otsing ei õnnestunud. Proovi uuesti.',
+    field: '@nimi',
+    fieldInfo:
+      'LUNKO-l pole inimeste kataloogi: kedagi saab leida ainult täpse @nime järgi. Otsingute arv päevas on piiratud ja LUNKO ei salvesta, keda sa otsisid.',
+    find: 'Otsi',
+    foundNote: 'Inimene otsustab ise, kas vastata.',
+    limited: 'Täna on liiga palju otsinguid. Proovi homme või küsi linki või QR-koodi.',
+    menuInfo:
+      'Sind saab @nime järgi leida ainult siis, kui selle sisse lülitad. Kes teab sinu täpset @nime, saab sulle siis kirjutada. Uue inimese esimene sõnum jõuab „Päringutesse“ ja blokeeritud inimeste sõnumeid sa ei näe.',
+    menuRow: 'Leitav @nime järgi',
+    needName: 'Inimeste leidmiseks võta kõigepealt endale @nimi.',
+    networkLimited: 'Otsing pole sellest võrgust praegu saadaval. Proovi hiljem või küsi linki või QR-koodi.',
+    newChat: 'Uus vestlus',
+    notFound: (handle) =>
+      `@${handle} ei leitud. Võib-olla pole ta „Leitav @nime järgi“ sisse lülitanud. Küsi tema linki või QR-koodi.`,
+    offline: 'Kellegi leidmiseks on vaja internetiühendust.',
+    self: 'See on sinu @nimi.',
+    switchFailed: 'Muutmine ei õnnestunud. Kontrolli internetiühendust ja proovi uuesti.',
+    write: 'Kirjuta',
+  },
   feedback: {
     addShot: 'Lisa',
     back: 'Tagasi',

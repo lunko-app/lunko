@@ -3,7 +3,7 @@ import { getBase64Decoder } from '@solana/kit'
 import type { MessagingToken } from '@/adapters/messaging/xmtp'
 import { EDGE_URL } from '@/core/config'
 import { type DeviceKey, loadDeviceKey, rememberDeviceKeyName } from '@/features/account/data-access/device-key'
-import { type HandleProblem, problemOfRule } from '@/features/account/util/handle'
+import { type HandleProblem, normalizeHandle, problemOfRule } from '@/features/account/util/handle'
 import { SIGNED_MESSAGE } from '@/features/account/util/signed-messages'
 
 // Account calls to Lunko Edge. A request that acts for the account carries the device key's
@@ -402,6 +402,55 @@ export async function checkInboxOf(handle: string, inboxId: string, signal?: Abo
   if (answer.status === 400 && answer.body.error === 'invalid_handle') return 'not_bound'
   if (answer.status !== 200 || typeof answer.body.bound !== 'boolean') throw refused(answer)
   return answer.body.bound ? 'bound' : 'not_bound'
+}
+
+/**
+ * «Findable by handle», as Edge keeps it with the account: off until the person turns it on. With
+ * `findable` the person's tap sets it; without, the phone only reads it. Edge answers the state it now has.
+ */
+export async function findableOnEdge(findable?: boolean): Promise<boolean> {
+  const state = findable === undefined ? 'read' : findable ? 'on' : 'off'
+  const proof = await signedProof((nonce) => SIGNED_MESSAGE.findable(state, nonce))
+  const answer = await callEdge('/names/findable', {
+    body: findable === undefined ? proof : { ...proof, findable },
+    method: 'POST',
+  })
+  if (answer.status !== 200 || typeof answer.body.findable !== 'boolean') throw refused(answer)
+  return answer.body.findable
+}
+
+/**
+ * A search by exact @name: the inbox of a person who turned on «Findable by handle», or nobody, with one
+ * answer for every reason. The account's daily limit and a network's are told apart, so a person behind a
+ * busy carrier is never told that they searched too much.
+ */
+export type NameFind =
+  | { status: 'found'; handle: string; inboxId: string }
+  | { status: 'not_found'; handle: string }
+  | { status: 'limited' }
+  | { status: 'network_limited' }
+
+/** Past an account's minute Edge says to wait a minute at most: that is no day's limit. */
+const MINUTE_LIMIT_SECONDS = 60
+
+export async function findName(handle: string, signal?: AbortSignal): Promise<NameFind> {
+  const name = normalizeHandle(handle)
+  const proof = await signedProof((nonce) => SIGNED_MESSAGE.nameFind(name, nonce))
+  // The name travels in the body only: hosting logs keep a request's path.
+  const answer = await callEdge('/names/find', { body: { ...proof, handle: name }, method: 'POST', signal })
+  if (answer.status === 429 && answer.body.error === 'network_limited') return { status: 'network_limited' }
+  if (
+    answer.status === 429 &&
+    answer.body.error === 'rate_limited' &&
+    (answer.retryAfter === null || answer.retryAfter > MINUTE_LIMIT_SECONDS)
+  ) {
+    return { status: 'limited' }
+  }
+  if (answer.status !== 200) throw refused(answer)
+  const found = answer.body.inboxId
+  if (typeof found === 'string' && /^[0-9a-f]{64}$/.test(found))
+    return { handle: name, inboxId: found, status: 'found' }
+  return { handle: name, status: 'not_found' }
 }
 
 export interface SeekerIdentity {

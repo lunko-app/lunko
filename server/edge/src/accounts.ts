@@ -8,6 +8,7 @@
 // already on other people's phones stay there; the phone wipes its own keys and database itself.
 
 import { MemoryInboxStore, type InboxStore } from './inboxes.ts'
+import { MemoryFindableStore, type FindableStore } from './name-lookup.ts'
 import { MemoryNameStore, type NameStore } from './names.ts'
 import { connect, type Database } from './postgres.ts'
 import { MemoryWalletStore, type WalletStore } from './wallets.ts'
@@ -39,15 +40,22 @@ export class MemoryAccountStore implements AccountStore {
   private readonly names: MemoryNameStore
   private readonly wallets: MemoryWalletStore
   private readonly inboxes: MemoryInboxStore
+  private readonly findable: MemoryFindableStore | undefined
   private readonly now: () => number
 
   constructor(
-    stores: { names: MemoryNameStore; wallets: MemoryWalletStore; inboxes: MemoryInboxStore },
+    stores: {
+      names: MemoryNameStore
+      wallets: MemoryWalletStore
+      inboxes: MemoryInboxStore
+      findable?: MemoryFindableStore
+    },
     now: () => number,
   ) {
     this.names = stores.names
     this.wallets = stores.wallets
     this.inboxes = stores.inboxes
+    this.findable = stores.findable
     this.now = now
   }
 
@@ -55,6 +63,7 @@ export class MemoryAccountStore implements AccountStore {
     const handle = this.names.deleteAndHold(subject, signed, this.now() + NAME_HOLD_MS)
     if (handle === null) return null
     this.inboxes.unbindAll(subject)
+    this.findable?.forget(subject)
     await this.wallets.unbind(subject)
     return handle
   }
@@ -66,7 +75,7 @@ export class MemoryAccountStore implements AccountStore {
 
 /**
  * Account deletion in Postgres: one transaction over `edge.names`, `edge.name_holds` and
- * `edge.wallets`; the inbox binding goes with its name (`on delete cascade`). The row-level policies
+ * `edge.wallets`; the inbox binding and the search switch go with the name (`on delete cascade`). The row-level policies
  * of sql/2026-12-10-account-deletion-and-reports.sql let Edge delete an app name only while its hold
  * exists, and end a hold only once its time has passed.
  */
@@ -114,13 +123,14 @@ export function createPostgresAccountStore(databaseUrl: Database | string, now: 
 /** Account deletion over the stores Edge runs with: in Postgres the same database, in memory the same stores. */
 export function createAccountStore(
   database: Database | undefined,
-  stores: { names: NameStore; wallets: WalletStore; inboxes: InboxStore },
+  stores: { names: NameStore; wallets: WalletStore; inboxes: InboxStore; findable?: FindableStore },
   now: () => number,
 ): AccountStore {
   if (database && stores.names.kind === 'postgres') return createPostgresAccountStore(database, now)
   const { names, wallets, inboxes } = stores
   if (names instanceof MemoryNameStore && wallets instanceof MemoryWalletStore && inboxes instanceof MemoryInboxStore) {
-    return new MemoryAccountStore({ inboxes, names, wallets }, now)
+    const findable = stores.findable instanceof MemoryFindableStore ? stores.findable : undefined
+    return new MemoryAccountStore({ findable, inboxes, names, wallets }, now)
   }
   throw new Error('account deletion runs over the stores Edge runs with: all in memory or all in Postgres')
 }

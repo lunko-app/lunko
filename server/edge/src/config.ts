@@ -8,6 +8,18 @@ import type { FeedbackConfig } from './feedback.ts'
 import { hostOf } from './postgres.ts'
 import { isWalletAddress } from './solana-identity.ts'
 
+/** How many searches by exact @name a UTC day: per account by its tier, and per client network. */
+export interface NameFindLimits {
+  /** An account with its @name for more than a day and no Seeker badge shown. */
+  perDay: number
+  /** An account whose @name is younger than a day. */
+  newPerDay: number
+  /** An account that shows the Seeker badge, whatever its age. */
+  seekerPerDay: number
+  /** Every account together, from one address (IPv4, IPv6 /64) and from its wider networks. */
+  network: { address: number; wide: number }
+}
+
 export interface EdgeConfig {
   host: string
   port: number
@@ -76,6 +88,8 @@ export interface EdgeConfig {
     pow: 'optional' | 'required'
     /** `open`: `POST /names/wallet` also answers a check nobody signed; `signed`: only an account's own. */
     walletCheck: 'open' | 'signed'
+    /** Searches by exact @name a UTC day (README «Search by @name»). */
+    find: NameFindLimits
   }
   wallet: {
     /** Wallet sign-in (SIWS): the app's identity URI and its host, the same values the app sends. */
@@ -549,6 +563,15 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): EdgeConfig {
       claimsPerDay: readInteger('NAME_CLAIMS_PER_DAY', env.NAME_CLAIMS_PER_DAY, 50, 1, 100_000),
       pow: readChoice('NAME_POW', env.NAME_POW, ['optional', 'required']),
       walletCheck: readChoice('NAME_WALLET_CHECK', env.NAME_WALLET_CHECK, ['open', 'signed']),
+      find: {
+        perDay: readInteger('NAME_FIND_PER_DAY', env.NAME_FIND_PER_DAY, 20, 1, 100_000),
+        newPerDay: readInteger('NAME_FIND_NEW_PER_DAY', env.NAME_FIND_NEW_PER_DAY, 5, 1, 100_000),
+        seekerPerDay: readInteger('NAME_FIND_SEEKER_PER_DAY', env.NAME_FIND_SEEKER_PER_DAY, 40, 1, 100_000),
+        network: {
+          address: readInteger('NAME_FIND_NETWORK_ADDRESS', env.NAME_FIND_NETWORK_ADDRESS, 200, 1, 1_000_000),
+          wide: readInteger('NAME_FIND_NETWORK_WIDE', env.NAME_FIND_NETWORK_WIDE, 1000, 1, 1_000_000),
+        },
+      },
     },
     wallet: { signIn: readSignInSite(env.WALLET_SIGN_IN_URI) },
     dflow: {

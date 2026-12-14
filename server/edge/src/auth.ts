@@ -31,6 +31,13 @@ export const SIGNED_MESSAGE = {
   /** "Is this inbox @handle's?", asked by the reader's own account: the answers are counted per account. */
   inboxCheck: (handle: string, inboxId: string, nonce: string) =>
     `LUNKO inbox check v1\nhandle: ${handle}\ninbox: ${inboxId}\nnonce: ${nonce}`,
+  /**
+   * Turns search by exact @name on or off for the signing account, or only reads it (`POST /names/findable`):
+   * `state` is `on`, `off` or `read`.
+   */
+  findable: (state: 'on' | 'off' | 'read', nonce: string) => `LUNKO findable v1\nfindable: ${state}\nnonce: ${nonce}`,
+  /** A search by exact @name, asked by the searcher's own account (`POST /names/find`). */
+  nameFind: (handle: string, nonce: string) => `LUNKO name find v1\nhandle: ${handle}\nnonce: ${nonce}`,
   /** Deletes the account that holds @handle: the text names the name the person confirmed. */
   accountDelete: (handle: string, nonce: string) => `LUNKO account delete v1\nhandle: ${handle}\nnonce: ${nonce}`,
   /** A report about `inboxId`; `sha256` is the hex digest of the report text exactly as sent (src/reports.ts). */

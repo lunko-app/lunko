@@ -11,7 +11,8 @@
 //
 // The first message of a chat that starts from an invite is a hello: the @name of the person who
 // scanned, and the code. The inviter's phone checks the code against its own codes (a scan is a
-// request accepted at once) and asks Edge about the name the same way.
+// request accepted at once) and asks Edge about the name the same way. A chat that starts from a
+// search by exact @name says hello too, with a code no phone makes: it lands in Requests.
 
 import { HANDLE_PATTERN } from '@/features/account/util/handle'
 
@@ -214,6 +215,17 @@ export function scanMark(invite: Invite, now: number): ScanMark {
 /** Whether LUNKO's own scanner read this very invite just now. */
 export function scannedJustNow(mark: ScanMark | null, invite: Invite, now: number): boolean {
   return mark !== null && mark.key === inviteKey(invite) && now >= mark.at && now - mark.at < SCAN_COUNTS_MS
+}
+
+/**
+ * The code of a hello from a search by exact @name. No invite has it (an invite's code is 8 random bytes)
+ * and no phone keeps it as its own, so it never accepts a chat: the person found decides in Requests.
+ */
+export const FOUND_CODE = '0000000000000000'
+
+/** Whether a message is the hello of a chat started by a search: it says nothing to a person. */
+export function isFoundHello(text: string): boolean {
+  return readHello(text)?.code === FOUND_CODE
 }
 
 export function helloLink(hello: Hello): string {

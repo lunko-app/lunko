@@ -1491,6 +1491,27 @@ export const pl: Catalog = {
     tooClose: 'Twój PIN alarmowy jest zbyt podobny do PIN-u: możesz go wpisać przez pomyłkę. Wybierz inne cyfry.',
     walletInfo: 'Twój portfel może nadal pokazywać LUNKO wśród połączonych aplikacji. Możesz je usunąć w portfelu.',
   },
+  find: {
+    failed: 'Nie udało się wyszukać. Spróbuj ponownie.',
+    field: '@nazwa',
+    fieldInfo:
+      'W LUNKO nie ma katalogu osób: kogoś można znaleźć tylko po dokładnej @nazwie. Liczba wyszukiwań dziennie jest ograniczona, a LUNKO nie zapisuje, kogo wyszukujesz.',
+    find: 'Znajdź',
+    foundNote: 'Ta osoba sama zdecyduje, czy odpowiedzieć.',
+    limited: 'Za dużo wyszukiwań na dziś. Spróbuj jutro albo poproś o link lub kod QR.',
+    menuInfo:
+      'Inni mogą znaleźć cię po @nazwie tylko wtedy, gdy to włączysz. Każdy, kto zna twoją dokładną @nazwę, będzie mógł do ciebie napisać. Pierwsza wiadomość od nowej osoby trafi do sekcji „Prośby”, a wiadomości od zablokowanych osób nie zobaczysz.',
+    menuRow: 'Można mnie znaleźć po @nazwie',
+    needName: 'Aby szukać osób, najpierw wybierz własną @nazwę.',
+    networkLimited: 'Wyszukiwanie z tej sieci jest teraz niedostępne. Spróbuj później albo poproś o link lub kod QR.',
+    newChat: 'Nowy czat',
+    notFound: (handle) =>
+      `Nie znaleziono @${handle}. Może ta osoba nie włączyła opcji „Można mnie znaleźć po @nazwie”. Poproś o jej link lub kod QR.`,
+    offline: 'Aby kogoś znaleźć, potrzebujesz internetu.',
+    self: 'To twoja @nazwa.',
+    switchFailed: 'Nie udało się zmienić. Sprawdź połączenie z internetem i spróbuj ponownie.',
+    write: 'Napisz',
+  },
   feedback: {
     addShot: 'Dodaj',
     back: 'Wstecz',

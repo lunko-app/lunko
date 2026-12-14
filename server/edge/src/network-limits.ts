@@ -1,5 +1,5 @@
 // Daily counters of client networks, kept in the registry so that every Edge instance counts the same:
-// new @names, wallet checks, reports and feedback (README «Limits»). They live in the table the site's
+// new @names, wallet checks, searches by @name, reports and feedback (README «Limits»). They live in the table the site's
 // reservations count in (`edge.reservation_limits`): a row is a keyed hash of the action, Edge's UTC day
 // and one network of the client, so it holds no address, and one day's rows cannot be linked to
 // another's. Rows older than a week go with the next count.
@@ -12,7 +12,10 @@ import { rampFactor } from './pow.ts'
 import { clientBuckets, dayOf, type ClientBucket, type ReservationStore } from './reservations.ts'
 
 /** What the daily network counters count. */
-export type CountedAction = 'name_claim' | 'wallet_check' | 'report' | 'feedback'
+export type CountedAction = 'name_claim' | 'wallet_check' | 'name_find' | 'name_find_account' | 'report' | 'feedback'
+
+/** The actions counted per client network a UTC day, each with its own limits. */
+export type NetworkAction = Exclude<CountedAction, 'name_claim' | 'name_find_account'>
 
 /** Where the counters live: the registry, through the reservation store. */
 export type DailyCounters = Pick<ReservationStore, 'admit' | 'release' | 'counted'>
@@ -28,9 +31,12 @@ export interface Counted {
  * (an IPv4 address, an IPv6 /64, or the one bucket of every unreadable address) and under each wider
  * network around it (an IPv4 /24, an IPv6 /56 and /48).
  */
-export const NETWORK_LIMITS: Record<Exclude<CountedAction, 'name_claim'>, { address: number; wide: number }> = {
+export const NETWORK_LIMITS: Record<NetworkAction, { address: number; wide: number }> = {
   // A yes or no about one @name and one address: a payer checks the few requests they open.
   wallet_check: { address: 200, wide: 1000 },
+  // A search by exact @name (README «Search by @name»): mobile carriers put many people behind one
+  // address, so these sit far above one account's own limit. Edge reads them from the environment.
+  name_find: { address: 200, wide: 1000 },
   // Each account sends at most 20 a day (src/reports.ts).
   report: { address: 40, wide: 120 },
   // Each account sends at most 5 a day (src/feedback.ts).
@@ -59,11 +65,11 @@ export function counterHash(secret: Buffer, action: CountedAction, network: stri
 /** The counters of `action` for a client address, narrowest network first. */
 export function networkCounters(
   secret: Buffer,
-  action: Exclude<CountedAction, 'name_claim'>,
+  action: NetworkAction,
   ip: string,
   now: number,
+  limits: { address: number; wide: number } = NETWORK_LIMITS[action],
 ): ClientBucket[] {
-  const limits = NETWORK_LIMITS[action]
   return clientNetworks(readable(ip)).map(({ bucket, network }, index) => ({
     bucket,
     hash: counterHash(secret, action, network, now),

@@ -3,6 +3,7 @@ import { describe, expect, it, jest } from '@jest/globals'
 import { DESKTOP_COPY } from '@/desktop/desktop-copy'
 import { RECOVERY_COPY } from '@/features/account/recovery-copy'
 import { CHATS_COPY } from '@/features/chats/chats-copy'
+import { FIND_COPY } from '@/features/chats/find-copy'
 import { INVITE_COPY } from '@/features/chats/invite-copy'
 import { FEEDBACK_COPY } from '@/features/feedback/feedback-copy'
 import { LENS_COPY } from '@/features/lens/lens-copy'
@@ -36,6 +37,7 @@ const SOURCES: Record<Exclude<keyof Catalog, 'languageNames' | 'format'>, { en: 
   desktop: DESKTOP_COPY,
   duress: DURESS_COPY,
   feedback: FEEDBACK_COPY,
+  find: FIND_COPY,
   invite: INVITE_COPY,
   kit: KIT_COPY,
   lens: LENS_COPY,

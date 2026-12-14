@@ -3,12 +3,14 @@ import { describe, expect, it } from '@jest/globals'
 import {
   codeToShow,
   findInvite,
+  FOUND_CODE,
   helloLink,
   inviteFromFields,
   inviteLink,
   invitePageLanguage,
   invitePath,
   inviteUrl,
+  isFoundHello,
   liveCodes,
   newInviteCode,
   readHello,
@@ -21,6 +23,23 @@ import {
 
 const INBOX = 'a'.repeat(32) + '0123456789abcdef'.repeat(2)
 const CODE = '00ff11ee22dd33cc'
+
+describe('the hello of a chat started by a search', () => {
+  it('is a hello like any other, with a code no invite has', () => {
+    const hello = helloLink({ code: FOUND_CODE, handle: 'bohdan' })
+    expect(readHello(hello)).toEqual({ code: FOUND_CODE, handle: 'bohdan' })
+    expect(isFoundHello(hello)).toBe(true)
+    expect(isFoundHello(helloLink({ code: CODE, handle: 'bohdan' }))).toBe(false)
+    expect(isFoundHello('hi there')).toBe(false)
+  })
+
+  it('is never a code a phone makes for an invite', () => {
+    const zero = newInviteCode((bytes) => bytes.fill(0))
+    // Only eight zero bytes would make it, which a random source does not give.
+    expect(zero).toBe(FOUND_CODE)
+    expect(newInviteCode((bytes) => bytes.fill(7))).not.toBe(FOUND_CODE)
+  })
+})
 
 describe('invite links', () => {
   it('reads back what it writes', () => {

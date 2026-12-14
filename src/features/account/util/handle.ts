@@ -32,6 +32,15 @@ export function handleProblem(handle: string): HandleProblem | null {
   return null
 }
 
+/**
+ * Why a typed handle cannot be anyone's, or null: any handle Edge knows passes, those claimed before the
+ * newer rules included, so a search finds them too. The problem is one of the claim's, with its words.
+ */
+export function knownHandleProblem(handle: string): HandleProblem | null {
+  if (HANDLE_PATTERN.test(handle)) return null
+  return handleProblem(handle) ?? 'characters'
+}
+
 /** The problem behind a rule Edge names when it refuses a handle; null for a rule the app does not know. */
 export function problemOfRule(rule: unknown, handle: string): HandleProblem | null {
   switch (rule) {

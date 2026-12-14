@@ -1484,6 +1484,28 @@ export const id: Catalog = {
     walletInfo:
       'Dompet Anda mungkin masih mencantumkan LUNKO di antara aplikasi yang terhubung. Anda bisa menghapusnya di dompet.',
   },
+  find: {
+    failed: 'Pencarian gagal. Coba lagi.',
+    field: '@nama',
+    fieldInfo:
+      'LUNKO tidak punya direktori orang: Anda hanya bisa menemukan seseorang lewat @nama yang persis. Jumlah pencarian per hari dibatasi, dan LUNKO tidak mencatat siapa yang Anda cari.',
+    find: 'Cari',
+    foundNote: 'Orang itu sendiri yang memutuskan apakah akan membalas.',
+    limited: 'Terlalu banyak pencarian hari ini. Coba besok atau minta tautan atau kode QR-nya.',
+    menuInfo:
+      'Orang bisa menemukan Anda lewat @nama hanya jika Anda mengaktifkan ini. Siapa pun yang tahu @nama Anda yang persis bisa mengirim pesan kepada Anda. Pesan pertama dari orang baru masuk ke “Permintaan”, dan Anda tidak akan melihat pesan dari orang yang Anda blokir.',
+    menuRow: 'Bisa ditemukan lewat @nama',
+    needName: 'Ambil @nama Anda sendiri dulu untuk menemukan orang.',
+    networkLimited:
+      'Pencarian sedang tidak tersedia dari jaringan ini. Coba lagi nanti atau minta tautan atau kode QR-nya.',
+    newChat: 'Chat baru',
+    notFound: (handle) =>
+      `@${handle} tidak ditemukan. Mungkin orang itu belum mengaktifkan “Bisa ditemukan lewat @nama”. Minta tautan atau kode QR-nya.`,
+    offline: 'Anda perlu koneksi internet untuk menemukan seseorang.',
+    self: 'Itu @nama Anda.',
+    switchFailed: 'Tidak bisa diubah. Periksa koneksi internet Anda, lalu coba lagi.',
+    write: 'Kirim pesan',
+  },
   feedback: {
     addShot: 'Tambah',
     back: 'Kembali',

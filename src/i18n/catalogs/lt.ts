@@ -1511,6 +1511,27 @@ export const lt: Catalog = {
     walletInfo:
       'Tavo piniginė gali ir toliau rodyti LUNKO tarp prijungtų programėlių. Gali pašalinti jį pačioje piniginėje.',
   },
+  find: {
+    failed: 'Nepavyko rasti. Pabandyk dar kartą.',
+    field: '@vardas',
+    fieldInfo:
+      'LUNKO neturi žmonių katalogo: ką nors rasti gali tik pagal tikslų @vardą. Paieškų per dieną skaičius ribotas, ir LUNKO neįrašo, ko ieškojai.',
+    find: 'Rasti',
+    foundNote: 'Žmogus pats nuspręs, ar atsakyti.',
+    limited: 'Šiandien per daug paieškų. Pabandyk rytoj arba paprašyk nuorodos ar QR kodo.',
+    menuInfo:
+      'Tave pagal @vardą galima rasti tik tada, jei tai įjungsi. Kas žino tikslų tavo @vardą, galės tau parašyti. Pirma naujo žmogaus žinutė pateks į „Užklausas“, o užblokuotų žmonių žinučių nematysi.',
+    menuRow: 'Galima rasti pagal @vardą',
+    needName: 'Kad galėtum ieškoti žmonių, pirmiausia pasirink savo @vardą.',
+    networkLimited: 'Paieška iš šio tinklo dabar negalima. Pabandyk vėliau arba paprašyk nuorodos ar QR kodo.',
+    newChat: 'Naujas pokalbis',
+    notFound: (handle) =>
+      `@${handle} nerastas. Galbūt žmogus neįjungė „Galima rasti pagal @vardą“. Paprašyk nuorodos arba QR kodo.`,
+    offline: 'Kad rastum žmogų, reikia interneto.',
+    self: 'Tai tavo @vardas.',
+    switchFailed: 'Nepavyko pakeisti. Patikrink interneto ryšį ir pabandyk dar kartą.',
+    write: 'Rašyti',
+  },
   feedback: {
     addShot: 'Pridėti',
     back: 'Atgal',

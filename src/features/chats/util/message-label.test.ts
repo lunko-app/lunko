@@ -4,7 +4,7 @@ import type { Address } from '@solana/kit'
 import { type ChatsCopy, CHATS_COPY } from '@/features/chats/chats-copy'
 import { botHello } from '@/features/chats/util/bot-hello'
 import { assetLink, paidLink, walletAskLink, walletLink } from '@/features/chats/util/chat-links'
-import { helloLink } from '@/features/chats/util/invite'
+import { FOUND_CODE, helloLink } from '@/features/chats/util/invite'
 import { buildReport } from '@/features/chats/util/report'
 import { type PayRequest, payRequestLink } from '@/features/pay/util/pay-request'
 import { translatedCopy } from '@/i18n/copy-registry'
@@ -50,6 +50,10 @@ describe('a message with a link, named the way the chat shows it', () => {
       EN.viaInvite,
       '👋',
     ])
+  })
+
+  it('names a search’s hello nothing, as a name message: no invite started the chat', () => {
+    expect(messageLabel(helloLink({ code: FOUND_CODE, handle: 'bohdan' }), EN)).toBe('')
   })
 
   it('never shows a link, an address or a signature, in any language', () => {

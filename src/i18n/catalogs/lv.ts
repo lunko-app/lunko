@@ -1484,6 +1484,27 @@ export const lv: Catalog = {
     tooClose: 'Trauksmes PIN pārāk līdzīgs tavam PIN: tu varētu to ievadīt nejauši. Izvēlies citus ciparus.',
     walletInfo: 'Tavs maks var joprojām rādīt LUNKO starp pievienotajām lietotnēm. To var noņemt pašā makā.',
   },
+  find: {
+    failed: 'Neizdevās atrast. Mēģini vēlreiz.',
+    field: '@vārds',
+    fieldInfo:
+      'LUNKO nav cilvēku kataloga: kādu var atrast tikai pēc precīza @vārda. Meklējumu skaits dienā ir ierobežots, un LUNKO nepieraksta, ko tu meklēji.',
+    find: 'Atrast',
+    foundNote: 'Cilvēks pats izlems, vai atbildēt.',
+    limited: 'Šodien par daudz meklējumu. Mēģini rīt vai palūdz saiti vai QR kodu.',
+    menuInfo:
+      'Tevi pēc @vārda var atrast tikai tad, ja to ieslēdz. Kas zina tavu precīzo @vārdu, varēs tev rakstīt. Pirmā ziņa no jauna cilvēka nonāks sadaļā „Pieprasījumi”, un ziņas no bloķētajiem tu neredzēsi.',
+    menuRow: 'Atrodams pēc @vārda',
+    needName: 'Lai meklētu cilvēkus, vispirms izvēlies savu @vārdu.',
+    networkLimited: 'Meklēšana no šī tīkla pašlaik nav pieejama. Mēģini vēlāk vai palūdz saiti vai QR kodu.',
+    newChat: 'Jauna tērzēšana',
+    notFound: (handle) =>
+      `@${handle} netika atrasts. Iespējams, cilvēks nav ieslēdzis „Atrodams pēc @vārda”. Palūdz saiti vai QR kodu.`,
+    offline: 'Lai kādu atrastu, vajag internetu.',
+    self: 'Tas ir tavs @vārds.',
+    switchFailed: 'Neizdevās mainīt. Pārbaudi interneta savienojumu un mēģini vēlreiz.',
+    write: 'Rakstīt',
+  },
   feedback: {
     addShot: 'Pievienot',
     back: 'Atpakaļ',

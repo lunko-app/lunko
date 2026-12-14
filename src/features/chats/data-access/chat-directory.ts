@@ -6,6 +6,7 @@ import { MIA_INBOX, MIA_INBOXES, XMTP_TEST_BOT } from '@/core/config'
 import { $account, saveAccount } from '@/features/account/data-access/account-store'
 import { checkInboxOf, EdgeBusyError } from '@/features/account/data-access/edge-account'
 import { forgetSentNames, learnNames, shareMyName } from '@/features/chats/data-access/chat-names'
+import { forgetFindable } from '@/features/chats/data-access/findable'
 import { $pendingChatSend } from '@/features/chats/data-access/pending-chat-send'
 import { forgetInvitesOnDevice } from '@/features/chats/data-access/pending-invite'
 import { forgetOutbox } from '@/features/chats/data-access/outbox'
@@ -15,9 +16,11 @@ import { type Contact, nameToCheck, needsCheck, pauseAfter, withCheck, withClaim
 import { nameToShare, readName, withName } from '@/features/chats/util/display-name'
 import {
   codeToShow,
+  FOUND_CODE,
   type Invite,
   liveCodes,
   newInviteCode,
+  isFoundHello,
   readHello,
   type SavedCode,
   scanMark,
@@ -101,6 +104,17 @@ export async function confirmName(inboxId: string, claimed?: string): Promise<Co
 }
 
 /**
+ * A person found by exact @name. Edge answers a search with an inbox only when the name is bound to it,
+ * so the name is confirmed at once, as Edge's yes to a check would confirm it.
+ */
+export async function rememberFound(inboxId: string, handle: string): Promise<void> {
+  await loadContacts()
+  const before = $contacts.get()[inboxId]
+  const found = withCheck(withClaim(before, inboxId, handle), handle, 'bound', Date.now())
+  if (found !== before) await saveContact(found)
+}
+
+/**
  * Keeps the name a person sent in a chat. It is shown only beside the @name Edge confirmed;
  * an older name message than the one kept changes nothing.
  */
@@ -165,6 +179,8 @@ export async function myInviteCode(): Promise<string> {
 }
 
 async function isMyInviteCode(code: string): Promise<boolean> {
+  // A search's hello is no invite: the person found decides.
+  if (code === FOUND_CODE) return false
   return liveCodes(await savedCodes(), Date.now()).some((entry) => entry.code === code)
 }
 
@@ -222,12 +238,17 @@ async function acceptInvited(session: MessagingSession, chat: ChatSummary, local
   return { ...chat, consent: 'allowed' }
 }
 
-/** A chat whose newest text is a name message shows the text before it: a name says nothing in a list. */
+/** A name message, or the hello of a chat started by a search: neither says anything in a list. */
+function saysNothing(text: string): boolean {
+  return readName(text) !== null || isFoundHello(text)
+}
+
+/** A chat whose newest text says nothing in a list shows the text before it. */
 async function withShownLast(session: MessagingSession, chat: ChatSummary): Promise<ChatSummary> {
-  if (!chat.last || readName(chat.last.text) === null) return chat
+  if (!chat.last || !saysNothing(chat.last.text)) return chat
   const texts = await session.history(chat.peerInboxId, 10, true).catch(() => [])
   const shown = texts
-    .filter((text) => readName(text.text) === null)
+    .filter((text) => !saysNothing(text.text))
     .sort((a, b) => b.sentAt.getTime() - a.sentAt.getTime())[0]
   return { ...chat, last: shown ?? null }
 }
@@ -374,6 +395,7 @@ export async function forgetChatsOnDevice(): Promise<void> {
   namesRead.clear()
   scanned = null
   $pendingChatSend.set(null)
+  forgetFindable()
   $contacts.set({})
   $chatList.set({ status: 'loading' })
   $blocked.set({ status: 'loading' })

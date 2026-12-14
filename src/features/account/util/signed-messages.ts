@@ -25,4 +25,8 @@ export const SIGNED_MESSAGE = {
     `LUNKO report v1\ninbox: ${inboxId}\nsha256: ${sha256}\nnonce: ${nonce}`,
   /** Feedback to the team: the device key signs the SHA-256 of the feedback text, screenshots included. */
   feedback: (sha256: string, nonce: string) => `LUNKO feedback v1\nsha256: ${sha256}\nnonce: ${nonce}`,
+  /** «Findable by handle»: turn it on or off, or only read it. */
+  findable: (state: 'on' | 'off' | 'read', nonce: string) => `LUNKO findable v1\nfindable: ${state}\nnonce: ${nonce}`,
+  /** A search by exact @name: only an account searches, and the signature binds the name it asks about. */
+  nameFind: (handle: string, nonce: string) => `LUNKO name find v1\nhandle: ${handle}\nnonce: ${nonce}`,
 } as const

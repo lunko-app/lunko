@@ -16,11 +16,12 @@ import {
   answerInviteQuestion,
   inviteQuestionAnswered,
 } from '@/features/chats/data-access/pending-invite'
+import { FIND_COPY } from '@/features/chats/find-copy'
 import { INVITE_COPY } from '@/features/chats/invite-copy'
 import { BotPill } from '@/features/chats/ui/chat-ui-bot-pill'
 import type { Contact } from '@/features/chats/util/contacts'
 import { MIA_NAME, peerView } from '@/features/chats/util/display-name'
-import { findInvite, invitePath, readHello } from '@/features/chats/util/invite'
+import { findInvite, invitePath, isFoundHello, readHello } from '@/features/chats/util/invite'
 import { messageLabel } from '@/features/chats/util/message-label'
 import {
   dismissMakeLunkoYours,
@@ -76,6 +77,7 @@ export function ChatsFeatureList() {
   const router = useRouter()
   const copy = useCopy(CHATS_COPY)
   const inviteCopy = useCopy(INVITE_COPY)
+  const findCopy = useCopy(FIND_COPY)
   const myCopy = useCopy(MY_LUNKO_COPY)
   const savedCopy = useCopy(SAVED_COPY)
   const spacesCopy = useCopy(SPACES_COPY)
@@ -210,10 +212,16 @@ export function ChatsFeatureList() {
         rearrangeMode ? undefined : (
           <View style={styles.actions}>
             {!empty ? <InvitePill label={inviteCopy.invite} /> : null}
+            {/* A chat by exact @name: the pencil every messenger uses for a new chat. */}
+            <IconButton
+              accessibilityLabel={findCopy.newChat}
+              icon="pencil-simple"
+              onPress={() => router.push('/chats/new')}
+            />
             {community ? (
               <IconButton
                 accessibilityLabel={spacesCopy.list.newSpace}
-                icon="pencil-simple"
+                icon="users-three"
                 onPress={() => router.push('/chats/new-space')}
               />
             ) : null}
@@ -484,7 +492,7 @@ function PersonRow({
 function preview(chat: ChatSummary, copy: ChatsCopy, request: boolean): string {
   const text = chat.last?.text
   if (!text) return ''
-  if (readHello(text)) return copy.viaInvite
+  if (readHello(text)) return isFoundHello(text) ? '' : copy.viaInvite
   const label = messageLabel(text, copy)
   if (label) return request ? copy.hiddenUntilAccepted : label
   if (request && /lunko:\/\/|https?:\/\//i.test(text)) return copy.hiddenUntilAccepted

@@ -1474,6 +1474,27 @@ export const vi: Catalog = {
     tooClose: 'PIN bị ép buộc của bạn quá giống PIN: bạn có thể gõ nhầm. Hãy chọn các chữ số khác.',
     walletInfo: 'Ví của bạn có thể vẫn liệt kê LUNKO trong các ứng dụng đã kết nối. Bạn có thể gỡ nó trong ví.',
   },
+  find: {
+    failed: 'Không tìm được lúc này. Hãy thử lại.',
+    field: '@tên',
+    fieldInfo:
+      'LUNKO không có danh bạ người dùng: bạn chỉ tìm được ai đó bằng chính xác @tên của họ. Số lần tìm mỗi ngày có giới hạn, và LUNKO không ghi lại bạn đã tìm ai.',
+    find: 'Tìm',
+    foundNote: 'Người đó sẽ tự quyết định có trả lời hay không.',
+    limited: 'Hôm nay bạn đã tìm quá nhiều lần. Hãy thử lại vào ngày mai hoặc xin liên kết hay mã QR.',
+    menuInfo:
+      'Người khác chỉ tìm được bạn bằng @tên khi bạn bật mục này. Ai biết chính xác @tên của bạn đều có thể nhắn cho bạn. Tin nhắn đầu tiên từ người mới sẽ vào “Yêu cầu”, và bạn sẽ không thấy tin nhắn từ những người bạn đã chặn.',
+    menuRow: 'Cho phép tìm bằng @tên',
+    needName: 'Hãy lấy @tên của riêng bạn trước để tìm người khác.',
+    networkLimited: 'Hiện không thể tìm từ mạng này. Hãy thử lại sau hoặc xin liên kết hay mã QR.',
+    newChat: 'Cuộc trò chuyện mới',
+    notFound: (handle) =>
+      `Không tìm thấy @${handle}. Có thể người đó chưa bật “Cho phép tìm bằng @tên”. Hãy xin liên kết hoặc mã QR của họ.`,
+    offline: 'Bạn cần kết nối internet để tìm ai đó.',
+    self: 'Đây là @tên của bạn.',
+    switchFailed: 'Không thể thay đổi. Hãy kiểm tra kết nối internet, rồi thử lại.',
+    write: 'Nhắn tin',
+  },
   feedback: {
     addShot: 'Thêm',
     back: 'Quay lại',

@@ -50,6 +50,8 @@ export function tlsOf(ca: string | null, host: string): 'require' | CheckedTls {
 export interface ConnectOptions {
   /** How long connecting may take before it fails (10 s for the stores). */
   connectTimeoutSeconds?: number
+  /** Every query and its parameters: the database tests only, never Edge itself. */
+  debug?: (connection: number, query: string, parameters: unknown[]) => void
 }
 
 /** A connection to the registry. A bare URL is encrypted without a check (the database tests). */
@@ -57,6 +59,7 @@ export function connect(target: Database | string, options: ConnectOptions = {})
   const { url, ca } = typeof target === 'string' ? { url: target, ca: null } : target
   return postgres(url, {
     connect_timeout: options.connectTimeoutSeconds ?? 10,
+    ...(options.debug ? { debug: options.debug } : {}),
     idle_timeout: 20,
     max: 1,
     prepare: false,

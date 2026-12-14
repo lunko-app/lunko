@@ -4,10 +4,27 @@ import {
   HANDLE_PATTERN,
   handleProblem,
   handleVariants,
+  knownHandleProblem,
   NEW_HANDLE_PATTERN,
   normalizeHandle,
   problemOfRule,
 } from './handle'
+
+describe('knownHandleProblem: the form a search accepts', () => {
+  it('passes every handle Edge knows, those claimed before the newer rules too', () => {
+    for (const handle of ['anna_k', '1anna', 'anna__k', 'anna_', 'a'.repeat(20)]) {
+      expect(knownHandleProblem(handle)).toBeNull()
+    }
+  })
+
+  it('names the problem with the sign-in’s rules for a form no handle has', () => {
+    expect(knownHandleProblem('')).toBe('empty')
+    expect(knownHandleProblem('ann')).toBe('too_short')
+    expect(knownHandleProblem('a'.repeat(21))).toBe('too_long')
+    expect(knownHandleProblem('anna-k')).toBe('characters')
+    expect(knownHandleProblem('анна')).toBe('characters')
+  })
+})
 
 describe('normalizeHandle', () => {
   it('reads the handle the way Lunko Edge does', () => {

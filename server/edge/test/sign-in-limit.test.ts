@@ -30,6 +30,8 @@ const OWN_ANSWER: Record<string, { method: 'GET' | 'POST'; status: number; error
   '/wallet/bind': { method: 'POST', status: 400, error: 'invalid_address' },
   '/seeker/challenge': { method: 'POST', status: 400, error: 'invalid_for' },
   '/names/inbox': { method: 'POST', status: 400, error: 'invalid_handle' },
+  '/names/find': { method: 'POST', status: 400, error: 'invalid_handle' },
+  '/names/findable': { method: 'POST', status: 400, error: 'invalid_nonce' },
   '/names/seeker': { method: 'POST', status: 400, error: 'invalid_handle' },
   '/names/wallet': { method: 'POST', status: 400, error: 'invalid_handle' },
   '/wallet/unbind': { method: 'POST', status: 400, error: 'invalid_nonce' },

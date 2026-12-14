@@ -10,6 +10,12 @@ This file is the contract. A route is described here before it is built, and the
 
 One line per change, newest first.
 
+- 2026-12-15 · v0.3.16 · Search by exact @name («Search by @name»): `POST /names/findable` turns a person's
+  «Findable by handle» on or off (off until they turn it on), and `POST /names/find` answers a signed search
+  with the inbox of a person who turned it on, or `inboxId: null` with the same answer for every other case.
+  Only an account with a @name and a bound inbox may search; it counts 10 a minute in memory and a UTC day
+  in the registry, by account (5, 20 or 40) and by network (200 and 1 000), all or none. Whom it looked for
+  is written nowhere. One migration that only adds a table: sql/pending/name-findable.sql.
 - 2026-12-14 · v0.3.15 · The limit all Solana reads share counts every call to the Solana providers on
   either network, the private rings and devnet included, and only what goes to the provider: an answer
   from Edge's cache, one joining a call on its way and a signed transaction count nothing there («Rate
@@ -235,13 +241,14 @@ most 100 000 networks, clears the windows that ended every minute, and when it i
 network shares one bucket until windows end. Some actions also count a UTC day per client network, in the
 database, so that every instance counts the same and new accounts do not lift the limit:
 
-| Action                                            | From an address (IPv4, IPv6 /64)                                       | From its wider network (IPv4 /24; IPv6 /56, /48)                        | Past it             |
-| ------------------------------------------------- | ---------------------------------------------------------------------- | ----------------------------------------------------------------------- | ------------------- |
-| New @name (`POST /names`), no proof of work       | p                                                                      | /24: 5p; /56: 2p; /48: 10p                                              | `429 limit_reached` |
-| New @name with a proof of work (`GET /names/pow`) | IPv4: 15p, the work doubling every p past p (at most 16 times); /64: p | never refused: the work doubles past 5p, 2p and 10p, every as many more | `429 limit_reached` |
-| Wallet check (`POST /names/wallet`)               | 200                                                                    | 1 000                                                                   | `429 rate_limited`  |
-| Report (`POST /reports`)                          | 40                                                                     | 120                                                                     | `429 rate_limited`  |
-| Feedback (`POST /feedback`)                       | 15                                                                     | 50                                                                      | `429 rate_limited`  |
+| Action                                            | From an address (IPv4, IPv6 /64)                                       | From its wider network (IPv4 /24; IPv6 /56, /48)                        | Past it               |
+| ------------------------------------------------- | ---------------------------------------------------------------------- | ----------------------------------------------------------------------- | --------------------- |
+| New @name (`POST /names`), no proof of work       | p                                                                      | /24: 5p; /56: 2p; /48: 10p                                              | `429 limit_reached`   |
+| New @name with a proof of work (`GET /names/pow`) | IPv4: 15p, the work doubling every p past p (at most 16 times); /64: p | never refused: the work doubles past 5p, 2p and 10p, every as many more | `429 limit_reached`   |
+| Wallet check (`POST /names/wallet`)               | 200                                                                    | 1 000                                                                   | `429 rate_limited`    |
+| Search by @name (`POST /names/find`)              | 200 (`NAME_FIND_NETWORK_ADDRESS`)                                      | 1 000 (`NAME_FIND_NETWORK_WIDE`)                                        | `429 network_limited` |
+| Report (`POST /reports`)                          | 40                                                                     | 120                                                                     | `429 rate_limited`    |
+| Feedback (`POST /feedback`)                       | 15                                                                     | 50                                                                      | `429 rate_limited`    |
 
 p is `NAME_CLAIMS_PER_DAY` (default 50). Every address that cannot be read counts as one and the same.
 Every refusal carries `retry-after` until midnight UTC, and counts nothing. Each count is a row of
@@ -1157,6 +1164,61 @@ not exist and when its inbox is another. `400 invalid_handle`, `400 invalid_inbo
 `400`/`401`, `403 no_name`, `429 rate_limited` with `retry-after` (the account's limit, then the
 address's).
 
+## Search by @name
+
+A person can be found by their exact @name only if they turned on «Findable by handle» themselves; every
+account starts with it off. Whoever knows the exact @name can then write to them: the first message lands in
+their Requests. Edge answers a search with the person's inbox and nothing else: no display name (Edge never
+has one), no avatar, badge or wallet. There is no directory, no prefix, no look-alike and no suggestion.
+Whether a name is taken shows anyway when a person picks their own; a search adds only the inbox of those who
+allowed it.
+
+| Rule                        | How                                                                                                                                                                                                                                             |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The switch is the account's | A row of `edge.findable` keyed by the account (its key subject), not by the name: it follows the person, and goes with the name (`on delete cascade`)                                                                                           |
+| Only people search          | A device key that holds a @name and has its inbox bound; service keys get no way around it (`403 no_name`, `403 no_inbox`)                                                                                                                      |
+| One answer for not found    | `200 {handle, inboxId: null}` with the same status, headers and body for a name that does not exist, search off, a deleted account, a held or reserved name, a reservation not moved to the app, an inbox not bound: one query answers them all |
+| The name stays out of logs  | Only in the JSON body: a path with a name is no route (`404`, logged `unmatched`), a query is refused (`400 query_not_allowed`); Edge logs `METHOD route status ms` and never the name                                                          |
+| The database never logs it  | The search runs in a transaction with `statement_timeout = 3s`, below the 10 s past which `auto_explain` logs a query with its parameters; the count and the search are separate queries, so none holds both who searched and whom              |
+| Counted, never recorded     | 10 a minute per account in memory (`NAME_FINDS_PER_MINUTE` in `src/app.ts`), then a UTC day in `edge.reservation_limits` under keyed hashes: the account (`name_find_account`) and its networks (`name_find`), all or none                      |
+
+The account's daily limit, first that applies: shows the Seeker badge, 40 (`NAME_FIND_SEEKER_PER_DAY`); its
+@name is younger than a day, 5 (`NAME_FIND_NEW_PER_DAY`); otherwise 20 (`NAME_FIND_PER_DAY`). Every account
+together from one address, 200, and from its wider network, 1 000 (see «Limits»). Past the account's limit:
+`429 rate_limited`; past a network's: `429 network_limited`, which the app words on its own, since a mobile
+carrier puts many people behind one address. Both carry `retry-after` until midnight UTC; a minute refused
+counts nothing for the day, and a network refused counts nothing for the account.
+
+#### `POST /names/findable`
+
+Body at most 512 bytes, only these fields; `findable` is `true`, `false`, or left out to read the switch:
+
+```json
+{ "findable": true, "publicKey": "<device key, 64 hex>", "nonce": "<from POST /auth/challenge>", "signature": "<hex>" }
+```
+
+The device key signs `LUNKO findable v1\nfindable: <on|off|read>\nnonce: <nonce>`. Answer `200 {"findable": true}`
+with the state now. `400 bad_findable` for any other value, `400 unknown_field`, `400 query_not_allowed`,
+`401` for a bad signature or challenge, `409 nonce_used` on a challenge's second use, `403 no_name`.
+
+#### `POST /names/find`
+
+Body at most 512 bytes (`413` past it), only these fields:
+
+```json
+{
+  "handle": "<@name, with or without @, any case>",
+  "publicKey": "<device key>",
+  "nonce": "<challenge>",
+  "signature": "<hex>"
+}
+```
+
+The device key signs `LUNKO name find v1\nhandle: <the name trimmed, without @, lowercase>\nnonce: <nonce>`.
+Order of checks: the name's form (`400 invalid_handle`), the signature, the challenge (spent here, `409
+nonce_used`), `403 no_name`, `403 no_inbox`, the minute, the day, then the one query. Answer
+`200 {"handle": "<the name>", "inboxId": "<64 hex>" | null}`.
+
 ## Account deletion and reports
 
 A person deletes their account from the app, and
@@ -1656,6 +1718,8 @@ range, stops the start and names the variable; an empty one takes the default.
 | `NAMES_DATABASE_CA`                                                                 | The database's CA certificate in PEM (one line with `\n` works too). Set: the database's certificate must chain to it and name the host of `NAMES_DATABASE_URL`, which then names one host. Unset: encrypted, the certificate not checked (see «Database»)                                                                                                                                                                               |
 | `NAME_CLAIMS_PER_DAY`                                                               | New @names a UTC day per client network without a proof of work (see «Limits»): an integer 1–100 000, default 50 (20 once the app sends a proof of work)                                                                                                                                                                                                                                                                                 |
 | `NAME_POW`                                                                          | `optional` (default) or `required`: whether a new @name needs a proof of work (`GET /names/pow`)                                                                                                                                                                                                                                                                                                                                         |
+| `NAME_FIND_PER_DAY`, `NAME_FIND_NEW_PER_DAY`, `NAME_FIND_SEEKER_PER_DAY`            | Searches by @name a UTC day per account (see «Search by @name»): integers 1–100 000, default 20, 5 and 40                                                                                                                                                                                                                                                                                                                                |
+| `NAME_FIND_NETWORK_ADDRESS`, `NAME_FIND_NETWORK_WIDE`                               | Searches by @name a UTC day from one address and from its wider network, every account together: integers 1–1 000 000, default 200 and 1 000                                                                                                                                                                                                                                                                                             |
 | `NAME_WALLET_CHECK`                                                                 | `open` (default) or `signed`: whether `POST /names/wallet` answers a check nobody signed                                                                                                                                                                                                                                                                                                                                                 |
 | `AUTH_CHALLENGE_SECRET`                                                             | HMAC key of challenges, sessions, codes and keyed hashes; required in production. Never rotate it while the waves run: the stored network hashes then match nothing (an invite from the card's own network counts again) and every spent Genesis Token can open wave 1 once more                                                                                                                                                         |
 | `PASSKEY_RP_ID`, `PASSKEY_ORIGINS`                                                  | WebAuthn relying party (default `lunko.app`) and accepted origins (default `https://lunko.app`; add the app's `android:apk-key-hash:…`). Local passkeys need `localhost`, never `127.0.0.1`                                                                                                                                                                                                                                              |

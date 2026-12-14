@@ -1,6 +1,7 @@
 import { DESKTOP_COPY } from '@/desktop/desktop-copy'
 import { RECOVERY_COPY } from '@/features/account/recovery-copy'
 import { CHATS_COPY } from '@/features/chats/chats-copy'
+import { FIND_COPY } from '@/features/chats/find-copy'
 import { INVITE_COPY } from '@/features/chats/invite-copy'
 import { FEEDBACK_COPY } from '@/features/feedback/feedback-copy'
 import { LENS_COPY } from '@/features/lens/lens-copy'
@@ -31,6 +32,7 @@ const PARTS = new Map<object, Part>([
   [CHATS_COPY, 'chats'],
   [DESKTOP_COPY, 'desktop'],
   [INVITE_COPY, 'invite'],
+  [FIND_COPY, 'find'],
   [LENS_COPY, 'lens'],
   [LOCK_COPY, 'lock'],
   [DURESS_COPY, 'duress'],

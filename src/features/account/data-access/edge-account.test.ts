@@ -11,6 +11,8 @@ import {
   EdgeError,
   EdgeUnreachableError,
   fetchSeekerIdentity,
+  findableOnEdge,
+  findName,
   isWalletBoundTo,
   requestSkrChallenge,
   sendFeedback,
@@ -523,6 +525,79 @@ describe('deleteAccountOnEdge: POST /account/delete', () => {
     edgeAnswers({ body: { error: 'not_your_name' }, status: 409 })
 
     await expect(deleteAccountOnEdge('anna_k')).rejects.toMatchObject({ code: 'not_your_name', status: 409 })
+  })
+})
+
+describe('findableOnEdge: POST /names/findable', () => {
+  it('signs on, off or a read over a fresh challenge, and sends the switch only when the person set it', async () => {
+    mockSignedByDevice.length = 0
+    const asked = edgeAnswers({ body: { findable: true }, status: 200 })
+
+    expect(await findableOnEdge(true)).toBe(true)
+    expect(await findableOnEdge(false)).toBe(true)
+    expect(await findableOnEdge()).toBe(true)
+
+    expect(mockSignedByDevice).toEqual([
+      'LUNKO findable v1\nfindable: on\nnonce: 1765000000.challenge',
+      'LUNKO findable v1\nfindable: off\nnonce: 1765000000.challenge',
+      'LUNKO findable v1\nfindable: read\nnonce: 1765000000.challenge',
+    ])
+    const sent = asked.filter((call) => call.url === 'http://edge.test/names/findable').map((call) => call.body)
+    expect(sent.map((body) => (body as { findable?: boolean }).findable)).toEqual([true, false, undefined])
+  })
+
+  it('throws when Edge did not answer with the state, so the switch goes back', async () => {
+    edgeAnswers({ body: { error: 'no_name' }, status: 403 })
+    await expect(findableOnEdge(true)).rejects.toMatchObject({ code: 'no_name', status: 403 })
+    edgeAnswers({ body: {}, status: 200 })
+    await expect(findableOnEdge(true)).rejects.toBeInstanceOf(EdgeError)
+  })
+})
+
+describe('findName: POST /names/find', () => {
+  const INBOX = '0123456789abcdef'.repeat(4)
+
+  it('signs the name as Edge reads it and sends it in the body only', async () => {
+    mockSignedByDevice.length = 0
+    const asked = edgeAnswers({ body: { handle: 'anna_k', inboxId: INBOX }, status: 200 })
+
+    expect(await findName(' @Anna_K ')).toEqual({ handle: 'anna_k', inboxId: INBOX, status: 'found' })
+
+    expect(asked[1].url).toBe('http://edge.test/names/find')
+    expect(asked[1].body).toEqual({
+      handle: 'anna_k',
+      nonce: '1765000000.challenge',
+      publicKey: 'ab'.repeat(32),
+      signature: 'cd'.repeat(64),
+    })
+    expect(mockSignedByDevice).toEqual(['LUNKO name find v1\nhandle: anna_k\nnonce: 1765000000.challenge'])
+  })
+
+  it('reads every "nobody" as not found, an inbox that is not one too', async () => {
+    edgeAnswers({ body: { handle: 'anna_k', inboxId: null }, status: 200 })
+    expect(await findName('anna_k')).toEqual({ handle: 'anna_k', status: 'not_found' })
+    edgeAnswers({ body: { handle: 'anna_k', inboxId: 'not an inbox' }, status: 200 })
+    expect(await findName('anna_k')).toEqual({ handle: 'anna_k', status: 'not_found' })
+  })
+
+  it('tells the account’s day from a network’s, and a minute from a day', async () => {
+    edgeAnswers({ body: { error: 'rate_limited' }, retryAfter: '41000', status: 429 })
+    expect(await findName('anna_k')).toEqual({ status: 'limited' })
+    edgeAnswers({ body: { error: 'network_limited' }, retryAfter: '41000', status: 429 })
+    expect(await findName('anna_k')).toEqual({ status: 'network_limited' })
+    // Past its minute an account waits a minute at most: that is "try again", not the day's limit.
+    edgeAnswers({ body: { error: 'rate_limited' }, retryAfter: '37', status: 429 })
+    const error = await thrownBy(() => findName('anna_k'))
+    expect(error).toBeInstanceOf(EdgeBusyError)
+  })
+
+  it('throws a refusal and an Edge it cannot reach, for the screen to word', async () => {
+    edgeAnswers({ body: { error: 'no_name' }, status: 403 })
+    await expect(findName('anna_k')).rejects.toMatchObject({ code: 'no_name', status: 403 })
+    globalThis.fetch = (async () => {
+      throw new TypeError('Network request failed')
+    }) as typeof fetch
+    await expect(findName('anna_k')).rejects.toBeInstanceOf(EdgeUnreachableError)
   })
 })
 

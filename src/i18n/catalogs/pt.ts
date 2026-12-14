@@ -1488,6 +1488,27 @@ export const pt: Catalog = {
     walletInfo:
       'Sua carteira pode continuar listando o LUNKO entre os apps conectados. Você pode removê-lo na carteira.',
   },
+  find: {
+    failed: 'Não foi possível buscar agora. Tente de novo.',
+    field: '@nome',
+    fieldInfo:
+      'O LUNKO não tem um diretório de pessoas: só dá para encontrar alguém pelo @nome exato. As buscas por dia são limitadas, e o LUNKO não registra quem você procurou.',
+    find: 'Buscar',
+    foundNote: 'A pessoa decide se vai responder.',
+    limited: 'Buscas demais por hoje. Tente amanhã ou peça o link ou o código QR.',
+    menuInfo:
+      'Só podem te encontrar pelo seu @nome se você ativar isto. Quem souber o seu @nome exato poderá te escrever. A primeira mensagem de alguém novo chega em “Solicitações”, e você não verá mensagens de pessoas que bloqueou.',
+    menuRow: 'Encontrável pelo @nome',
+    needName: 'Escolha primeiro o seu próprio @nome para encontrar pessoas.',
+    networkLimited: 'A busca não está disponível nesta rede agora. Tente mais tarde ou peça o link ou o código QR.',
+    newChat: 'Nova conversa',
+    notFound: (handle) =>
+      `Não encontramos @${handle}. Talvez a pessoa não tenha ativado “Encontrável pelo @nome”. Peça o link ou o código QR dela.`,
+    offline: 'Você precisa de internet para encontrar alguém.',
+    self: 'Esse é o seu @nome.',
+    switchFailed: 'Não foi possível alterar. Verifique sua conexão com a internet e tente de novo.',
+    write: 'Escrever',
+  },
   feedback: {
     addShot: 'Adicionar',
     back: 'Voltar',
