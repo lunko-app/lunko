@@ -25,8 +25,9 @@ export type OutboxState = 'sending' | 'failed'
 export type OutboxText = MessagingText & {
   delivery: OutboxState
   /**
-   * "Delete" can still cancel it. Not while the library is handing it to the server: the library cannot
-   * take it back then, and it may still arrive.
+   * "Delete" can still cancel it: the library was never asked to hand it to the server. Once it was, the
+   * library keeps it on its way until the server answers (even with no network, and after it reported a
+   * failure), cannot take it back, and sends it when the network is back.
    */
   cancellable: boolean
 }
@@ -52,6 +53,8 @@ interface Entry {
   kept: { promise: Promise<void>; settle: (error?: unknown) => void }
   /** "Delete" was tapped: a keep or a send that still ends well is taken back. */
   dropped: boolean
+  /** The library was asked to send it, or refused to cancel it: "Delete" is no longer offered. */
+  handedOver: boolean
 }
 
 const EMPTY: readonly OutboxText[] = []
@@ -70,7 +73,7 @@ export const $outbox = atom<ReadonlyMap<string, readonly OutboxText[]>>(new Map(
 
 function view(entry: Entry): OutboxText {
   return {
-    cancellable: entry.publishing === null,
+    cancellable: !entry.handedOver,
     conversationId: '',
     delivery: entry.state,
     fromMe: true,
@@ -241,6 +244,7 @@ function keepNext(peerInboxId: string) {
 }
 
 function publishOnce(entry: Entry): Promise<MessagingText | null> {
+  entry.handedOver = true
   const run = (async () => {
     const session = await entry.session()
     if (entry.direct || !session.publishText || entry.id === null) {
@@ -254,10 +258,7 @@ function publishOnce(entry: Entry): Promise<MessagingText | null> {
   run.then(
     (sent) => settleSent(entry, sent),
     () => {
-      if (entry.publishing !== run) return
-      // The library gave up on it: it can be cancelled now.
-      entry.publishing = null
-      if (isQueued(entry)) emit()
+      if (entry.publishing === run) entry.publishing = null
     },
   )
   return run
@@ -300,6 +301,7 @@ export function sendFromOutbox(peerInboxId: string, text: string, session: Sessi
   const entry: Entry = {
     direct: false,
     dropped: false,
+    handedOver: false,
     id: null,
     key: `outbox:${count}`,
     kept: deferred(),
@@ -361,13 +363,13 @@ export function sendOnceFromOutbox(peerInboxId: string, text: string, session: S
 /**
  * "Delete" on a text that did not go out: it leaves the chat, and the phone forgets it (a text the
  * server never had is cancelled, not sent). The texts after it go on once the library has cancelled
- * it. One the library is still handing to the server stays: it cannot be cancelled and may arrive.
+ * it. One the library was asked to send stays: it cannot be cancelled and goes when the network is back.
  */
 export function deleteFromOutbox(peerInboxId: string, key: string): void {
   const list = entries.get(peerInboxId) ?? []
   const at = list.findIndex((item) => item.key === key)
   const entry = list[at]
-  if (!entry || entry.state !== 'failed' || entry.publishing !== null) return
+  if (!entry || entry.state !== 'failed' || entry.handedOver) return
   entry.dropped = true
   entries.set(
     peerInboxId,
@@ -385,7 +387,7 @@ export function deleteFromOutbox(peerInboxId: string, key: string): void {
 /**
  * Asks the library to cancel a deleted text it kept. Nothing of the chat goes out meanwhile: a send
  * could take the text along. A text the library cannot cancel comes back to the chat, as not sent, in
- * its place, so the chat never hides a text that may still arrive.
+ * its place and without "Delete", so the chat never hides a text that may still arrive.
  */
 function cancelThenGoOn(entry: Entry, id: string, at: number) {
   const peerInboxId = entry.peerInboxId
@@ -399,6 +401,7 @@ function cancelThenGoOn(entry: Entry, id: string, at: number) {
       console.warn('[outbox] deleted text not cancelled:', String(error))
       droppedIds.delete(id)
       entry.dropped = false
+      entry.handedOver = true
       const list = entries.get(peerInboxId) ?? []
       entries.set(peerInboxId, [...list.slice(0, at), entry, ...list.slice(at)])
       emit()
@@ -424,6 +427,7 @@ export function adoptIntoOutbox(text: MessagingText, session: SessionSource): vo
   const entry: Entry = {
     direct: false,
     dropped: false,
+    handedOver: false,
     id: text.id,
     key: `outbox:${count}`,
     kept: deferred(),

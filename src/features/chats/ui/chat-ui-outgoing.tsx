@@ -10,7 +10,7 @@ import { Txt } from '@/ui/text'
 // A message of mine the server does not have yet. A text bubble shows a clock beside its time by
 // itself; a card that takes a while dims. One that did not go out says so under it, with "Try again"
 // and "Delete": it stays in the chat until one of them, and never goes back into the field. "Delete"
-// is left out while the text is being handed to the server: it may still arrive.
+// is left out once the text was handed to the server: it goes out when the network is back.
 
 /** A card that is still on its way after this long dims; a quick one never flickers. */
 const SLOW_SEND_MS = 600
@@ -36,7 +36,7 @@ export function ChatUiOutgoing({
   card: boolean
   children: ReactNode
   delivery: 'sending' | 'failed'
-  /** Unset while the text cannot be cancelled (it is being handed to the server and may arrive). */
+  /** Unset when the text cannot be cancelled (it was handed to the server and goes out when it can). */
   onDelete: (() => void) | undefined
   onRetry: () => void
 }) {

@@ -416,7 +416,7 @@ describe('texts on their way out', () => {
     expect(library.published).toEqual([])
   })
 
-  it('never offers to delete a text the library is still handing to the server: it stays and goes out', async () => {
+  it('never offers to delete a text the library is handing to the server: it stays and goes out', async () => {
     const library = fakeLibrary()
     library.holdNextPublish()
     void sendFromOutbox(PEER, 'late', library.session)
@@ -436,7 +436,7 @@ describe('texts on their way out', () => {
     expect(shown()).toEqual([])
   })
 
-  it('offers "Delete" once the library gives up on handing it over, and then cancels it', async () => {
+  it('offers no "Delete" for a text handed to the server once, even after the library reported a failure', async () => {
     const library = fakeLibrary()
     library.holdNextPublish()
     library.fail.add('late')
@@ -444,15 +444,19 @@ describe('texts on their way out', () => {
     await settle()
     jest.advanceTimersByTime(TIMEOUT + 1)
     await settle()
-    expect(outboxOf($outbox.get(), PEER)[0].cancellable).toBe(false)
     library.hold.get('late')?.()
     await settle()
+    // The library keeps such a text on its way until the server answers, and sends it once it can.
     expect(shown()).toEqual(['late:failed'])
-    expect(outboxOf($outbox.get(), PEER)[0].cancellable).toBe(true)
+    expect(outboxOf($outbox.get(), PEER)[0].cancellable).toBe(false)
     deleteFromOutbox(PEER, outboxOf($outbox.get(), PEER)[0].id)
     await settle()
-    expect(library.deleted).toEqual(['m1'])
-    expect(library.published).toEqual([])
+    expect(library.deleted).toEqual([])
+    expect(shown()).toEqual(['late:failed'])
+    library.fail.delete('late')
+    retryFromOutbox(PEER, outboxOf($outbox.get(), PEER)[0].id)
+    await settle()
+    expect(library.published).toEqual(['late'])
     expect(shown()).toEqual([])
   })
 
@@ -462,6 +466,7 @@ describe('texts on their way out', () => {
     await sendFromOutbox(PEER, 'today', library.session)
     await settle()
     const release = library.holdDeletes()
+    expect(outboxOf($outbox.get(), PEER)[0].cancellable).toBe(true)
     deleteFromOutbox(PEER, outboxOf($outbox.get(), PEER)[0].id)
     await settle()
     expect(shown()).toEqual(['today:sending'])
@@ -485,6 +490,8 @@ describe('texts on their way out', () => {
     expect(shown()).toEqual(['yesterday:failed', 'today:sending'])
     expect(library.published).toEqual([])
     expect(warn).toHaveBeenCalledTimes(1)
+    // "Delete" is not offered again: the library keeps it.
+    expect(outboxOf($outbox.get(), PEER)[0].cancellable).toBe(false)
     // A read that still finds it does not add it twice.
     adoptIntoOutbox(unsentText('old', 'yesterday'), library.session)
     expect(shown()).toEqual(['yesterday:failed', 'today:sending'])
