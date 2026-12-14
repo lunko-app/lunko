@@ -95,3 +95,17 @@ export function useScreenShield(active: boolean, scopeId: string): ScreenShieldC
 
   return screenShield.getCapabilities(active)
 }
+
+/**
+ * Keeps a sensitive screen out of screenshots, recordings and the app switcher while it is mounted:
+ * the recovery key. On Android the window gets `FLAG_SECURE`.
+ */
+export function useShieldedScreen(tag: string): void {
+  useEffect(() => {
+    const scoped = `screen:${tag}`
+    screenShield.acquire(scoped)
+    return () => {
+      screenShield.release(scoped)
+    }
+  }, [tag])
+}

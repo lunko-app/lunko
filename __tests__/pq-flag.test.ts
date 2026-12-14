@@ -70,10 +70,10 @@ describe('LUNKO_PQ build flag', () => {
     expect(appConfigWith({}).plugins).toContainEqual(['./plugins/with-store-release.js', { storePackage: 'app.lunko' }])
   })
 
-  it('goes to the store as release 1.1.0, versionCode 5', () => {
+  it('goes to the store as release 1.1.1, versionCode 6', () => {
     const store = appConfigWith({ LUNKO_ANDROID_PACKAGE: 'app.lunko' })
-    expect(store.version).toBe('1.1.0')
-    expect(store.android.versionCode).toBe(5)
+    expect(store.version).toBe('1.1.1')
+    expect(store.android.versionCode).toBe(6)
   })
 
   it('refuses the flag in a store build when the config loads', () => {

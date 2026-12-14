@@ -170,9 +170,10 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     name: 'LUNKO',
     slug: 'lunko',
     scheme: 'lunko',
-    // Release 1.1.0, versionCode 5: My LUNKO (looks, layouts and features), Saved, a stock as money, amounts
-    // in the person's own currency and money commands in chats.
-    version: '1.1.0',
+    // Release 1.1.1, versionCode 6: the recovery key — shown after sign-up and in Menu, and «I already have an
+    // account» brings the @name back after a reinstall or on a new phone. 1.1.0 (5) brought My LUNKO, Saved, a
+    // stock as money, amounts in the person's own currency and money commands in chats.
+    version: '1.1.1',
     android: {
       ...config.android,
       // No backups or device transfers of app data: see plugins/with-no-backup.js.
@@ -202,7 +203,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
         },
       ],
       package: androidPackage,
-      versionCode: 5,
+      versionCode: 6,
     },
     extra: {
       ...config.extra,

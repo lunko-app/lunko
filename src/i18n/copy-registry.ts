@@ -1,4 +1,5 @@
 import { DESKTOP_COPY } from '@/desktop/desktop-copy'
+import { RECOVERY_COPY } from '@/features/account/recovery-copy'
 import { CHATS_COPY } from '@/features/chats/chats-copy'
 import { INVITE_COPY } from '@/features/chats/invite-copy'
 import { FEEDBACK_COPY } from '@/features/feedback/feedback-copy'
@@ -32,6 +33,7 @@ const PARTS = new Map<object, Part>([
   [MARKET_COPY, 'market'],
   [MARKET_SCREEN_COPY, 'marketScreen'],
   [ONBOARDING_COPY, 'onboarding'],
+  [RECOVERY_COPY, 'recovery'],
   [PAY_COPY, 'pay'],
   [SAFETY_COPY, 'safety'],
   [FEEDBACK_COPY, 'feedback'],

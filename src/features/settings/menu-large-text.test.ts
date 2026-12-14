@@ -2,6 +2,7 @@ import { describe, expect, it, jest } from '@jest/globals'
 import { readFileSync } from 'fs'
 import { join } from 'path'
 
+import { RECOVERY_COPY } from '@/features/account/recovery-copy'
 import { INVITE_COPY } from '@/features/chats/invite-copy'
 import { languageOwnName, signInLanguages } from '@/features/chats/util/reader-language'
 import { FEEDBACK_COPY } from '@/features/feedback/feedback-copy'
@@ -173,6 +174,7 @@ function menuLabels(lang: UiLanguage): Label[] {
   const invite = copyIn(INVITE_COPY, lang)
   const settings = copyIn(SETTINGS_COPY, lang)
   const money = copyIn(MONEY_COPY, lang)
+  const recovery = copyIn(RECOVERY_COPY, lang)
   const safety = copyIn(SAFETY_COPY, lang)
   const title = (what: string, text: string, room: number): Label => ({ lines: 2, room, style: TITLE, text, what })
   const hint = (what: string, text: string, room: number): Label => ({
@@ -212,6 +214,8 @@ function menuLabels(lang: UiLanguage): Label[] {
     title('privacyPolicy', settings.privacyPolicy, BESIDE_CHEVRON),
     title('feedback', feedback.menu, BESIDE_CHEVRON),
     hint('feedbackHint', feedback.menuHint, BESIDE_CHEVRON),
+    title('recoveryKey', recovery.title, BESIDE_CHEVRON),
+    hint('recoveryKeyHint', recovery.menuHint, BESIDE_CHEVRON),
     title('blocked', safety.blocked, BESIDE_CHEVRON),
     hint('blockedHint', safety.blockedHint, BESIDE_CHEVRON),
     title('deleteAccount', safety.deleteAccount, BESIDE_CHEVRON),
@@ -327,7 +331,7 @@ describe('the Menu rows wrap instead of cutting', () => {
     ['features/my-lunko/ui/rearrange-chrome.tsx', 1],
     ['features/my-lunko/my-lunko-screen.tsx', 5],
     ['features/cluster/ui/cluster-ui-practice-switch.tsx', 1],
-    ['features/settings/settings-feature-entry.tsx', 12],
+    ['features/settings/settings-feature-entry.tsx', 13],
   ])('%s gives each row title two lines and the line under it whole', (path, rows) => {
     const text = source(path)
     expect(count(text, /<Row\b/g)).toBe(rows)

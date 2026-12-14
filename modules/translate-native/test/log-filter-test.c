@@ -9,6 +9,7 @@
  */
 #include <dlfcn.h>
 #include <jni.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 

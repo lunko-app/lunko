@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { Linking, Pressable, StyleSheet, View } from 'react-native'
 
 import { useAccount } from '@/features/account/data-access/account-store'
+import { RECOVERY_COPY } from '@/features/account/recovery-copy'
 import { CHATS_COPY } from '@/features/chats/chats-copy'
 import { openInviteSheet } from '@/features/chats/chats-feature-invite-sheet'
 import { useUnreadChatsCount } from '@/features/chats/data-access/unread-count'
@@ -51,6 +52,7 @@ export function SettingsFeatureEntry() {
   const safetyCopy = useCopy(SAFETY_COPY)
   const feedbackCopy = useCopy(FEEDBACK_COPY)
   const myCopy = useCopy(MY_LUNKO_COPY)
+  const recoveryCopy = useCopy(RECOVERY_COPY)
   const palette = usePalette()
   const router = useRouter()
   const account = useAccount()
@@ -146,6 +148,24 @@ export function SettingsFeatureEntry() {
         </Card>
       ) : null}
       <HiddenItemsSheet onClose={() => setHiddenOpen(false)} open={hiddenOpen} />
+      {/* The recovery key, right after My LUNKO in Menu's fixed order: it brings the @name back on a new phone. */}
+      {profile ? (
+        <Card padded={false} style={styles.links}>
+          <Row
+            chevron
+            leading={
+              <View style={[styles.rowIcon, { backgroundColor: palette.accentTint }]}>
+                <Icon color={palette.accentText} name="key" size={20} />
+              </View>
+            }
+            onPress={() => router.push('/settings/recovery-key')}
+            subtitle={recoveryCopy.menuHint}
+            subtitleLines={0}
+            title={recoveryCopy.title}
+            titleLines={2}
+          />
+        </Card>
+      ) : null}
       {resolvedBar.chatsInMenu ? (
         <Card style={styles.walletChatsCard}>
           <Row

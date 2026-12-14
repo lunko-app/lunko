@@ -1,4 +1,5 @@
 import type { DesktopCopy } from '@/desktop/desktop-copy'
+import type { RecoveryCopy } from '@/features/account/recovery-copy'
 import type { ChatsCopy } from '@/features/chats/chats-copy'
 import type { InviteCopy } from '@/features/chats/invite-copy'
 import type { LensCopy } from '@/features/lens/lens-copy'
@@ -81,6 +82,8 @@ export interface Catalog {
   /** The risk signals of a Living Card: signals, never a verdict. */
   risk: RiskCopy
   onboarding: OnboardingCopy
+  /** The recovery key: after sign-up, in Menu, and «I already have an account». */
+  recovery: RecoveryCopy
   pay: PayCopy
   /** Block, report and account deletion. */
   safety: SafetyCopy
