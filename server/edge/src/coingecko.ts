@@ -240,6 +240,16 @@ export class CoinGeckoClient {
     }
   }
 
+  /**
+   * One uncached price read (SOL in USD), for the watcher (src/probe.ts): the cache would hide a provider
+   * that stopped answering. Throws when the provider fails or the answer has no price.
+   */
+  async probe(): Promise<void> {
+    const answer = await this.fetchJson('/simple/price', new URLSearchParams({ ids: 'solana', vs_currencies: 'usd' }), 4096)
+    const usd = (answer as { solana?: { usd?: unknown } } | null)?.solana?.usd
+    if (typeof usd !== 'number' || !Number.isFinite(usd) || usd <= 0) throw new UpstreamError(0)
+  }
+
   private request(
     path: string,
     query: Record<string, string>,

@@ -10,6 +10,15 @@ This file is the contract. A route is described here before it is built, and the
 
 One line per change, newest first.
 
+- 2026-12-14 · v0.3.13 · A watcher of the providers (see «Watcher»): every 10 minutes the scheduler calls
+  `GET /cron/probe`, which reads Solana mainnet (`getSlot`), market data (one SOL price) and swaps (one
+  quote without a wallet) and tells the operator's chat when one starts failing and when it works again;
+  `GET /health/upstream` says in public whether all worked at the last run, and the full `/health` report
+  which one fails (`watcher`). Tokenized stocks are neither bought nor sold from the places «Where stocks
+  are traded» lists: `POST /swap/order` with a wallet and `POST /swap/submit` answer
+  `422 stocks_unavailable_here`; prices, quotes without a wallet, the stock list, order status and swaps
+  of ordinary tokens stay open everywhere. Signing in and setting an account up count in a per-minute
+  limit of their own, so market and RPC reads never starve them. No new secret and no migration.
 - 2026-12-13 · v0.3.12 · Limits that new accounts and other instances do not lift (see «Limits»): new
   @names (`POST /names`), wallet checks, reports and feedback count a UTC day per client network in the
   database, so every instance counts the same. A new @name may carry a proof of work (`GET /names/pow`);
@@ -183,7 +192,7 @@ One line per change, newest first.
 | Codes             | 400 bad input · 401 bad or expired proof · 403 not allowed · 404 no such thing · 405 wrong method · 409 conflict · 413 body too large · 415 not JSON · 422 the provider refused the request · 429 too many requests · 502/503/504 a provider is unavailable or too slow                                                                                                                                                                                                                                                                                                     |
 | Provider failures | `502 upstream_unavailable`, `503` when the provider is rate limiting us, `504 upstream_timeout` when it does not answer in time. The message never names the provider, its URL, status or body                                                                                                                                                                                                                                                                                                                                                                              |
 | Paths             | An unknown path answers `404 not_found`; a path no URL parser can read (such as `//`) answers `400 invalid_path`                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| Rate limit        | 120 requests per minute per client network on every route (`RATE_LIMIT_PER_MINUTE`): an IPv4 address, or an IPv6 /64 and, at 16 times the limit, the /48 around it, read from the proxy's header after trimming brackets, port and zone id (an IPv4 address mapped into IPv6 counts as itself; an address that cannot be read counts in one shared bucket). Counted in memory per instance; `429 rate_limited` with `retry-after` in seconds. A JSON-RPC batch of N on `/rpc/:cluster` or `/spr/:cluster/rpc` costs N. Some actions also count a day per network («Limits») |
+| Rate limit        | 120 requests per minute per client network on every route (`RATE_LIMIT_PER_MINUTE`), and as many again in a limit of their own for the routes of signing in and setting an account up (`POST /auth/challenge`, `/auth/messaging-token`, `/names`, `/names/check`, `/inbox/bind`, `/wallet/challenge`, `/wallet/bind`, `/seeker/challenge`, `GET /names/pow`), so a burst of market or RPC reads never starves them: an IPv4 address, or an IPv6 /64 and, at 16 times the limit, the /48 around it, read from the proxy's header after trimming brackets, port and zone id (an IPv4 address mapped into IPv6 counts as itself; an address that cannot be read counts in one shared bucket). Counted in memory per instance; `429 rate_limited` with `retry-after` in seconds. A JSON-RPC batch of N on `/rpc/:cluster` or `/spr/:cluster/rpc` costs N. Some actions also count a day per network («Limits») |
 | CDN caching       | Successful `200` GET answers of the public market routes carry `cache-control: public, max-age=0, s-maxage=<S>, stale-while-revalidate=<W>` and `vary: origin`: prices, global, a token and its info, pools and holders, pools and trades 10/20 s; list, trending, search, a coin and `/swap/equities` 30/60 s; charts, candles and holder history 60/300 s. Every answer carries its own `asOf`. Every other route, every error and every other method answer `no-store`                                                                                                   |
 | CORS              | Only `https://lunko.app` and, outside production, the site's local addresses `http://127.0.0.1:4180`, `:4181`, `:5180` and the same ports on `localhost` (`CORS_ORIGINS`). Preflight `OPTIONS` from another origin gets `403 origin_not_allowed`. The app sends no `Origin` and is not affected                                                                                                                                                                                                                                                                             |
 | Logs              | One line per request: method, route template, status, time. Never a @name, a key, an address, a code, a message text or a body                                                                                                                                                                                                                                                                                                                                                                                                                                              |
@@ -966,7 +975,9 @@ for stocks; no platform fee.
 - A stock transaction is signed partially by the wallet; the market maker adds its signature.
 
 Errors: `400 invalid_request` · `422 order_rejected` with `reason` (a short code such as
-`route_not_found`; never the provider's text) · `502`/`503` as above.
+`route_not_found`; never the provider's text) · `422 stocks_unavailable_here` for a stock buy or sell
+with a wallet from a place where stocks are not traded («Where stocks are traded») · `503
+upstream_unavailable` for such an order while the stock list cannot be read · `502`/`503` as above.
 
 #### `POST /swap/submit`
 
@@ -988,6 +999,31 @@ Body `{ "transaction": "<base64 signed transaction>" }` (at most 8 KB).
   `429`). That is all Edge knows: the same signed transaction may be sent again, and a new
   signature waits as after a `202`.
 - `400 invalid_transaction`.
+- `422 stocks_unavailable_here` — sent from a place where stocks are not traded («Where stocks are
+  traded»); nothing goes to the provider. Only stock orders come here.
+
+#### Where stocks are traded
+
+Tokenized stocks are neither bought nor sold from the United States with its territories (American
+Samoa, Guam, the Northern Mariana Islands, Puerto Rico, the outlying islands, the US Virgin Islands), the
+United Kingdom, Cuba, Iran, North Korea, Syria, Russia and Belarus, nor from the occupied regions of
+Ukraine (Crimea, Sevastopol, Donetsk, Luhansk) — the swap provider's condition for stocks, and ours. The
+lists are in `src/geo.ts`.
+
+- Edge reads the country and the first-level region of the client's address from Vercel's network
+  (`x-vercel-ip-country`, `x-vercel-ip-country-region`), and only on Vercel: anywhere else a client could
+  write those headers itself. Off Vercel the country is `DEV_COUNTRY`, which production refuses at start.
+- A country that cannot be read (no header, `XX`, `ZZ`) trades no stocks. A known country without a
+  region counts by the country.
+- `POST /swap/order` with `userPublicKey` (the answer carries a transaction to sign) and `POST /swap/submit`
+  answer `422 { "error": "stocks_unavailable_here", "reason": "no_route", "place": "listed" | "unknown" }`
+  before asking the provider. `reason: no_route` lets an app that does not know the code yet show its
+  sentence for a pair without a route; an app that knows it says that buying and selling stocks is not
+  available where the person is, and that prices stay open.
+- Prices, charts, the stock list, a quote without a wallet, the status of an order already made and swaps
+  of ordinary tokens stay open everywhere.
+- The full `/health` report shows how the instance read the asking request (`geo: { header: "trusted" |
+  "not_trusted", country, region }`).
 
 #### `POST /swap/order-status`
 
@@ -1392,7 +1428,8 @@ build to compare.
 
 | Route                                                                                                   | What                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | ------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /health`                                                                                           | `{ status, version }` for everyone. With `Authorization: Bearer <CRON_SECRET>` the full report: whether it runs as production, the reservation switch and open wave, the stores, whether the Telegram bot is `ready` and the sweep `scheduled`, the `.skr` hold and when it ends, whether the operator panel is on and can show traffic (`admin: { on, traffic }`), counters, the model calls left today; no secrets, no addresses |
+| `GET /health`                                                                                           | `{ status, version }` for everyone. With `Authorization: Bearer <CRON_SECRET>` the full report: whether it runs as production, the reservation switch and open wave, the stores, whether the Telegram bot is `ready` and the sweep `scheduled`, the `.skr` hold and when it ends, whether the operator panel is on and can show traffic (`admin: { on, traffic }`), counters, the model calls left today, the watcher (`watcher`, «Watcher») and how the asking request's place was read (`geo`); no secrets, no addresses |
+| `GET /health/upstream`, `GET /cron/probe`                                                               | The watcher of the providers («Watcher») |
 | `POST /rpc/:cluster`                                                                                    | Solana JSON-RPC for `devnet` or `mainnet`, allow-listed methods; what is kept, and where light reads go while the provider refuses: «Solana RPC»                                                                                                                                                                                                                                                                                   |
 | `POST /spr/:cluster/rpc`, `POST /spr/:cluster/indexer/:method`, `GET /spr/keys/proving-keys/:set/:file` | Private-ring practice money on devnet. A batch of N on `/spr/:cluster/rpc` costs N; the indexer takes one request, never a batch (`400 method_mismatch`); a proving key waits at most 10 s for its host's headers (`504 upstream_timeout`) and is cut after 10 s without a byte                                                                                                                                                    |
 | `POST /auth/challenge`                                                                                  | Device challenge (120 s)                                                                                                                                                                                                                                                                                                                                                                                                           |
@@ -1513,6 +1550,37 @@ chat with that bot (their Telegram user id, once they have pressed Start in it).
 webhook, `npm run feedback:chat-id` finds that chat: it reads `TELEGRAM_FEEDBACK_BOT_TOKEN` or asks for the
 token without showing it, and prints only the bot's @username and the chat id.
 
+## Watcher
+
+Every 10 minutes Vercel's scheduler calls `GET /cron/probe` (`EDGE_PROBE_SCHEDULE` at build time), with
+`Authorization: Bearer <CRON_SECRET>` (`401` otherwise, and nothing is read). One run reads each provider
+once, with one more try a second later before a failure counts, 7 s a try:
+
+| Provider              | Read                                                                     | A day (every 10 min) |
+| --------------------- | ------------------------------------------------------------------------ | -------------------- |
+| Solana mainnet (RPC)  | `getSlot` through the same path as `POST /rpc/mainnet`, never the public endpoint | 144 calls (288 on a day it fails throughout) |
+| Market data           | One SOL price, past the cache                                            | 144 (288)            |
+| Swaps                 | One quote of 0.01 SOL → USDC without a wallet: no transaction, no order  | 144 (288); none while swaps are off |
+
+The answer is the run: `200 { checkedAt, checks: { rpc, market, swap: { ok, tries, ms, detail } }, failing,
+changed, first, alert, state }`, where `detail` is `ok`, `off`, `http_<status>`, `timeout`, `no_answer`,
+`unreadable` or an Edge error code.
+
+- **The operator's chat.** A provider that starts failing, and one that works again, is said once in the
+  chat of `TELEGRAM_FEEDBACK_CHAT_ID`, in plain Ukrainian, through the feedback bot (no secret of its own).
+  A provider still failing after 7 days is said again. The first run of each version says once which
+  providers are read and how they are. Nothing else is sent; a message Telegram surely did not take is
+  said again at the next run. Without the bot the watcher runs and says nothing (`alert: off`).
+- **The marks.** What failed and since when, the last run and each version's start are rows of
+  `edge.spent_proofs` (an id that is a keyed hash, and an expiry), so every instance shares them without
+  a migration; two runs at once say a change once. While the database cannot be read nothing is said
+  (`state: unavailable`). Without a database the marks live in the instance's memory.
+- `GET /health/upstream` — public, `{ "status": "ok" | "failing" | "unknown", "checkedAt" }`: whether every
+  provider worked at the last run (`unknown`: no run in the past day), kept 30 s in the instance and 60 s
+  in the CDN. Which provider fails, and why, is only in the full `/health` report (`watcher`) and the chat.
+- The uptime check on GitHub (`server/uptime/check.mjs`) reads it too and fails on `failing`, or on a
+  last run older than 30 minutes; it stays the second line for the case where Edge itself is down.
+
 ## Configuration
 
 Environment only; `.env.example` lists every variable. Secrets never go into the repository, a log or
@@ -1544,8 +1612,10 @@ range, stops the start and names the variable; an empty one takes the default.
 | `TELEGRAM_BOT_USERNAME`                                                             | The bot's name for the `t.me` link (default `LunkoApp_bot`); it must end in `bot`                                                                                                                                                                                                                                                                                                                                                        |
 | `TELEGRAM_FEEDBACK_CHAT_ID`, `TELEGRAM_FEEDBACK_BOT_TOKEN`                          | The operator's chat that feedback goes to, and optionally a bot of its own for it (see «Feedback»); without that token feedback goes through the name bot of `TELEGRAM_BOT_TOKEN`. Feedback is on once the chat and a bot are both there; a token of its own without the chat, or the chat without any bot, leaves Edge starting as usual, `POST /feedback` answering `503 feedback_off` and `/health` saying `"telegram": "incomplete"` |
 | `TELEGRAM_API_URL`                                                                  | The Bot API origin of both bots (default `https://api.telegram.org`; tests point it at a local fake)                                                                                                                                                                                                                                                                                                                                     |
-| `CRON_SECRET`                                                                       | 16–256 characters: the scheduler's `Bearer` for `GET /cron/sweep`, and the bearer that reads the full `GET /health` report. Unset, the route answers `401` to everyone and `/health` gives only `{ status, version }`                                                                                                                                                                                                                    |
+| `CRON_SECRET`                                                                       | 16–256 characters: the scheduler's `Bearer` for `GET /cron/sweep` and `GET /cron/probe`, and the bearer that reads the full `GET /health` report. Unset, the routes answer `401` to everyone and `/health` gives only `{ status, version }`                                                                                                                                                                                                                    |
 | `EDGE_SWEEP_SCHEDULE`                                                               | Build time only (`npm run build:vercel`): the cron of `GET /cron/sweep`, default `*/5 * * * *`. A plan that runs crons once a day takes a daily one                                                                                                                                                                                                                                                                                      |
+| `EDGE_PROBE_SCHEDULE`                                                               | Build time only: the cron of `GET /cron/probe` («Watcher»), default `*/10 * * * *`                                                                                                                                                                                                                                                                                                                                                       |
+| `DEV_COUNTRY`                                                                       | Off Vercel only: the country (two capital letters, such as `DE`) every request is taken to come from («Where stocks are traded»). Unset, the country is unknown and stocks are not traded; production refuses it at start                                                                                                                                                                                                                |
 | `POW_COST`, `POW_COUNTER_MAX`                                                       | Proof-of-work difficulty (defaults 5000 and 600)                                                                                                                                                                                                                                                                                                                                                                                         |
 | `POW_RAMP_FROM`, `POW_RAMP_STEP`                                                    | Past `POW_RAMP_FROM` reservations of the day (default 5000), every `POW_RAMP_STEP` more (5000) doubles the counter; with the network ramps, the hardest counts, ×16 in all at most                                                                                                                                                                                                                                                       |
 | `RATE_LIMIT_PER_MINUTE`                                                             | Requests per client network (an IPv4 address, an IPv6 /64; its /48 16 times as many) a minute: an integer 1–1 000 000, default 120                                                                                                                                                                                                                                                                                                       |

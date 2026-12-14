@@ -49,6 +49,13 @@ export interface EdgeConfig {
   rateLimitPerMinute: number
   /** Behind a hosting proxy (Vercel, Fly.io) the client address comes from its header. */
   trustProxy: boolean
+  /** Where a request comes from (src/geo.ts). */
+  geo: {
+    /** On Vercel its network sets the client's country and region in request headers; elsewhere a client could. */
+    trustHeader: boolean
+    /** Off Vercel and outside production, the country every request is taken to come from; null: unknown. */
+    devCountry: string | null
+  }
   auth: {
     /** HMAC key for sign-in challenges. Random per process when absent (development). */
     challengeSecret: Buffer
@@ -418,6 +425,15 @@ function readCertificate(name: string, value: string | undefined): string | unde
   return pem
 }
 
+/** `DEV_COUNTRY`: two capital letters, for local runs only; production refuses it at start. */
+function readDevCountry(value: string | undefined, production: boolean): string | null {
+  const raw = value?.trim()
+  if (!raw) return null
+  if (production) throw new Error('DEV_COUNTRY must not be set in production')
+  if (!/^[A-Z]{2}$/.test(raw)) throw new Error('DEV_COUNTRY must be a two-letter country code, such as DE')
+  return raw
+}
+
 /** `on` or `off`; unset means `fallback`, anything else stops Edge at start. */
 function readSwitch(name: string, value: string | undefined, fallback: boolean): boolean {
   const raw = value?.trim()
@@ -520,6 +536,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): EdgeConfig {
     },
     rateLimitPerMinute: readInteger('RATE_LIMIT_PER_MINUTE', env.RATE_LIMIT_PER_MINUTE, 120, 1, 1_000_000),
     trustProxy: env.TRUST_PROXY === '1' || env.VERCEL === '1',
+    geo: { trustHeader: env.VERCEL === '1', devCountry: readDevCountry(env.DEV_COUNTRY, production) },
     auth: {
       challengeSecret: readChallengeSecret(env.AUTH_CHALLENGE_SECRET, production),
       serviceKeys: readServiceKeys(env.SERVICE_KEYS),

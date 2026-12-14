@@ -434,6 +434,29 @@ async function callBot(
   return { delivery: 'unsure', messageId: null }
 }
 
+/** How long the watcher waits for Telegram to take one message. */
+export const OPERATOR_TEXT_TIMEOUT_MS = 8_000
+
+/**
+ * One plain text to the operator's chat with the feedback bot: what the watcher (src/probe.ts) has to
+ * say. Nothing of a person goes in it.
+ */
+export async function sendOperatorText(
+  config: FeedbackConfig,
+  text: string,
+  fetchImpl: Fetch = fetch,
+): Promise<FeedbackDelivery> {
+  if (!feedbackReady(config)) return 'not_sent'
+  const sent = await callBot(
+    config,
+    'sendMessage',
+    { chat_id: config.chatId, link_preview_options: { is_disabled: true }, text: text.slice(0, TELEGRAM_MESSAGE_MAX) },
+    OPERATOR_TEXT_TIMEOUT_MS,
+    fetchImpl,
+  )
+  return sent.delivery
+}
+
 /**
  * Sends a feedback to the operator's chat. Without screenshots it is one message. With them it is one
  * album (or one photo) with the message as its caption; a message longer than a caption goes first on

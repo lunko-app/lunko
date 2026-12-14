@@ -1,11 +1,17 @@
-// Uptime check of LUNKO's servers: Lunko Edge, the messaging server and Mia. Run every 10 minutes
-// by .github/workflows/uptime.yml; a failed run is the alarm, since GitHub mails a failed scheduled
-// run to whoever last changed its schedule. No keys: it reads public health answers only.
+// Uptime check of LUNKO's servers: Lunko Edge, the messaging server and Mia. Run by
+// .github/workflows/uptime.yml; a failed run is the alarm, since GitHub mails a failed scheduled run to
+// whoever last changed its schedule. GitHub starts scheduled runs late or drops them under load, so this
+// is the second line: Edge's own watcher runs on Vercel's scheduler and tells the operator's chat when a
+// provider fails (server/edge/src/probe.ts). This check is for the case where Edge itself is down, and it
+// also fails when the watcher found a provider failing or stopped running. No keys: it reads public
+// health answers only.
 //
 //   node server/uptime/check.mjs
 //
 // Targets, each overridable from the environment:
-//   EDGE_HEALTH_URLS  Lunko Edge's /health, one or more, space-separated; each must answer
+//   EDGE_HEALTH_URLS  Lunko Edge's /health, one or more, space-separated; each must answer, and its
+//                     /health/upstream must say the watcher ran in the last WATCH_STALE_MIN minutes (30)
+//                     and found every provider working (an Edge without the watcher passes it)
 //   MESSAGING_URL     the messaging server, asked with the standard gRPC health check
 //   MIA_HEALTH_URL    Mia's /health (server/xmtp/health.ts); set it empty to leave her out
 // A target gets UPTIME_TRIES tries (3), UPTIME_PAUSE_MS apart (20 s), before it counts as down.
@@ -19,6 +25,7 @@ const MIA = process.env.MIA_HEALTH_URL ?? 'https://lunko-mia.fly.dev/health'
 const TRIES = Number(process.env.UPTIME_TRIES ?? 3)
 const PAUSE_MS = Number(process.env.UPTIME_PAUSE_MS ?? 20_000)
 const TIMEOUT_MS = 15_000
+const WATCH_STALE_MIN = Number(process.env.WATCH_STALE_MIN ?? 30)
 
 /** A failure in a few plain words: the cause of a failed fetch, or a timeout. */
 function reason(error) {
@@ -40,6 +47,23 @@ async function edge(url) {
   const { body, status } = await getJson(url)
   if (status !== 200 || body?.status !== 'ok') throw new Error(`HTTP ${status}, status ${JSON.stringify(body?.status)}`)
   return `version ${typeof body.version === 'string' ? body.version : 'unknown'}`
+}
+
+/**
+ * Edge's watcher, from its public, coarse answer `{ status, checkedAt }`: which provider fails, and why,
+ * is in the operator's chat. A 404 is an Edge from before the watcher.
+ */
+async function watcher(url) {
+  const { body, status } = await getJson(url)
+  if (status === 404) return 'no watcher on this version'
+  if (status !== 200) throw new Error(`HTTP ${status}`)
+  const at = typeof body?.checkedAt === 'string' ? Date.parse(body.checkedAt) : Number.NaN
+  if (!Number.isFinite(at)) throw new Error('the watcher has not run in the past day')
+  const minutes = Math.max(0, Math.round((Date.now() - at) / 60_000))
+  if (minutes > WATCH_STALE_MIN) throw new Error(`the watcher last ran ${minutes} min ago`)
+  if (body.status === 'failing') throw new Error('a provider is failing: the operator chat names it')
+  if (body.status !== 'ok') throw new Error(`watcher status ${JSON.stringify(body.status)}`)
+  return `every provider works · checked ${minutes} min ago`
 }
 
 /** grpc.health.v1.Health/Check with an empty request; the answer must be one frame saying SERVING. */
@@ -102,6 +126,10 @@ async function mia(url) {
 
 const checks = [
   ...EDGE.map((url) => ({ name: `Lunko Edge (${new URL(url).host})`, run: () => edge(url) })),
+  ...EDGE.map((url) => ({
+    name: `Edge providers (${new URL(url).host})`,
+    run: () => watcher(new URL('/health/upstream', url).toString()),
+  })),
   { name: 'Messaging server', run: () => messaging(MESSAGING) },
   ...(MIA ? [{ name: 'Mia', run: () => mia(MIA) }] : []),
 ]

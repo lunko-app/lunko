@@ -33,6 +33,7 @@ import {
   sendJson,
   sendJsonBytes,
 } from './http.ts'
+import type { Equity } from './dflow.ts'
 import { TtlCache } from './cache.ts'
 import { createPostgresInboxStore, MemoryInboxStore, type InboxStore } from './inboxes.ts'
 import {
@@ -53,7 +54,9 @@ import {
   type FeedbackStore,
   forwardFeedback,
   parseFeedback,
+  sendOperatorText,
 } from './feedback.ts'
+import { placeOf, stockTradingAt, stockTradingRefused } from './geo.ts'
 import { RateLimiter, type LimitKey } from './rate-limit.ts'
 import { createReportStore, parseReport, REPORT_KEEP_MS, REPORT_MAX_BYTES, type ReportStore } from './reports.ts'
 import { createPostgresNameStore, MemoryNameStore, parseHandle, type NameStore } from './names.ts'
@@ -61,6 +64,16 @@ import { admitCount, giveBack, networkCounters } from './network-limits.ts'
 import { limitKeys } from './network.ts'
 import { createOperatorStore, operatorRoutes, TrafficClient, type OperatorStore } from './operator.ts'
 import type { Database } from './postgres.ts'
+import {
+  createPostgresProbeMarks,
+  MemoryProbeMarks,
+  probeMarkIds,
+  readProbeStatus,
+  runProbe,
+  type ProbeMarks,
+  type ProbeResult,
+  type ProbeStatus,
+} from './probe.ts'
 import { registryRoutes, skrHoldOn } from './reservation-routes.ts'
 import { createPostgresReservationStore, MemoryReservationStore, type ReservationStore } from './reservations.ts'
 import type { Route } from './route.ts'
@@ -74,7 +87,7 @@ import { telegramReady, telegramRoutes } from './telegram.ts'
 import { inboxIdOf, parseInboxId, signerAddress } from './xmtp-identity.ts'
 import { createTokenIssuer } from './xmtp-tokens.ts'
 
-export const VERSION = '0.3.12'
+export const VERSION = '0.3.13'
 
 /**
  * "Is this inbox @handle's?" per account (a device key with a @name, or a service key), on top of the
@@ -100,6 +113,8 @@ export interface EdgeDeps {
   reports?: ReportStore
   /** The feedback counters; by default in the same database, or in memory without one. */
   feedback?: FeedbackStore
+  /** The watcher's marks (src/probe.ts); by default in the same database, or in memory without one. */
+  probeMarks?: ProbeMarks
 }
 
 /** What mainnet says about a bound wallet, cached for a minute: badges are checked at every display. */
@@ -119,12 +134,20 @@ const RESERVATION_ROUTE = /^\/(reservations|seeker|cards|telegram|cron)(\/|$)/
  * The passkey challenge answers only for deleting and for Telegram then.
  */
 const ALWAYS_ROUTE =
-  /^\/(reservations\/delete|reservations\/passkey\/challenge|seeker\/challenge|telegram\/unlink|telegram\/webhook|cron\/sweep)$/
+  /^\/(reservations\/delete|reservations\/passkey\/challenge|seeker\/challenge|telegram\/unlink|telegram\/webhook|cron\/sweep|cron\/probe)$/
 /**
  * Routes called by Telegram and the scheduler: each checks its own shared secret first, and their
  * callers share a few addresses, so the per-address limit would only slow them down.
  */
-const SECRET_ROUTE = /^\/(telegram\/webhook|cron\/sweep)$/
+const SECRET_ROUTE = /^\/(telegram\/webhook|cron\/sweep|cron\/probe)$/
+/**
+ * The routes an app needs to sign in and set an account up: a device challenge, the messaging token, a
+ * new @name, and binding an inbox or a wallet. They count per network in a limit of their own, the same
+ * size as the general one, so a burst of market or RPC reads from the same network never starves them,
+ * and they never take from what those reads have.
+ */
+const SIGN_IN_ROUTE =
+  /^\/(auth\/challenge|auth\/messaging-token|names|names\/check|names\/pow|inbox\/bind|wallet\/challenge|wallet\/bind|seeker\/challenge)$/
 
 /** How long the CDN may keep a successful answer, and serve it stale while it fetches a new one. */
 interface CdnPolicy {
@@ -138,6 +161,8 @@ const LIVE: CdnPolicy = { sMaxAge: 10, staleWhileRevalidate: 20 }
 const LISTS: CdnPolicy = { sMaxAge: 30, staleWhileRevalidate: 60 }
 /** Charts and history. */
 const HISTORY: CdnPolicy = { sMaxAge: 60, staleWhileRevalidate: 300 }
+/** The watcher's coarse answer: it changes at most every few minutes. */
+const WATCH: CdnPolicy = { sMaxAge: 60, staleWhileRevalidate: 60 }
 
 /**
  * The GET routes whose successful (200) answers the CDN may keep, by route name. Each is public
@@ -159,6 +184,7 @@ export const CDN_CACHE: Readonly<Record<string, CdnPolicy>> = {
   '/market/search': LISTS,
   '/market/coin/:id': LISTS,
   '/swap/equities': LISTS,
+  '/health/upstream': WATCH,
   '/market/coin/:id/chart': HISTORY,
   '/market/coin/:id/ohlc': HISTORY,
   '/market/token/solana/:address/chart': HISTORY,
@@ -207,6 +233,7 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
   const ai = new AiGateway(config.ai, deps.fetchImpl, log, now)
   const tokens = createTokenIssuer(config.xmtpTokens, now)
   const limiter = new RateLimiter(config.rateLimitPerMinute, 60_000, now)
+  const signInLimiter = new RateLimiter(config.rateLimitPerMinute, 60_000, now)
   const aiLimiter = new RateLimiter(config.ai.ratePerMinute, 60_000, now)
   // One registry for every store; its certificate is checked when its CA is given (src/postgres.ts).
   const database: Database | undefined = config.names.databaseUrl
@@ -219,6 +246,11 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
   const accounts = deps.accounts ?? createAccountStore(database, { inboxes, names, wallets }, now)
   const reports = deps.reports ?? createReportStore(database, { inboxes, names }, now)
   const feedback = deps.feedback ?? createFeedbackStore(database, now)
+  const probeMarks = deps.probeMarks ?? (database ? createPostgresProbeMarks(database, now) : new MemoryProbeMarks(now))
+  const probeIds = probeMarkIds(config.auth.challengeSecret, VERSION)
+  /** The last run of the watcher on this instance (the full health report shows it). */
+  let lastProbe: ProbeResult | null = null
+  const probeStatus = new TtlCache<ProbeStatus>(1, now)
   // The operator panel exists only with a wallet that may open it (README «Operator panel»).
   const adminOn = config.admin.wallets.size > 0
   const operator = adminOn
@@ -312,6 +344,47 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
     return admitCount(reservations, counters, now(), { code: 'rate_limited', message })
   }
 
+  /**
+   * Refuses a stock buy or sell from a place where stocks are not traded (src/geo.ts). Two ordinary
+   * tokens pass. While the stock list cannot be read, an order from such a place waits for it.
+   */
+  function checkStockTrade(req: IncomingMessage, stock: Equity | null | 'unknown'): void {
+    if (stock === null) return
+    const where = stockTradingAt(placeOf(req, config.geo))
+    if (where === 'allowed') return
+    if (stock === 'unknown') {
+      throw new HttpError(503, 'upstream_unavailable', 'the provider is unavailable; try again later')
+    }
+    throw stockTradingRefused(where)
+  }
+
+  /** One run of the watcher (src/probe.ts) over the providers this Edge has set up. */
+  async function probe(): Promise<ProbeResult> {
+    const result = await runProbe({
+      reads: {
+        rpc: async () => {
+          const bytes = await rpc.forward('mainnet', { jsonrpc: '2.0', id: 1, method: 'getSlot' })
+          const slot = (JSON.parse(bytes.toString('utf8')) as { result?: unknown } | null)?.result
+          if (typeof slot !== 'number' || !Number.isSafeInteger(slot) || slot <= 0) {
+            throw new HttpError(502, 'rpc_error', 'the RPC answered without a slot')
+          }
+        },
+        market: () => market.probe(),
+        swap: config.dflow.mode === 'off' ? null : () => dflow.probe(),
+      },
+      marks: probeMarks,
+      ids: probeIds,
+      version: VERSION,
+      now,
+      send: feedbackReady(config.feedback)
+        ? (text) => sendOperatorText(config.feedback, text, deps.fetchImpl)
+        : null,
+      log,
+    })
+    lastProbe = result
+    return result
+  }
+
   const routes: Route[] = [
     {
       // Public: only that Edge is up and which version it runs (the app and the uptime check read
@@ -370,6 +443,21 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
           },
           // Whether the operator panel's routes exist and can show traffic; never its wallets or token.
           admin: { on: adminOn, traffic: adminOn && traffic.configured },
+          // The watcher: what the shared marks say, and the last run on this instance.
+          watcher: await readProbeStatus(probeMarks, probeIds).then(
+            (status) => ({
+              marks: probeMarks.kind,
+              ...status,
+              lastRunHere: lastProbe && {
+                checkedAt: lastProbe.checkedAt,
+                checks: lastProbe.checks,
+                alert: lastProbe.alert,
+              },
+            }),
+            () => ({ marks: probeMarks.kind, status: 'unavailable' }),
+          ),
+          // How this instance reads where a request comes from, shown for the request that asks.
+          geo: { header: config.geo.trustHeader ? 'trusted' : 'not_trusted', ...placeOf(req, config.geo) },
           // Whether the AI gateway has a provider key; never the key itself.
           ai: {
             configured: ai.configured,
@@ -381,6 +469,22 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
             callsLeftToday: ai.callsLeftToday,
           },
         })
+      },
+    },
+    {
+      // Public and coarse: whether the watcher last found every provider working, and when it ran. The
+      // uptime check reads it; which provider fails, and why, is in the full report and the operator's chat.
+      method: 'GET',
+      name: '/health/upstream',
+      pattern: /^\/health\/upstream$/,
+      handler: async ({ res }) => {
+        const answer = await probeStatus
+          .get('status', 30_000, () => readProbeStatus(probeMarks, probeIds))
+          .then(
+            ({ value }) => ({ status: value.status, checkedAt: value.checkedAt }),
+            () => ({ status: 'unknown' as const, checkedAt: null }),
+          )
+        sendJson(res, 200, answer)
       },
     },
     {
@@ -471,8 +575,13 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
       method: 'POST',
       name: '/swap/order',
       pattern: /^\/swap\/order$/,
-      handler: async ({ req, res }) =>
-        sendJson(res, 200, await dflow.order(parseOrderRequest(await readJsonBody(req, 1024)))),
+      handler: async ({ req, res }) => {
+        const query = parseOrderRequest(await readJsonBody(req, 1024))
+        const stock = await dflow.stockOf(query)
+        // With a wallet the answer carries a transaction to sign: a buy or a sell. A price alone stays open.
+        if (query.userPublicKey !== null) checkStockTrade(req, stock)
+        sendJson(res, 200, await dflow.order(query, stock))
+      },
     },
     {
       method: 'POST',
@@ -480,7 +589,12 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
       pattern: /^\/swap\/submit$/,
       handler: async ({ req, res }) => {
         const body = (await readJsonBody(req, 8 * 1024)) as { transaction?: unknown }
-        const { signature } = await dflow.submit(parseSignedTransaction(body.transaction))
+        const transaction = parseSignedTransaction(body.transaction)
+        // Only stock orders come here (the provider adds its market maker's signature): without it the
+        // signed transaction cannot land, so a refusal here leaves nothing on its way.
+        const where = stockTradingAt(placeOf(req, config.geo))
+        if (where !== 'allowed') throw stockTradingRefused(where)
+        const { signature } = await dflow.submit(transaction)
         // The outcome can be unknown: the transaction may still land until its blockhash expires.
         if (signature === null) return sendJson(res, 202, { signature: null, outcome: 'unknown' })
         sendJson(res, 200, { signature })
@@ -947,6 +1061,16 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
       },
     },
     {
+      method: 'GET',
+      name: '/cron/probe',
+      pattern: /^\/cron\/probe$/,
+      handler: async ({ req, res }) => {
+        if (!bearerMatches(req, config.cron.secret)) throw new HttpError(401, 'unauthorized', 'unauthorized')
+        // The run itself worked whatever the providers said: their state is in the answer.
+        sendJson(res, 200, await probe())
+      },
+    },
+    {
       method: 'POST',
       name: '/auth/messaging-token',
       pattern: /^\/auth\/messaging-token$/,
@@ -1050,10 +1174,11 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
       }
       const path = parsed?.pathname ?? ''
       // Counted per network: an IPv4 address, an IPv6 /64 and its /48, one shared bucket for an
-      // unreadable address.
+      // unreadable address. Signing in counts in a limit of its own (SIGN_IN_ROUTE).
       const network = networkOf(req)
       const secretRoute = SECRET_ROUTE.test(path) && liveRoutes.some((route) => route.pattern.test(path))
-      if (!secretRoute && !limiter.take(network)) throw limited(limiter, network, 'too many requests')
+      const bucket = SIGN_IN_ROUTE.test(path) ? signInLimiter : limiter
+      if (!secretRoute && !bucket.take(network)) throw limited(bucket, network, 'too many requests')
       if (parsed === null) throw new HttpError(400, 'invalid_path', 'the request path cannot be read')
       const url = parsed
       const pathRoutes = liveRoutes.filter((route) => route.pattern.test(path))
@@ -1100,6 +1225,7 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
   return {
     handle,
     sweep,
+    probe,
     tokens,
     market,
     rpc,
