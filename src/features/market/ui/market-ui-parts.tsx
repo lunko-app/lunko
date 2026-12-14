@@ -97,11 +97,15 @@ export function MarketUiRow({ item, onPress }: { item: MarketItem; onPress: () =
   const ticker = item.stock?.ticker ?? item.symbol
   const selected = useMarketSelected(item)
   const quote = useRowQuote(item)
+  // A row is chosen only on a computer, beside the asset it shows, and there it is a pressed button
+  // (React Native's types leave `aria-pressed` out; react-native-web passes it on). A phone's row
+  // never is, so it gets no state at all, as in 1.1.1.
+  const chosen: object = selected ? { 'aria-pressed': true } : {}
   return (
     <Pressable
+      {...chosen}
       accessibilityLabel={`${item.name}, ${ticker}, ${formatPrice(quote.price, lang)}`}
       accessibilityRole="button"
-      aria-selected={selected}
       onPress={onPress}
       style={(state) => {
         // `hovered` comes with a pointer (a computer); a phone has none.
