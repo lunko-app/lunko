@@ -12,6 +12,28 @@ const signals = (count: number) =>
   plural('pl', count, { one: 'sygnał', few: 'sygnały', many: 'sygnałów', other: 'sygnału' })
 
 export const pl: Catalog = {
+  desktop: {
+    failedBody: 'Dane na tym komputerze się nie otworzyły. Nic nie zostało zmienione.',
+    failedTitle: 'LUNKO się nie otworzył',
+    pickAsset: 'Wybierz aktywo z listy',
+    saved: {
+      emptyBody: 'Trzymaj tu notatki, linki i karty aktywów — nawet offline.',
+      failed: 'Zapisane nie otworzyły się. Uruchom LUNKO ponownie i spróbuj jeszcze raz.',
+      privateNotePlaceholder: 'Dlaczego zapisujesz to aktywo…',
+    },
+    sealed: {
+      body: 'Windows zamyka je na twoje konto. Po zresetowaniu hasła Windows tej blokady nie da się już otworzyć.',
+      cancel: 'Anuluj',
+      confirm: 'Zacznij od nowa',
+      confirmBody:
+        'LUNKO zapomni, co trzymał na tym komputerze: Zapisane i twoje ustawienia. Na telefonie nic się nie zmieni.',
+      confirmTitle: 'Zacząć od nowa?',
+      startOver: 'Zacznij od nowa na tym komputerze',
+      startOverFailed: 'Nie udało się zacząć od nowa. Spróbuj jeszcze raz.',
+      title: 'LUNKO nie może tu otworzyć swoich danych',
+    },
+    tryAgain: 'Spróbuj ponownie',
+  },
   chats: {
     previewWallet: 'Adres portfela',
     previewWalletAsk: 'Prosi o adres portfela',

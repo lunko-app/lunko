@@ -1,5 +1,5 @@
 import { useLocalSearchParams, useRouter } from 'expo-router'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { StyleSheet, TextInput, View } from 'react-native'
 
 import {
@@ -45,7 +45,16 @@ export function assetRoute(item: MarketItem) {
   return { params, pathname: '/asset' as const }
 }
 
-export function MarketFeatureScreen() {
+/**
+ * `back: false` for a screen that is a place of its own (the computer's Market pane); `onOpen`
+ * replaces opening the asset page, so a wide window can show the asset beside the list;
+ * `onStockNote` hears whether the list shows the stocks' line, so a stock beside it need not repeat it.
+ */
+export function MarketFeatureScreen({
+  back = true,
+  onOpen,
+  onStockNote,
+}: { back?: boolean; onOpen?: (item: MarketItem) => void; onStockNote?: (shown: boolean) => void } = {}) {
   const copy = useCopy(MARKET_SCREEN_COPY)
   const router = useRouter()
   const params = useLocalSearchParams<{ section?: string }>()
@@ -54,6 +63,10 @@ export function MarketFeatureScreen() {
   const [searching, setSearching] = useState(false)
   const [query, setQuery] = useState('')
   const shownMode = MODES[section].includes(mode) ? mode : 'cap'
+  const stockNoteShown = section === 'stocks' && !searching
+  useEffect(() => {
+    onStockNote?.(stockNoteShown)
+  }, [onStockNote, stockNoteShown])
 
   function chooseSection(next: MarketSection) {
     setSection(next)
@@ -65,7 +78,7 @@ export function MarketFeatureScreen() {
     setQuery('')
   }
 
-  const open = (item: MarketItem) => router.push(assetRoute(item))
+  const open = onOpen ?? ((item: MarketItem) => router.push(assetRoute(item)))
 
   return (
     <Screen
@@ -74,7 +87,9 @@ export function MarketFeatureScreen() {
           <SearchField onChange={setQuery} onClose={closeSearch} value={query} />
         ) : (
           <View style={styles.header}>
-            <IconButton accessibilityLabel={copy.back} icon="caret-left" onPress={() => router.back()} />
+            {back ? (
+              <IconButton accessibilityLabel={copy.back} icon="caret-left" onPress={() => router.back()} />
+            ) : null}
             <Txt accessibilityRole="header" style={styles.title} variant="title2">
               {copy.market}
             </Txt>

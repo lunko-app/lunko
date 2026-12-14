@@ -8,9 +8,10 @@ import { useCopy } from '@/i18n/language'
 import { Button } from '@/ui/button'
 import { Icon } from '@/ui/icon'
 import { KIT_COPY } from '@/ui/kit-copy'
-import { type Palette, motion, paletteFor, radius, space, usePalette } from '@/ui/look'
+import { layout, type Palette, motion, paletteFor, radius, space, usePalette } from '@/ui/look'
 import { panelStyle } from '@/ui/surface'
 import { Txt } from '@/ui/text'
+import { useWideWindow } from '@/ui/wide'
 
 // A sheet from the bottom: a handle, a title, the content and one main
 // action. It slides up on a gentle spring and closes on a tap outside or the system back.
@@ -43,6 +44,8 @@ export function Sheet({
   const palette = dark ? paletteFor('twilight', screen.themeName) : screen
   const insets = useSafeAreaInsets()
   const { height } = useWindowDimensions()
+  // A wide computer window shows the sheet as a card in the middle, not a strip across the window.
+  const wide = useWideWindow()
   const shift = useSharedValue(height)
   const fade = useSharedValue(0)
   const [visible, setVisible] = useState(open)
@@ -75,7 +78,11 @@ export function Sheet({
       transparent
       visible={visible}
     >
-      <View onLayout={onLayout} ref={ref} style={[styles.root, { paddingBottom: covered }]}>
+      <View
+        onLayout={onLayout}
+        ref={ref}
+        style={[styles.root, wide ? styles.rootWide : null, { paddingBottom: covered }]}
+      >
         <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: screen.scrim }, scrimStyle]}>
           <Pressable accessibilityLabel={copy.close} onPress={onClose} style={StyleSheet.absoluteFill} />
         </Animated.View>
@@ -83,6 +90,7 @@ export function Sheet({
           accessibilityViewIsModal
           style={[
             styles.sheet,
+            wide ? styles.sheetWide : null,
             panelStyle(palette, 3),
             {
               backgroundColor: palette.surface,
@@ -93,7 +101,7 @@ export function Sheet({
             sheetStyle,
           ]}
         >
-          <View style={[styles.handle, { backgroundColor: palette.borderStrong }]} />
+          {wide ? null : <View style={[styles.handle, { backgroundColor: palette.borderStrong }]} />}
           <ScrollView
             bounces={false}
             contentContainerStyle={styles.content}
@@ -257,11 +265,20 @@ const styles = StyleSheet.create({
   infoRow: { borderRadius: radius.sm, gap: 2, padding: space[3] },
   linkRow: { alignItems: 'center', flexDirection: 'row', gap: space[1], minHeight: 32 },
   root: { flex: 1, justifyContent: 'flex-end' },
+  rootWide: { alignItems: 'center', justifyContent: 'center', padding: space[8] },
   sheet: {
     borderBottomLeftRadius: 0,
     borderBottomRightRadius: 0,
     borderTopLeftRadius: radius.sheet,
     borderTopRightRadius: radius.sheet,
     paddingTop: space[2],
+  },
+  // A card in the middle of a wide window: round on every corner, the width of a card.
+  sheetWide: {
+    borderBottomLeftRadius: radius.sheet,
+    borderBottomRightRadius: radius.sheet,
+    maxWidth: layout.cardMaxWidth,
+    paddingTop: space[4],
+    width: '100%',
   },
 })

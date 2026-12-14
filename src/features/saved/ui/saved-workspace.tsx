@@ -1,6 +1,5 @@
-import { useRouter } from 'expo-router'
 import { useState } from 'react'
-import { Image, Pressable, Share, StyleSheet, TextInput, View } from 'react-native'
+import { Image, Platform, Pressable, Share, StyleSheet, TextInput, View } from 'react-native'
 
 import { openPersonalLink } from '@/core/open-external'
 import { useCoinPage } from '@/features/market/data-access/market-screen'
@@ -8,6 +7,7 @@ import { useTokenCard } from '@/features/market/data-access/token-card'
 import { useUsdRate } from '@/features/market/data-access/use-usd-rate'
 import { MarketUiLogo } from '@/features/market/ui/market-ui-parts'
 import { changeTone } from '@/features/market/ui/market-ui-tones'
+import { useOpenAsset } from '@/features/market/use-open-asset'
 import { formatChange } from '@/features/market/util/format'
 import { useFeatures } from '@/features/my-lunko/data-access/features-store'
 import {
@@ -25,10 +25,10 @@ import {
   SavedUnavailable,
   useSavedVault,
 } from '@/features/saved/data-access/saved-store'
-import { SAVED_COPY } from '@/features/saved/saved-copy'
+import { useSavedCopy } from '@/features/saved/use-saved-copy'
 import { approxFiat } from '@/i18n/currency'
 import { useCurrency } from '@/i18n/currency-store'
-import { useCopy, useUiLanguage } from '@/i18n/language'
+import { useUiLanguage } from '@/i18n/language'
 import { Button, IconButton } from '@/ui/button'
 import { ChipRow } from '@/ui/controls'
 import { Icon } from '@/ui/icon'
@@ -42,8 +42,14 @@ import { textStyle, Txt } from '@/ui/text'
 // Obsidian `.md` export, and Saved Living Cards showing % change since saved. When the vault does not
 // open on this phone, the workspace shows one plain line instead and offers no way to write.
 
+/**
+ * On a computer Saved keeps no photos and has no share sheet yet, and it makes no claim about
+ * encryption that has not been checked there: no photo or export button, no badge.
+ */
+const ON_PHONE = Platform.OS !== 'web'
+
 export function SavedWorkspace() {
-  const copy = useCopy(SAVED_COPY)
+  const copy = useSavedCopy()
   const palette = usePalette()
   const vault = useSavedVault()
 
@@ -173,30 +179,32 @@ export function SavedWorkspace() {
 
   return (
     <View style={styles.root}>
-      <View style={styles.statusBar}>
-        <View style={[styles.badge, { backgroundColor: palette.accentTint }]}>
-          <Icon color={palette.accentText} name="lock" size={14} />
-          <Txt color={palette.accentText} numberOfLines={1} variant="footnote" weight={600}>
-            {copy.encryptedBadge}
-          </Txt>
-        </View>
-        <InfoButton body={copy.encryptedInfoBody} size={18} title={copy.encryptedInfoTitle} />
-        <View style={styles.flex} />
-        {vault.items.length > 0 ? (
-          <Pressable
-            accessibilityLabel={copy.actions.exportMd}
-            accessibilityRole="button"
-            hitSlop={6}
-            onPress={() => setExportSheetOpen(true)}
-            style={[styles.exportBtn, { backgroundColor: palette.sunken }]}
-          >
-            <Icon color={palette.text2} name="share-network" size={14} />
-            <Txt numberOfLines={1} tone="secondary" variant="footnote" weight={600}>
-              {copy.actions.exportMd}
+      {ON_PHONE ? (
+        <View style={styles.statusBar}>
+          <View style={[styles.badge, { backgroundColor: palette.accentTint }]}>
+            <Icon color={palette.accentText} name="lock" size={14} />
+            <Txt color={palette.accentText} numberOfLines={1} variant="footnote" weight={600}>
+              {copy.encryptedBadge}
             </Txt>
-          </Pressable>
-        ) : null}
-      </View>
+          </View>
+          <InfoButton body={copy.encryptedInfoBody} size={18} title={copy.encryptedInfoTitle} />
+          <View style={styles.flex} />
+          {vault.items.length > 0 ? (
+            <Pressable
+              accessibilityLabel={copy.actions.exportMd}
+              accessibilityRole="button"
+              hitSlop={6}
+              onPress={() => setExportSheetOpen(true)}
+              style={[styles.exportBtn, { backgroundColor: palette.sunken }]}
+            >
+              <Icon color={palette.text2} name="share-network" size={14} />
+              <Txt numberOfLines={1} tone="secondary" variant="footnote" weight={600}>
+                {copy.actions.exportMd}
+              </Txt>
+            </Pressable>
+          ) : null}
+        </View>
+      ) : null}
 
       <View style={[styles.searchRow, { backgroundColor: palette.sunken, borderColor: palette.border }]}>
         <Icon color={palette.text3} name="magnifying-glass" size={18} />
@@ -220,9 +228,11 @@ export function SavedWorkspace() {
         <Button icon="plus" onPress={openNewNote} size="small" style={styles.flex}>
           {copy.actions.newNote}
         </Button>
-        <Button icon="image" kind="secondary" onPress={() => void handleAddPhoto()} size="small">
-          {copy.actions.addPhoto}
-        </Button>
+        {ON_PHONE ? (
+          <Button icon="image" kind="secondary" onPress={() => void handleAddPhoto()} size="small">
+            {copy.actions.addPhoto}
+          </Button>
+        ) : null}
         <Button icon="plus-circle" kind="secondary" onPress={() => setFolderSheetOpen(true)} size="small">
           {copy.actions.newFolder}
         </Button>
@@ -391,7 +401,7 @@ function SavedEntryCardRow({
   onDelete: () => void
   onEdit: () => void
 }) {
-  const copy = useCopy(SAVED_COPY)
+  const copy = useSavedCopy()
   const palette = usePalette()
   const dateStr = shortDate(item.updatedAtMs)
   const [linkFailed, setLinkFailed] = useState(false)
@@ -471,10 +481,10 @@ function SavedAssetCardRow({
   onDelete: () => void
   onEdit: () => void
 }) {
-  const copy = useCopy(SAVED_COPY)
+  const copy = useSavedCopy()
   const lang = useUiLanguage()
   const palette = usePalette()
-  const router = useRouter()
+  const openAsset = useOpenAsset()
   const currency = useCurrency()
   const features = useFeatures()
   const rate = useUsdRate(currency, features.lens)
@@ -494,16 +504,13 @@ function SavedAssetCardRow({
       : copy.card.noSavedPrice
 
   function openAssetPage() {
-    router.push({
-      params: {
-        ...(item.coinId ? { id: item.coinId } : { id: item.mint }),
-        ...(liveImage ? { image: liveImage } : {}),
-        kind: item.assetKind,
-        mint: item.mint,
-        name: item.name,
-        symbol: item.symbol,
-      },
-      pathname: '/asset',
+    openAsset({
+      ...(item.coinId ? { id: item.coinId } : { id: item.mint }),
+      ...(liveImage ? { image: liveImage } : {}),
+      kind: item.assetKind,
+      mint: item.mint,
+      name: item.name,
+      symbol: item.symbol,
     })
   }
 

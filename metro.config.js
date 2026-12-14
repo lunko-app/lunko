@@ -15,6 +15,25 @@ const uniwindConfig = withUniwindConfig(config, {
   dtsFile: './src/uniwind-types.d.ts',
 })
 
+// The web build (the computer's window, later the browser extension) never writes plain text to the
+// browser's storage. The packages' own web versions do: MMKV keeps values in localStorage and
+// refuses an encryption key, and expo-secure-store has no web store at all. On the web only, both
+// packages resolve to facades over our storage ports: EncryptedKV (AES-256-GCM records in IndexedDB)
+// and SecureKV (Windows DPAPI in the desktop shell). Android and iOS resolve them as before.
+const WEB_STORAGE_FACADES = {
+  'expo-secure-store': path.join(__dirname, 'src', 'adapters', 'storage', 'web', 'secure-store.ts'),
+  'react-native-mmkv': path.join(__dirname, 'src', 'adapters', 'storage', 'web', 'mmkv.ts'),
+}
+const upstreamResolveRequest = uniwindConfig.resolver.resolveRequest
+uniwindConfig.resolver.resolveRequest = (context, moduleName, platform) => {
+  if (platform === 'web' && Object.hasOwn(WEB_STORAGE_FACADES, moduleName)) {
+    return { filePath: WEB_STORAGE_FACADES[moduleName], type: 'sourceFile' }
+  }
+  return upstreamResolveRequest
+    ? upstreamResolveRequest(context, moduleName, platform)
+    : context.resolveRequest(context, moduleName, platform)
+}
+
 function appendBlockedPatterns(patterns) {
   const blockList = uniwindConfig.resolver.blockList
   uniwindConfig.resolver.blockList = [

@@ -1,0 +1,20 @@
+[
+  {
+    "id": "RUSTSEC-2026-0370",
+    "package": "zvariant",
+    "reason": "Unmaintained notice, not a vulnerability. zvariant comes only through zbus, the Linux D-Bus client of tauri-plugin-opener; the Windows build of the desktop shell does not contain it (cargo tree --target x86_64-pc-windows-msvc prints nothing).",
+    "until": "2027-03-14"
+  },
+  {
+    "id": "RUSTSEC-2026-0371",
+    "package": "zbus_names",
+    "reason": "Unmaintained notice, not a vulnerability. zbus_names comes only through zbus, the Linux D-Bus client of tauri-plugin-opener; the Windows build of the desktop shell does not contain it (cargo tree --target x86_64-pc-windows-msvc prints nothing).",
+    "until": "2027-03-14"
+  },
+  {
+    "id": "RUSTSEC-2026-0372",
+    "package": "zvariant_derive",
+    "reason": "Unmaintained notice, not a vulnerability. zvariant_derive comes only through zbus, the Linux D-Bus client of tauri-plugin-opener; the Windows build of the desktop shell does not contain it (cargo tree --target x86_64-pc-windows-msvc prints nothing).",
+    "until": "2027-03-14"
+  }
+]

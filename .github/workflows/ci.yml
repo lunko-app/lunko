@@ -116,7 +116,8 @@ jobs:
           ./osv-scanner scan source --format json \
             --lockfile package-lock.json \
             --lockfile server/edge/package-lock.json \
-            --lockfile server/xmtp/package-lock.json > osv-report.json
+            --lockfile server/xmtp/package-lock.json \
+            --lockfile desktop/src-tauri/Cargo.lock > osv-report.json
           code=$?
           set -e
           # 0 = clean, 1 = findings (the gate below decides); anything else is a scanner error.
@@ -159,3 +160,35 @@ jobs:
       # With the wallet SDK patched in at its pinned commit, as Cargo.lock was written.
       - name: Private rings (Rust), unit tests
         run: bash modules/private-rings/rust/run-host-tests.sh
+
+  desktop:
+    name: Desktop shell · Rust format, unit tests
+    # The computer's app runs on Windows, and its key store is sealed with the system's DPAPI: tested there.
+    runs-on: windows-2025
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+        working-directory: desktop/src-tauri
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Rust (stable, with rustfmt)
+        run: |
+          rustup toolchain install stable --profile minimal --component rustfmt --no-self-update
+          rustup default stable
+          cargo --version
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            desktop/src-tauri/target/
+          key: desktop-cargo-${{ runner.os }}-${{ hashFiles('desktop/src-tauri/Cargo.lock') }}
+          restore-keys: desktop-cargo-${{ runner.os }}-
+      - run: cargo fmt --check
+      # The shell embeds the window's files when it compiles (frontendDist in tauri.conf.json). Its unit tests never
+      # load them, so one empty page stands in for the web build. No window, no installer.
+      - name: Stand-in page for the window's files
+        run: mkdir -p ../../dist-desktop && printf '<!doctype html><title>LUNKO</title>\n' > ../../dist-desktop/index.html
+      - run: cargo test --locked

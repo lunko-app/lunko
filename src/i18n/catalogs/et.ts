@@ -15,6 +15,28 @@ const THIS_PERSON = 'see inimene'
 const who = (name: string) => (name === THIS_PERSON ? name : `kasutaja ${name}`)
 
 export const et: Catalog = {
+  desktop: {
+    failedBody: 'Selle arvuti andmed ei avanenud. Midagi ei muudetud.',
+    failedTitle: 'LUNKO ei avanenud',
+    pickAsset: 'Vali loendist vara',
+    saved: {
+      emptyBody: 'Hoia siin märkmeid, linke ja varakaarte – ka ilma võrguta.',
+      failed: '„Salvestatud“ ei avanenud. Käivita LUNKO uuesti ja proovi veel kord.',
+      privateNotePlaceholder: 'Miks sa selle vara salvestasid…',
+    },
+    sealed: {
+      body: 'Windows lukustab need sinu kontoga. Pärast Windowsi parooli lähtestamist see lukk enam ei avane.',
+      cancel: 'Tühista',
+      confirm: 'Alusta otsast',
+      confirmBody:
+        'LUNKO unustab, mida ta selles arvutis hoidis: „Salvestatud“ ja sinu seaded. Telefonis ei muutu midagi.',
+      confirmTitle: 'Alustada otsast?',
+      startOver: 'Alusta selles arvutis otsast',
+      startOverFailed: 'Otsast alustamine ei õnnestunud. Proovi uuesti.',
+      title: 'LUNKO ei saa siin oma andmeid avada',
+    },
+    tryAgain: 'Proovi uuesti',
+  },
   chats: {
     previewWallet: 'Rahakoti aadress',
     previewWalletAsk: 'Palub rahakoti aadressi',

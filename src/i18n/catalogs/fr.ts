@@ -8,6 +8,28 @@ const lower = (text: string) => `${text.charAt(0).toLowerCase()}${text.slice(1)}
 const upper = (text: string) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`
 
 export const fr: Catalog = {
+  desktop: {
+    failedBody: 'Les données de cet ordinateur ne se sont pas ouvertes. Rien n’a été modifié.',
+    failedTitle: 'LUNKO ne s’est pas ouvert',
+    pickAsset: 'Choisissez un actif dans la liste',
+    saved: {
+      emptyBody: 'Gardez ici vos notes, liens et cartes d’actifs — même hors ligne.',
+      failed: 'Enregistrés ne s’est pas ouvert. Redémarrez LUNKO et réessayez.',
+      privateNotePlaceholder: 'Pourquoi vous avez enregistré cet actif…',
+    },
+    sealed: {
+      body: 'Windows les verrouille avec votre compte. Après une réinitialisation du mot de passe Windows, ce verrou ne s’ouvre plus.',
+      cancel: 'Annuler',
+      confirm: 'Recommencer',
+      confirmBody:
+        'LUNKO oublie ce qu’il gardait sur cet ordinateur : Enregistrés et vos réglages. Rien ne change sur votre téléphone.',
+      confirmTitle: 'Recommencer ?',
+      startOver: 'Recommencer sur cet ordinateur',
+      startOverFailed: 'Impossible de recommencer. Réessayez.',
+      title: 'LUNKO ne peut pas ouvrir ses données ici',
+    },
+    tryAgain: 'Réessayer',
+  },
   chats: {
     previewWallet: 'Adresse de portefeuille',
     previewWalletAsk: 'Demande une adresse de portefeuille',

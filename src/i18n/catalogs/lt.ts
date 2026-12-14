@@ -17,6 +17,28 @@ const THIS_PERSON = 'šį žmogų'
 const whom = (name: string) => (name === THIS_PERSON ? name : `naudotoją ${name}`)
 
 export const lt: Catalog = {
+  desktop: {
+    failedBody: 'Šio kompiuterio duomenys neatsidarė. Niekas nepakeista.',
+    failedTitle: 'LUNKO neatsidarė',
+    pickAsset: 'Pasirink aktyvą sąraše',
+    saved: {
+      emptyBody: 'Laikyk čia užrašus, nuorodas ir aktyvų korteles – net ir be ryšio.',
+      failed: '„Išsaugota“ neatsidarė. Iš naujo paleisk LUNKO ir bandyk dar kartą.',
+      privateNotePlaceholder: 'Kodėl išsaugojai šį aktyvą…',
+    },
+    sealed: {
+      body: 'Windows juos užrakina tavo paskyra. Iš naujo nustačius Windows slaptažodį, šis užraktas nebeatsirakina.',
+      cancel: 'Atšaukti',
+      confirm: 'Pradėti iš naujo',
+      confirmBody:
+        'LUNKO pamirš, ką laikė šiame kompiuteryje: „Išsaugota“ ir tavo nustatymus. Telefone niekas nepasikeis.',
+      confirmTitle: 'Pradėti iš naujo?',
+      startOver: 'Pradėti iš naujo šiame kompiuteryje',
+      startOverFailed: 'Nepavyko pradėti iš naujo. Bandyk dar kartą.',
+      title: 'LUNKO čia negali atidaryti savo duomenų',
+    },
+    tryAgain: 'Bandyti dar kartą',
+  },
   chats: {
     previewWallet: 'Piniginės adresas',
     previewWalletAsk: 'Prašo piniginės adreso',

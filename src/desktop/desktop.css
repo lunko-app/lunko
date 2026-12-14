@@ -1,0 +1,5 @@
+/* The computer's window only (imported by src/desktop/app/_layout.tsx). A text field keeps the size
+   the screen gives it: no browser grip to stretch it. */
+textarea {
+  resize: none;
+}

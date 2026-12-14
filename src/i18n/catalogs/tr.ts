@@ -12,6 +12,28 @@ const upper = (text: string) => `${text.charAt(0).toLocaleUpperCase('tr-TR')}${t
 const THIS_PERSON = 'bu kişi'
 
 export const tr: Catalog = {
+  desktop: {
+    failedBody: 'Bu bilgisayardaki veriler açılamadı. Hiçbir şey değişmedi.',
+    failedTitle: 'LUNKO açılamadı',
+    pickAsset: 'Listeden bir varlık seçin',
+    saved: {
+      emptyBody: 'Notları, bağlantıları ve varlık kartlarını çevrimdışıyken bile burada tutun.',
+      failed: 'Kaydedilenler açılamadı. LUNKO’yu yeniden başlatıp tekrar deneyin.',
+      privateNotePlaceholder: 'Bu varlığı neden kaydettiniz…',
+    },
+    sealed: {
+      body: 'Windows onları hesabınıza kilitler. Windows parolası sıfırlandıktan sonra bu kilit artık açılmaz.',
+      cancel: 'İptal',
+      confirm: 'Baştan başla',
+      confirmBody:
+        'LUNKO bu bilgisayarda tuttuklarını unutur: Kaydedilenler ve ayarlarınız. Telefonunuzda hiçbir şey değişmez.',
+      confirmTitle: 'Baştan başlansın mı?',
+      startOver: 'Bu bilgisayarda baştan başla',
+      startOverFailed: 'Baştan başlanamadı. Tekrar deneyin.',
+      title: 'LUNKO verilerini burada açamıyor',
+    },
+    tryAgain: 'Tekrar dene',
+  },
   chats: {
     previewWallet: 'Cüzdan adresi',
     previewWalletAsk: 'Cüzdan adresi istiyor',

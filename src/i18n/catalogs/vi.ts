@@ -8,6 +8,28 @@ const lower = (text: string) => `${text.charAt(0).toLowerCase()}${text.slice(1)}
 const upper = (text: string) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`
 
 export const vi: Catalog = {
+  desktop: {
+    failedBody: 'Không mở được dữ liệu trên máy tính này. Chưa có gì thay đổi.',
+    failedTitle: 'Không mở được LUNKO',
+    pickAsset: 'Chọn một tài sản trong danh sách',
+    saved: {
+      emptyBody: 'Giữ ghi chú, liên kết và thẻ tài sản tại đây — ngay cả khi ngoại tuyến.',
+      failed: 'Không mở được Đã lưu. Hãy khởi động lại LUNKO rồi thử lại.',
+      privateNotePlaceholder: 'Vì sao bạn lưu tài sản này…',
+    },
+    sealed: {
+      body: 'Windows khóa dữ liệu bằng tài khoản của bạn. Sau khi đặt lại mật khẩu Windows, khóa đó không mở được nữa.',
+      cancel: 'Hủy',
+      confirm: 'Bắt đầu lại',
+      confirmBody:
+        'LUNKO sẽ quên những gì đã giữ trên máy tính này: Đã lưu và cài đặt của bạn. Trên điện thoại không có gì thay đổi.',
+      confirmTitle: 'Bắt đầu lại?',
+      startOver: 'Bắt đầu lại trên máy tính này',
+      startOverFailed: 'Không bắt đầu lại được. Hãy thử lại.',
+      title: 'LUNKO không mở được dữ liệu tại đây',
+    },
+    tryAgain: 'Thử lại',
+  },
   chats: {
     previewWallet: 'Địa chỉ ví',
     previewWalletAsk: 'Xin địa chỉ ví',

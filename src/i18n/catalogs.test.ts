@@ -1,5 +1,6 @@
 import { describe, expect, it, jest } from '@jest/globals'
 
+import { DESKTOP_COPY } from '@/desktop/desktop-copy'
 import { RECOVERY_COPY } from '@/features/account/recovery-copy'
 import { CHATS_COPY } from '@/features/chats/chats-copy'
 import { INVITE_COPY } from '@/features/chats/invite-copy'
@@ -30,6 +31,7 @@ jest.mock('@/features/account/data-access/account-store', () => ({ useReaderLang
 
 const SOURCES: Record<Exclude<keyof Catalog, 'languageNames' | 'format'>, { en: unknown; uk: unknown }> = {
   chats: CHATS_COPY,
+  desktop: DESKTOP_COPY,
   feedback: FEEDBACK_COPY,
   invite: INVITE_COPY,
   kit: KIT_COPY,
