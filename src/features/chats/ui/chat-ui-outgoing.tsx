@@ -9,7 +9,8 @@ import { Txt } from '@/ui/text'
 
 // A message of mine the server does not have yet. A text bubble shows a clock beside its time by
 // itself; a card that takes a while dims. One that did not go out says so under it, with "Try again"
-// and "Delete": it stays in the chat until one of them, and never goes back into the field.
+// and "Delete": it stays in the chat until one of them, and never goes back into the field. "Delete"
+// is left out while the text is being handed to the server: it may still arrive.
 
 /** A card that is still on its way after this long dims; a quick one never flickers. */
 const SLOW_SEND_MS = 600
@@ -35,7 +36,8 @@ export function ChatUiOutgoing({
   card: boolean
   children: ReactNode
   delivery: 'sending' | 'failed'
-  onDelete: () => void
+  /** Unset while the text cannot be cancelled (it is being handed to the server and may arrive). */
+  onDelete: (() => void) | undefined
   onRetry: () => void
 }) {
   const copy = useCopy(CHATS_COPY)
@@ -62,11 +64,13 @@ export function ChatUiOutgoing({
               {copy.tryAgain}
             </Txt>
           </Pressable>
-          <Pressable accessibilityRole="button" hitSlop={10} onPress={onDelete}>
-            <Txt tone="secondary" variant="footnote" weight={700}>
-              {copy.delete}
-            </Txt>
-          </Pressable>
+          {onDelete ? (
+            <Pressable accessibilityRole="button" hitSlop={10} onPress={onDelete}>
+              <Txt tone="secondary" variant="footnote" weight={700}>
+                {copy.delete}
+              </Txt>
+            </Pressable>
+          ) : null}
         </View>
       ) : null}
     </View>

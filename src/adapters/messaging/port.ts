@@ -400,8 +400,9 @@ export interface MessagingSession {
   publishText?(peerInboxId: string, id: string): Promise<MessagingText | null>
   /**
    * Takes back a text of mine from the chat with `peerInboxId`: one the server does not have yet is
-   * cancelled on this phone and nothing goes out. For one the server has, the library only queues a
-   * deletion that goes out with the chat's next message; the other person's app may still show the text.
+   * cancelled on this phone and nothing goes out. It fails for one the library is handing to the server
+   * right now, which may still arrive. For one the server has, the library only queues a deletion that
+   * goes out with the chat's next message; the other person's app may still show the text.
    */
   deleteText?(peerInboxId: string, id: string): Promise<void>
   /**

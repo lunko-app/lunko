@@ -99,7 +99,7 @@ export function ChatUiConversation({
   const palette = usePalette()
   const router = useRouter()
   const insets = useSafeAreaInsets()
-  const { clear, deleteSend, retry, retrySend, send, sendOnce, state, texts } = useConversation(peer)
+  const { clear, deletable, deleteSend, retry, retrySend, send, sendOnce, state, texts } = useConversation(peer)
   const [draft, setDraft] = useState('')
   const [dismissedDraft, setDismissedDraft] = useState<string | null>(null)
   const [sending, setSending] = useState(false)
@@ -343,6 +343,7 @@ export function ChatUiConversation({
               send(paidLink(signature, payRequest.cluster, payRequest.requestId))
             }
             moneyName={moneyName(peerHandle, peerName)}
+            deletable={deletable.has(text.id)}
             onDelete={deleteSend}
             onRetry={retrySend}
             peerName={peerName}
@@ -575,6 +576,8 @@ type ChatMessageProps = {
   /** "Try again" and "Delete" on a message of mine that did not go out. */
   onRetry: (id: string) => void
   onDelete: (id: string) => void
+  /** "Delete" can still cancel it: not while it is being handed to the server. */
+  deletable: boolean
   peerName: string
   receipts: SentReceipt[]
   /** The person's own name with the @name it belongs to, for a payment card that names them. */
@@ -585,14 +588,14 @@ type ChatMessageProps = {
 
 /** A message, and for one of mine that the server does not have yet, how it is doing. */
 function ChatMessage(props: ChatMessageProps) {
-  const { onDelete, onRetry, text } = props
+  const { deletable, onDelete, onRetry, text } = props
   const message = <MessageBody {...props} />
   if (!text.fromMe || !text.delivery) return message
   return (
     <ChatUiOutgoing
       card={parseChatLink(text.text) !== null}
       delivery={text.delivery}
-      onDelete={() => onDelete(text.id)}
+      onDelete={deletable ? () => onDelete(text.id) : undefined}
       onRetry={() => onRetry(text.id)}
     >
       {message}

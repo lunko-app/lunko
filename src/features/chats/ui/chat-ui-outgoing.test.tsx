@@ -50,6 +50,18 @@ describe('a message of mine that did not go out', () => {
     expect((markup.match(/accessibilityRole="button"/g) ?? []).length).toBe(2)
   })
 
+  it('offers only "Try again" while it cannot be cancelled (it is being handed to the server)', () => {
+    const markup = renderToStaticMarkup(
+      <ChatUiOutgoing card={false} delivery="failed" onDelete={undefined} onRetry={() => undefined}>
+        <></>
+      </ChatUiOutgoing>,
+    )
+    expect(count(markup, copy.notSent)).toBe(1)
+    expect(count(markup, copy.tryAgain)).toBe(1)
+    expect(markup).not.toContain(copy.delete)
+    expect((markup.match(/accessibilityRole="button"/g) ?? []).length).toBe(1)
+  })
+
   it('offers neither while it is on its way', () => {
     const markup = renderToStaticMarkup(
       <ChatUiOutgoing card delivery="sending" onDelete={() => undefined} onRetry={() => undefined}>

@@ -180,6 +180,9 @@ export function useConversation(peerInboxId: string) {
   /** "Delete" on a text that did not go out: it leaves the chat and the phone; the texts after it go on. */
   const deleteSend = useCallback((id: string) => deleteFromOutbox(peerInboxId, id), [peerInboxId])
 
+  /** The texts on their way that "Delete" can still cancel: not one the library is handing to the server. */
+  const deletable: ReadonlySet<string> = new Set(outgoing.filter((text) => text.cancellable).map((text) => text.id))
+
   /** Hides every message shown now, on this phone only; the next messages appear as usual. */
   const clear = useCallback(async () => {
     const until = texts.reduce((latest, text) => Math.max(latest, text.sentAt.getTime()), 0)
@@ -194,5 +197,5 @@ export function useConversation(peerInboxId: string) {
       ? []
       : [...visibleTexts(texts).filter((text) => text.sentAt.getTime() > clearedUntil), ...outgoing]
 
-  return { clear, deleteSend, retry, retrySend, send, sendOnce, state, texts: shown }
+  return { clear, deletable, deleteSend, retry, retrySend, send, sendOnce, state, texts: shown }
 }

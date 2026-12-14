@@ -22,7 +22,14 @@ export const SEND_TIMEOUT_MS = 20_000
 export type OutboxState = 'sending' | 'failed'
 
 /** A text on its way out, as the chat shows it: its id is its place in the outbox until the server has it. */
-export type OutboxText = MessagingText & { delivery: OutboxState }
+export type OutboxText = MessagingText & {
+  delivery: OutboxState
+  /**
+   * "Delete" can still cancel it. Not while the library is handing it to the server: the library cannot
+   * take it back then, and it may still arrive.
+   */
+  cancellable: boolean
+}
 
 type SessionSource = () => Promise<MessagingSession>
 type SentListener = (text: MessagingText) => void
@@ -63,6 +70,7 @@ export const $outbox = atom<ReadonlyMap<string, readonly OutboxText[]>>(new Map(
 
 function view(entry: Entry): OutboxText {
   return {
+    cancellable: entry.publishing === null,
     conversationId: '',
     delivery: entry.state,
     fromMe: true,
@@ -246,7 +254,10 @@ function publishOnce(entry: Entry): Promise<MessagingText | null> {
   run.then(
     (sent) => settleSent(entry, sent),
     () => {
-      if (entry.publishing === run) entry.publishing = null
+      if (entry.publishing !== run) return
+      // The library gave up on it: it can be cancelled now.
+      entry.publishing = null
+      if (isQueued(entry)) emit()
     },
   )
   return run
@@ -349,21 +360,54 @@ export function sendOnceFromOutbox(peerInboxId: string, text: string, session: S
 
 /**
  * "Delete" on a text that did not go out: it leaves the chat, and the phone forgets it (a text the
- * server never had is cancelled, not sent). The texts after it go on.
+ * server never had is cancelled, not sent). The texts after it go on once the library has cancelled
+ * it. One the library is still handing to the server stays: it cannot be cancelled and may arrive.
  */
 export function deleteFromOutbox(peerInboxId: string, key: string): void {
   const list = entries.get(peerInboxId) ?? []
-  const entry = list.find((item) => item.key === key)
-  if (!entry || entry.state !== 'failed') return
+  const at = list.findIndex((item) => item.key === key)
+  const entry = list[at]
+  if (!entry || entry.state !== 'failed' || entry.publishing !== null) return
   entry.dropped = true
   entries.set(
     peerInboxId,
     list.filter((item) => item !== entry),
   )
-  if (entry.id !== null) takeBack(entry, entry.id)
   emit()
-  keepNext(peerInboxId)
-  publishNext(peerInboxId)
+  if (entry.id === null) {
+    keepNext(peerInboxId)
+    publishNext(peerInboxId)
+    return
+  }
+  cancelThenGoOn(entry, entry.id, at)
+}
+
+/**
+ * Asks the library to cancel a deleted text it kept. Nothing of the chat goes out meanwhile: a send
+ * could take the text along. A text the library cannot cancel comes back to the chat, as not sent, in
+ * its place, so the chat never hides a text that may still arrive.
+ */
+function cancelThenGoOn(entry: Entry, id: string, at: number) {
+  const peerInboxId = entry.peerInboxId
+  const paused = !publishingTo.has(peerInboxId)
+  if (paused) publishingTo.add(peerInboxId)
+  droppedIds.add(id)
+  void entry
+    .session()
+    .then((session) => session.deleteText?.(peerInboxId, id))
+    .catch((error: unknown) => {
+      console.warn('[outbox] deleted text not cancelled:', String(error))
+      droppedIds.delete(id)
+      entry.dropped = false
+      const list = entries.get(peerInboxId) ?? []
+      entries.set(peerInboxId, [...list.slice(0, at), entry, ...list.slice(at)])
+      emit()
+    })
+    .finally(() => {
+      if (paused) publishingTo.delete(peerInboxId)
+      keepNext(peerInboxId)
+      publishNext(peerInboxId)
+    })
 }
 
 /**

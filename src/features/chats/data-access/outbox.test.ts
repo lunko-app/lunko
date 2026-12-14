@@ -28,6 +28,9 @@ function fakeLibrary() {
   const fail = new Set<string>()
   const hold = new Map<string, () => void>()
   const deleted: string[] = []
+  /** Ids the library will not cancel (it is handing them to the server). */
+  const refuse = new Set<string>()
+  let holdDelete: Promise<void> | null = null
   const unsent: MessagingText[] = []
   let unsentReads = 0
   let holdNext = false
@@ -36,6 +39,8 @@ function fakeLibrary() {
   const session = {
     inboxId: 'me',
     async deleteText(_peer: string, id: string) {
+      if (holdDelete) await holdDelete
+      if (refuse.has(id)) throw new Error('Message is being published')
       deleted.push(id)
     },
     async unsentTexts() {
@@ -68,6 +73,18 @@ function fakeLibrary() {
   }
   return {
     deleted,
+    /** Every cancel waits until the returned function is called. */
+    holdDeletes: () => {
+      let release: () => void = () => undefined
+      holdDelete = new Promise<void>((resolve) => {
+        release = () => {
+          holdDelete = null
+          resolve()
+        }
+      })
+      return () => release()
+    },
+    refuse,
     fail,
     hold,
     holdNextPublish: () => {
@@ -95,6 +112,18 @@ function fakeLibrary() {
 }
 
 const shown = () => outboxOf($outbox.get(), PEER).map((text) => `${text.text}:${text.delivery}`)
+
+/** A text of mine from yesterday that the library gave up on, as a read after a start finds it. */
+const unsentText = (id: string, text: string): MessagingText => ({
+  conversationId: 'c',
+  delivery: 'failed',
+  fromMe: true,
+  id,
+  peerInboxId: PEER,
+  senderInboxId: 'me',
+  sentAt: new Date(Date.now() - 86_400_000),
+  text,
+})
 
 async function settle() {
   for (let i = 0; i < 20; i += 1) await Promise.resolve()
@@ -387,7 +416,7 @@ describe('texts on their way out', () => {
     expect(library.published).toEqual([])
   })
 
-  it('asks the library to delete a deleted text the server took late, all it can do then', async () => {
+  it('never offers to delete a text the library is still handing to the server: it stays and goes out', async () => {
     const library = fakeLibrary()
     library.holdNextPublish()
     void sendFromOutbox(PEER, 'late', library.session)
@@ -395,14 +424,71 @@ describe('texts on their way out', () => {
     jest.advanceTimersByTime(TIMEOUT + 1)
     await settle()
     expect(shown()).toEqual(['late:failed'])
+    expect(outboxOf($outbox.get(), PEER)[0].cancellable).toBe(false)
     deleteFromOutbox(PEER, outboxOf($outbox.get(), PEER)[0].id)
     await settle()
-    expect(library.deleted).toEqual(['m1'])
+    // Nothing is hidden: the library cannot take it back, and the server takes it late.
+    expect(library.deleted).toEqual([])
+    expect(shown()).toEqual(['late:failed'])
     library.hold.get('late')?.()
     await settle()
     expect(library.published).toEqual(['late'])
-    expect(library.deleted).toEqual(['m1', 'm1'])
     expect(shown()).toEqual([])
+  })
+
+  it('offers "Delete" once the library gives up on handing it over, and then cancels it', async () => {
+    const library = fakeLibrary()
+    library.holdNextPublish()
+    library.fail.add('late')
+    void sendFromOutbox(PEER, 'late', library.session)
+    await settle()
+    jest.advanceTimersByTime(TIMEOUT + 1)
+    await settle()
+    expect(outboxOf($outbox.get(), PEER)[0].cancellable).toBe(false)
+    library.hold.get('late')?.()
+    await settle()
+    expect(shown()).toEqual(['late:failed'])
+    expect(outboxOf($outbox.get(), PEER)[0].cancellable).toBe(true)
+    deleteFromOutbox(PEER, outboxOf($outbox.get(), PEER)[0].id)
+    await settle()
+    expect(library.deleted).toEqual(['m1'])
+    expect(library.published).toEqual([])
+    expect(shown()).toEqual([])
+  })
+
+  it('sends nothing of the chat until the library has cancelled a deleted text', async () => {
+    const library = fakeLibrary()
+    adoptIntoOutbox(unsentText('old', 'yesterday'), library.session)
+    await sendFromOutbox(PEER, 'today', library.session)
+    await settle()
+    const release = library.holdDeletes()
+    deleteFromOutbox(PEER, outboxOf($outbox.get(), PEER)[0].id)
+    await settle()
+    expect(shown()).toEqual(['today:sending'])
+    expect(library.published).toEqual([])
+    release()
+    await settle()
+    expect(library.deleted).toEqual(['old'])
+    expect(library.published).toEqual(['today'])
+  })
+
+  it('brings a text the library cannot cancel back as not sent, in its place, before the texts after it', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const library = fakeLibrary()
+    library.refuse.add('old')
+    adoptIntoOutbox(unsentText('old', 'yesterday'), library.session)
+    await sendFromOutbox(PEER, 'today', library.session)
+    await settle()
+    deleteFromOutbox(PEER, outboxOf($outbox.get(), PEER)[0].id)
+    await settle()
+    expect(library.deleted).toEqual([])
+    expect(shown()).toEqual(['yesterday:failed', 'today:sending'])
+    expect(library.published).toEqual([])
+    expect(warn).toHaveBeenCalledTimes(1)
+    // A read that still finds it does not add it twice.
+    adoptIntoOutbox(unsentText('old', 'yesterday'), library.session)
+    expect(shown()).toEqual(['yesterday:failed', 'today:sending'])
+    warn.mockRestore()
   })
 
   it('after a start, takes in the texts every chat kept but never sent, once, without name messages', async () => {
