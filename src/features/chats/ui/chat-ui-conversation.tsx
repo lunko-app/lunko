@@ -1,7 +1,7 @@
 import { useRouter } from 'expo-router'
 import type { WritableAtom } from 'nanostores'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
-import { Keyboard, Pressable, ScrollView, type ScrollViewInstance, StyleSheet, TextInput, View } from 'react-native'
+import { FlatList, Keyboard, Pressable, StyleSheet, TextInput, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import type { MessagingText } from '@/adapters/messaging/xmtp'
@@ -56,6 +56,8 @@ interface SentReceipt {
 
 /** How long after a new message the chat keeps following the end while its card loads. */
 const FOLLOW_NEW_MESSAGE_MS = 4000
+/** A chat opens with the newest messages drawn; older ones are drawn as the person scrolls to them. */
+const MESSAGES_FIRST_DRAWN = 12
 
 export interface ChatRequest {
   onAccept: () => void
@@ -109,12 +111,13 @@ export function ChatUiConversation({
   const onPhotoScrim = useChatOnPhotoScrim()
   /** A card that did not go out; "Try again" sends it again. */
   const [unsentCard, setUnsentCard] = useState<string | null>(null)
-  const scroll = useRef<ScrollViewInstance>(null)
+  const scroll = useRef<FlatList<MessagingText>>(null)
   const { onLayout: onKeyboardLayout, overlap: keyboardOverlap, ref: keyboardRef } = useKeyboardOverlap()
 
-  // Keep the latest message in view when the keyboard opens or closes.
+  // Keep the latest message in view when the keyboard opens or closes. The list is drawn from the
+  // newest message up, so the latest message is at offset 0.
   useEffect(() => {
-    scroll.current?.scrollToEnd({ animated: true })
+    scroll.current?.scrollToOffset({ animated: true, offset: 0 })
   }, [keyboardOverlap])
 
   // A new message scrolls the chat to the end, and so does a card of it that finishes loading
@@ -255,6 +258,7 @@ export function ChatUiConversation({
   }
 
   const canSend = state.status === 'ready' && !sending && draft.trim().length > 0
+  const newestFirst = [...texts].reverse()
 
   return (
     <View
@@ -272,43 +276,56 @@ export function ChatUiConversation({
       >
         {header(texts.length > 0 ? () => setAskClear(true) : undefined)}
       </View>
-      <ScrollView
-        contentContainerStyle={styles.messages}
+      {/*
+        Only the messages on screen and near it are drawn: a chat of a hundred messages opens as fast as
+        one of ten. The list runs from the newest message up, so the chat opens at the newest; while it
+        is short it stands at the top, under the header, as before.
+      */}
+      <FlatList
+        contentContainerStyle={[styles.messages, styles.messagesFromTop]}
+        data={newestFirst}
+        initialNumToRender={MESSAGES_FIRST_DRAWN}
+        inverted
         keyboardShouldPersistTaps="handled"
+        keyExtractor={(text) => text.id}
+        ListFooterComponent={
+          request || state.status !== 'ready' || texts.length === 0 ? (
+            <>
+              {request ? <RequestNotice /> : null}
+              {state.status === 'connecting' ? (
+                <Txt align="center" tone="tertiary" variant="footnote">
+                  {copy.opening}
+                </Txt>
+              ) : null}
+              {state.status === 'failed' ? (
+                <Card style={styles.notice}>
+                  <Txt variant="bodyStrong">{copy.notOpened}</Txt>
+                  <Txt tone="secondary" variant="body">
+                    {copy.checkConnection}
+                  </Txt>
+                  <Button icon="arrow-clockwise" kind="secondary" onPress={retry} size="small">
+                    {copy.tryAgain}
+                  </Button>
+                </Card>
+              ) : null}
+              {state.status === 'ready' && texts.length === 0 && !request ? (
+                onPhotoScrim ? (
+                  <Card style={styles.photoEmpty}>{empty((text) => void submit(text), sending)}</Card>
+                ) : (
+                  empty((text) => void submit(text), sending)
+                )
+              ) : null}
+            </>
+          ) : undefined
+        }
+        ListFooterComponentStyle={styles.listTop}
         onContentSizeChange={() => {
-          if (Date.now() < followUntil.current) scroll.current?.scrollToEnd({ animated: true })
+          if (Date.now() < followUntil.current) scroll.current?.scrollToOffset({ animated: true, offset: 0 })
         }}
         ref={scroll}
-        style={styles.flex}
-      >
-        {request ? <RequestNotice /> : null}
-        {state.status === 'connecting' ? (
-          <Txt align="center" tone="tertiary" variant="footnote">
-            {copy.opening}
-          </Txt>
-        ) : null}
-        {state.status === 'failed' ? (
-          <Card style={styles.notice}>
-            <Txt variant="bodyStrong">{copy.notOpened}</Txt>
-            <Txt tone="secondary" variant="body">
-              {copy.checkConnection}
-            </Txt>
-            <Button icon="arrow-clockwise" kind="secondary" onPress={retry} size="small">
-              {copy.tryAgain}
-            </Button>
-          </Card>
-        ) : null}
-        {state.status === 'ready' && texts.length === 0 && !request ? (
-          onPhotoScrim ? (
-            <Card style={styles.photoEmpty}>{empty((text) => void submit(text), sending)}</Card>
-          ) : (
-            empty((text) => void submit(text), sending)
-          )
-        ) : null}
-        {texts.map((text) => (
+        renderItem={({ item: text }) => (
           <ChatMessage
             fromBot={fromBot}
-            key={text.id}
             lastShareAt={lastShareAt}
             onOpenSend={
               canSendMoney
@@ -333,8 +350,10 @@ export function ChatUiConversation({
             request={Boolean(request)}
             text={text}
           />
-        ))}
-      </ScrollView>
+        )}
+        style={styles.flex}
+        windowSize={11}
+      />
 
       {sendError ? (
         <View style={styles.sendError}>
@@ -735,6 +754,9 @@ const styles = StyleSheet.create({
   frame: { flex: 1 },
   input: { fontFamily: 'Onest-Medium', fontSize: 16, lineHeight: 22, maxHeight: 120, paddingVertical: space[3] },
   messages: { gap: space[2], paddingHorizontal: space[3], paddingVertical: space[3] },
+  // The list is drawn upside down: the end of its content is the top of the screen.
+  messagesFromTop: { flexGrow: 1, justifyContent: 'flex-end' },
+  listTop: { gap: space[2] },
   notice: { gap: space[2] },
   photoEmpty: { marginVertical: space[4] },
   requestNotice: {
