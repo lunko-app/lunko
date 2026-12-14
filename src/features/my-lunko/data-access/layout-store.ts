@@ -1,7 +1,7 @@
 import { useStore } from '@nanostores/react'
 import { atom } from 'nanostores'
 import { useMemo } from 'react'
-import { createMMKV } from 'react-native-mmkv'
+import { openPhoneStore } from '@/adapters/storage/phone-store'
 
 import { $features, useFeatures } from '@/features/my-lunko/data-access/features-store'
 import { chatsInMenuWithCounter } from '@/features/my-lunko/util/features'
@@ -40,7 +40,7 @@ import { TOKENS } from '@/ui/tokens.generated'
 // Local-only layout, section placement & on-screen Rearrange persistence for "My LUNKO".
 // Never sent to Lunko Edge or peers.
 
-const storage = createMMKV({ id: 'lunko-layout' })
+const storage = openPhoneStore('lunko-layout')
 const STORE_KEY = 'layout'
 const MAKE_YOURS_DISMISSED_KEY = 'make-yours-dismissed'
 const FIRST_REPLY_SEEN_KEY = 'first-reply-seen'

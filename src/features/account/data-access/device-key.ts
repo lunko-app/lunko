@@ -1,5 +1,7 @@
 import * as SecureStore from 'expo-secure-store'
 
+import { assertNotWiping } from '@/features/account/data-access/wipe-guard'
+
 import {
   fromHex,
   generateKeyMaterial,
@@ -72,6 +74,8 @@ async function openDeviceKey(): Promise<DeviceKey> {
   const subtle = webCrypto()
   let saved = await readSaved()
   if (!saved) {
+    // A wipe of the phone is running: a key made now would outlive it.
+    assertNotWiping()
     const material = await generateKeyMaterial(subtle)
     saved = { publicKey: toHex(material.publicKey), seed: toHex(material.seed) }
     await writeSaved(saved)

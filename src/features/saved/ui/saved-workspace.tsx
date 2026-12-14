@@ -25,6 +25,7 @@ import {
   SavedUnavailable,
   useSavedVault,
 } from '@/features/saved/data-access/saved-store'
+import { useSavedPhoto } from '@/features/saved/data-access/use-saved-photo'
 import { useSavedCopy } from '@/features/saved/use-saved-copy'
 import { approxFiat } from '@/i18n/currency'
 import { useCurrency } from '@/i18n/currency-store'
@@ -419,9 +420,7 @@ function SavedEntryCardRow({
         }}
         style={styles.itemBody}
       >
-        {item.kind === 'photo' ? (
-          <Image accessibilityLabel={copy.card.photoLabel} source={{ uri: item.localUri }} style={styles.photo} />
-        ) : null}
+        {item.kind === 'photo' ? <SavedPhotoView label={copy.card.photoLabel} uri={item.localUri} /> : null}
 
         {item.kind === 'note' ? (
           <>
@@ -587,6 +586,14 @@ function shortDate(ms: number): string {
   const d = new Date(ms)
   const two = (n: number) => String(n).padStart(2, '0')
   return `${two(d.getDate())}.${two(d.getMonth() + 1)} ${two(d.getHours())}:${two(d.getMinutes())}`
+}
+
+/** A saved photo, opened into memory; a quiet empty frame while it opens or when it cannot be opened. */
+function SavedPhotoView({ label, uri }: { label: string; uri: string }) {
+  const palette = usePalette()
+  const source = useSavedPhoto(uri)
+  if (!source) return <View accessibilityLabel={label} style={[styles.photo, { backgroundColor: palette.sunken }]} />
+  return <Image accessibilityLabel={label} source={{ uri: source }} style={styles.photo} />
 }
 
 const styles = StyleSheet.create({

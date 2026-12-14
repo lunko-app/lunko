@@ -1,6 +1,6 @@
 import { useStore } from '@nanostores/react'
 import { atom } from 'nanostores'
-import { createMMKV } from 'react-native-mmkv'
+import { openPhoneStore } from '@/adapters/storage/phone-store'
 
 import { $chatList } from '@/features/chats/data-access/chat-directory'
 
@@ -8,7 +8,7 @@ import { $chatList } from '@/features/chats/data-access/chat-directory'
 // Counts pending chat requests plus incoming messages that arrived after this phone last opened
 // that conversation. Never fabricates a number.
 
-const storage = createMMKV({ id: 'lunko-layout' })
+const storage = openPhoneStore('lunko-layout')
 const SEEN_KEY = 'seen-chats'
 
 function readSeen(): Record<string, number> {

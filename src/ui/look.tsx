@@ -2,7 +2,7 @@ import { useStore } from '@nanostores/react'
 import { atom } from 'nanostores'
 import { createContext, type ReactNode, useContext, useEffect, useMemo } from 'react'
 import { useColorScheme } from 'react-native'
-import { createMMKV } from 'react-native-mmkv'
+import { openPhoneStore } from '@/adapters/storage/phone-store'
 
 import { TOKENS } from '@/ui/tokens.generated'
 
@@ -119,7 +119,7 @@ export function parseLookChoice(raw: string | undefined): LookChoice {
   }
 }
 
-const storage = createMMKV({ id: 'lunko-look' })
+const storage = openPhoneStore('lunko-look')
 const STORE_KEY = 'look'
 
 const $choice = atom<LookChoice>(parseLookChoice(storage.getString?.(STORE_KEY)))

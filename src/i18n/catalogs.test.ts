@@ -6,6 +6,8 @@ import { CHATS_COPY } from '@/features/chats/chats-copy'
 import { INVITE_COPY } from '@/features/chats/invite-copy'
 import { FEEDBACK_COPY } from '@/features/feedback/feedback-copy'
 import { LENS_COPY } from '@/features/lens/lens-copy'
+import { DURESS_COPY } from '@/features/lock/duress-copy'
+import { LOCK_COPY } from '@/features/lock/lock-copy'
 import { MARKET_COPY } from '@/features/market/market-copy'
 import { MARKET_SCREEN_COPY } from '@/features/market/market-screen-copy'
 import { RISK_COPY } from '@/features/market/util/risk-signals'
@@ -32,10 +34,12 @@ jest.mock('@/features/account/data-access/account-store', () => ({ useReaderLang
 const SOURCES: Record<Exclude<keyof Catalog, 'languageNames' | 'format'>, { en: unknown; uk: unknown }> = {
   chats: CHATS_COPY,
   desktop: DESKTOP_COPY,
+  duress: DURESS_COPY,
   feedback: FEEDBACK_COPY,
   invite: INVITE_COPY,
   kit: KIT_COPY,
   lens: LENS_COPY,
+  lock: LOCK_COPY,
   market: MARKET_COPY,
   marketScreen: MARKET_SCREEN_COPY,
   money: MONEY_COPY,

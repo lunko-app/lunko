@@ -1,11 +1,11 @@
 import type { SolanaClusterId } from '@/adapters/wallet'
-import { createMMKV } from 'react-native-mmkv'
+import { openPhoneStore } from '@/adapters/storage/phone-store'
 
 // The person's money: real money unless they turned Practice money on in the Menu.
 // The choice is its own fact on this phone. A network an older build saved (practice money was its
 // default) or one picked in developer mode is not the person's choice, so the app starts on this.
 
-const storage = createMMKV({ id: 'lunko-money' })
+const storage = openPhoneStore('lunko-money')
 const KEY = 'practice-money'
 
 export const PRACTICE_CLUSTER_ID = 'solana:devnet' as SolanaClusterId

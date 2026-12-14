@@ -23,6 +23,11 @@ export function rememberedTranslation(text: string, reader: string): Remembered 
   return found
 }
 
+/** A wipe of the phone: the translations made in this run go too. */
+export function forgetTranslationsInMemory(): void {
+  kept.clear()
+}
+
 export function rememberTranslation(text: string, reader: string, translation: Remembered): void {
   const at = key(text, reader)
   kept.delete(at)

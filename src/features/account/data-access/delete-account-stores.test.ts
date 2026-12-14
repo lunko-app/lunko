@@ -6,12 +6,22 @@ import { deleteAccount, KEPT_ON_PURPOSE, PHONE_STORES } from './delete-account'
 
 const mockCleared: string[] = []
 
+jest.mock('@/adapters/app-lock/app-lock', () => ({
+  appLockNative: () => ({ forgetTranslatorFiles: async () => 0, wipeKeys: async () => 0 }),
+}))
+jest.mock('@/adapters/wallet/forget-wallet', () => ({ forgetWalletOnDevice: async () => undefined }))
+jest.mock('@/adapters/translate/on-device', () => ({ onDeviceTranslation: { isInBuild: () => false } }))
+jest.mock('@/adapters/messaging/xmtp', () => ({ forgetMessagingOnDevice: async () => undefined }))
+jest.mock('@/features/lock/data-access/lock-store', () => ({ forgetAppLock: () => undefined }))
 jest.mock('@/adapters/cache/app-cache', () => ({ clearAppCache: () => undefined }))
 jest.mock('react-native-mmkv', () => ({
   createMMKV: ({ id }: { id: string }) => ({
     clearAll: () => {
       mockCleared.push(id)
     },
+    getString: () => undefined,
+    remove: () => undefined,
+    set: () => undefined,
   }),
 }))
 jest.mock('@/adapters/rings/private-rings', () => ({ privateRings: { forget: async () => undefined } }))
@@ -23,6 +33,7 @@ jest.mock('@/features/chats/data-access/chat-directory', () => ({ forgetChatsOnD
 jest.mock('@/features/chats/data-access/cleared-chats', () => ({ forgetClearedChats: () => undefined }))
 jest.mock('@/features/messaging/data-access/inbox-binding', () => ({ forgetInboxLink: () => undefined }))
 jest.mock('@/features/messaging/data-access/shared-messaging', () => ({
+  dropSharedMessaging: () => undefined,
   endMessagingErase: () => undefined,
   eraseSharedMessaging: async () => [],
   openSharedMessaging: async () => undefined,
@@ -71,7 +82,16 @@ function storeIdsInSource(): { id: string | null; where: string; expression: str
       const expression = (match[1] ?? 'id').trim()
       const where = relative(SRC, file.path).replace(/\\/g, '/')
       // The deletion itself opens each listed store by its id.
-      if (where === 'features/account/data-access/delete-account.ts' && expression === 'id') continue
+      if (where === 'adapters/storage/phone-store.ts' && expression === 'id') continue
+      const literal = /^['"]([^'"]+)['"]$/.exec(expression)?.[1]
+      const id = literal ?? local.get(expression) ?? exported.get(expression) ?? null
+      found.push({ expression, id, where })
+    }
+    for (const match of file.text.matchAll(/\bopenPhoneStore\(\s*([^)\s]+)\s*\)/g)) {
+      const expression = (match[1] as string).trim()
+      const where = relative(SRC, file.path).replace(/\\/g, '/')
+      // The store module itself opens each listed store by its id.
+      if (where === 'adapters/storage/phone-store.ts' && expression === 'id') continue
       const literal = /^['"]([^'"]+)['"]$/.exec(expression)?.[1]
       const id = literal ?? local.get(expression) ?? exported.get(expression) ?? null
       found.push({ expression, id, where })
@@ -111,7 +131,7 @@ describe('account deletion wipes every store on the phone', () => {
     await expect(
       deleteAccount('olena', { forgetLoaded: () => undefined, forgetWallet: async () => undefined }),
     ).resolves.toEqual({ wiped: true })
-    expect([...mockCleared].sort()).toEqual([...PHONE_STORES].sort())
+    expect([...new Set(mockCleared)].filter((id) => !(id in KEPT_ON_PURPOSE)).sort()).toEqual([...PHONE_STORES].sort())
     expect(mockCleared).toContain('lunko-money')
   })
 })

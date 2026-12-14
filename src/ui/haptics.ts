@@ -37,3 +37,18 @@ export function tapHaptic(): void {
     .catch(() => module.performAndroidHapticsAsync(module.AndroidHaptics.Clock_Tick))
     .catch(() => undefined)
 }
+
+/** `haptic.error`: a wrong PIN. Android's reject feedback came in Android 11; before it, a long press. */
+export function errorHaptic(): void {
+  if (TOKENS.haptic.error !== 'notificationError') return
+  const module = haptics()
+  if (!module) return
+  if (Platform.OS !== 'android') {
+    module.notificationAsync(module.NotificationFeedbackType.Error).catch(() => undefined)
+    return
+  }
+  module
+    .performAndroidHapticsAsync(module.AndroidHaptics.Reject)
+    .catch(() => module.performAndroidHapticsAsync(module.AndroidHaptics.Long_Press))
+    .catch(() => undefined)
+}

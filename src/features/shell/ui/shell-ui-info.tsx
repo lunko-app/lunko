@@ -1,10 +1,12 @@
 import Ionicons from '@expo/vector-icons/Ionicons'
+import { useStore } from '@nanostores/react'
 import { Button } from 'heroui-native/button'
 import { useState } from 'react'
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native'
 
 import { openExternal } from '@/core/open-external'
 import { useTheme } from '@/features/shell/data-access/use-theme'
+import { $screenLocked } from '@/ui/screen-locked'
 
 export interface ShellUiInfoRow {
   label: string
@@ -35,6 +37,7 @@ export function ShellUiInfo({
 }) {
   const [open, setOpen] = useState(false)
   const { mutedColor } = useTheme()
+  const screenLocked = useStore($screenLocked)
   const close = () => setOpen(false)
 
   return (
@@ -47,7 +50,13 @@ export function ShellUiInfo({
       >
         <Ionicons color={mutedColor} name="information-circle-outline" size={18} />
       </Pressable>
-      <Modal animationType="fade" onRequestClose={close} statusBarTranslucent transparent visible={open}>
+      <Modal
+        animationType="fade"
+        onRequestClose={close}
+        statusBarTranslucent
+        transparent
+        visible={open && !screenLocked}
+      >
         <View className="flex-1 items-center justify-center px-6">
           <Pressable
             accessibilityLabel="Close"

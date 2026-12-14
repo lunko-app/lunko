@@ -4,6 +4,8 @@ import { CHATS_COPY } from '@/features/chats/chats-copy'
 import { INVITE_COPY } from '@/features/chats/invite-copy'
 import { FEEDBACK_COPY } from '@/features/feedback/feedback-copy'
 import { LENS_COPY } from '@/features/lens/lens-copy'
+import { DURESS_COPY } from '@/features/lock/duress-copy'
+import { LOCK_COPY } from '@/features/lock/lock-copy'
 import { MARKET_COPY } from '@/features/market/market-copy'
 import { MARKET_SCREEN_COPY } from '@/features/market/market-screen-copy'
 import { MY_LUNKO_COPY } from '@/features/my-lunko/my-lunko-copy'
@@ -30,6 +32,8 @@ const PARTS = new Map<object, Part>([
   [DESKTOP_COPY, 'desktop'],
   [INVITE_COPY, 'invite'],
   [LENS_COPY, 'lens'],
+  [LOCK_COPY, 'lock'],
+  [DURESS_COPY, 'duress'],
   [MARKET_COPY, 'market'],
   [MARKET_SCREEN_COPY, 'marketScreen'],
   [ONBOARDING_COPY, 'onboarding'],

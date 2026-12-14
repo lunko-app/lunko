@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type SignInPayload } from '@/adapters/wallet'
 import { useState } from 'react'
-import { createMMKV } from 'react-native-mmkv'
+import { openPhoneStore } from '@/adapters/storage/phone-store'
 
 import { IDENTITY_URI } from '@/core/config'
 import { useAccount } from '@/features/account/data-access/account-store'
@@ -24,7 +24,7 @@ import { checkWalletChallenge, LINK_WALLET_STATEMENT } from '@/features/wallet/u
 // the link statement, fresh times): a text that is not the expected one is never signed, and the person
 // sees the usual failure.
 
-const storage = createMMKV({ id: 'lunko-wallet-link' })
+const storage = openPhoneStore('lunko-wallet-link')
 const LINKED_KEY = 'linked'
 
 export interface LinkedWallet {

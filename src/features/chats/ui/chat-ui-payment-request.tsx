@@ -1,5 +1,6 @@
+import { useShieldWhile } from '@/adapters/screen-shield'
 import { useMobileWallet } from '@/adapters/wallet'
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 
 import { executePracticePayment } from '@/features/chats/util/execute-practice-payment'
@@ -63,6 +64,9 @@ function ChatUiPaymentRequestInner({
   const [stage, setStage] = useState<Stage>('idle')
   const [problem, setProblem] = useState<string | null>(null)
   const [signature, setSignature] = useState<string | null>(null)
+  // An unpaid request is a payment review: kept out of screenshots and recordings while it is on screen.
+  const shieldId = useId()
+  useShieldWhile(!paidSignature && !signature, `pay-review:${shieldId}`)
   const onPracticeNetwork = cluster.id === 'solana:devnet'
   const busy = stage !== 'idle'
   // Addresses wait under (i), ready to check and copy; the card names the person.

@@ -10,7 +10,21 @@ import { forgetPracticeVault } from '@/features/practice-vault-gate/gate'
 
 import { deleteAccount } from './delete-account'
 
-jest.mock('react-native-mmkv', () => ({ createMMKV: () => ({ clearAll: () => undefined }) }))
+jest.mock('@/adapters/app-lock/app-lock', () => ({
+  appLockNative: () => ({ forgetTranslatorFiles: async () => 0, wipeKeys: async () => 0 }),
+}))
+jest.mock('@/adapters/wallet/forget-wallet', () => ({ forgetWalletOnDevice: async () => undefined }))
+jest.mock('@/adapters/translate/on-device', () => ({ onDeviceTranslation: { isInBuild: () => false } }))
+jest.mock('@/adapters/messaging/xmtp', () => ({ forgetMessagingOnDevice: async () => undefined }))
+jest.mock('@/features/lock/data-access/lock-store', () => ({ forgetAppLock: () => undefined }))
+jest.mock('react-native-mmkv', () => ({
+  createMMKV: () => ({
+    clearAll: () => undefined,
+    getString: () => undefined,
+    remove: () => undefined,
+    set: () => undefined,
+  }),
+}))
 jest.mock('@/adapters/cache/app-cache', () => ({ clearAppCache: jest.fn(() => undefined) }))
 jest.mock('@/adapters/rings/private-rings', () => ({ privateRings: { forget: async () => undefined } }))
 jest.mock('@/features/account/data-access/account-store', () => ({ forgetAccount: () => undefined }))
@@ -26,6 +40,7 @@ jest.mock('@/features/chats/data-access/cleared-chats', () => ({
 }))
 jest.mock('@/features/messaging/data-access/inbox-binding', () => ({ forgetInboxLink: () => undefined }))
 jest.mock('@/features/messaging/data-access/shared-messaging', () => ({
+  dropSharedMessaging: () => undefined,
   endMessagingErase: () => undefined,
   eraseSharedMessaging: jest.fn(async (peers: string[] = []) => peers),
   openSharedMessaging: async () => undefined,
@@ -64,7 +79,7 @@ describe('account deletion and the optional module key', () => {
 
   it('forgets the marks of cleared chats before the contacts they are found through', async () => {
     await expect(deleteAccount('olena', hooks())).resolves.toEqual({ wiped: true })
-    expect(clearedChats).toHaveBeenCalledTimes(1)
+    expect(clearedChats).toHaveBeenCalled()
     expect(clearedChats.mock.invocationCallOrder[0]).toBeLessThan(contacts.mock.invocationCallOrder[0])
   })
 
@@ -84,16 +99,26 @@ describe('account deletion and the optional module key', () => {
   })
 
   it('reports a cache that could not be emptied and still wipes the rest', async () => {
-    cache.mockImplementationOnce(() => {
+    cache.mockImplementation(() => {
       throw new Error('2 cache entries could not be deleted')
     })
     await expect(deleteAccount('olena', hooks())).resolves.toEqual({ wiped: false })
-    expect(deviceKey).toHaveBeenCalledTimes(1)
+    expect(deviceKey).toHaveBeenCalled()
+    cache.mockReset()
   })
 
   it('reports a key that could not be wiped and still wipes the rest', async () => {
-    moduleKey.mockRejectedValueOnce(new Error('keystore busy'))
+    moduleKey.mockRejectedValue(new Error('keystore busy'))
     await expect(deleteAccount('olena', hooks())).resolves.toEqual({ wiped: false })
-    expect(deviceKey).toHaveBeenCalledTimes(1)
+    expect(deviceKey).toHaveBeenCalled()
+    moduleKey.mockReset()
+  })
+
+  it('tries a step that failed once more right away, so a passing hiccup does not leave the phone half wiped', async () => {
+    cache.mockImplementationOnce(() => {
+      throw new Error('busy for a moment')
+    })
+    await expect(deleteAccount('olena', hooks())).resolves.toEqual({ wiped: true })
+    expect(cache).toHaveBeenCalledTimes(2)
   })
 })

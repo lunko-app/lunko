@@ -1,5 +1,7 @@
 import type { Address } from '@solana/kit'
 import { useState } from 'react'
+
+import { useShieldWhile } from '@/adapters/screen-shield'
 import { StyleSheet, TextInput, View } from 'react-native'
 
 import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
@@ -77,6 +79,8 @@ export function PayUiSendSheet({
   sharedAddress: string | null
 }) {
   const copy = useCopy(PAY_COPY)
+  // The send sheet holds the payment review: out of screenshots and recordings while it is open.
+  useShieldWhile(open, 'pay-send-sheet')
   const kitCopy = useCopy(KIT_COPY)
   const lang = useUiLanguage()
   const palette = usePalette()

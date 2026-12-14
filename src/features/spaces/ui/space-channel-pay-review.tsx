@@ -12,6 +12,7 @@ import {
 import { useRef, useState } from 'react'
 import { Pressable, StyleSheet, View } from 'react-native'
 
+import { useShieldedScreen } from '@/adapters/screen-shield'
 import { useMobileWallet } from '@/adapters/wallet'
 import { openExternal } from '@/core/open-external'
 import { CHATS_COPY } from '@/features/chats/chats-copy'
@@ -78,6 +79,8 @@ export function SpaceChannelPayReview({
   option: PaidPriceOption
   space: CommunitySpaceItem
 }) {
+  // A payment review: out of screenshots and recordings while it is on screen.
+  useShieldedScreen('space-pay-review')
   return (
     <MoneyLookScope>
       <SpaceChannelPayReviewInner onBack={onBack} onPaid={onPaid} option={option} space={item} />

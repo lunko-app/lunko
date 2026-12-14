@@ -50,9 +50,10 @@ let kvInstance: KV | null = null
 function getKv(): KV {
   if (!kvInstance) {
     try {
+      type PhoneStore = typeof import('@/adapters/storage/phone-store')
       // eslint-disable-next-line @typescript-eslint/no-require-imports
-      const { createMMKV } = require('react-native-mmkv') as { createMMKV: (cfg: { id: string }) => KV }
-      kvInstance = createMMKV({ id: SPACES_STORE_ID })
+      const { openPhoneStore } = require('@/adapters/storage/phone-store') as PhoneStore
+      kvInstance = openPhoneStore(SPACES_STORE_ID)
     } catch {
       kvInstance = {}
     }

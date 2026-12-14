@@ -1,3 +1,4 @@
+import { useStore } from '@nanostores/react'
 import Constants from 'expo-constants'
 import { useRouter } from 'expo-router'
 import { useState } from 'react'
@@ -14,6 +15,8 @@ import { languageOwnName } from '@/features/chats/util/reader-language'
 import { ClusterUiPracticeSwitch } from '@/features/cluster/ui/cluster-ui-practice-switch'
 import { DevSecretTaps, DevSettingsLinks } from '@/features/dev/dev-gate'
 import { FEEDBACK_COPY } from '@/features/feedback/feedback-copy'
+import { $lockState } from '@/features/lock/data-access/lock-session'
+import { LOCK_COPY } from '@/features/lock/lock-copy'
 import { applyMode, useFeatures } from '@/features/my-lunko/data-access/features-store'
 import {
   setChatDeckView,
@@ -53,6 +56,8 @@ export function SettingsFeatureEntry() {
   const feedbackCopy = useCopy(FEEDBACK_COPY)
   const myCopy = useCopy(MY_LUNKO_COPY)
   const recoveryCopy = useCopy(RECOVERY_COPY)
+  const lockCopy = useCopy(LOCK_COPY)
+  const lockState = useStore($lockState)
   const palette = usePalette()
   const router = useRouter()
   const account = useAccount()
@@ -162,6 +167,20 @@ export function SettingsFeatureEntry() {
             subtitle={recoveryCopy.menuHint}
             subtitleLines={0}
             title={recoveryCopy.title}
+            titleLines={2}
+          />
+          {/* The app lock sits beside the recovery key: the duress PIN inside it leans on the key. */}
+          <Row
+            chevron
+            leading={
+              <View style={[styles.rowIcon, { backgroundColor: palette.accentTint }]}>
+                <Icon color={palette.accentText} name="lock" size={20} />
+              </View>
+            }
+            onPress={() => router.push('/settings/lock')}
+            subtitle={lockState.on ? (lockState.bio ? lockCopy.stateBio : lockCopy.statePin) : lockCopy.stateOff}
+            subtitleLines={0}
+            title={lockCopy.menuRow}
             titleLines={2}
           />
         </Card>

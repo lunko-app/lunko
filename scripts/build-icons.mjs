@@ -18,6 +18,7 @@ const ICONS = {
   'arrow-square-out': 'arrow-square-out',
   'arrow-up': 'arrow-up',
   'arrows-down-up': 'arrows-down-up',
+  backspace: 'backspace',
   bank: 'bank',
   bell: 'bell',
   'bookmark-simple': 'bookmark-simple',

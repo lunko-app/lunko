@@ -1,11 +1,11 @@
-import { createMMKV } from 'react-native-mmkv'
+import { openPhoneStore } from '@/adapters/storage/phone-store'
 
 import type { PendingPayment, PendingPayments } from '@/features/pay/util/execute-payment'
 import type { PayRequest } from '@/features/pay/util/pay-request'
 
 // "Signature pending" records live on the phone only, one per request, until the payment is
 // confirmed or can no longer arrive.
-const storage = createMMKV({ id: 'lunko-pay' })
+const storage = openPhoneStore('lunko-pay')
 const key = (requestId: string) => `pending.${requestId}`
 
 export const pendingPayments: PendingPayments = {

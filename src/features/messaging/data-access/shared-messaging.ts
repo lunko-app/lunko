@@ -80,6 +80,17 @@ export function setMessagingInFront(inFront: boolean): void {
   void opening?.then((session) => (inFront ? session.resume?.() : session.pause?.())).catch(() => undefined)
 }
 
+/**
+ * A wipe of this phone without the network: no screen may open a session from now on, and the open one stops
+ * reading. Its keys and database folder go in the next steps of the wipe.
+ */
+export function dropSharedMessaging(): void {
+  erasing = true
+  const open = opening
+  opening = null
+  void open?.then((session) => session.pause?.()).catch(() => undefined)
+}
+
 /** After the deletion: the next account opens its own session. */
 export function endMessagingErase(): void {
   erasing = false

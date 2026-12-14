@@ -2,6 +2,7 @@ import { useStore } from '@nanostores/react'
 import * as SecureStore from 'expo-secure-store'
 import { atom, computed } from 'nanostores'
 
+import { assertNotWiping, noteAccountSaved, startResumed } from '@/features/account/data-access/wipe-guard'
 import { type AccountProfile, cleanDisplayName, parseProfile } from '@/features/account/util/profile'
 import { isReaderLanguage, PHONE_READER_LANGUAGE } from '@/features/chats/util/reader-language'
 
@@ -31,7 +32,9 @@ let loading: Promise<void> | null = null
 /** Reads the account once at start-up; the app shows sign-in until there is one. */
 export function loadAccount(): Promise<void> {
   if (!loading) {
-    loading = SecureStore.getItemAsync(STORE_KEY)
+    // A wipe left unfinished is finished first (early-account.native.ts), so its account is never read back.
+    loading = startResumed()
+      .then(() => SecureStore.getItemAsync(STORE_KEY))
       .then((value) => {
         const profile = parseProfile(value)
         $account.set(profile ? { profile, status: 'ready' } : { status: 'new' })
@@ -42,8 +45,11 @@ export function loadAccount(): Promise<void> {
 }
 
 export async function saveAccount(profile: AccountProfile): Promise<void> {
+  // A wipe of the phone is running: an account saved now would outlive it.
+  assertNotWiping()
   const clean = { ...profile, displayName: cleanDisplayName(profile.displayName, profile.handle) }
   await SecureStore.setItemAsync(STORE_KEY, JSON.stringify({ v: 1, ...clean }))
+  noteAccountSaved()
   $account.set({ profile: clean, status: 'ready' })
 }
 

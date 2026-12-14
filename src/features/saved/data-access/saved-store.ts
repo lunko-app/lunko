@@ -4,16 +4,20 @@ import { useEffect } from 'react'
 
 import {
   deleteLocalSavedPhoto,
+  encryptPlainSavedPhoto,
   forgetSavedStorage,
+  hasPlainSavedPhotos,
+  isPlainSavedPhoto,
   pickLocalSavedPhoto,
   readEncryptedSavedJson,
   readRawSavedCiphertextForTest,
   writeEncryptedSavedJson,
 } from '@/adapters/saved-storage/local-saved-storage'
+import { forgetShownSavedPhotos } from '@/features/saved/data-access/use-saved-photo'
 
 // "Saved": a personal notebook on the phone. Notes, links, custom folders and Saved Living Cards
-// (with a private note, the price at save time and an optional Token-2022 multiplier baseline) are
-// encrypted on the phone; photos stay on the phone. Nothing here is uploaded to Lunko Edge or XMTP.
+// (with a private note, the price at save time and an optional Token-2022 multiplier baseline) and
+// photos are encrypted on the phone and stay on it. Nothing here is uploaded to Lunko Edge or XMTP.
 // When the vault cannot be opened, Saved shows an error and takes no writes, so nothing is lost or
 // overwritten.
 
@@ -166,6 +170,7 @@ export function ensureSavedLoaded(): Promise<void> {
       .then((raw) => {
         const { folders, items } = parseVault(raw)
         $savedVault.set({ failed: false, folders, items, loaded: true })
+        void encryptPlainPhotos()
       })
       .catch(() => {
         // Closed, not empty: the screen says so and every write is refused.
@@ -176,6 +181,44 @@ export function ensureSavedLoaded(): Promise<void> {
       })
   }
   return loadPromise
+}
+
+let encryptingPhotos: Promise<void> | null = null
+
+/**
+ * Photos an older version kept as plain JPEG files are encrypted once the vault is open: a new encrypted file,
+ * then the note points at it, then the plain file goes. One that fails stays plain and is tried at the next load.
+ */
+function encryptPlainPhotos(): Promise<void> {
+  if (encryptingPhotos) return encryptingPhotos
+  encryptingPhotos = (async () => {
+    const plain = $savedVault
+      .get()
+      .items.filter((item): item is SavedPhotoItem => item.kind === 'photo' && isPlainSavedPhoto(item.localUri))
+    for (const photo of plain) {
+      try {
+        const encrypted = await encryptPlainSavedPhoto(photo.localUri)
+        if (!encrypted) continue
+        await mutateVault((state) => ({
+          folders: state.folders,
+          items: state.items.map((item) =>
+            item.id === photo.id && item.kind === 'photo' ? { ...item, localUri: encrypted } : item,
+          ),
+        }))
+        deleteLocalSavedPhoto(photo.localUri)
+      } catch (error) {
+        console.warn('[saved] a photo stays as it is until the next start:', String(error))
+      }
+    }
+  })().finally(() => {
+    encryptingPhotos = null
+  })
+  return encryptingPhotos
+}
+
+/** Shortly after start: opens the vault so the plain photos of an older version are encrypted without a visit. */
+export function encryptOldSavedPhotosSoon(): void {
+  if (hasPlainSavedPhotos()) void ensureSavedLoaded()
 }
 
 export function useSavedVault(): SavedVaultState {
@@ -514,6 +557,7 @@ export function exportSavedAsMarkdown(state: {
 export async function forgetSavedOnDevice(): Promise<void> {
   loadPromise = null
   $savedVault.set(EMPTY_STATE)
+  forgetShownSavedPhotos()
   await forgetSavedStorage()
 }
 

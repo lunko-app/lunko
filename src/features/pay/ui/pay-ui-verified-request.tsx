@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
+import { useShieldWhile } from '@/adapters/screen-shield'
 import { useMobileWallet } from '@/adapters/wallet'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 
 import { EdgeUnreachableError, fetchSeekerIdentity, isWalletBoundTo } from '@/features/account/data-access/edge-account'
@@ -100,6 +101,9 @@ function PayUiVerifiedRequestInner({
   const [stage, setStage] = useState<Stage>('idle')
   const [problem, setProblem] = useState<string | null>(null)
   const [signature, setSignature] = useState<string | null>(null)
+  // An unpaid request is a payment review: kept out of screenshots and recordings while it is on screen.
+  const shieldId = useId()
+  useShieldWhile(!paidSignature && !signature, `pay-review:${shieldId}`)
   const [stillWaiting, setStillWaiting] = useState(false)
   const [knowsRecipient, setKnowsRecipient] = useState(false)
   const [paidBefore] = useState(() => hasPaidBefore(request.recipient))

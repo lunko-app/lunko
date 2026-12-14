@@ -7,9 +7,12 @@
 //   storing only authenticated ciphertext (`v1:<ivHex>:<cipherHex>`) in `lunko-saved`. A stored vault
 //   that does not decrypt is never treated as empty, so it is never overwritten.
 // - Local photos are re-encoded on device (which drops their metadata), resized, and stored in
-//   `Paths.document/saved-media` (untouched by cache clear, wiped on account deletion). They are not
-//   encrypted. When re-encoding fails, the photo is not saved. The picker's copy and the re-encoder's
-//   file in the cache folder go as soon as the photo is kept or dropped.
+//   `Paths.document/saved-media` (untouched by cache clear, wiped on account deletion), encrypted with
+//   the same key: each file is a fresh 96-bit IV followed by its AES-256-GCM ciphertext and tag. A photo
+//   is decrypted into memory to be shown and never written back to disk in the clear. Photos kept by an
+//   older version as plain JPEG files are encrypted in place on the first start after the update. When
+//   re-encoding fails, the photo is not saved. The picker's copy and the re-encoder's file in the cache
+//   folder go as soon as the photo is kept or dropped.
 
 import { dropCacheFiles } from '@/adapters/cache/app-cache'
 import { fromHex, toHex } from '@/features/account/util/ed25519'
@@ -18,11 +21,14 @@ const CIPHER_SEED_SLOT = 'saved.seed.v1'
 const VAULT_SLOT = 'saved.vault.v1'
 const SAVED_STORE_ID = 'lunko-saved'
 const SAVED_MEDIA_DIR = 'saved-media'
+/** An encrypted photo; files ending in `.jpg` are plain photos kept by an older version. */
+const ENCRYPTED_PHOTO_SUFFIX = '.lks'
+const PHOTO_IV_BYTES = 12
 const MAX_PHOTO_WIDTH = 1440
 const JPEG_QUALITY = 0.86
 
 type SecureStoreModule = typeof import('expo-secure-store')
-type MmkvModule = typeof import('react-native-mmkv')
+type PhoneStoreModule = typeof import('@/adapters/storage/phone-store')
 type FileSystemModule = typeof import('expo-file-system')
 type ImageManipulatorModule = typeof import('expo-image-manipulator')
 type ImagePickerModule = typeof import('expo-image-picker')
@@ -91,8 +97,8 @@ function getKv(): KeyValueLike {
   if (cachedKv) return cachedKv
   try {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const { createMMKV } = require('react-native-mmkv') as MmkvModule
-    cachedKv = createMMKV({ id: SAVED_STORE_ID })
+    const { openPhoneStore } = require('@/adapters/storage/phone-store') as PhoneStoreModule
+    cachedKv = openPhoneStore(SAVED_STORE_ID)
     return cachedKv
   } catch {
     cachedKv = {
@@ -204,6 +210,101 @@ export async function decryptSavedPayload(envelope: string, seedHex: string): Pr
   }
 }
 
+/** Encrypts bytes with AES-256-GCM into one blob: a fresh 96-bit IV, then the ciphertext and its tag. */
+export async function encryptSavedBytes(plain: Uint8Array, seedHex: string): Promise<Uint8Array> {
+  const subtle = globalThis.crypto?.subtle
+  if (!subtle) throw new Error('WebCrypto is unavailable for Saved encryption')
+  const key = await importVaultKey(seedHex)
+  const iv = globalThis.crypto.getRandomValues(new Uint8Array(PHOTO_IV_BYTES))
+  const input = new Uint8Array(plain.length)
+  input.set(plain)
+  const sealed = new Uint8Array(await subtle.encrypt({ iv, name: 'AES-GCM' }, key, input))
+  const blob = new Uint8Array(iv.length + sealed.length)
+  blob.set(iv, 0)
+  blob.set(sealed, iv.length)
+  return blob
+}
+
+/** Opens a blob made by `encryptSavedBytes`; null when it was changed or is not one. */
+export async function decryptSavedBytes(blob: Uint8Array, seedHex: string): Promise<Uint8Array | null> {
+  // The IV and at least the 16-byte tag.
+  if (blob.length < PHOTO_IV_BYTES + 16) return null
+  try {
+    const subtle = globalThis.crypto?.subtle
+    if (!subtle) return null
+    const key = await importVaultKey(seedHex)
+    const iv = blob.slice(0, PHOTO_IV_BYTES)
+    const sealed = blob.slice(PHOTO_IV_BYTES)
+    return new Uint8Array(await subtle.decrypt({ iv, name: 'AES-GCM' }, key, sealed))
+  } catch {
+    return null
+  }
+}
+
+/** Base64 of bytes, in pieces so a large photo does not overflow the call stack. */
+function toBase64(bytes: Uint8Array): string {
+  let binary = ''
+  const piece = 0x8000
+  for (let at = 0; at < bytes.length; at += piece) {
+    binary += String.fromCharCode(...bytes.subarray(at, at + piece))
+  }
+  return btoa(binary)
+}
+
+/** Plain photos of an older version are still in the photo folder (a quick look, no file is read). */
+export function hasPlainSavedPhotos(): boolean {
+  try {
+    const fs = loadFileSystem()
+    if (!fs?.Paths?.document) return false
+    const dir = new fs.Directory(fs.Paths.document, SAVED_MEDIA_DIR)
+    if (!dir.exists) return false
+    return dir.list().some((entry) => entry.uri.endsWith('.jpg'))
+  } catch {
+    return false
+  }
+}
+
+/** The photo kept as a plain JPEG by an older version. */
+export function isPlainSavedPhoto(uri: string): boolean {
+  return !uri.endsWith(ENCRYPTED_PHOTO_SUFFIX)
+}
+
+function newPhotoFile(fs: FileSystemModule) {
+  const dir = new fs.Directory(fs.Paths.document, SAVED_MEDIA_DIR)
+  dir.create({ idempotent: true })
+  return new fs.File(dir, `saved-${Date.now()}-${Math.random().toString(36).slice(2, 8)}${ENCRYPTED_PHOTO_SUFFIX}`)
+}
+
+/**
+ * A saved photo, ready to show: decrypted into memory as a data URI. A plain photo of an older version is shown
+ * from its file. Null when the file is gone or does not open with the key on this phone.
+ */
+export async function readSavedPhoto(uri: string): Promise<string | null> {
+  if (isPlainSavedPhoto(uri)) return uri
+  const fs = loadFileSystem()
+  if (!fs) return null
+  const file = new fs.File(uri)
+  if (!file.exists) return null
+  const plain = await decryptSavedBytes(await file.bytes(), await loadOrCreateSeedHex())
+  return plain ? `data:image/jpeg;base64,${toBase64(plain)}` : null
+}
+
+/**
+ * Encrypts a plain photo of an older version into a new file. Returns the new file's uri, or null when there was
+ * nothing to encrypt (the file is gone). The caller points the note at the new file first and then deletes the
+ * plain one, so a stop half way never leaves a note without its photo.
+ */
+export async function encryptPlainSavedPhoto(uri: string): Promise<string | null> {
+  const fs = loadFileSystem()
+  if (!fs) return null
+  const plainFile = new fs.File(uri)
+  if (!plainFile.exists) return null
+  const blob = await encryptSavedBytes(await plainFile.bytes(), await loadOrCreateSeedHex())
+  const target = newPhotoFile(fs)
+  await target.write(blob)
+  return target.uri
+}
+
 /**
  * Reads and decrypts the Saved vault JSON from local storage; null only when nothing is stored.
  * Throws `SavedKeyUnavailable` without a key and `SavedVaultUnreadable` when the stored vault does
@@ -257,7 +358,7 @@ async function resizePhotoLocally(uri: string, width: number): Promise<string> {
 }
 
 /**
- * Picks a photo, re-encodes it on the phone and copies it into private app documents
+ * Picks a photo, re-encodes it on the phone and keeps it encrypted in private app documents
  * (`saved-media`). Null when the person picked nothing; throws when the photo could not be
  * re-encoded or stored, and then nothing is saved.
  */
@@ -281,13 +382,13 @@ export async function pickLocalSavedPhoto(): Promise<string | null> {
   let cleanUri: string | null = null
   try {
     cleanUri = await resizePhotoLocally(asset.uri, asset.width)
-    const dir = new fs.Directory(fs.Paths.document, SAVED_MEDIA_DIR)
-    dir.create({ idempotent: true })
-    const target = new fs.File(dir, `saved-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`)
-    await new fs.File(cleanUri).copy(target)
+    const blob = await encryptSavedBytes(await new fs.File(cleanUri).bytes(), await loadOrCreateSeedHex())
+    const target = newPhotoFile(fs)
+    await target.write(blob)
     return target.uri
   } finally {
-    // The picker's copy may keep the photo's place and camera; the re-encoded one now lives in saved-media.
+    // The picker's copy may keep the photo's place and camera; the re-encoded one now lives in saved-media,
+    // encrypted, so neither plain copy stays.
     dropCacheFiles(asset.uri, cleanUri)
   }
 }

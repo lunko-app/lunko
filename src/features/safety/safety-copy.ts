@@ -58,6 +58,9 @@ export interface SafetyCopy {
   deleteType: (handle: string) => string
   deleteTypeLabel: string
   deleteForever: string
+  /** Without the network: the deletion offers to wipe only this phone, with a hold (the accepted line under it). */
+  deleteOffline: string
+  deleteOfflineLead: string
   deleting: string
   deleteFailed: string
   deleteNameInfoTitle: string
@@ -86,6 +89,8 @@ const EN: SafetyCopy = {
   deleteAccount: 'Delete account',
   deleteFailed: 'The account was not deleted. Check your internet connection and try again.',
   deleteForever: 'Delete for good',
+  deleteOffline: 'Wipe this phone only',
+  deleteOfflineLead: 'Your handle stays until you delete it with your recovery key.',
   deleteHint: 'Your @name, chats and keys',
   deleteKept: 'Your wallet and the money in it stay yours: LUNKO never holds them.',
   deleteNameInfo:
@@ -152,6 +157,8 @@ const UK: SafetyCopy = {
   deleteAccount: 'Видалити обліковий запис',
   deleteFailed: 'Обліковий запис не видалено. Перевір інтернет і спробуй ще раз.',
   deleteForever: 'Видалити назавжди',
+  deleteOffline: 'Стерти лише цей телефон',
+  deleteOfflineLead: "@ім'я лишається, доки ти не видалиш його з ключем відновлення.",
   deleteHint: 'Твоє @ім’я, чати й ключі',
   deleteKept: 'Гаманець і гроші в ньому лишаються твоїми: LUNKO їх не тримає.',
   deleteNameInfo:

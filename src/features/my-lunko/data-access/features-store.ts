@@ -1,6 +1,6 @@
 import { useStore } from '@nanostores/react'
 import { atom } from 'nanostores'
-import { createMMKV } from 'react-native-mmkv'
+import { openPhoneStore } from '@/adapters/storage/phone-store'
 
 import {
   ALL_ON,
@@ -20,7 +20,7 @@ import { TOKENS } from '@/ui/tokens.generated'
 // Lunko appears (`around` · `quiet` · `off`). The choice lives only on this device and never leaves
 // it; everything is on at first launch, money too.
 
-const storage = createMMKV({ id: 'lunko-features' })
+const storage = openPhoneStore('lunko-features')
 const STORE_KEY = 'features'
 const POSITION_KEY = 'lunko-position'
 const LUNKO_POSITIONS: readonly LunkoPosition[] = TOKENS.customization.lunkoPositions

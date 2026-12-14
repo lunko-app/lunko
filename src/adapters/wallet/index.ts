@@ -12,6 +12,7 @@ export {
   useWallet,
   WalletProvider,
 } from './mwa-wallet'
+export { passSignGuard, setWalletGuard, SignCancelled, type WalletGuard } from './sign-guard'
 export {
   type Account,
   type AppIdentity,

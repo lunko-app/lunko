@@ -1,7 +1,9 @@
 import { afterAll, beforeEach, describe, expect, it, jest } from '@jest/globals'
 
 import {
+  decryptSavedBytes,
   decryptSavedPayload,
+  encryptSavedBytes,
   encryptSavedPayload,
   type SavedKeyStore,
   SavedPhotoNotCleaned,
@@ -25,7 +27,15 @@ import {
   pickAndSavePhoto,
 } from './saved-store'
 
-const mockPhoto = { copied: [] as string[], dropped: [] as string[], reencode: true }
+const mockPhoto = {
+  copied: [] as string[],
+  dropped: [] as string[],
+  read: [] as string[],
+  reencode: true,
+  written: [] as { uri: string; content: Uint8Array }[],
+}
+/** The re-encoded photo's bytes: a JPEG header and a recognisable run. */
+const mockCleanBytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, ...new Array<number>(64).fill(0x2a)])
 const PICKED = 'file:///cache/ImagePicker/original.jpg'
 const CLEANED = 'file:///cache/ImageManipulator/clean.jpg'
 
@@ -71,6 +81,13 @@ jest.mock('expo-file-system', () => {
     }
     async copy(target: { uri: string }) {
       mockPhoto.copied.push(`${this.uri} -> ${target.uri}`)
+    }
+    async bytes() {
+      mockPhoto.read.push(this.uri)
+      return mockCleanBytes
+    }
+    async write(content: Uint8Array) {
+      mockPhoto.written.push({ content, uri: this.uri })
     }
     delete() {
       mockPhoto.dropped.push(this.uri)
@@ -278,16 +295,40 @@ describe('Saved personal encrypted space', () => {
     expect(mockPhoto.dropped).toEqual([PICKED])
   })
 
-  it('saves only the re-encoded copy of a photo', async () => {
+  it('keeps only the re-encoded copy of a photo, encrypted', async () => {
     mockPhoto.copied = []
     mockPhoto.dropped = []
+    mockPhoto.read = []
+    mockPhoto.written = []
     mockPhoto.reencode = true
+    const keys = memoryKeyStore()
+    setSavedKeyStore(keys)
     const saved = await pickAndSavePhoto({ folderId: null })
 
     expect(saved?.kind).toBe('photo')
-    expect(mockPhoto.copied).toHaveLength(1)
-    expect(mockPhoto.copied[0]?.startsWith(`${CLEANED} -> `)).toBe(true)
+    // Only the re-encoded file is read; nothing is copied in as it is.
+    expect(mockPhoto.read).toEqual([CLEANED])
+    expect(mockPhoto.copied).toEqual([])
+    expect(mockPhoto.written).toHaveLength(1)
+    const written = mockPhoto.written[0] as { uri: string; content: Uint8Array }
+    expect(written.uri.endsWith('.lks')).toBe(true)
+    expect(saved?.kind === 'photo' ? saved.localUri : '').toBe(written.uri)
+    // Not the photo's bytes on disk: no JPEG header, no run of the original.
+    expect(Array.from(written.content.slice(12, 16))).not.toEqual([0xff, 0xd8, 0xff, 0xe0])
+    expect(Buffer.from(written.content).includes(Buffer.from(new Array<number>(16).fill(0x2a)))).toBe(false)
+    // And it opens back to the very same photo with the key on this phone.
+    expect(await decryptSavedBytes(written.content, keys.value as string)).toEqual(mockCleanBytes)
     // Nothing of the photo stays in the cache folder: the picker's copy and the re-encoded file go.
     expect(mockPhoto.dropped).toEqual([PICKED, CLEANED])
+  })
+
+  it('does not open a photo blob that was changed', async () => {
+    const seed = 'ab'.repeat(32)
+    const blob = await encryptSavedBytes(mockCleanBytes, seed)
+    const changed = blob.slice()
+    changed[20] = (changed[20] as number) ^ 1
+    expect(await decryptSavedBytes(changed, seed)).toBeNull()
+    expect(await decryptSavedBytes(blob, 'cd'.repeat(32))).toBeNull()
+    expect(await decryptSavedBytes(blob, seed)).toEqual(mockCleanBytes)
   })
 })

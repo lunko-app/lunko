@@ -1,6 +1,6 @@
 import { useStore } from '@nanostores/react'
 import { atom } from 'nanostores'
-import { createMMKV } from 'react-native-mmkv'
+import { openPhoneStore } from '@/adapters/storage/phone-store'
 
 import { type FiatCurrency, isFiatCurrency, PHONE_CURRENCY } from '@/i18n/currency'
 
@@ -8,7 +8,7 @@ import { type FiatCurrency, isFiatCurrency, PHONE_CURRENCY } from '@/i18n/curren
 // chooses each time the app starts, so a move abroad follows the phone; a pick stays until they change it.
 
 export const CURRENCY_STORE_ID = 'lunko-currency'
-const storage = createMMKV({ id: CURRENCY_STORE_ID })
+const storage = openPhoneStore(CURRENCY_STORE_ID)
 const KEY = 'currency'
 
 function readCurrency(): FiatCurrency {

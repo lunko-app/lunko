@@ -1,3 +1,4 @@
+import { useStore } from '@nanostores/react'
 import { type ComponentRef, createContext, type ReactNode, useContext, useEffect, useRef, useState } from 'react'
 import { Keyboard, Modal, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native'
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated'
@@ -9,6 +10,7 @@ import { Button } from '@/ui/button'
 import { Icon } from '@/ui/icon'
 import { KIT_COPY } from '@/ui/kit-copy'
 import { layout, type Palette, motion, paletteFor, radius, space, usePalette } from '@/ui/look'
+import { $screenLocked } from '@/ui/screen-locked'
 import { panelStyle } from '@/ui/surface'
 import { Txt } from '@/ui/text'
 import { useWideWindow } from '@/ui/wide'
@@ -29,6 +31,7 @@ export function Sheet({
   dark = false,
   onClose,
   open,
+  overLock = false,
   title,
 }: {
   children: ReactNode
@@ -36,6 +39,8 @@ export function Sheet({
   dark?: boolean
   onClose: () => void
   open: boolean
+  /** The lock's own sheet («Forgot your PIN?»): it stays visible above the lock. */
+  overLock?: boolean
   title?: string
 }) {
   const screen = usePalette()
@@ -52,6 +57,7 @@ export function Sheet({
   // The sheet appears at once and leaves only after it has slid down.
   if (open && !visible) setVisible(true)
   const { covered, onLayout, ref } = useKeyboardLift(visible)
+  const screenLocked = useStore($screenLocked)
 
   useEffect(() => {
     if (open) {
@@ -76,7 +82,7 @@ export function Sheet({
       onRequestClose={onClose}
       statusBarTranslucent
       transparent
-      visible={visible}
+      visible={visible && (overLock || !screenLocked)}
     >
       <View
         onLayout={onLayout}

@@ -3,6 +3,8 @@ import type { RecoveryCopy } from '@/features/account/recovery-copy'
 import type { ChatsCopy } from '@/features/chats/chats-copy'
 import type { InviteCopy } from '@/features/chats/invite-copy'
 import type { LensCopy } from '@/features/lens/lens-copy'
+import type { DuressCopy } from '@/features/lock/duress-copy'
+import type { LockCopy } from '@/features/lock/lock-copy'
 import type { FeedbackCopy } from '@/features/feedback/feedback-copy'
 import type { MarketCopy } from '@/features/market/market-copy'
 import type { MarketScreenCopy } from '@/features/market/market-screen-copy'
@@ -77,6 +79,10 @@ export interface Catalog {
   /** Inviting a friend: the sheet, one contact, an invite that waited through install and sign-in. */
   invite: InviteCopy
   lens: LensCopy
+  /** The app lock: Menu's screen, choosing a PIN, the lock layer, «Forgot your PIN?». */
+  lock: LockCopy
+  /** The duress PIN: what it wipes, what stays, the recovery key check. */
+  duress: DuressCopy
   market: MarketCopy
   marketScreen: MarketScreenCopy
   /** The risk signals of a Living Card: signals, never a verdict. */

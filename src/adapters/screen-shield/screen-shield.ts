@@ -1,4 +1,5 @@
-import { useEffect } from 'react'
+import { useFocusEffect } from 'expo-router'
+import { useCallback, useEffect } from 'react'
 import { Platform } from 'react-native'
 
 import {
@@ -12,6 +13,7 @@ interface OptionalNativeScreenCapture {
   preventScreenCaptureAsync?: (key?: string) => Promise<void>
   allowScreenCaptureAsync?: (key?: string) => Promise<void>
   setFlagSecure?: (enabled: boolean) => void
+  setRecentsHidden?: (hidden: boolean) => void
 }
 
 function loadOptionalNativeShield(): OptionalNativeScreenCapture | null {
@@ -108,4 +110,42 @@ export function useShieldedScreen(tag: string): void {
       screenShield.release(scoped)
     }
   }, [tag])
+}
+
+/**
+ * The same protection while a screen is focused rather than mounted: a tab such as Money stays mounted
+ * when the person moves on, and a shield held on mount would black out the next tab too.
+ */
+export function useShieldedFocus(tag: string): void {
+  useFocusEffect(
+    useCallback(() => {
+      const scoped = `screen:${tag}`
+      screenShield.acquire(scoped)
+      return () => {
+        screenShield.release(scoped)
+      }
+    }, [tag]),
+  )
+}
+
+/** With the app lock on, the recent-apps list shows LUNKO without its content (Android 13 and newer). */
+export function setRecentsHidden(hidden: boolean): void {
+  if (Platform.OS !== 'android') return
+  try {
+    loadOptionalNativeShield()?.setRecentsHidden?.(hidden)
+  } catch {
+    // An older binary without the switch keeps the system thumbnail.
+  }
+}
+
+/** The same protection while `active` holds: a payment review open in a chat or a sheet. */
+export function useShieldWhile(active: boolean, tag: string): void {
+  useEffect(() => {
+    if (!active) return
+    const scoped = `screen:${tag}`
+    screenShield.acquire(scoped)
+    return () => {
+      screenShield.release(scoped)
+    }
+  }, [active, tag])
 }

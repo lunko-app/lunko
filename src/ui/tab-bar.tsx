@@ -1,3 +1,4 @@
+import { useStore } from '@nanostores/react'
 import { useRouter, useSegments } from 'expo-router'
 import type { BottomTabBarProps } from 'expo-router/js-tabs'
 import { type ReactNode, useEffect, useMemo, useState } from 'react'
@@ -26,6 +27,7 @@ import { tapHaptic } from '@/ui/haptics'
 import { Icon, type IconName } from '@/ui/icon'
 import { alpha, layout, motion, type Palette, radius, setChromeInsets, space, usePalette } from '@/ui/look'
 import { LunkoMark } from '@/ui/mark'
+import { $screenLocked } from '@/ui/screen-locked'
 import { Txt } from '@/ui/text'
 
 // Unified navigation bar in 4 placements — Bottom, Island, Top, Side — plus Custom order, labels
@@ -663,7 +665,9 @@ export function TabSwipeFrame({ children, signedIn }: { children: ReactNode; sig
   const router = useRouter()
   const { width } = useWindowDimensions()
   const nested = segments.length > 1
-  const active = signedIn && !nested && !rearrangeMode && resolved.swipeTabs && !resolved.barHidden
+  // Under the app lock a swipe must not change the tab behind it.
+  const screenLocked = useStore($screenLocked)
+  const active = signedIn && !nested && !rearrangeMode && !screenLocked && resolved.swipeTabs && !resolved.barHidden
 
   const navigableItems = useMemo(
     () =>

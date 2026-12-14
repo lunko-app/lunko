@@ -12,6 +12,7 @@ import {
   requestSkrChallenge,
 } from '@/features/account/data-access/edge-account'
 import { peekDeviceKey } from '@/features/account/data-access/device-key'
+import { useWiping } from '@/features/account/data-access/use-wiping'
 import { type HandleProblem, handleProblem, handleVariants, normalizeHandle } from '@/features/account/util/handle'
 import { AccountUiLanguageList } from '@/features/account/ui/account-ui-language-list'
 import { $pendingInvite } from '@/features/chats/data-access/pending-invite'
@@ -70,6 +71,8 @@ export function OnboardingFeature({ initialLanguage }: { initialLanguage?: strin
   const insets = useSafeAreaInsets()
   // Android 15+ draws edge to edge and no longer resizes for the keyboard: pad by the covered part.
   const { onLayout: onKeyboardLayout, overlap: keyboardOverlap, ref: keyboardRef } = useKeyboardOverlap()
+  // Right after a wipe the welcome screen shows at once; its buttons wait until the wipe is over.
+  const wiping = useWiping()
 
   // A sign-up that stopped at its recovery key (the app was closed there) goes on from the key: this
   // phone's key already has the @name, which the handle step would only show as taken. The display
@@ -103,6 +106,7 @@ export function OnboardingFeature({ initialLanguage }: { initialLanguage?: strin
             onChange={setLanguage}
             onNext={() => setStep({ name: 'handle' })}
             onRestore={() => setStep({ from: 'language', name: 'restore' })}
+            waiting={wiping}
           />
         ) : step.name === 'handle' ? (
           <HandleStep
@@ -133,12 +137,15 @@ function LanguageStep({
   onChange,
   onNext,
   onRestore,
+  waiting = false,
 }: {
   copy: OnboardingCopy
   language: string
   onChange(code: string): void
   onNext(): void
   onRestore(): void
+  /** This phone is still being wiped: the buttons wait. */
+  waiting?: boolean
 }) {
   return (
     <View style={styles.fill}>
@@ -164,8 +171,10 @@ function LanguageStep({
       </ScrollView>
       <View style={styles.footer}>
         <OnboardingLegalLinks copy={copy} language={language} />
-        <Button onPress={onNext}>{copy.next}</Button>
-        <HaveAccountLink language={language} onPress={onRestore} />
+        <Button loading={waiting} onPress={onNext}>
+          {copy.next}
+        </Button>
+        {waiting ? null : <HaveAccountLink language={language} onPress={onRestore} />}
       </View>
     </View>
   )

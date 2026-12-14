@@ -1,5 +1,6 @@
 import { Stack } from 'expo-router/stack'
 
+import { LockFeatureMoneyGate } from '@/features/lock/lock-feature-money-gate'
 import { usePalette } from '@/ui/look'
 import { stackOptions } from '@/ui/stack'
 
@@ -10,12 +11,16 @@ export const unstable_settings = { anchor: 'index' }
 export default function MoneyLayout() {
   const palette = usePalette()
   return (
-    <Stack screenOptions={{ gestureEnabled: true, ...stackOptions(palette), headerShown: false }}>
-      <Stack.Screen name="index" />
-      <Stack.Screen name="market" />
-      <Stack.Screen name="asset" />
-      <Stack.Screen name="swap" />
-      <Stack.Screen name="activity" />
-    </Stack>
+    <>
+      {/* The app lock asks on entering Money and keeps every Money screen out of screenshots. */}
+      <LockFeatureMoneyGate />
+      <Stack screenOptions={{ gestureEnabled: true, ...stackOptions(palette), headerShown: false }}>
+        <Stack.Screen name="index" />
+        <Stack.Screen name="market" />
+        <Stack.Screen name="asset" />
+        <Stack.Screen name="swap" />
+        <Stack.Screen name="activity" />
+      </Stack>
+    </>
   )
 }

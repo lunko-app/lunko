@@ -8,6 +8,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useAccount } from '@/features/account/data-access/account-store'
 import { deleteAccount } from '@/features/account/data-access/delete-account'
 import { useKeyboardOverlap } from '@/features/chats/data-access/use-keyboard-overlap'
+import { requireUnlock } from '@/features/lock/data-access/lock-gate'
+import { useWipePhone } from '@/features/lock/data-access/use-pin-try'
+import { LockUiHoldButton } from '@/features/lock/ui/lock-ui-hold-button'
+import { LOCK_COPY } from '@/features/lock/lock-copy'
 import { SAFETY_COPY } from '@/features/safety/safety-copy'
 import { formatError } from '@/features/wallet/util/format-error'
 import { useCopy } from '@/i18n/language'
@@ -25,6 +29,8 @@ import { Txt, textStyle } from '@/ui/text'
 
 export function SafetyFeatureDeleteAccount() {
   const copy = useCopy(SAFETY_COPY)
+  const lockCopy = useCopy(LOCK_COPY)
+  const wipePhone = useWipePhone()
   const router = useRouter()
   const palette = usePalette()
   const account = useAccount()
@@ -41,6 +47,8 @@ export function SafetyFeatureDeleteAccount() {
 
   const remove = async () => {
     if (!handle || !confirmed) return
+    // With the app lock on, deleting the account asks for the PIN or the fingerprint first.
+    if (!(await requireUnlock('settings'))) return
     setWorking(true)
     setFailed(false)
     try {
@@ -134,6 +142,25 @@ export function SafetyFeatureDeleteAccount() {
                   {copy.deleteFailed}
                 </Txt>
               ) : null}
+            </Card>
+          ) : null}
+          {/* Without Lunko Edge the account cannot be deleted; this phone can still be wiped, after a hold. */}
+          {handle && failed ? (
+            <Card style={styles.card}>
+              <Txt variant="bodyStrong">{copy.deleteOffline}</Txt>
+              <Txt tone="secondary">{copy.deleteOfflineLead}</Txt>
+              <LockUiHoldButton
+                disabled={working}
+                hint={lockCopy.wipeHold}
+                label={copy.deleteOffline}
+                onDone={() => {
+                  setWorking(true)
+                  void requireUnlock('settings').then((unlocked) => {
+                    if (unlocked) void wipePhone()
+                    else setWorking(false)
+                  })
+                }}
+              />
             </Card>
           ) : null}
         </ScrollView>

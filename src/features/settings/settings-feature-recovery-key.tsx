@@ -7,6 +7,7 @@ import { useAccount } from '@/features/account/data-access/account-store'
 import { readRecoveryCode } from '@/features/account/data-access/recovery-key'
 import { RECOVERY_COPY } from '@/features/account/recovery-copy'
 import { AccountUiRecoveryCode } from '@/features/account/ui/account-ui-recovery-code'
+import { requireUnlock } from '@/features/lock/data-access/lock-gate'
 import { CHATS_COPY } from '@/features/chats/chats-copy'
 import { useCopy } from '@/i18n/language'
 import { Button, IconButton } from '@/ui/button'
@@ -51,6 +52,8 @@ export function SettingsFeatureRecoveryKey() {
   }, [])
 
   async function show() {
+    // With the app lock on, the key shows only after an unlock.
+    if (!(await requireUnlock('key'))) return
     setShown({ status: 'reading' })
     try {
       const code = await readRecoveryCode()

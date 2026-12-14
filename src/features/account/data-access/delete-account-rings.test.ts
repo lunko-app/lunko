@@ -3,6 +3,13 @@ import { describe, expect, it, jest } from '@jest/globals'
 // Account deletion with the real private-rings adapter: a store build links no rings module (plugins/with-pq-flag.js)
 // and the deletion still goes through every step; a development build with the module closes the practice account.
 
+jest.mock('@/adapters/app-lock/app-lock', () => ({
+  appLockNative: () => ({ forgetTranslatorFiles: async () => 0, wipeKeys: async () => 0 }),
+}))
+jest.mock('@/adapters/wallet/forget-wallet', () => ({ forgetWalletOnDevice: async () => undefined }))
+jest.mock('@/adapters/translate/on-device', () => ({ onDeviceTranslation: { isInBuild: () => false } }))
+jest.mock('@/adapters/messaging/xmtp', () => ({ forgetMessagingOnDevice: async () => undefined }))
+jest.mock('@/features/lock/data-access/lock-store', () => ({ forgetAppLock: () => undefined }))
 jest.mock('expo-secure-store', () => ({
   deleteItemAsync: async () => undefined,
   getItemAsync: async () => null,
@@ -10,7 +17,14 @@ jest.mock('expo-secure-store', () => ({
 }))
 jest.mock('@/core/config', () => ({ EDGE_URL: 'https://edge.test' }))
 jest.mock('@/adapters/cache/app-cache', () => ({ clearAppCache: () => undefined }))
-jest.mock('react-native-mmkv', () => ({ createMMKV: () => ({ clearAll: () => undefined }) }))
+jest.mock('react-native-mmkv', () => ({
+  createMMKV: () => ({
+    clearAll: () => undefined,
+    getString: () => undefined,
+    remove: () => undefined,
+    set: () => undefined,
+  }),
+}))
 jest.mock('@/features/account/data-access/account-store', () => ({ forgetAccount: () => undefined }))
 jest.mock('@/features/account/data-access/device-key', () => ({ forgetDeviceKey: async () => undefined }))
 jest.mock('@/features/account/data-access/edge-account', () => ({ deleteAccountOnEdge: async () => undefined }))
@@ -18,6 +32,7 @@ jest.mock('@/features/chats/data-access/chat-directory', () => ({ forgetChatsOnD
 jest.mock('@/features/chats/data-access/cleared-chats', () => ({ forgetClearedChats: () => undefined }))
 jest.mock('@/features/messaging/data-access/inbox-binding', () => ({ forgetInboxLink: () => undefined }))
 jest.mock('@/features/messaging/data-access/shared-messaging', () => ({
+  dropSharedMessaging: () => undefined,
   endMessagingErase: () => undefined,
   eraseSharedMessaging: async () => [],
   openSharedMessaging: async () => undefined,

@@ -1,11 +1,11 @@
-import type { MMKV } from 'react-native-mmkv'
+import type { PhoneStore } from '@/adapters/storage/phone-store'
 
 import { parseCacheValue, stringifyCacheValue } from './cache-json'
 import type { SyncCache } from './sync-cache'
 
 export class MmkvCache<T> implements SyncCache<T> {
   constructor(
-    private readonly storage: MMKV,
+    private readonly storage: PhoneStore,
     private readonly storageKey: string,
   ) {}
 
@@ -24,7 +24,7 @@ export class MmkvCache<T> implements SyncCache<T> {
 }
 
 export interface CreateMmkvCacheConfig {
-  storage: MMKV
+  storage: PhoneStore
   storageKey: string
 }
 

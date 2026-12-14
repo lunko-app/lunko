@@ -28,6 +28,8 @@ export default function SettingsLayout() {
       <Stack.Screen name="currency" options={{ headerShown: false }} />
       {/* The recovery key draws its own top and keeps out of screenshots. */}
       <Stack.Screen name="recovery-key" options={{ headerShown: false }} />
+      {/* The app lock and the duress PIN draw their own tops and keep out of screenshots. */}
+      <Stack.Screen name="lock" options={{ headerShown: false }} />
       {/* The network screen is a device check tool: a build for people has no such route. */}
       {devSettingsScreens(foregroundColor, tintColor)}
     </Stack>

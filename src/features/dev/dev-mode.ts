@@ -1,6 +1,6 @@
 import { useStore } from '@nanostores/react'
 import { atom } from 'nanostores'
-import { createMMKV } from 'react-native-mmkv'
+import { openPhoneStore } from '@/adapters/storage/phone-store'
 
 import { DEVICE_TOOLS } from '@/core/config'
 
@@ -10,7 +10,7 @@ import { DEVICE_TOOLS } from '@/core/config'
 // this phone. A build for people has no developer mode at all: Metro resolves dev-mode.people.ts
 // there (metro.config.js).
 
-const storage = createMMKV({ id: 'lunko-dev' })
+const storage = openPhoneStore('lunko-dev')
 const KEY = 'developer-mode'
 
 export const $developerMode = atom<boolean>(DEVICE_TOOLS && storage.getBoolean(KEY) === true)
