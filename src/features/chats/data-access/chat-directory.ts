@@ -9,7 +9,7 @@ import { forgetSentNames, learnNames, shareMyName } from '@/features/chats/data-
 import { $pendingChatSend } from '@/features/chats/data-access/pending-chat-send'
 import { forgetInvitesOnDevice } from '@/features/chats/data-access/pending-invite'
 import { forgetOutbox } from '@/features/chats/data-access/outbox'
-import { forgetShownTexts } from '@/features/chats/data-access/shown-chats'
+import { forgetShownTexts, prefetchShownTexts } from '@/features/chats/data-access/shown-chats'
 import { newestFirstKey, withNewText } from '@/features/chats/util/chat-list-update'
 import { type Contact, nameToCheck, needsCheck, pauseAfter, withCheck, withClaim } from '@/features/chats/util/contacts'
 import { nameToShare, readName, withName } from '@/features/chats/util/display-name'
@@ -266,6 +266,15 @@ export function applyNewText(text: MessagingText): boolean {
   return true
 }
 
+/** How many chats of the list, from the top, have their texts read into memory at a start. */
+const PREFETCH_CHATS = 8
+
+/** Mia first, as the list shows her first, then the people at the top of the list. */
+function chatsToPrefetch(chats: readonly ChatSummary[]): string[] {
+  const people = chats.filter((chat) => chat.consent === 'allowed').map((chat) => chat.peerInboxId)
+  return [...(MIA_INBOX ? [MIA_INBOX] : []), ...people].slice(0, PREFETCH_CHATS + 1)
+}
+
 let refreshing: Promise<void> | null = null
 let again = false
 
@@ -281,7 +290,11 @@ export function refreshChats(): Promise<void> {
       const [session] = await Promise.all([openSharedMessaging(), loadContacts()])
       // The phone's copy shows at once; the list then follows what the server has (without a
       // network that sync waits a long time).
-      if ($chatList.get().status !== 'ready') await showChats(session, true)
+      if ($chatList.get().status !== 'ready') {
+        const kept = await showChats(session, true)
+        // The chats at the top of the list open with their texts already in memory.
+        void prefetchShownTexts(chatsToPrefetch(kept), (peer) => session.history(peer, 50, true))
+      }
       const chats = await showChats(session, false)
       // Names are checked after the list shows, one after another, so a pause stops the rest; a
       // confirmed name appears in place. Then my name goes to the chats I accepted, and theirs is

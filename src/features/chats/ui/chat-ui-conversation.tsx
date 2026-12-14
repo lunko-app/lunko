@@ -59,8 +59,11 @@ interface SentReceipt {
 
 /** How long after a new message the chat keeps following the end while its card loads. */
 const FOLLOW_NEW_MESSAGE_MS = 4000
-/** A chat opens with the newest messages drawn; older ones are drawn as the person scrolls to them. */
-const MESSAGES_FIRST_DRAWN = 12
+/**
+ * A chat opens with about one screen of its newest messages drawn (six short ones fill a phone's screen); the
+ * ones above, a card among them, are drawn right after, and older ones as the person scrolls to them.
+ */
+const MESSAGES_FIRST_DRAWN = 6
 
 export interface ChatRequest {
   onAccept: () => void
