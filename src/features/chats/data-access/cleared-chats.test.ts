@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, jest } from '@jest/globals'
 
-import { forgetClearedChats, markChatCleared, readClearedUntil } from './cleared-chats'
+import { clearedUntilKnown, forgetClearedChats, markChatCleared, readClearedUntil } from './cleared-chats'
 
 const ALICE = 'a'.repeat(64)
 const BOB = 'b'.repeat(64)
@@ -58,6 +58,20 @@ describe('the marks of cleared chats', () => {
 
     await forgetClearedChats([])
     expect([...mockPhone.secure.keys()]).toEqual(['chats.contacts'])
+  })
+
+  it('is known without the secure store once read, so a chat opened again shows at once', async () => {
+    const DAN = 'd'.repeat(64)
+    expect(clearedUntilKnown(DAN)).toBeNull()
+    mockPhone.secure.set(`chats.cleared.${DAN}`, '7')
+    await readClearedUntil(DAN)
+    mockPhone.secure.delete(`chats.cleared.${DAN}`)
+    expect(clearedUntilKnown(DAN)).toBe(7)
+    await expect(readClearedUntil(DAN)).resolves.toBe(7)
+    await markChatCleared(DAN, 9)
+    expect(clearedUntilKnown(DAN)).toBe(9)
+    await forgetClearedChats([])
+    expect(clearedUntilKnown(DAN)).toBeNull()
   })
 
   it('also goes for every chat the session named', async () => {

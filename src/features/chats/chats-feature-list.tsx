@@ -9,6 +9,7 @@ import { type ChatsCopy, CHATS_COPY } from '@/features/chats/chats-copy'
 import { openInviteSheet } from '@/features/chats/chats-feature-invite-sheet'
 import { MiaAvatar } from '@/features/chats/chats-feature-mia'
 import { $chatList, $contacts, MIA_CHATS, refreshChats } from '@/features/chats/data-access/chat-directory'
+import { readClearedUntil } from '@/features/chats/data-access/cleared-chats'
 import { clipboardMayHoldLink, readClipboardText } from '@/features/chats/data-access/invite-share'
 import {
   $pendingInvite,
@@ -98,6 +99,15 @@ export function ChatsFeatureList() {
   useEffect(() => {
     if (community) void refreshSpaces(true)
   }, [community])
+
+  // Each chat's "cleared up to" mark is read while the list is on screen, so a chat opens without
+  // waiting for the secure store.
+  useEffect(() => {
+    if (list.status !== 'ready') return
+    for (const chat of [...list.chats, ...list.requests]) {
+      void readClearedUntil(chat.peerInboxId).catch(() => undefined)
+    }
+  }, [list])
 
   const fresh = list.status === 'ready' && chats.length === 0 && requests.length === 0
   // An empty list offers Invite and Scan in its own card: the header does not say them twice.

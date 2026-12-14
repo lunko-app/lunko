@@ -8,6 +8,7 @@ import { checkInboxOf, EdgeBusyError } from '@/features/account/data-access/edge
 import { forgetSentNames, learnNames, shareMyName } from '@/features/chats/data-access/chat-names'
 import { $pendingChatSend } from '@/features/chats/data-access/pending-chat-send'
 import { forgetInvitesOnDevice } from '@/features/chats/data-access/pending-invite'
+import { forgetShownTexts } from '@/features/chats/data-access/shown-chats'
 import { newestFirstKey, withNewText } from '@/features/chats/util/chat-list-update'
 import { type Contact, nameToCheck, needsCheck, pauseAfter, withCheck, withClaim } from '@/features/chats/util/contacts'
 import { nameToShare, readName, withName } from '@/features/chats/util/display-name'
@@ -359,4 +360,5 @@ export async function forgetChatsOnDevice(): Promise<void> {
   $chatList.set({ status: 'loading' })
   $blocked.set({ status: 'loading' })
   forgetTranslations()
+  forgetShownTexts()
 }

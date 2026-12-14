@@ -36,18 +36,30 @@ function noteClearedChat(peerInboxId: string): Promise<void> {
   return noting
 }
 
+/** The marks read in this run of the app, so a chat opened again needs no read of the secure store. */
+const knownMarks = new Map<string, number>()
+
 /** The time up to which the chat with the peer is cleared on this phone; 0 when it never was. */
 export async function readClearedUntil(peerInboxId: string): Promise<number> {
+  const known = knownMarks.get(peerInboxId)
+  if (known !== undefined) return known
   const saved = await SecureStore.getItemAsync(clearedKey(peerInboxId))
-  if (!saved) return 0
+  const until = saved ? Number(saved) : 0
+  knownMarks.set(peerInboxId, until)
   // A mark made before the index existed joins it now.
-  void noteClearedChat(peerInboxId)
-  return Number(saved)
+  if (saved) void noteClearedChat(peerInboxId)
+  return until
+}
+
+/** The mark when it was read in this run of the app already; null when it was not. */
+export function clearedUntilKnown(peerInboxId: string): number | null {
+  return knownMarks.get(peerInboxId) ?? null
 }
 
 /** Hides the chat's messages up to `until` (a time in milliseconds) on this phone. */
 export async function markChatCleared(peerInboxId: string, until: number): Promise<void> {
   await SecureStore.setItemAsync(clearedKey(peerInboxId), String(until))
+  knownMarks.set(peerInboxId, until)
   await noteClearedChat(peerInboxId)
 }
 
@@ -58,6 +70,7 @@ export async function markChatCleared(peerInboxId: string, until: number): Promi
 export async function forgetClearedChats(peerInboxIds: readonly string[]): Promise<void> {
   await noting
   await loadContacts()
+  knownMarks.clear()
   const peers = new Set([...peerInboxIds, ...Object.keys($contacts.get()), ...(await readClearedIndex())])
   await Promise.all([...peers].map((peer) => SecureStore.deleteItemAsync(clearedKey(peer))))
   await SecureStore.deleteItemAsync(CLEARED_INDEX_KEY)

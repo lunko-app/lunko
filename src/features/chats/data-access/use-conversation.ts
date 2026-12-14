@@ -3,7 +3,8 @@ import { AppState } from 'react-native'
 
 import type { MessagingSession, MessagingText } from '@/adapters/messaging/xmtp'
 import { noteName } from '@/features/chats/data-access/chat-directory'
-import { markChatCleared, readClearedUntil } from '@/features/chats/data-access/cleared-chats'
+import { clearedUntilKnown, markChatCleared, readClearedUntil } from '@/features/chats/data-access/cleared-chats'
+import { keepShownTexts, shownTexts } from '@/features/chats/data-access/shown-chats'
 import { readName, visibleTexts } from '@/features/chats/util/display-name'
 import { forgetTranslations } from '@/features/chats/util/translation-cache'
 import { openSharedMessaging, subscribeMessaging } from '@/features/messaging/data-access/shared-messaging'
@@ -29,17 +30,24 @@ function logReceived(text: MessagingText, at: number) {
   console.log(`[delivery] received ${text.id.slice(0, 12)} at ${at}; sent at ${sentAt}; ${at - sentAt} ms`)
 }
 
+/** Texts on their way out get ids of their own until the server gives theirs. */
+let outgoingCount = 0
+
 /**
  * One direct conversation, end-to-end encrypted on the phone: shows the history, then new texts
- * as they arrive. The app's single messaging session stays open when the screen closes.
+ * as they arrive. The app's single messaging session stays open when the screen closes. A chat
+ * opened again in the same run of the app shows at once what it showed last (memory only).
  */
 export function useConversation(peerInboxId: string) {
   const session = useRef<MessagingSession | null>(null)
   const [state, setState] = useState<ConversationState>({ status: 'connecting' })
-  const [texts, setTexts] = useState<MessagingText[]>([])
+  const [texts, setTexts] = useState<MessagingText[]>(() => shownTexts(peerInboxId))
+  // A text the person sent shows at once; it leaves this list when the server has it.
+  const [outgoing, setOutgoing] = useState<MessagingText[]>([])
+  const sendQueue = useRef<Promise<unknown>>(Promise.resolve())
   const [attempt, setAttempt] = useState(0)
   // Messages up to this time are cleared on this phone only; null while it is being read.
-  const [clearedUntil, setClearedUntil] = useState<number | null>(null)
+  const [clearedUntil, setClearedUntil] = useState<number | null>(() => clearedUntilKnown(peerInboxId))
 
   useEffect(() => {
     let cancelled = false
@@ -50,6 +58,13 @@ export function useConversation(peerInboxId: string) {
       cancelled = true
     }
   }, [peerInboxId])
+
+  useEffect(() => {
+    keepShownTexts(
+      peerInboxId,
+      texts.filter((text) => text.peerInboxId === peerInboxId),
+    )
+  }, [peerInboxId, texts])
 
   const add = useCallback(
     (text: MessagingText) => {
@@ -84,6 +99,13 @@ export function useConversation(peerInboxId: string) {
       (text) => {
         if (cancelled) return
         if (text.peerInboxId === peerInboxId && !text.fromMe) logReceived(text, Date.now())
+        // The server's copy of a text sent from here takes the place of the one shown while it went out.
+        if (text.peerInboxId === peerInboxId && text.fromMe) {
+          setOutgoing((current) => {
+            const index = current.findIndex((item) => item.text === text.text)
+            return index < 0 ? current : current.filter((_, at) => at !== index)
+          })
+        }
         add(text)
       },
       () => {
@@ -129,15 +151,40 @@ export function useConversation(peerInboxId: string) {
     setAttempt((value) => value + 1)
   }, [])
 
+  /**
+   * Shows the text at once and sends it in the background, one text after another so they arrive in
+   * order. Resolves when the server has it; a failure takes the text back off the screen.
+   */
   const send = useCallback(
     async (text: string) => {
-      if (!session.current) throw new Error('The chat is not connected yet.')
-      const startedAt = Date.now()
-      const id = await session.current.sendText(peerInboxId, text)
-      const at = Date.now()
-      if (__DEV__) console.log(`[delivery] sent ${id.slice(0, 12)} at ${at}; published in ${at - startedAt} ms`)
+      const open = session.current
+      if (!open) throw new Error('The chat is not connected yet.')
+      outgoingCount += 1
+      const shown: MessagingText = {
+        conversationId: '',
+        fromMe: true,
+        id: `outgoing:${outgoingCount}`,
+        peerInboxId,
+        senderInboxId: open.inboxId,
+        sentAt: new Date(),
+        text,
+      }
+      setOutgoing((current) => [...current, shown])
+      const sent = sendQueue.current.then(async () => {
+        const startedAt = Date.now()
+        const id = await open.sendText(peerInboxId, text)
+        const at = Date.now()
+        if (__DEV__) console.log(`[delivery] sent ${id.slice(0, 12)} at ${at}; published in ${at - startedAt} ms`)
+        add({ ...shown, id })
+      })
+      sendQueue.current = sent.catch(() => undefined)
+      try {
+        await sent
+      } finally {
+        setOutgoing((current) => current.filter((item) => item.id !== shown.id))
+      }
     },
-    [peerInboxId],
+    [add, peerInboxId],
   )
 
   /** Hides every message shown now, on this phone only; the next messages appear as usual. */
@@ -148,7 +195,10 @@ export function useConversation(peerInboxId: string) {
     forgetTranslations()
   }, [peerInboxId, texts])
 
-  const shown = clearedUntil === null ? [] : visibleTexts(texts).filter((text) => text.sentAt.getTime() > clearedUntil)
+  const shown =
+    clearedUntil === null
+      ? []
+      : [...visibleTexts(texts), ...outgoing].filter((text) => text.sentAt.getTime() > clearedUntil)
 
   return { clear, retry, send, state, texts: shown }
 }

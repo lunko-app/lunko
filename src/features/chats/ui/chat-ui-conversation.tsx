@@ -243,17 +243,17 @@ export function ChatUiConversation({
         return
       }
     }
-    setSending(true)
+    // The text shows in the chat at once and goes out in the background: the field is free for the
+    // next one. A text that does not go out comes back into the field.
     setSendError(null)
+    setDraft('')
+    setDismissedDraft(null)
     try {
       await send(text)
       markFirstChatReplySeen()
-      setDraft('')
-      setDismissedDraft(null)
     } catch (error) {
       setSendError(formatError(error))
-    } finally {
-      setSending(false)
+      setDraft((current) => (current.trim().length > 0 ? current : text))
     }
   }
 
