@@ -1,13 +1,14 @@
 import * as SecureStore from 'expo-secure-store'
 import { atom } from 'nanostores'
 
-import type { ChatSummary, MessagingSession } from '@/adapters/messaging/xmtp'
+import type { ChatSummary, MessagingSession, MessagingText } from '@/adapters/messaging/xmtp'
 import { MIA_INBOX, MIA_INBOXES, XMTP_TEST_BOT } from '@/core/config'
 import { $account, saveAccount } from '@/features/account/data-access/account-store'
 import { checkInboxOf, EdgeBusyError } from '@/features/account/data-access/edge-account'
 import { forgetSentNames, learnNames, shareMyName } from '@/features/chats/data-access/chat-names'
 import { $pendingChatSend } from '@/features/chats/data-access/pending-chat-send'
 import { forgetInvitesOnDevice } from '@/features/chats/data-access/pending-invite'
+import { newestFirstKey, withNewText } from '@/features/chats/util/chat-list-update'
 import { type Contact, nameToCheck, needsCheck, pauseAfter, withCheck, withClaim } from '@/features/chats/util/contacts'
 import { nameToShare, readName, withName } from '@/features/chats/util/display-name'
 import {
@@ -237,14 +238,27 @@ async function showChats(session: MessagingSession, local: boolean): Promise<Cha
     ),
   )
   // Newest first by what the list shows: a name message never moves a chat up.
-  const newestFirst = (chat: ChatSummary) => (chat.last?.sentAt ?? chat.createdAt).getTime()
-  chats.sort((a, b) => newestFirst(b) - newestFirst(a))
+  chats.sort((a, b) => newestFirstKey(b) - newestFirstKey(a))
   $chatList.set({
     chats: chats.filter((chat) => chat.consent === 'allowed'),
     requests: chats.filter((chat) => chat.consent === 'unknown'),
     status: 'ready',
   })
   return chats
+}
+
+/**
+ * A text from the live stream updates the one chat it belongs to, with no read of the network or of the
+ * other chats. False when the list cannot place it by itself (a new chat, a request): then the chats need
+ * a full read.
+ */
+export function applyNewText(text: MessagingText): boolean {
+  const list = $chatList.get()
+  if (list.status !== 'ready') return false
+  const next = withNewText(list, text)
+  if (next === null) return false
+  if (next !== list) $chatList.set({ chats: next.chats, requests: next.requests, status: 'ready' })
+  return true
 }
 
 let refreshing: Promise<void> | null = null
