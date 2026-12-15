@@ -62,7 +62,6 @@ export interface SwapCopy {
   noRoute: string
   /** Lunko Edge refused a stock order from where the person is: what happened, and that prices stay. */
   stocksUnavailableHere: string
-  /** The review row for a stock order the server let through: it is available where the person is. */
   expired: string
   notEnough: string
   notEnoughFee: string

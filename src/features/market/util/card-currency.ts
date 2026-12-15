@@ -55,7 +55,8 @@ export function formatCardCompact(
   language: UiLanguage,
 ): string {
   if (usd === null || !Number.isFinite(usd) || usd < 0) return noData(language)
-  if (currency === 'usd' || !rate) return formatCompact(usd, language, true)
+  // Dollars sit where the language puts its money sign, as in the price and the estimate on the same card.
+  if (currency === 'usd' || !rate) return placeCurrencySymbol(formatCompact(usd, language, false), 'usd', language)
   const local = usd * rate.perUsd
   if (Math.abs(local) < 1_000) return approxFiat(local, currency, language)
   const compactNumber = formatCompact(local, language, false)

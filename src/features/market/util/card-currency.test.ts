@@ -55,4 +55,18 @@ describe('Living Card currency formatting', () => {
       expect(`≈ ${price}`).toBe(approxFiat(5.52, 'usd', lang))
     }
   })
+
+  it('writes the pools and the day’s trades in dollars with the sign where the price has it, in every language', () => {
+    // One card: "0,000001784 $" for the price, so "185,79 тис. $" in the pools, never "$185,79 тис.".
+    expect(formatCardCompact(185_790, 'usd', null, 'uk')).toMatch(/^185,79\s*тис\.\u00A0\$$/)
+    expect(formatCardCompact(185_790, 'usd', null, 'en')).toBe('$185.79K')
+    expect(formatCardCompact(530, 'usd', null, 'uk')).toBe('530\u00A0$')
+    for (const lang of UI_LANGUAGES) {
+      const signFirst = formatCardPrice(5.52, 'usd', null, lang).startsWith('$')
+      const compact = formatCardCompact(4_320_000, 'usd', null, lang)
+      expect(signFirst ? compact.startsWith('$') : compact.endsWith('$')).toBe(true)
+      // While the rate of another currency is still loading the card shows dollars, written the same way.
+      expect(formatCardCompact(4_320_000, 'uah', null, lang)).toBe(compact)
+    }
+  })
 })

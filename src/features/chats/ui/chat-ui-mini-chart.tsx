@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { type LayoutChangeEvent, Pressable, StyleSheet, View } from 'react-native'
 import Svg, { Circle, Defs, LinearGradient, Path, Stop } from 'react-native-svg'
 
+import { cardRows } from '@/features/chats/ui/chat-ui-card-head'
 import { type ChartRange, useChartSeries } from '@/features/market/data-access/market-screen'
 import type { UsdRate } from '@/features/market/data-access/use-usd-rate'
 import { MARKET_SCREEN_COPY } from '@/features/market/market-screen-copy'
@@ -63,8 +64,8 @@ export function ChatUiMiniChart({
 
   return (
     <Well style={styles.well}>
-      <View style={styles.top}>
-        <Txt numberOfLines={1} style={styles.rangeText} tabular tone="tertiary" variant="caption">
+      <View style={cardRows.rangeRow}>
+        <Txt numberOfLines={2} style={cardRows.rangeText} tabular tone="tertiary" variant="caption">
           {`${lowLabel} – ${highLabel}`}
         </Txt>
         <View style={[styles.pills, { backgroundColor: palette.surface, borderColor: palette.border }]}>
@@ -121,7 +122,5 @@ const styles = StyleSheet.create({
     gap: 2,
     padding: 2,
   },
-  rangeText: { flex: 1 },
-  top: { alignItems: 'center', flexDirection: 'row', gap: space[2] },
   well: { gap: space[1] + 2, paddingHorizontal: space[3], paddingVertical: space[2] },
 })

@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, View } from 'react-native'
 
 import { openExternal } from '@/core/open-external'
 import { CHATS_COPY } from '@/features/chats/chats-copy'
+import { CARD_HEAD_LOGO, cardRows } from '@/features/chats/ui/chat-ui-card-head'
 import { ChatUiLivingCardDetails } from '@/features/chats/ui/chat-ui-living-card-details'
 import { ChatUiMiniChart } from '@/features/chats/ui/chat-ui-mini-chart'
 import { useCardExplanation } from '@/features/market/data-access/ai-explain'
@@ -200,48 +201,55 @@ function LoadedCard({
   return (
     <Card style={[width, styles.gap]}>
       {header ? (
-        <View style={styles.header}>
-          <MarketUiLogo image={card.imageUrl ?? null} seed={card.mint} size={44} symbol={card.symbol || card.name} />
-          <View style={styles.title}>
-            <View style={styles.titleText}>
-              <Txt numberOfLines={2} variant="title3">
-                {card.name || copy.unnamedToken}
-              </Txt>
-              <Txt numberOfLines={1} tone="secondary" variant="footnote">
-                {showSymbol ? `${card.symbol} · Solana` : 'Solana'}
-              </Txt>
-            </View>
-            {/* The address and the network live under (i), never on the card itself. Saving the card sits
-                right under the (i): the action row keeps its room for whole labels, and the name keeps the
-                width it had, so a long price ($0,000001886) never squeezes it to one letter. */}
-            <View style={styles.titleTools}>
-              <InfoButton
-                rows={[
-                  { label: copy.network, value: 'Solana' },
-                  { label: copy.tokenAddress, value: card.mint },
-                ]}
-                size={18}
-                title={copy.aboutToken}
-              />
-              {canBuy || canTapSend ? (
-                <Pressable
-                  accessibilityLabel={existingSaved ? savedCopy.actions.saved : savedCopy.actions.saveCard}
-                  accessibilityRole="button"
-                  hitSlop={SAVE_SLOP}
-                  onPress={() => setSaveSheetOpen(true)}
-                  style={styles.saveTap}
-                >
-                  <Icon
-                    color={existingSaved ? palette.accentText : palette.text3}
-                    filled={Boolean(existingSaved)}
-                    name="bookmark-simple"
-                    size={18}
-                  />
-                </Pressable>
-              ) : null}
+        <View style={cardRows.head}>
+          <View style={cardRows.headMain}>
+            <MarketUiLogo
+              image={card.imageUrl ?? null}
+              seed={card.mint}
+              size={CARD_HEAD_LOGO}
+              symbol={card.symbol || card.name}
+            />
+            <View style={cardRows.headTitle}>
+              <View style={styles.titleText}>
+                <Txt numberOfLines={2} variant="title3">
+                  {card.name || copy.unnamedToken}
+                </Txt>
+                <Txt numberOfLines={1} tone="secondary" variant="footnote">
+                  {showSymbol ? `${card.symbol} · Solana` : 'Solana'}
+                </Txt>
+              </View>
+              {/* The address and the network live under (i), never on the card itself. Saving the card sits
+                  right under the (i): the action row keeps its room for whole labels. Where the name and a
+                  long price do not fit side by side, the price goes to the next line (cardRows). */}
+              <View style={styles.titleTools}>
+                <InfoButton
+                  rows={[
+                    { label: copy.network, value: 'Solana' },
+                    { label: copy.tokenAddress, value: card.mint },
+                  ]}
+                  size={18}
+                  title={copy.aboutToken}
+                />
+                {canBuy || canTapSend ? (
+                  <Pressable
+                    accessibilityLabel={existingSaved ? savedCopy.actions.saved : savedCopy.actions.saveCard}
+                    accessibilityRole="button"
+                    hitSlop={SAVE_SLOP}
+                    onPress={() => setSaveSheetOpen(true)}
+                    style={styles.saveTap}
+                  >
+                    <Icon
+                      color={existingSaved ? palette.accentText : palette.text3}
+                      filled={Boolean(existingSaved)}
+                      name="bookmark-simple"
+                      size={18}
+                    />
+                  </Pressable>
+                ) : null}
+              </View>
             </View>
           </View>
-          <View style={styles.price}>
+          <View style={cardRows.headPrice}>
             <Txt adjustsFontSizeToFit minimumFontScale={0.7} numberOfLines={1} tabular variant="title3">
               {formatCardPrice(card.priceUsd, currency, rate, lang)}
             </Txt>
@@ -490,8 +498,8 @@ function TradesPressureBar({
 
   return (
     <Well style={styles.tradesWell}>
-      <View style={styles.summaryHead}>
-        <Txt numberOfLines={1} style={styles.flex} tone="secondary" variant="caption" weight={700}>
+      <View style={cardRows.captionRow}>
+        <Txt numberOfLines={2} style={cardRows.caption} tone="secondary" variant="caption" weight={700}>
           {copy.check.recentTrades}
         </Txt>
         {heavy ? (
@@ -579,7 +587,6 @@ const styles = StyleSheet.create({
   fold: { minHeight: 36 },
   footer: { gap: space[1], paddingTop: space[1] },
   gap: { gap: space[3] },
-  header: { alignItems: 'center', flexDirection: 'row', gap: space[3] },
   infoTap: { alignItems: 'center', height: 22, justifyContent: 'center', width: 22 },
   level: {
     alignItems: 'center',
@@ -589,8 +596,6 @@ const styles = StyleSheet.create({
     paddingVertical: 2,
   },
   link: { textDecorationLine: 'underline' },
-  // A long price in large type shrinks before it takes the name's room: at most half the row.
-  price: { alignItems: 'flex-end', flexShrink: 1, gap: 2, maxWidth: '50%' },
   reading: { alignItems: 'flex-end', gap: 2, maxWidth: '45%' },
   row: { alignItems: 'center', flexDirection: 'row', gap: space[1] },
   sheetButtons: { flexDirection: 'row', gap: space[2] },
@@ -608,7 +613,6 @@ const styles = StyleSheet.create({
   },
   summaryHead: { alignItems: 'center', flexDirection: 'row', gap: space[1] + 2 },
   summaryWell: { gap: space[1] + 2, paddingHorizontal: space[3], paddingVertical: space[2] + 2 },
-  title: { alignItems: 'center', flex: 1, flexDirection: 'row', gap: space[1] },
   titleText: { flexShrink: 1, gap: 2 },
   titleTools: { alignItems: 'center', alignSelf: 'stretch', gap: 2 },
   tradesFill: { borderRadius: radius.pill, height: 7 },
