@@ -695,6 +695,15 @@ export const de: Catalog = {
 
   myLunko: {
     allFeatures: 'Alle Funktionen',
+    barHandle: {
+      hide: 'Leiste einklappen',
+      show: 'Leiste zeigen',
+    },
+    barMode: {
+      always: { hint: 'Die Leiste bleibt sichtbar', title: 'Immer' },
+      autohide: { hint: 'Wird zu einem Griff mit Pfeil', title: 'Klappt ein' },
+      title: 'Leiste',
+    },
     cancel: 'Abbrechen',
     custom: {
       barItems: 'Auf der Leiste',

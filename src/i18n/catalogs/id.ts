@@ -673,6 +673,15 @@ export const id: Catalog = {
 
   myLunko: {
     allFeatures: 'Semua fitur',
+    barHandle: {
+      hide: 'Sembunyikan bilah',
+      show: 'Tampilkan bilah',
+    },
+    barMode: {
+      always: { hint: 'Bilah tetap di layar', title: 'Selalu' },
+      autohide: { hint: 'Terlipat menjadi pegangan berpanah', title: 'Bersembunyi' },
+      title: 'Bilah',
+    },
     cancel: 'Batal',
     custom: {
       barItems: 'Di bilah',

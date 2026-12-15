@@ -4,6 +4,7 @@ import { LENS_COPY } from '@/features/lens/lens-copy'
 import { useLunkoPosition } from '@/features/my-lunko/data-access/features-store'
 import { useResolvedBar } from '@/features/my-lunko/data-access/layout-store'
 import { MY_LUNKO_COPY } from '@/features/my-lunko/my-lunko-copy'
+import { handleArrow } from '@/features/my-lunko/util/bar-fold'
 import type { BarItemId, BarPlacement } from '@/features/my-lunko/util/layout'
 import { SETTINGS_COPY } from '@/features/settings/settings-copy'
 import { useCopy } from '@/i18n/language'
@@ -17,6 +18,7 @@ import { MessageTxt, Txt } from '@/ui/text'
 // Non-scrolling live preview sample at the top of "My LUNKO" and its compact
 // cousin inside the Menu entry card. Built from the same ChatBackground, MessageTxt,
 // Icon and palette tokens as real screens so what the sample shows matches the app pixel-for-pixel.
+// With «Hides» the sample shows the bar at rest: folded into its handle with an arrow on the bar's edge.
 
 const MINI_ICON: Record<Exclude<BarItemId, 'lunko'>, IconName> = {
   channels: 'megaphone',
@@ -42,6 +44,32 @@ export function MyLunkoLiveSample({ compact = false }: { compact?: boolean }) {
   const sampleHeight = compact ? 76 : 184
   const placement: BarPlacement = resolved.placement
   const previewItems = resolved.items.slice(0, 4)
+  // What stands in the bar's place: the open bar, its folded handle, or nothing (a bar hidden for two items).
+  const showBar = !resolved.barHidden && !resolved.autoHide
+  const showHandle = resolved.autoHide
+  const handleLook = {
+    backgroundColor: alpha(palette.surface, 0.97),
+    borderColor: palette.borderStrong,
+  }
+
+  function miniHandle(size: 'compact' | 'full') {
+    const side = placement === 'side'
+    const box =
+      size === 'compact'
+        ? side
+          ? styles.compactHandleSide
+          : styles.compactHandleRow
+        : side
+          ? styles.sampleHandleSide
+          : styles.sampleHandleRow
+    return (
+      <View style={side ? styles.handleColSide : styles.handleRow}>
+        <View style={[box, handleLook]}>
+          {size === 'full' ? <Icon color={palette.text2} name={handleArrow(placement, true)} size={10} /> : null}
+        </View>
+      </View>
+    )
+  }
 
   function labelFor(item: BarItemId): string {
     if (item === 'chats') return settingsCopy.tabs.chats
@@ -81,7 +109,8 @@ export function MyLunkoLiveSample({ compact = false }: { compact?: boolean }) {
       >
         <ChatBackground heightOverride={sampleHeight} widthOverride={sampleWidth} />
         <View style={styles.compactRow}>
-          {placement === 'side' && !resolved.barHidden ? (
+          {placement === 'side' && showHandle ? miniHandle('compact') : null}
+          {placement === 'side' && showBar ? (
             <View style={[styles.compactSide, { backgroundColor: palette.surface, borderRightColor: palette.border }]}>
               <View style={[styles.compactDot, { backgroundColor: palette.accent }]} />
               <View style={[styles.compactDot, { backgroundColor: palette.text3 }]} />
@@ -89,7 +118,8 @@ export function MyLunkoLiveSample({ compact = false }: { compact?: boolean }) {
             </View>
           ) : null}
           <View style={styles.compactBody}>
-            {placement === 'top' && !resolved.barHidden ? (
+            {placement === 'top' && showHandle ? miniHandle('compact') : null}
+            {placement === 'top' && showBar ? (
               <View
                 style={[styles.compactTopBar, { backgroundColor: palette.surface, borderBottomColor: palette.border }]}
               >
@@ -101,7 +131,8 @@ export function MyLunkoLiveSample({ compact = false }: { compact?: boolean }) {
               <View style={[styles.compactBubbleIn, { backgroundColor: palette.bubbleIn }]} />
               <View style={[styles.compactBubbleOut, { backgroundColor: palette.bubbleOut }]} />
             </View>
-            {!resolved.barHidden && placement === 'bottom' ? (
+            {(placement === 'bottom' || placement === 'island') && showHandle ? miniHandle('compact') : null}
+            {showBar && placement === 'bottom' ? (
               <View
                 style={[styles.compactBottomBar, { backgroundColor: palette.surface, borderTopColor: palette.border }]}
               >
@@ -110,7 +141,7 @@ export function MyLunkoLiveSample({ compact = false }: { compact?: boolean }) {
                 <View style={[styles.compactDot, { backgroundColor: palette.text3 }]} />
               </View>
             ) : null}
-            {!resolved.barHidden && placement === 'island' ? (
+            {showBar && placement === 'island' ? (
               <View
                 style={[styles.compactIsland, { backgroundColor: palette.surface, borderColor: palette.borderStrong }]}
               >
@@ -125,7 +156,9 @@ export function MyLunkoLiveSample({ compact = false }: { compact?: boolean }) {
     )
   }
 
-  const miniBar = resolved.barHidden ? null : (
+  const miniBar = showHandle ? (
+    miniHandle('full')
+  ) : resolved.barHidden ? null : (
     <View
       style={
         placement === 'island'
@@ -170,7 +203,8 @@ export function MyLunkoLiveSample({ compact = false }: { compact?: boolean }) {
       style={[styles.sampleOuter, panelStyle(palette, 2), { backgroundColor: palette.canvas }]}
     >
       <View style={styles.sampleRow}>
-        {placement === 'side' && !resolved.barHidden ? (
+        {placement === 'side' && showHandle ? miniHandle('full') : null}
+        {placement === 'side' && showBar ? (
           <View style={[styles.sampleSideRail, { backgroundColor: palette.surface, borderRightColor: palette.border }]}>
             {previewItems
               .filter((item) => item !== 'menu')
@@ -298,6 +332,15 @@ const styles = StyleSheet.create({
     marginBottom: 4,
     paddingHorizontal: 8,
   },
+  compactHandleRow: { borderRadius: radius.pill, borderWidth: 1, height: 6, width: 16 },
+  compactHandleSide: {
+    borderBottomRightRadius: radius.pill,
+    borderLeftWidth: 0,
+    borderTopRightRadius: radius.pill,
+    borderWidth: 1,
+    height: 16,
+    width: 6,
+  },
   compactPill: { borderRadius: 4, height: 7, width: 16 },
   compactRow: { flex: 1, flexDirection: 'row' },
   compactSide: {
@@ -324,6 +367,8 @@ const styles = StyleSheet.create({
     width: 22,
   },
   sampleAvatarText: { fontSize: 11, lineHeight: 13 },
+  handleColSide: { justifyContent: 'center' },
+  handleRow: { alignItems: 'center', paddingVertical: 3 },
   sampleBottomBar: {
     alignItems: 'center',
     borderTopWidth: StyleSheet.hairlineWidth,
@@ -386,6 +431,24 @@ const styles = StyleSheet.create({
   sampleOuter: {
     borderRadius: radius.card,
     overflow: 'hidden',
+  },
+  sampleHandleRow: {
+    alignItems: 'center',
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    height: 14,
+    justifyContent: 'center',
+    width: 34,
+  },
+  sampleHandleSide: {
+    alignItems: 'center',
+    borderBottomRightRadius: radius.pill,
+    borderLeftWidth: 0,
+    borderTopRightRadius: radius.pill,
+    borderWidth: 1,
+    height: 34,
+    justifyContent: 'center',
+    width: 14,
   },
   sampleRow: {
     flexDirection: 'row',

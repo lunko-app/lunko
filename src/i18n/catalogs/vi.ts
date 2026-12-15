@@ -671,6 +671,15 @@ export const vi: Catalog = {
 
   myLunko: {
     allFeatures: 'Tất cả tính năng',
+    barHandle: {
+      hide: 'Ẩn thanh',
+      show: 'Hiện thanh',
+    },
+    barMode: {
+      always: { hint: 'Thanh luôn ở trên màn hình', title: 'Luôn hiện' },
+      autohide: { hint: 'Thu lại thành tay cầm có mũi tên', title: 'Tự ẩn' },
+      title: 'Thanh',
+    },
     cancel: 'Hủy',
     custom: {
       barItems: 'Trên thanh',

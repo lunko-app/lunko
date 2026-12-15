@@ -1,4 +1,5 @@
 import { BUILD_FLAGS } from '@/core/build-flags'
+import { BAR_MODES, type BarMode } from '@/features/my-lunko/util/bar-fold'
 import {
   chatsInMenuWithCounter,
   effectiveBarTabs,
@@ -104,6 +105,8 @@ export interface LayoutChoice {
   hiddenBarItems?: readonly HideableBarItemId[]
   /** Screen block order & hidden blocks on Chats, Money and Lunko. */
   blocks?: ScreenBlocksState
+  /** «Always» keeps the bar on screen; «Hides» folds it into a handle on its own edge (every placement, Custom too). */
+  barMode?: BarMode
 }
 
 export const DEFAULT_SECTION_PLACES: Readonly<Record<SecondarySection, SectionPlace>> = Object.freeze({
@@ -117,6 +120,7 @@ export const DEFAULT_SECTION_PLACES: Readonly<Record<SecondarySection, SectionPl
 export const DEFAULT_BAR_ORDER: readonly BarItemId[] = Object.freeze(['chats', 'money', 'lunko', 'menu'])
 
 export const DEFAULT_LAYOUT_CHOICE: LayoutChoice = Object.freeze({
+  barMode: 'always',
   barOrder: DEFAULT_BAR_ORDER,
   blocks: DEFAULT_SCREEN_BLOCKS,
   hiddenBarItems: Object.freeze([]),
@@ -207,6 +211,8 @@ export interface ResolvedBarState {
   swipeTabs: boolean
   /** Chat filter chips sit inside the left side rail in `side`, or in a horizontal row above Chats otherwise. */
   filtersInSideRail: boolean
+  /** «Hides» is chosen and there is a bar to fold (a bar hidden for two items stays hidden as before). */
+  autoHide: boolean
   /** Enabled secondary sections assigned to Menu (`sectionPlaces[s] === 'menu'`). */
   menuSections: readonly SecondarySection[]
   /** Enabled secondary sections remaining in their default homes (`sectionPlaces[s] === 'default'`). */
@@ -301,6 +307,7 @@ export function resolveBarState(features: Features, choice: LayoutChoice): Resol
   const swipeTabs = choice.preset === 'custom' ? choice.swipeTabs : placement === 'top'
 
   return {
+    autoHide: choice.barMode === 'autohide' && !barHidden,
     barHidden,
     chatsInMenu: walletOnly,
     defaultSections,
@@ -440,6 +447,8 @@ export function moveBarPlacementInChoice(choice: LayoutChoice, placement: BarPla
 export function resetRearrangeInChoice(choice: LayoutChoice): LayoutChoice {
   const targetPreset: BarPlacement = choice.placement
   return {
+    // «Always · Hides» is chosen in Layout, not moved on the screen: Reset keeps it.
+    barMode: choice.barMode ?? 'always',
     barOrder: [...DEFAULT_BAR_ORDER],
     blocks: {
       chatsHidden: [],
@@ -527,8 +536,10 @@ export function parseLayoutChoice(raw: string | undefined): LayoutChoice {
     const blocks = normalizeScreenBlocks(
       saved.blocks && typeof saved.blocks === 'object' ? (saved.blocks as Partial<ScreenBlocksState>) : undefined,
     )
+    const barMode: BarMode = BAR_MODES.includes(saved.barMode as BarMode) ? (saved.barMode as BarMode) : 'always'
 
     return {
+      barMode,
       barOrder,
       blocks,
       hiddenBarItems,

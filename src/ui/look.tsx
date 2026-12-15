@@ -354,13 +354,20 @@ export const customization = TOKENS.customization
 export interface ChromeInsets {
   topConsumed: boolean
   bottomOverlay: number
+  /** Room under the status bar for the folded top bar's handle. */
+  topOverlay: number
 }
 
-const $chromeInsets = atom<ChromeInsets>({ bottomOverlay: 0, topConsumed: false })
+const $chromeInsets = atom<ChromeInsets>({ bottomOverlay: 0, topConsumed: false, topOverlay: 0 })
 
 export function setChromeInsets(next: ChromeInsets) {
   const current = $chromeInsets.get()
-  if (current.topConsumed === next.topConsumed && current.bottomOverlay === next.bottomOverlay) return
+  if (
+    current.topConsumed === next.topConsumed &&
+    current.bottomOverlay === next.bottomOverlay &&
+    current.topOverlay === next.topOverlay
+  )
+    return
   $chromeInsets.set(next)
 }
 

@@ -46,6 +46,17 @@ export interface MyLunkoCopy {
   icons: Record<IconStyle, string>
   layoutSection: string
   layouts: Record<LayoutPreset, { title: string; hint: string }>
+  /** Layout › Bar: «Always · Hides». */
+  barMode: {
+    title: string
+    always: { title: string; hint: string }
+    autohide: { title: string; hint: string }
+  }
+  /** The hiding bar's handle, read by TalkBack; the count of what is new rides on it (walletOnly.newMessages). */
+  barHandle: {
+    show: string
+    hide: string
+  }
   custom: {
     title: string
     edit: string
@@ -110,6 +121,15 @@ export interface MyLunkoCopy {
 
 const EN: MyLunkoCopy = {
   allFeatures: 'All features',
+  barHandle: {
+    hide: 'Hide the bar',
+    show: 'Show the bar',
+  },
+  barMode: {
+    always: { hint: 'The bar stays on screen', title: 'Always' },
+    autohide: { hint: 'Folds into a handle with an arrow', title: 'Hides' },
+    title: 'Bar',
+  },
   cancel: 'Cancel',
   custom: {
     barItems: 'On the bar',
@@ -267,6 +287,15 @@ const EN: MyLunkoCopy = {
 
 const UK: MyLunkoCopy = {
   allFeatures: 'Усі функції',
+  barHandle: {
+    hide: 'Сховати панель',
+    show: 'Показати панель',
+  },
+  barMode: {
+    always: { hint: 'Панель лишається на екрані', title: 'Завжди' },
+    autohide: { hint: 'Згортається в ручку зі стрілкою', title: 'Ховається' },
+    title: 'Панель',
+  },
   cancel: 'Скасувати',
   custom: {
     barItems: 'На панелі',

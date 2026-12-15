@@ -671,6 +671,15 @@ export const tr: Catalog = {
 
   myLunko: {
     allFeatures: 'Tüm özellikler',
+    barHandle: {
+      hide: 'Çubuğu gizle',
+      show: 'Çubuğu göster',
+    },
+    barMode: {
+      always: { hint: 'Çubuk ekranda kalır', title: 'Her zaman' },
+      autohide: { hint: 'Oklu bir tutamağa katlanır', title: 'Gizlenir' },
+      title: 'Çubuk',
+    },
     cancel: 'İptal',
     custom: {
       barItems: 'Çubukta',

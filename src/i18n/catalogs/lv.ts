@@ -675,6 +675,15 @@ export const lv: Catalog = {
 
   myLunko: {
     allFeatures: 'Visas funkcijas',
+    barHandle: {
+      hide: 'Paslēpt joslu',
+      show: 'Rādīt joslu',
+    },
+    barMode: {
+      always: { hint: 'Josla paliek ekrānā', title: 'Vienmēr' },
+      autohide: { hint: 'Saliecas rokturī ar bultiņu', title: 'Paslēpjas' },
+      title: 'Josla',
+    },
     cancel: 'Atcelt',
     custom: {
       barItems: 'Joslā',

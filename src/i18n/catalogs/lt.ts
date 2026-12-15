@@ -690,6 +690,15 @@ export const lt: Catalog = {
 
   myLunko: {
     allFeatures: 'Visos funkcijos',
+    barHandle: {
+      hide: 'Slėpti juostą',
+      show: 'Rodyti juostą',
+    },
+    barMode: {
+      always: { hint: 'Juosta lieka ekrane', title: 'Visada' },
+      autohide: { hint: 'Susilanksto į rankenėlę su rodykle', title: 'Slepiasi' },
+      title: 'Juosta',
+    },
     cancel: 'Atšaukti',
     custom: {
       barItems: 'Juostoje',

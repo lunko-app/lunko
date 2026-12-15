@@ -15,9 +15,12 @@ import {
   resetLayout,
   resetRearrangeLayout,
   restoreHiddenEntry,
+  setBarMode,
   undoRearrangeChange,
 } from '@/features/my-lunko/data-access/layout-store'
-import { listHiddenEntries } from '@/features/my-lunko/util/layout'
+import { listHiddenEntries, parseLayoutChoice } from '@/features/my-lunko/util/layout'
+import { openPhoneStore } from '@/adapters/storage/phone-store'
+import { isBarFolded, showBar } from '@/ui/bar-fold'
 
 // The community preview is on for these tests; the build without it has its own tests.
 jest.mock('@/core/build-flags', () => ({
@@ -101,5 +104,46 @@ describe('On-screen Rearrange mode store — Undo, Hidden restore & Reset', () =
     exitRearrangeMode()
     expect($rearrangeMode.get()).toBe(false)
     expect($rearrangeUndoStack.get()).toHaveLength(0)
+  })
+})
+
+describe('Layout › Bar: «Always · Hides» on the phone', () => {
+  const phoneStore = openPhoneStore('lunko-layout')
+
+  beforeEach(() => {
+    resetFeatures()
+    resetLayout()
+  })
+
+  it('keeps the choice on the phone, folds the bar at once, and «Reset all» brings «Always» back', () => {
+    showBar()
+    expect($layoutChoice.get().barMode).toBe('always')
+    setBarMode('autohide')
+    expect($layoutChoice.get().barMode).toBe('autohide')
+    expect(parseLayoutChoice(phoneStore.getString('layout')).barMode).toBe('autohide')
+    expect(isBarFolded()).toBe(true)
+
+    // Choosing it again changes nothing; «Always» is kept the same way.
+    showBar()
+    setBarMode('autohide')
+    expect(isBarFolded()).toBe(false)
+    setBarMode('always')
+    expect(parseLayoutChoice(phoneStore.getString('layout')).barMode).toBe('always')
+
+    setBarMode('autohide')
+    resetLayout()
+    expect($layoutChoice.get().barMode).toBe('always')
+  })
+
+  it('is not moved by Rearrange: its Reset and its Undo leave «Hides» on', () => {
+    setBarMode('autohide')
+    enterRearrangeMode()
+    moveRearrangeBarPlacement('top')
+    resetRearrangeLayout()
+    expect($layoutChoice.get().barMode).toBe('autohide')
+    undoRearrangeChange()
+    undoRearrangeChange()
+    expect($layoutChoice.get().barMode).toBe('autohide')
+    exitRearrangeMode()
   })
 })

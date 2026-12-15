@@ -17,6 +17,7 @@ import {
   enterRearrangeMode,
   moveCustomBarItem,
   resetLayout,
+  setBarMode,
   setCustomLabels,
   setCustomPlacement,
   setCustomSwipe,
@@ -30,6 +31,7 @@ import {
 import { MY_LUNKO_COPY } from '@/features/my-lunko/my-lunko-copy'
 import { MyLunkoLiveSample } from '@/features/my-lunko/ui/my-lunko-live-sample'
 import { HiddenItemsSheet } from '@/features/my-lunko/ui/rearrange-chrome'
+import { BAR_MODES, type BarMode, handleArrow } from '@/features/my-lunko/util/bar-fold'
 import {
   chatsInMenuWithCounter,
   currentMode,
@@ -681,6 +683,59 @@ export function MyLunkoScreen() {
           })}
         </View>
 
+        {/* Bar: Always · Hides. The pictures show the bar where it is now. */}
+        <Txt style={styles.subTitle} tone="secondary" variant="subhead">
+          {myCopy.barMode.title}
+        </Txt>
+        <View style={[styles.grid2, largeText ? styles.stackCol : null]}>
+          {BAR_MODES.map((mode) => {
+            const selected = (layoutChoice.barMode ?? 'always') === mode
+            return (
+              <Pressable
+                accessibilityHint={myCopy.barMode[mode].hint}
+                accessibilityLabel={`${myCopy.barMode.title}: ${myCopy.barMode[mode].title}`}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: selected }}
+                key={mode}
+                onPress={() => {
+                  tapHaptic()
+                  setBarMode(mode)
+                }}
+                style={[
+                  styles.layoutCard,
+                  largeText ? styles.layoutCardStacked : null,
+                  {
+                    backgroundColor: selected ? palette.accentTint : palette.surface,
+                    borderColor: selected ? palette.accent : palette.border,
+                  },
+                ]}
+              >
+                <BarModeSchematic
+                  active={selected}
+                  mode={mode}
+                  placement={layoutChoice.preset === 'custom' ? layoutChoice.placement : layoutChoice.preset}
+                />
+                <View style={styles.layoutText}>
+                  <View style={styles.titleWithCheck}>
+                    <Txt
+                      color={selected ? palette.accentText : palette.text}
+                      numberOfLines={1}
+                      style={styles.flex}
+                      variant="bodyStrong"
+                    >
+                      {myCopy.barMode[mode].title}
+                    </Txt>
+                    {selected ? <Icon color={palette.accentText} filled name="check-circle" size={18} /> : null}
+                  </View>
+                  <Txt color={selected ? palette.accentText : palette.text2} variant="caption">
+                    {myCopy.barMode[mode].hint}
+                  </Txt>
+                </View>
+              </Pressable>
+            )
+          })}
+        </View>
+
         <Card
           accessibilityLabel={`${myCopy.layouts.custom.title}. ${myCopy.custom.edit}`}
           onPress={() => {
@@ -1052,6 +1107,50 @@ function LayoutSchematic({ active, placement }: { active: boolean; placement: Ba
   )
 }
 
+/**
+ * «Always» draws the bar in its place; «Hides» draws the same screen with the bar folded into its handle: a small
+ * pill with an arrow on the bar's edge.
+ */
+function BarModeSchematic({ active, mode, placement }: { active: boolean; mode: BarMode; placement: BarPlacement }) {
+  const palette = useLook().palette
+  if (mode === 'always') return <LayoutSchematic active={active} placement={placement} />
+  const handleColor = active ? palette.accent : palette.text3
+  const side = placement === 'side'
+  const handle = (
+    <View
+      style={[
+        side ? styles.schematicHandleSide : styles.schematicHandleRow,
+        { backgroundColor: palette.surface, borderColor: handleColor },
+      ]}
+    >
+      <Icon color={handleColor} name={handleArrow(placement, true)} size={9} />
+    </View>
+  )
+  return (
+    <View
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      style={[
+        styles.schematic,
+        {
+          backgroundColor: palette.canvas,
+          borderColor: active ? alpha(palette.accentFill, 0.45) : palette.border,
+        },
+      ]}
+    >
+      <View style={side ? styles.schematicRow : styles.schematicCol}>
+        {placement === 'top' ? handle : null}
+        {side ? handle : null}
+        <View style={styles.schematicLines}>
+          <View style={[styles.schematicLineShort, { backgroundColor: palette.bubbleIn }]} />
+          <View style={[styles.schematicLineOut, { backgroundColor: palette.bubbleOut }]} />
+        </View>
+        {placement === 'bottom' || placement === 'island' ? handle : null}
+      </View>
+    </View>
+  )
+}
+
 function StartTabControl() {
   const settingsCopy = useCopy(SETTINGS_COPY)
   const lensCopy = useCopy(LENS_COPY)
@@ -1417,6 +1516,27 @@ const styles = StyleSheet.create({
     height: 5,
     width: 5,
   },
+  schematicHandleRow: {
+    alignItems: 'center',
+    alignSelf: 'center',
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    height: 9,
+    justifyContent: 'center',
+    marginVertical: 2,
+    width: 22,
+  },
+  schematicHandleSide: {
+    alignItems: 'center',
+    alignSelf: 'center',
+    borderBottomRightRadius: radius.pill,
+    borderLeftWidth: 0,
+    borderTopRightRadius: radius.pill,
+    borderWidth: 1,
+    height: 22,
+    justifyContent: 'center',
+    width: 9,
+  },
   schematicIsland: {
     alignItems: 'center',
     alignSelf: 'center',
@@ -1534,6 +1654,9 @@ const styles = StyleSheet.create({
   },
   stepperGroup: {
     gap: space[1],
+  },
+  subTitle: {
+    marginTop: space[1],
   },
   swatchCircle: {
     alignItems: 'center',

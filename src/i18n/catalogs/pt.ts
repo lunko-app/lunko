@@ -678,6 +678,15 @@ export const pt: Catalog = {
 
   myLunko: {
     allFeatures: 'Todos os recursos',
+    barHandle: {
+      hide: 'Esconder a barra',
+      show: 'Mostrar a barra',
+    },
+    barMode: {
+      always: { hint: 'A barra fica na tela', title: 'Sempre' },
+      autohide: { hint: 'Recolhe em uma alça com seta', title: 'Se esconde' },
+      title: 'Barra',
+    },
     cancel: 'Cancelar',
     custom: {
       barItems: 'Na barra',

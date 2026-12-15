@@ -684,6 +684,15 @@ export const es: Catalog = {
 
   myLunko: {
     allFeatures: 'Todas las funciones',
+    barHandle: {
+      hide: 'Ocultar la barra',
+      show: 'Mostrar la barra',
+    },
+    barMode: {
+      always: { hint: 'La barra queda en pantalla', title: 'Siempre' },
+      autohide: { hint: 'Se pliega en una pestaña con flecha', title: 'Se oculta' },
+      title: 'Barra',
+    },
     cancel: 'Cancelar',
     custom: {
       barItems: 'En la barra',

@@ -4,6 +4,7 @@ import { useMemo } from 'react'
 import { openPhoneStore } from '@/adapters/storage/phone-store'
 
 import { $features, useFeatures } from '@/features/my-lunko/data-access/features-store'
+import type { BarMode } from '@/features/my-lunko/util/bar-fold'
 import { chatsInMenuWithCounter } from '@/features/my-lunko/util/features'
 import {
   type BarItemId,
@@ -35,6 +36,7 @@ import {
   setBarItemHiddenInChoice,
   setBlockHiddenInChoice,
 } from '@/features/my-lunko/util/layout'
+import { foldBar } from '@/ui/bar-fold'
 import { TOKENS } from '@/ui/tokens.generated'
 
 // Local-only layout, section placement & on-screen Rearrange persistence for "My LUNKO".
@@ -140,6 +142,14 @@ export function setLayoutPreset(preset: LayoutPreset) {
     showLabels: preset === 'bottom' || preset === 'top',
     swipeTabs: preset === 'top',
   })
+}
+
+/** Layout › Bar: «Always» or «Hides». «Hides» takes effect at once: the bar comes back folded into its handle. */
+export function setBarMode(mode: BarMode) {
+  const current = $layoutChoice.get()
+  if ((current.barMode ?? 'always') === mode) return
+  save({ ...current, barMode: mode })
+  if (mode === 'autohide') foldBar()
 }
 
 export function setCustomPlacement(placement: BarPlacement) {

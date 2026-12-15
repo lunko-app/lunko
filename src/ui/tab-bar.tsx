@@ -1,9 +1,21 @@
 import { useStore } from '@nanostores/react'
 import { useRouter, useSegments } from 'expo-router'
 import type { BottomTabBarProps } from 'expo-router/js-tabs'
-import { type ReactNode, useEffect, useMemo, useState } from 'react'
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { Keyboard, PanResponder, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native'
-import Animated, { useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated'
+import Animated, {
+  FadeIn,
+  SlideInDown,
+  SlideInLeft,
+  SlideInUp,
+  SlideOutDown,
+  SlideOutLeft,
+  SlideOutUp,
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+  withTiming,
+} from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { useUnreadChatsCount } from '@/features/chats/data-access/unread-count'
@@ -19,10 +31,12 @@ import {
   useResolvedBar,
 } from '@/features/my-lunko/data-access/layout-store'
 import { MY_LUNKO_COPY } from '@/features/my-lunko/my-lunko-copy'
-import { RearrangeBarDock } from '@/features/my-lunko/ui/rearrange-chrome'
-import { type BarItemId, CHAT_FILTERS, type ChatFilterId } from '@/features/my-lunko/util/layout'
+import { RearrangeBarDock, useReduceMotion } from '@/features/my-lunko/ui/rearrange-chrome'
+import { dragOpensBar, handleArrow } from '@/features/my-lunko/util/bar-fold'
+import { type BarItemId, type BarPlacement, CHAT_FILTERS, type ChatFilterId } from '@/features/my-lunko/util/layout'
 import { SETTINGS_COPY } from '@/features/settings/settings-copy'
 import { useCopy } from '@/i18n/language'
+import { foldBar, setBarAutoHide, showBar, useBarFolded } from '@/ui/bar-fold'
 import { tapHaptic } from '@/ui/haptics'
 import { Icon, type IconName } from '@/ui/icon'
 import { alpha, layout, motion, type Palette, radius, setChromeInsets, space, usePalette } from '@/ui/look'
@@ -31,7 +45,9 @@ import { $screenLocked } from '@/ui/screen-locked'
 import { Txt } from '@/ui/text'
 
 // Unified navigation bar in 4 placements — Bottom, Island, Top, Side — plus Custom order, labels
-// and horizontal section swipe.
+// and horizontal section swipe. With «Hides» (My LUNKO › Layout › Bar) the bar folds into a small handle with an
+// arrow on its own edge: a tap or a drag from the handle brings it back, a pick, a drag towards the edge or a list
+// scrolled down folds it again. The handle carries the count of what is new and stays the way into Menu.
 // Every interactive target is >= 48 × 48 dp and carries an accessibilityLabel even without visible
 // labels (`Island`, `Side`).
 
@@ -159,6 +175,8 @@ export function TabBar({ descriptors, emitter, insets, navigateToTab, state }: B
   const settingsCopy = useCopy(SETTINGS_COPY)
   const lensCopy = useCopy(LENS_COPY)
   const myCopy = useCopy(MY_LUNKO_COPY)
+  const barFolded = useBarFolded()
+  const reduceMotion = useReduceMotion()
 
   const focusedRoute = state.routes[state.index]
   const focusedOptions = descriptors[focusedRoute.key].options
@@ -167,6 +185,10 @@ export function TabBar({ descriptors, emitter, insets, navigateToTab, state }: B
   const nested = segments.length > 1
   const keyboardOpen = keyboardShown && (Keyboard.isVisible?.() ?? true)
   const hidden = hiddenByScreen || keyboardOpen || nested || resolved.barHidden
+  // Rearrange needs the bar in view, so it never sits folded there.
+  const folded = resolved.autoHide && barFolded && !rearrangeMode
+  const bottomEdge = resolved.placement === 'bottom' || resolved.placement === 'island'
+  const foldResponder = useMemo(() => foldDrag(resolved.placement), [resolved.placement])
 
   useEffect(() => {
     if (nested && rearrangeMode) {
@@ -175,21 +197,90 @@ export function TabBar({ descriptors, emitter, insets, navigateToTab, state }: B
   }, [nested, rearrangeMode])
 
   useEffect(() => {
-    const topConsumed = !hidden && resolved.placement === 'top'
+    setBarAutoHide(resolved.autoHide && !nested && !hiddenByScreen)
+  }, [hiddenByScreen, nested, resolved.autoHide])
+
+  useEffect(() => {
+    const topConsumed = !hidden && !folded && resolved.placement === 'top'
     const islandExtra =
-      !hidden && resolved.placement === 'island' ? layout.islandHeight + Math.max(insets.bottom, space[3]) : 0
+      !hidden && !folded && resolved.placement === 'island'
+        ? layout.islandHeight + Math.max(insets.bottom, space[3])
+        : 0
+    // The folded handle floats over the screen: the end of a list must still scroll clear of it.
+    const handleExtra = !hidden && folded && bottomEdge ? layout.barHandleTouch + Math.max(insets.bottom, space[2]) : 0
+    // The folded top handle sits in a slim band under the status bar; the screen starts below it, so a header's
+    // buttons never sit under the handle. Its 48 dp touch zone ends inside the header's own top padding.
+    const topOverlay = !hidden && folded && resolved.placement === 'top' ? layout.barHandleTouch - space[2] : 0
     const rearrangeExtra = rearrangeMode && !nested ? 168 : 0
-    setChromeInsets({ bottomOverlay: islandExtra + rearrangeExtra, topConsumed })
-  }, [hidden, insets.bottom, nested, rearrangeMode, resolved.placement])
+    setChromeInsets({ bottomOverlay: islandExtra + handleExtra + rearrangeExtra, topConsumed, topOverlay })
+  }, [bottomEdge, folded, hidden, insets.bottom, nested, rearrangeMode, resolved.placement])
 
   useEffect(
     () => () => {
-      setChromeInsets({ bottomOverlay: 0, topConsumed: false })
+      setChromeInsets({ bottomOverlay: 0, topConsumed: false, topOverlay: 0 })
     },
     [],
   )
 
   if (hidden) return null
+
+  function newLabel(): string | undefined {
+    const count = unreadChats > 0 ? unreadChats : 0
+    return count > 0 ? myCopy.walletOnly.newMessages(count) : undefined
+  }
+
+  if (folded) {
+    const news = newLabel()
+    return (
+      <BarHandle
+        animate={!reduceMotion}
+        badge={unreadChats > 0 ? unreadChats : undefined}
+        bottomInset={insets.bottom}
+        label={news ? `${myCopy.barHandle.show}, ${news}` : myCopy.barHandle.show}
+        onLongPress={() => {
+          showBar()
+          enterRearrangeMode()
+        }}
+        placement={resolved.placement}
+        topInset={insets.top}
+      />
+    )
+  }
+
+  // In «Hides» the open bar slides in from its edge and back out (none of it with reduced motion), and a drag towards
+  // its edge folds it. With TalkBack a pick folds it too, and the handle is a button that brings it back.
+  const slide = resolved.autoHide && !reduceMotion
+  const entering = slide
+    ? (resolved.placement === 'top' ? SlideInUp : resolved.placement === 'side' ? SlideInLeft : SlideInDown).duration(
+        motion.duration.base,
+      )
+    : undefined
+  const exiting = slide
+    ? (resolved.placement === 'top'
+        ? SlideOutUp
+        : resolved.placement === 'side'
+          ? SlideOutLeft
+          : SlideOutDown
+      ).duration(motion.duration.fast)
+    : undefined
+  // In Rearrange the open bar is a place to move things, so it has neither the grabber nor the fold drag.
+  const foldable = resolved.autoHide && !rearrangeMode
+  const foldProps = foldable ? foldResponder.panHandlers : {}
+  const grabber = foldable ? (
+    <View
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      pointerEvents="none"
+      style={[
+        resolved.placement === 'side'
+          ? styles.grabberSide
+          : resolved.placement === 'top'
+            ? styles.grabberUnderTop
+            : styles.grabberOverBottom,
+        { backgroundColor: palette.borderStrong },
+      ]}
+    />
+  ) : null
 
   function labelFor(item: BarItemId): string {
     switch (item) {
@@ -253,6 +344,12 @@ export function TabBar({ descriptors, emitter, insets, navigateToTab, state }: B
   }
 
   function onPressItem(item: BarItemId) {
+    pickItem(item)
+    // In «Hides» the bar opened to go somewhere; once there it folds back.
+    if (resolved.autoHide) foldBar()
+  }
+
+  function pickItem(item: BarItemId) {
     tapHaptic()
     if (item === 'market') {
       router.push('/market')
@@ -284,8 +381,13 @@ export function TabBar({ descriptors, emitter, insets, navigateToTab, state }: B
 
   if (resolved.placement === 'island') {
     return (
-      <View pointerEvents="box-none" style={[styles.islandHost, { bottom: Math.max(insets.bottom, space[3]) }]}>
-        <View role="tablist" style={[styles.islandPill, islandLook(palette), rearrangeOutline]}>
+      <Animated.View
+        entering={entering}
+        exiting={exiting}
+        pointerEvents="box-none"
+        style={[styles.islandHost, { bottom: Math.max(insets.bottom, space[3]) }]}
+      >
+        <View role="tablist" style={[styles.islandPill, islandLook(palette), rearrangeOutline]} {...foldProps}>
           {resolved.items.map((item) => {
             const focused = isItemFocused(item)
             const color = focused ? palette.accentText : palette.text2
@@ -302,7 +404,7 @@ export function TabBar({ descriptors, emitter, insets, navigateToTab, state }: B
             )
           })}
         </View>
-      </View>
+      </Animated.View>
     )
   }
 
@@ -310,7 +412,9 @@ export function TabBar({ descriptors, emitter, insets, navigateToTab, state }: B
     const onMenu = focusedRoute.name === 'settings'
     const menuBadge = badgeFor('menu')
     return (
-      <View
+      <Animated.View
+        entering={entering}
+        exiting={exiting}
         style={[
           styles.topWrap,
           {
@@ -320,6 +424,7 @@ export function TabBar({ descriptors, emitter, insets, navigateToTab, state }: B
             paddingTop: insets.top,
           },
         ]}
+        {...foldProps}
       >
         <View style={styles.topHeaderRow}>
           <View style={styles.topBrand}>
@@ -385,7 +490,8 @@ export function TabBar({ descriptors, emitter, insets, navigateToTab, state }: B
             )
           })}
         </View>
-      </View>
+        {grabber}
+      </Animated.View>
     )
   }
 
@@ -396,7 +502,9 @@ export function TabBar({ descriptors, emitter, insets, navigateToTab, state }: B
     const menuBadge = badgeFor('menu')
 
     return (
-      <View
+      <Animated.View
+        entering={entering}
+        exiting={exiting}
         role="tablist"
         style={[
           styles.sideRail,
@@ -408,7 +516,9 @@ export function TabBar({ descriptors, emitter, insets, navigateToTab, state }: B
             paddingTop: insets.top + space[2],
           },
         ]}
+        {...foldProps}
       >
+        {grabber}
         <ScrollView contentContainerStyle={styles.sideScroll} showsVerticalScrollIndicator={false}>
           {primaryItems.map((item) => {
             const focused = isItemFocused(item)
@@ -463,12 +573,14 @@ export function TabBar({ descriptors, emitter, insets, navigateToTab, state }: B
           onPress={() => onPressItem('menu')}
           showLabel={resolved.showLabels}
         />
-      </View>
+      </Animated.View>
     )
   }
 
   return (
-    <View
+    <Animated.View
+      entering={entering}
+      exiting={exiting}
       role="tablist"
       style={[
         styles.bar,
@@ -476,7 +588,9 @@ export function TabBar({ descriptors, emitter, insets, navigateToTab, state }: B
         { borderTopColor: barLook(palette).borderColor, paddingBottom: insets.bottom },
         rearrangeOutline,
       ]}
+      {...foldProps}
     >
+      {grabber}
       {resolved.items.map((item) => {
         const focused = isItemFocused(item)
         const color = focused ? palette.accentText : palette.text2
@@ -493,7 +607,123 @@ export function TabBar({ descriptors, emitter, insets, navigateToTab, state }: B
           />
         )
       })}
-    </View>
+    </Animated.View>
+  )
+}
+
+function openFromHandle() {
+  tapHaptic()
+  showBar()
+}
+
+/** A drag on the open bar towards its own edge folds it (taps on its items stay taps). */
+function foldDrag(placement: BarPlacement) {
+  const towardEdge = (dx: number, dy: number, min: number) => dragOpensBar(placement, -dx, -dy, min)
+  return PanResponder.create({
+    onMoveShouldSetPanResponder: (_evt, gesture) => towardEdge(gesture.dx, gesture.dy, 12),
+    onPanResponderRelease: (_evt, gesture) => {
+      if (towardEdge(gesture.dx, gesture.dy, layout.autoHideScrollDelta)) foldBar()
+    },
+  })
+}
+
+/**
+ * The folded bar: a small pill with an arrow on the bar's own edge, centred along it. A tap or a drag away from the
+ * edge brings the bar back; a long press opens Rearrange. Its touch zone is at least 48 dp, and it carries the count
+ * of what is new, so the way into Menu and the news stay in view.
+ */
+function BarHandle({
+  animate,
+  badge,
+  bottomInset,
+  label,
+  onLongPress,
+  placement,
+  topInset,
+}: {
+  animate: boolean
+  badge?: number
+  bottomInset: number
+  label: string
+  onLongPress: () => void
+  placement: BarPlacement
+  topInset: number
+}) {
+  const palette = usePalette()
+  const side = placement === 'side'
+  // A long press opens Rearrange only once the finger is up: the handle gives way to the bar then, and a view that
+  // goes away under a finger still pressing would swallow the next tap.
+  const heldLong = useRef(false)
+  // The responder lives as long as the placement does.
+  const pull = useMemo(
+    () =>
+      PanResponder.create({
+        onMoveShouldSetPanResponder: (_evt, gesture) => dragOpensBar(placement, gesture.dx, gesture.dy, 8),
+        onPanResponderRelease: (_evt, gesture) => {
+          if (dragOpensBar(placement, gesture.dx, gesture.dy, layout.autoHideScrollDelta / 2)) openFromHandle()
+        },
+      }),
+    [placement],
+  )
+  const host =
+    placement === 'top'
+      ? [styles.handleHostRow, { top: topInset }]
+      : side
+        ? styles.handleHostSide
+        : [styles.handleHostRow, { bottom: Math.max(bottomInset, space[2]) + space[1] }]
+  const look = palette.dark
+    ? {
+        backgroundColor: alpha(palette.raised, 0.96),
+        borderColor: alpha(palette.glow, 0.32),
+        boxShadow: `0px 6px 18px -6px ${alpha(palette.glow, 0.5)}`,
+      }
+    : {
+        backgroundColor: alpha(palette.surface, 0.97),
+        borderColor: palette.borderStrong,
+        boxShadow: '0px 6px 16px -6px #4C2FA02E',
+      }
+
+  return (
+    <Animated.View
+      entering={animate ? FadeIn.duration(motion.duration.fast) : undefined}
+      pointerEvents="box-none"
+      style={host}
+    >
+      <View {...pull.panHandlers}>
+        <Pressable
+          accessibilityLabel={label}
+          accessibilityRole="button"
+          onLongPress={() => {
+            heldLong.current = true
+            tapHaptic()
+          }}
+          onPress={openFromHandle}
+          onPressOut={() => {
+            if (!heldLong.current) return
+            heldLong.current = false
+            onLongPress()
+          }}
+          style={side ? styles.handleTouchSide : styles.handleTouchRow}
+        >
+          <View style={[side ? styles.handlePillSide : styles.handlePillRow, look]}>
+            <Icon color={palette.text2} name={handleArrow(placement, true)} size={16} />
+          </View>
+          {badge !== undefined ? (
+            <View
+              style={[
+                styles.smallBadge,
+                side ? styles.handleBadgeSide : styles.handleBadgeRow,
+                { backgroundColor: palette.danger, borderColor: palette.surface },
+              ]}
+            >
+              <Txt color={palette.onDanger} style={styles.badgeText} variant="caption">
+                {String(badge)}
+              </Txt>
+            </View>
+          ) : null}
+        </Pressable>
+      </View>
+    </Animated.View>
   )
 }
 
@@ -762,6 +992,80 @@ const styles = StyleSheet.create({
     top: -4,
   },
   badgeText: { fontSize: 11, lineHeight: 13 },
+  grabberOverBottom: {
+    borderRadius: radius.pill,
+    height: 4,
+    left: '50%',
+    marginLeft: -14,
+    position: 'absolute',
+    top: 2,
+    width: 28,
+  },
+  grabberSide: {
+    borderRadius: radius.pill,
+    height: 28,
+    marginTop: -14,
+    position: 'absolute',
+    right: 2,
+    top: '50%',
+    width: 4,
+  },
+  grabberUnderTop: {
+    borderRadius: radius.pill,
+    bottom: 1,
+    height: 4,
+    left: '50%',
+    marginLeft: -14,
+    position: 'absolute',
+    width: 28,
+  },
+  handleBadgeRow: { right: 0, top: 2 },
+  handleBadgeSide: { right: 2, top: 0 },
+  handleHostRow: {
+    alignItems: 'center',
+    left: 0,
+    position: 'absolute',
+    right: 0,
+    zIndex: 30,
+  },
+  handleHostSide: {
+    bottom: 0,
+    justifyContent: 'center',
+    left: 0,
+    position: 'absolute',
+    top: 0,
+    zIndex: 30,
+  },
+  handlePillRow: {
+    alignItems: 'center',
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    height: layout.barHandleThickness,
+    justifyContent: 'center',
+    width: layout.barHandleLength,
+  },
+  handlePillSide: {
+    alignItems: 'center',
+    borderBottomRightRadius: radius.pill,
+    borderLeftWidth: 0,
+    borderTopRightRadius: radius.pill,
+    borderWidth: 1,
+    height: layout.barHandleLength,
+    justifyContent: 'center',
+    width: layout.barHandleThickness,
+  },
+  handleTouchRow: {
+    alignItems: 'center',
+    height: layout.barHandleTouch,
+    justifyContent: 'center',
+    width: layout.barHandleLength + space[6],
+  },
+  handleTouchSide: {
+    alignItems: 'flex-start',
+    height: layout.barHandleLength + space[6],
+    justifyContent: 'center',
+    width: layout.barHandleTouch,
+  },
   bar: {
     borderTopWidth: StyleSheet.hairlineWidth,
     flexDirection: 'row',

@@ -12,6 +12,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg'
 
+import { useBarFoldOnScroll } from '@/ui/bar-fold'
 import { alpha, type Palette, radius, shadow, space, useChromeInsets, usePalette, veil } from '@/ui/look'
 import { Txt } from '@/ui/text'
 
@@ -135,7 +136,10 @@ export function Screen({
   const palette = usePalette()
   const insets = useSafeAreaInsets()
   const chrome = useChromeInsets()
-  const topPadding = !ignoreTopChrome && chrome.topConsumed ? 0 : insets.top
+  // In «Hides» a tab screen's list folds the bar on the way down and brings it back on the way up.
+  const onScroll = useBarFoldOnScroll()
+  const topPadding =
+    (!ignoreTopChrome && chrome.topConsumed ? 0 : insets.top) + (!ignoreTopChrome ? chrome.topOverlay : 0)
   const bottomPadding = space[8] + (!ignoreTopChrome ? chrome.bottomOverlay : 0)
   const top = (
     <>
@@ -165,6 +169,7 @@ export function Screen({
         <ScrollView
           contentContainerStyle={[styles.content, { paddingBottom: bottomPadding }, contentStyle]}
           keyboardShouldPersistTaps="handled"
+          onScroll={onScroll}
           refreshControl={
             onRefresh ? (
               <RefreshControl
@@ -175,6 +180,7 @@ export function Screen({
               />
             ) : undefined
           }
+          scrollEventThrottle={16}
           showsVerticalScrollIndicator={false}
         >
           {top}

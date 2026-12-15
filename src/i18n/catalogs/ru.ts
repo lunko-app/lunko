@@ -680,6 +680,15 @@ export const ru: Catalog = {
 
   myLunko: {
     allFeatures: 'Все функции',
+    barHandle: {
+      hide: 'Скрыть панель',
+      show: 'Показать панель',
+    },
+    barMode: {
+      always: { hint: 'Панель остаётся на экране', title: 'Всегда' },
+      autohide: { hint: 'Сворачивается в ручку со стрелкой', title: 'Прячется' },
+      title: 'Панель',
+    },
     cancel: 'Отмена',
     custom: {
       barItems: 'На панели',

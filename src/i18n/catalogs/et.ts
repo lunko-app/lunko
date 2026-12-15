@@ -677,6 +677,15 @@ export const et: Catalog = {
 
   myLunko: {
     allFeatures: 'Kõik funktsioonid',
+    barHandle: {
+      hide: 'Peida riba',
+      show: 'Näita riba',
+    },
+    barMode: {
+      always: { hint: 'Riba jääb ekraanile', title: 'Alati' },
+      autohide: { hint: 'Voldib end noolega sangaks', title: 'Peitub' },
+      title: 'Riba',
+    },
     cancel: 'Tühista',
     custom: {
       barItems: 'Ribal',

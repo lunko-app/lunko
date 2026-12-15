@@ -675,6 +675,15 @@ export const pl: Catalog = {
 
   myLunko: {
     allFeatures: 'Wszystkie funkcje',
+    barHandle: {
+      hide: 'Schowaj pasek',
+      show: 'Pokaż pasek',
+    },
+    barMode: {
+      always: { hint: 'Pasek zostaje na ekranie', title: 'Zawsze' },
+      autohide: { hint: 'Zwija się w uchwyt ze strzałką', title: 'Chowa się' },
+      title: 'Pasek',
+    },
     cancel: 'Anuluj',
     custom: {
       barItems: 'Na pasku',
