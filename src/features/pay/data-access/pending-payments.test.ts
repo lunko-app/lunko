@@ -3,7 +3,7 @@ import type { Address } from '@solana/kit'
 
 import type { PayRequest } from '@/features/pay/util/pay-request'
 
-import { pendingPayments, sendDrafts } from './pending-payments'
+import { addressPaidFor, knownRecipients, pendingPayments, rememberRecipient, sendDrafts } from './pending-payments'
 
 jest.mock('react-native-mmkv', () => {
   const values = new Map<string, string>()
@@ -57,5 +57,19 @@ describe('a transfer to a person, kept across a restart', () => {
     expect(sendDrafts.get(PEER)).toEqual({ request: REQUEST, signature: 'sig' })
     sendDrafts.clear(PEER)
     expect(sendDrafts.get(PEER)).toBeUndefined()
+  })
+})
+
+describe('the pair «@name → address» on this phone', () => {
+  it('keeps the address the @name was last paid at, whatever the letter case of the @name', () => {
+    expect(addressPaidFor('olena_k')).toBeNull()
+    rememberRecipient('J9X2VCoCdxtF19mMvD6DDyUBd4e451dHCD97VFSSFeCh', 'Olena_K')
+    expect(addressPaidFor('olena_k')).toBe('J9X2VCoCdxtF19mMvD6DDyUBd4e451dHCD97VFSSFeCh')
+    rememberRecipient('7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU', 'olena_k')
+    expect(addressPaidFor('olena_k')).toBe('7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU')
+    expect(knownRecipients()).toEqual([
+      'J9X2VCoCdxtF19mMvD6DDyUBd4e451dHCD97VFSSFeCh',
+      '7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU',
+    ])
   })
 })

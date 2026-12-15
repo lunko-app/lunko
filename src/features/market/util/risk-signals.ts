@@ -18,7 +18,8 @@ import type { SourceLanguage, UiLanguage } from '@/i18n/language'
 /** `unknown`: the check has no result and is not counted in the card's state. */
 export type SignalLevel = 'ok' | 'caution' | 'danger' | 'unknown'
 export type CardState = 'calm' | 'caution' | 'danger'
-export type SignalId = 'score' | 'liquidity' | 'honeypot' | 'mint' | 'freeze' | 'concentration' | 'developer' | 'age'
+export type SignalId =
+  'score' | 'liquidity' | 'honeypot' | 'mint' | 'freeze' | 'concentration' | 'developer' | 'age' | 'native'
 
 export interface RiskSignal {
   id: SignalId
@@ -52,10 +53,12 @@ export const RISK_THRESHOLDS = {
 } as const
 
 export interface RiskCopy {
-  labels: Record<SignalId, string>
+  labels: Record<Exclude<SignalId, 'native'>, string>
   littleData: (note: string) => string
   /** Why a fact is missing; a honeypot check or developer share without a result has its own words and is not counted. */
-  missingNotes: Record<Exclude<SignalId, 'honeypot' | 'developer'>, string>
+  missingNotes: Record<Exclude<SignalId, 'honeypot' | 'developer' | 'native'>, string>
+  /** Native SOL in place of the signals its pools would give: they trade wrapped SOL and do not describe the coin. */
+  nativeCoin: { label: string; note: string }
   score: (shown: number, level: SignalLevel) => string
   liquidity: (usd: string, level: SignalLevel) => string
   /** Why liquidity is missing when the answer has the pools' composition but no pool against money. */
@@ -156,6 +159,10 @@ const EN: RiskCopy = {
       : level === 'caution'
         ? `Its pools hold ${held}: one trade can move the price a lot`
         : `Its pools hold ${held}`
+  },
+  nativeCoin: {
+    label: 'Network coin',
+    note: 'SOL is the Solana network’s own coin, so its trading pools do not describe it',
   },
   noMoneyPools: 'none of its largest pools is against SOL, USDC or USDT',
   littleData: (note) => `Little data: ${note}`,
@@ -266,6 +273,10 @@ const UK: RiskCopy = {
         ? `У пулах ${held}: одна угода може сильно зрушити ціну`
         : `У пулах ${held}`
   },
+  nativeCoin: {
+    label: 'Монета мережі',
+    note: 'SOL — власна монета мережі Solana, тому торгові пули не описують саму монету',
+  },
   noMoneyPools: 'жоден із найбільших пулів не торгується проти SOL, USDC чи USDT',
   littleData: (note) => `Мало даних: ${note}`,
   littleMarketData: (name) => `Про ${name} поки мало ринкових даних.`,
@@ -309,7 +320,7 @@ function riskCopy(lang: UiLanguage): RiskCopy {
 /** A percentage as shown (one decimal), so the level always matches the number on screen. */
 const shownPercent = (value: number) => Number(value.toFixed(1))
 
-function missing(id: Exclude<SignalId, 'honeypot' | 'developer'>, lang: UiLanguage): RiskSignal {
+function missing(id: Exclude<SignalId, 'honeypot' | 'developer' | 'native'>, lang: UiLanguage): RiskSignal {
   const copy = riskCopy(lang)
   return {
     id,
@@ -532,10 +543,24 @@ export function tokenAgeMs(card: TokenCardData): number | null {
   return seen.length === 0 ? null : reference - Math.min(...seen)
 }
 
-/** Native SOL (wrapped, by mint): no one developed it, so its card has no developer row. */
+/** Native SOL (wrapped, by mint): the Solana network's own coin. */
 const NATIVE_SOL = 'So11111111111111111111111111111111111111112'
 
+/**
+ * The signals of a token. Native SOL keeps only what describes the coin itself (the score, its mint and freeze
+ * rights) and a plain line that it is the network's own coin: the liquidity, the honeypot check, the top-10
+ * holders and the age come from the pools and holders of wrapped SOL, and no one developed it.
+ */
 export function riskSignals(card: TokenCardData, lang: UiLanguage = 'en'): RiskSignal[] {
+  if (card.mint === NATIVE_SOL) {
+    const copy = riskCopy(lang).nativeCoin
+    return [
+      scoreSignal(card.gtScore, lang),
+      mintSignal(card.mintAuthority, lang),
+      freezeSignal(card, lang),
+      { id: 'native', label: copy.label, level: 'ok', missing: false, note: copy.note, value: 'SOL' },
+    ]
+  }
   return [
     scoreSignal(card.gtScore, lang),
     liquiditySignal(card, lang),
@@ -543,7 +568,7 @@ export function riskSignals(card: TokenCardData, lang: UiLanguage = 'en'): RiskS
     mintSignal(card.mintAuthority, lang),
     freezeSignal(card, lang),
     concentrationSignal(card, lang),
-    ...(card.mint === NATIVE_SOL ? [] : [developerSignal(card.developerSharePercent, lang)]),
+    developerSignal(card.developerSharePercent, lang),
     ageSignal(tokenAgeMs(card), lang),
   ]
 }

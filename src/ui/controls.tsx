@@ -43,7 +43,7 @@ export function Chip({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityState={{ selected }}
+      aria-selected={selected}
       hitSlop={6}
       onPress={onPress}
       style={({ pressed }) => [look, pressed ? { opacity: 0.8 } : null]}
@@ -104,7 +104,7 @@ export function Segmented<T extends string>({
         return (
           <Pressable
             accessibilityRole="tab"
-            accessibilityState={{ selected: active }}
+            aria-selected={active}
             key={item.id}
             onPress={() => onSelect(item.id)}
             style={[
@@ -165,7 +165,8 @@ export function Toggle({
     <Pressable
       accessibilityLabel={accessibilityLabel}
       accessibilityRole="switch"
-      accessibilityState={{ checked: value, disabled }}
+      aria-checked={value}
+      aria-disabled={disabled}
       disabled={disabled}
       hitSlop={8}
       onPress={() => onChange(!value)}

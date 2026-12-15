@@ -20,6 +20,8 @@ import {
 import type { Account } from '@/adapters/wallet'
 
 import type { SolanaClient } from '@/features/cluster/data-access/create-solana-client'
+import { assertGenesis } from '@/features/cluster/data-access/genesis'
+import { readLimit } from '@/features/pay/util/read-limit'
 
 const SYSTEM_PROGRAM = address('11111111111111111111111111111111')
 const SYSTEM_TRANSFER = 2
@@ -111,7 +113,9 @@ interface PaymentTarget {
 }
 
 async function newestSignatureOf(client: SolanaClient, account: Address): Promise<Signature | undefined> {
-  const [newest] = await client.rpc.getSignaturesForAddress(account, { commitment: 'confirmed', limit: 1 }).send()
+  const [newest] = await client.rpc
+    .getSignaturesForAddress(account, { commitment: 'confirmed', limit: 1 })
+    .send(readLimit())
   return newest?.signature
 }
 
@@ -123,7 +127,7 @@ async function isThisPayment(
 ): Promise<'yes' | 'no' | 'unknown'> {
   const transaction = await client.rpc
     .getTransaction(signature, { commitment: 'confirmed', encoding: 'json', maxSupportedTransactionVersion: 1 })
-    .send()
+    .send(readLimit())
   if (!transaction?.meta) return 'unknown'
   const keys = transaction.transaction.message.accountKeys
   if (keys[0] !== target.payer) return 'no'
@@ -147,7 +151,7 @@ async function lookForPayment(
       limit: 20,
       ...(target.newerThan ? { until: target.newerThan } : {}),
     })
-    .send()
+    .send(readLimit())
   for (const { signature } of recent) {
     if (notThisPayment.has(signature)) continue
     const verdict = await isThisPayment(client, signature, target)
@@ -190,7 +194,7 @@ async function waitUntilTooLate(
   while (!stop.aborted && timing.now() < giveUpAt) {
     if (timing.now() >= notBefore) {
       try {
-        const height = await client.rpc.getBlockHeight({ commitment: 'confirmed' }).send()
+        const height = await client.rpc.getBlockHeight({ commitment: 'confirmed' }).send(readLimit())
         if (height > lastValidBlockHeight) return 'too-late'
       } catch {
         // The next look tries again.
@@ -229,10 +233,12 @@ export async function executePracticePayment({
   timing?: Partial<PaymentTiming>
 }): Promise<string> {
   const timing: PaymentTiming = { ...DEFAULT_TIMING, ...timingOverrides }
+  // Practice money lives on devnet only: a node on another network never gets this transfer built.
+  await assertGenesis(client.rpc, 'devnet', readLimit())
   const {
     context: { slot: minContextSlot },
     value: latestBlockhash,
-  } = await client.rpc.getLatestBlockhash({ commitment: 'confirmed' }).send()
+  } = await client.rpc.getLatestBlockhash({ commitment: 'confirmed' }).send(readLimit())
   const signer = getTransactionSigner(account.address, minContextSlot)
   const recipientAddress = address(recipient)
   const message = pipe(
@@ -245,12 +251,12 @@ export async function executePracticePayment({
 
   const encoded = getCompiledTransactionMessageEncoder().encode(compileTransactionMessage(message))
   const [{ value: balance }, { value: fee }, newerThan] = await Promise.all([
-    client.rpc.getBalance(signer.address, { commitment: 'confirmed' }).send(),
+    client.rpc.getBalance(signer.address, { commitment: 'confirmed' }).send(readLimit()),
     client.rpc
       .getFeeForMessage(getBase64Decoder().decode(encoded) as TransactionMessageBytesBase64, {
         commitment: 'confirmed',
       })
-      .send(),
+      .send(readLimit()),
     newestSignatureOf(client, recipientAddress),
   ])
   const needed = lamports + (fee ?? 5_000n)

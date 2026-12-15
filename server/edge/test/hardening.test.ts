@@ -575,8 +575,8 @@ describe('Lunko Edge · /health', () => {
     }
   })
 
-  it('runs version 0.3.16', () => {
-    assert.equal(VERSION, '0.3.16')
+  it('runs version 0.3.17', () => {
+    assert.equal(VERSION, '0.3.17')
   })
 })
 
@@ -609,11 +609,13 @@ describe('Lunko Edge · CDN caching', () => {
   it('lists public market routes and the watcher summary only, each by a route name that exists', async () => {
     for (const name of NEVER) assert.equal(CDN_CACHE[name], undefined, name)
     for (const [name, policy] of Object.entries(CDN_CACHE)) {
-      assert.match(name, /^\/(market\/|swap\/equities$|health\/upstream$)/, name)
+      assert.match(name, /^\/(market\/|swap\/equities$|health\/upstream$|logo$)/, name)
       assert.ok(policy.sMaxAge >= 10 && policy.staleWhileRevalidate >= 20, name)
     }
     assert.deepEqual(CDN_CACHE['/market/price'], { sMaxAge: 10, staleWhileRevalidate: 20 })
     assert.deepEqual(CDN_CACHE['/market/list'], { sMaxAge: 30, staleWhileRevalidate: 60 })
+    // A token logo: the same picture for everyone, kept a day by the CDN.
+    assert.deepEqual(CDN_CACHE['/logo'], { sMaxAge: 86_400, staleWhileRevalidate: 604_800 })
     assert.deepEqual(CDN_CACHE['/market/coin/:id/chart'], { sMaxAge: 60, staleWhileRevalidate: 300 })
     // Every listed name is a GET route: a route that answers 405 to GET would never be cached.
     const edge = await startEdge()

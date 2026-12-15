@@ -92,6 +92,10 @@ describe('swap orders', () => {
 
   it('turns refusals into plain problems, never the provider text', () => {
     expect(problemFrom(422, { error: 'order_rejected', reason: 'route_not_found' }).code).toBe('no_route')
+    // Edge 0.3.13 refuses a stock order where stocks are not sold; the reason no_route is for older apps.
+    expect(problemFrom(422, { error: 'stocks_unavailable_here', place: 'listed', reason: 'no_route' }).code).toBe(
+      'unavailable_here',
+    )
     expect(problemFrom(422, { error: 'submit_rejected', reason: 'blockhash_expired' }).code).toBe('expired')
     expect(problemFrom(422, { error: 'order_rejected', reason: 'other' }).code).toBe('rejected')
     expect(problemFrom(400, { error: 'invalid_query' }).code).toBe('invalid')

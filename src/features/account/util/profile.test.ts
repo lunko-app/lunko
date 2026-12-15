@@ -28,5 +28,11 @@ describe('account profile', () => {
     expect(cleanDisplayName('  Аня   Ковальчук ', 'anna_k')).toBe('Аня Ковальчук')
     expect(cleanDisplayName('   ', 'anna_k')).toBe('anna_k')
     expect(cleanDisplayName('x'.repeat(60), 'anna_k')).toHaveLength(40)
+    // A right-to-left override or a hidden mark would turn the name around or hide letters in it.
+    expect(cleanDisplayName('Аня\u202Eanna\u200B', 'anna_k')).toBe('Аняanna')
+    expect(cleanDisplayName('\u2066\u200F', 'anna_k')).toBe('anna_k')
+    // The joiner inside an emoji stays, and a surrogate pair is never cut in half.
+    expect(cleanDisplayName('Аня 👩\u200D💻', 'anna_k')).toBe('Аня 👩\u200D💻')
+    expect(Array.from(cleanDisplayName('😀'.repeat(60), 'anna_k'))).toHaveLength(40)
   })
 })

@@ -1,5 +1,5 @@
 import { useLocalSearchParams, useRouter } from 'expo-router'
-import { useEffect, useState } from 'react'
+import { type ReactNode, useContext, useEffect, useMemo, useState } from 'react'
 import { StyleSheet, TextInput, View } from 'react-native'
 
 import {
@@ -12,6 +12,7 @@ import {
   useTrending,
 } from '@/features/market/data-access/market-screen'
 import { type ListMode, MARKET_SCREEN_COPY } from '@/features/market/market-screen-copy'
+import { MarketShownQuote, shownQuoteForList } from '@/features/market/ui/market-selection'
 import { MarketUiRow, MarketUiSkeleton, MarketUiSource } from '@/features/market/ui/market-ui-parts'
 import { useCopy } from '@/i18n/language'
 import { Button, IconButton } from '@/ui/button'
@@ -149,13 +150,23 @@ function SectionList({
   }
   const data = list.data
   return (
-    <AssetList
-      answer={data ? { ...data, data: data.data.items } : undefined}
-      failed={list.isError}
-      onOpen={onOpen}
-      onRetry={() => void list.refetch()}
-    />
+    <ListQuote mode={mode}>
+      <AssetList
+        answer={data ? { ...data, data: data.data.items } : undefined}
+        failed={list.isError}
+        onOpen={onOpen}
+        onRetry={() => void list.refetch()}
+      />
+    </ListQuote>
   )
+}
+
+/** The rows of Rising and Falling keep the list's own figures (see shownQuoteForList); a phone provides none. */
+function ListQuote({ children, mode }: { children: ReactNode; mode: ListMode }) {
+  const outer = useContext(MarketShownQuote)
+  const value = useMemo(() => (outer ? { ...outer, quote: shownQuoteForList(mode, outer.quote) } : null), [mode, outer])
+  if (!outer) return children
+  return <MarketShownQuote.Provider value={value}>{children}</MarketShownQuote.Provider>
 }
 
 function AssetList({

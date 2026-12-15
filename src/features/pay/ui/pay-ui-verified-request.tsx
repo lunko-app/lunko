@@ -11,6 +11,7 @@ import { ClusterUiPracticeFix } from '@/features/cluster/ui/cluster-ui-practice-
 import { formatTokenAmount, PAY_COPY } from '@/features/pay/pay-copy'
 import {
   hasPaidBefore,
+  addressPaidFor,
   knownRecipients,
   pendingPayments,
   rememberRecipient,
@@ -108,6 +109,7 @@ function PayUiVerifiedRequestInner({
   const [knowsRecipient, setKnowsRecipient] = useState(false)
   const [paidBefore] = useState(() => hasPaidBefore(request.recipient))
   const [known] = useState(() => knownRecipients())
+  const [paidAt] = useState(() => addressPaidFor(request.handle))
   const busy = stage !== 'idle'
   const expired = !sending && isExpired(request)
 
@@ -142,6 +144,7 @@ function PayUiVerifiedRequestInner({
           expired,
           handle: request.handle,
           known,
+          paidAt,
           paidBefore,
           proofValid: sending || proof.data === true,
           recipient: request.recipient,
@@ -150,7 +153,7 @@ function PayUiVerifiedRequestInner({
         copy.checks,
       )
   const blocked = checking || problems.some((item) => item.blocks)
-  const needsExtraStep = problems.some((item) => item.check === 'first')
+  const needsExtraStep = problems.some((item) => item.check === 'first' || item.check === 'changed')
   const verdict = strongestState(problems)
 
   const quote = useQuery({
@@ -201,7 +204,7 @@ function PayUiVerifiedRequestInner({
       setProblem(copy.notConfirmedYet)
       return
     }
-    rememberRecipient(request.recipient)
+    rememberRecipient(request.recipient, request.handle)
     pendingPayments.clear(request.requestId)
     setStage('sending-receipt')
     await onPaid(sent, request)

@@ -66,14 +66,17 @@ describe('a link from another app', () => {
 
   it('goes to the start for a broken invite or another page of our site', async () => {
     expect(await land('https://lunko.app/i/uk/#marta.broken')).toBe('/chats')
-    expect(await land('https://lunko.app/faq/', false)).toBe('/')
+    expect(await land('https://lunko.app/faq/', false)).toBe('/chats')
     expect(mockRemembered).toHaveLength(0)
   })
 
-  it('opens the start screen for every other link of the app', async () => {
+  it('opens the start tab for every other link of the app, also while the app runs', async () => {
     expect(await land('lunko://chats/qr')).toBe('/chats')
+    expect(await land('lunko://swap?amount=1000', false)).toBe('/chats')
+    expect(await land('lunko://tools/name?n=Olena', false)).toBe('/chats')
+    mockStartTab = 'money'
     expect(await land('lunko://swap?amount=1000', false)).toBe('/')
-    expect(await land('lunko://tools/name?n=Olena', false)).toBe('/')
+    mockStartTab = 'chats'
     mockStatus = 'new'
     expect(await land('lunko://tools/language?code=de')).toBe('/')
   })
@@ -81,7 +84,7 @@ describe('a link from another app', () => {
   it('opens a language tool from a link only with developer mode on', async () => {
     mockDeveloperMode = true
     expect(await land('lunko://tools/language?code=de&n=Olena')).toBe('/tools/language?code=de')
-    expect(await land('lunko://tools/name?n=Olena', false)).toBe('/')
+    expect(await land('lunko://tools/name?n=Olena', false)).toBe('/chats')
   })
 
   it('opens the chosen start tab at a cold start, so no other tab is drawn first', async () => {
@@ -103,6 +106,6 @@ describe('a link from another app', () => {
     expect(await land('lunko:///', false)).toBe('lunko:///')
     mockLaunchUrl = 'lunko://10.0.2.2:8081/'
     expect(await land('lunko://10.0.2.2:8081/', false)).toBe('lunko://10.0.2.2:8081/')
-    expect(await land('lunko://10.0.2.2:8082/', false)).toBe('/')
+    expect(await land('lunko://10.0.2.2:8082/', false)).toBe('/chats')
   })
 })

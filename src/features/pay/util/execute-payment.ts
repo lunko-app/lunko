@@ -23,6 +23,7 @@ import {
 import type { Account } from '@/adapters/wallet'
 
 import type { SolanaClient } from '@/features/cluster/data-access/create-solana-client'
+import { assertGenesis, genesisNetworkOf } from '@/features/cluster/data-access/genesis'
 import {
   walletErrorCode,
   WALLET_AUTHORIZATION_FAILED,
@@ -38,6 +39,7 @@ import {
   TOKEN_2022_PROGRAM,
   TOKEN_PROGRAM,
 } from './payment-instructions'
+import { readLimit } from './read-limit'
 
 /** Rent-exempt size of a token account: the payer funds it when the recipient has none yet. */
 const TOKEN_ACCOUNT_SIZE = 165n
@@ -135,7 +137,7 @@ export async function resolvePaymentAsset(
   if (request.mint === null) return { decimals: 9, kind: 'sol' }
   const { value } = await client.rpc
     .getAccountInfo(request.mint, { commitment: 'confirmed', encoding: 'jsonParsed' })
-    .send()
+    .send(readLimit())
   const data = value?.data as { parsed?: { type?: string; info?: { decimals?: unknown } } } | undefined
   const decimals = data?.parsed?.info?.decimals
   const program = value?.owner
@@ -153,7 +155,7 @@ export async function findPaymentByReference(
 ): Promise<string | null> {
   const found = await client.rpc
     .getSignaturesForAddress(address(request.reference), { commitment: 'confirmed', limit: 10 })
-    .send()
+    .send(readLimit())
   for (const { err, signature } of found) {
     if (err) continue
     const transfer = await readChainTransfer(client, signature)
@@ -193,7 +195,7 @@ async function waitUntilTooLate(
   while (!stop.aborted && timing.now() < giveUpAt) {
     if (timing.now() >= notBefore) {
       try {
-        const height = await client.rpc.getBlockHeight({ commitment: 'confirmed' }).send()
+        const height = await client.rpc.getBlockHeight({ commitment: 'confirmed' }).send(readLimit())
         if (height > lastValidBlockHeight + EXPIRY_MARGIN_BLOCKS) return 'too-late'
       } catch {
         // The next look tries again.
@@ -204,7 +206,7 @@ async function waitUntilTooLate(
   if (stop.aborted) return 'unknown'
   // Android may pause the app while the wallet is in front, and the whole window can pass without one look.
   try {
-    const height = await client.rpc.getBlockHeight({ commitment: 'confirmed' }).send()
+    const height = await client.rpc.getBlockHeight({ commitment: 'confirmed' }).send(readLimit())
     if (height > lastValidBlockHeight + EXPIRY_MARGIN_BLOCKS) return 'too-late'
   } catch {
     // Still unknown: the network cannot be reached.
@@ -220,7 +222,7 @@ async function checkFunds(
   units: bigint,
   fee: bigint,
 ) {
-  const { value: lamports } = await client.rpc.getBalance(payer, { commitment: 'confirmed' }).send()
+  const { value: lamports } = await client.rpc.getBalance(payer, { commitment: 'confirmed' }).send(readLimit())
   if (asset.kind === 'sol') {
     if (lamports < units + fee) throw new NotEnoughFunds('SOL', lamports, units + fee, 9)
     return
@@ -232,15 +234,17 @@ async function checkFunds(
   const [sourceBalance, destinationAccount] = await Promise.all([
     client.rpc
       .getTokenAccountBalance(source, { commitment: 'confirmed' })
-      .send()
+      .send(readLimit())
       .then(({ value }) => BigInt(value.amount))
       .catch(() => 0n),
-    client.rpc.getAccountInfo(destination, { commitment: 'confirmed', encoding: 'base64' }).send(),
+    client.rpc.getAccountInfo(destination, { commitment: 'confirmed', encoding: 'base64' }).send(readLimit()),
   ])
   if (sourceBalance < units) throw new NotEnoughFunds(request.currency, sourceBalance, units, asset.decimals)
   const rent = destinationAccount.value
     ? 0n
-    : await client.rpc.getMinimumBalanceForRentExemption(TOKEN_ACCOUNT_SIZE, { commitment: 'confirmed' }).send()
+    : await client.rpc
+        .getMinimumBalanceForRentExemption(TOKEN_ACCOUNT_SIZE, { commitment: 'confirmed' })
+        .send(readLimit())
   if (lamports < fee + rent) throw new NotEnoughFunds('SOL', lamports, fee + rent, 9)
 }
 
@@ -282,7 +286,7 @@ async function messageFee(client: SolanaClient, message: Parameters<typeof compi
   const encoded = getCompiledTransactionMessageEncoder().encode(compileTransactionMessage(message))
   const { value: fee } = await client.rpc
     .getFeeForMessage(getBase64Decoder().decode(encoded) as TransactionMessageBytesBase64, { commitment: 'confirmed' })
-    .send()
+    .send(readLimit())
   return fee ?? 10_000n
 }
 
@@ -308,7 +312,7 @@ export async function quotePayment(client: SolanaClient, request: PayRequest, pa
   const asset = await resolvePaymentAsset(client, request)
   const units = toBaseUnits(request.amount, asset.decimals)
   if (units === null) throw new UnsupportedToken()
-  const { value: latestBlockhash } = await client.rpc.getLatestBlockhash({ commitment: 'confirmed' }).send()
+  const { value: latestBlockhash } = await client.rpc.getLatestBlockhash({ commitment: 'confirmed' }).send(readLimit())
   const message = await paymentMessage(createNoopSigner(payer), latestBlockhash, request, asset, units)
   const feeLamports = await messageFee(client, message)
 
@@ -317,11 +321,11 @@ export async function quotePayment(client: SolanaClient, request: PayRequest, pa
     const destination = await findAssociatedTokenAddress(request.recipient, asset.mint, asset.tokenProgram)
     const { value } = await client.rpc
       .getAccountInfo(destination, { commitment: 'confirmed', encoding: 'base64' })
-      .send()
+      .send(readLimit())
     if (!value) {
       accountLamports = await client.rpc
         .getMinimumBalanceForRentExemption(TOKEN_ACCOUNT_SIZE, { commitment: 'confirmed' })
-        .send()
+        .send(readLimit())
     }
   }
 
@@ -343,7 +347,7 @@ export async function quotePayment(client: SolanaClient, request: PayRequest, pa
         replaceRecentBlockhash: true,
         sigVerify: false,
       })
-      .send()
+      .send(readLimit())
     if (value.err)
       simulationError = JSON.stringify(value.err, (_, part) => (typeof part === 'bigint' ? part.toString() : part))
   }
@@ -371,11 +375,13 @@ export async function executePayment({
   const asset = await resolvePaymentAsset(client, request)
   const units = toBaseUnits(request.amount, asset.decimals)
   if (units === null) throw new UnsupportedToken()
+  // The node must be on the request's own network before anything is built for the wallet.
+  await assertGenesis(client.rpc, genesisNetworkOf(request.cluster), readLimit())
 
   const {
     context: { slot: minContextSlot },
     value: latestBlockhash,
-  } = await client.rpc.getLatestBlockhash({ commitment: 'confirmed' }).send()
+  } = await client.rpc.getLatestBlockhash({ commitment: 'confirmed' }).send(readLimit())
   const signer = getTransactionSigner(account.address, minContextSlot)
   const message = await paymentMessage(signer, latestBlockhash, request, asset, units)
   assertIsTransactionMessageWithSingleSendingSigner(message)
@@ -462,10 +468,10 @@ export async function settleSignature(
   sent: string,
   lastValidBlockHeight: bigint | null,
 ): Promise<SignatureVerdict> {
-  const height = await client.rpc.getBlockHeight({ commitment: 'confirmed' }).send()
+  const height = await client.rpc.getBlockHeight({ commitment: 'confirmed' }).send(readLimit())
   const {
     value: [status],
-  } = await client.rpc.getSignatureStatuses([toSignature(sent)], { searchTransactionHistory: true }).send()
+  } = await client.rpc.getSignatureStatuses([toSignature(sent)], { searchTransactionHistory: true }).send(readLimit())
   if (status?.err) return 'failed'
   if (status?.confirmationStatus === 'confirmed' || status?.confirmationStatus === 'finalized') return 'confirmed'
   if (!status && lastValidBlockHeight !== null && height > lastValidBlockHeight + EXPIRY_MARGIN_BLOCKS) {
@@ -490,7 +496,7 @@ export async function reconcilePendingPayment(
   const units = toBaseUnits(request.amount, asset.decimals)
   if (units === null) return null
   // The height is read first: when it is already past, nothing signed then can land after this look.
-  const height = await client.rpc.getBlockHeight({ commitment: 'confirmed' }).send()
+  const height = await client.rpc.getBlockHeight({ commitment: 'confirmed' }).send(readLimit())
   const found = await findPaymentByReference(client, request, units, record.payer)
   if (found) return found
   if (height > BigInt(record.lastValidBlockHeight)) {

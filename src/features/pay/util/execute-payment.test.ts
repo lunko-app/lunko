@@ -3,6 +3,7 @@ import { type Address, address, getBase58Decoder, type TransactionSendingSigner 
 import type { Account } from '@/adapters/wallet'
 
 import type { SolanaClient } from '@/features/cluster/data-access/create-solana-client'
+import { GENESIS_HASH, WrongNetwork } from '@/features/cluster/data-access/genesis'
 import { PAY_COPY } from '@/features/pay/pay-copy'
 
 import {
@@ -78,9 +79,14 @@ function tokenPayment(from = PAYER, amount = '5000000') {
   }
 }
 
-function fakeNetwork({ usdc = 10_000_000n, simulationError = null as unknown } = {}) {
+function fakeNetwork({
+  genesis = GENESIS_HASH.mainnet as string,
+  usdc = 10_000_000n,
+  simulationError = null as unknown,
+} = {}) {
   const network = {
     byReference: [] as string[],
+    genesis,
     simulated: [] as { wire: string; config: unknown }[],
     transactions: new Map<string, unknown>(),
     landed(signature: string, transaction: unknown) {
@@ -100,6 +106,7 @@ function fakeNetwork({ usdc = 10_000_000n, simulationError = null as unknown } =
       getBalance: () => answer({ value: 1_000_000_000n }),
       getBlockHeight: () => answer(50n),
       getFeeForMessage: () => answer({ value: 5_000n }),
+      getGenesisHash: () => answer(network.genesis),
       getLatestBlockhash: () =>
         answer({
           context: { slot: 1n },
@@ -302,6 +309,26 @@ describe('paying a Verified request', () => {
     ).rejects.toBeInstanceOf(NotEnoughFunds)
     expect(opened).not.toHaveBeenCalled()
     expect(records.size).toBe(0)
+  })
+
+  it('stops before anything is built when the node answers for another network, and says so plainly', async () => {
+    // A mainnet request read from a devnet node: its first block is devnet's.
+    const { client } = fakeNetwork({ genesis: GENESIS_HASH.devnet })
+    const { records, store } = memoryPending()
+    const opened = jest.fn(async () => [] as Uint8Array[])
+    const paying = executePayment({
+      account,
+      client,
+      getTransactionSigner: wallet(opened),
+      pending: store,
+      request: request(),
+      timing: FAST,
+    })
+    await expect(paying).rejects.toBeInstanceOf(WrongNetwork)
+    expect(opened).not.toHaveBeenCalled()
+    expect(records.size).toBe(0)
+    const error = await paying.catch((reason: unknown) => reason)
+    expect(paymentProblem(error, PAY_COPY.en.problems)).toBe(PAY_COPY.en.problems.wrongNetwork)
   })
 })
 

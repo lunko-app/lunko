@@ -16,6 +16,7 @@ import {
   filterSavedItems,
   pickAndSavePhoto,
   removeSavedItem,
+  retrySavedLoad,
   type SavedAssetCardItem,
   savedAssetDeltaPercent,
   type SavedFolder,
@@ -57,6 +58,9 @@ export function SavedWorkspace() {
   const [filter, setFilter] = useState<SavedFolderFilter>('all')
   const [search, setSearch] = useState('')
   const [editorOpen, setEditorOpen] = useState(false)
+  const [retrying, setRetrying] = useState(false)
+  /** The entry the person tapped Delete on: asked once, since it cannot be brought back. */
+  const [askDelete, setAskDelete] = useState<string | null>(null)
   const [editingItem, setEditingItem] = useState<SavedItem | null>(null)
   const [editTitle, setEditTitle] = useState('')
   const [editBody, setEditBody] = useState('')
@@ -173,6 +177,18 @@ export function SavedWorkspace() {
           <Txt align="center" variant="subhead">
             {copy.failed}
           </Txt>
+          <Button
+            icon="arrow-clockwise"
+            kind="secondary"
+            loading={retrying}
+            onPress={() => {
+              setRetrying(true)
+              void retrySavedLoad().finally(() => setRetrying(false))
+            }}
+            size="small"
+          >
+            {copy.tryAgain}
+          </Button>
         </Card>
       </View>
     )
@@ -271,7 +287,7 @@ export function SavedWorkspace() {
                   folderName={folderName}
                   item={item}
                   key={item.id}
-                  onDelete={() => void removeSavedItem(item.id)}
+                  onDelete={() => setAskDelete(item.id)}
                   onEdit={() => openEdit(item)}
                 />
               )
@@ -281,13 +297,30 @@ export function SavedWorkspace() {
                 folderName={folderName}
                 item={item}
                 key={item.id}
-                onDelete={() => void removeSavedItem(item.id)}
+                onDelete={() => setAskDelete(item.id)}
                 onEdit={() => openEdit(item)}
               />
             )
           })}
         </View>
       )}
+
+      <Sheet onClose={() => setAskDelete(null)} open={askDelete !== null} title={copy.deleteSheet.title}>
+        <Txt tone="secondary">{copy.deleteSheet.body}</Txt>
+        <Button
+          icon="trash"
+          kind="danger"
+          onPress={() => {
+            if (askDelete) void removeSavedItem(askDelete)
+            setAskDelete(null)
+          }}
+        >
+          {copy.actions.delete}
+        </Button>
+        <Button kind="ghost" onPress={() => setAskDelete(null)}>
+          {copy.actions.cancel}
+        </Button>
+      </Sheet>
 
       <Sheet
         onClose={() => setEditorOpen(false)}
@@ -503,7 +536,7 @@ function SavedAssetCardRow({
       : copy.card.noSavedPrice
 
   function openAssetPage() {
-    openAsset({
+    openAsset?.({
       ...(item.coinId ? { id: item.coinId } : { id: item.mint }),
       ...(liveImage ? { image: liveImage } : {}),
       kind: item.assetKind,
@@ -515,7 +548,12 @@ function SavedAssetCardRow({
 
   return (
     <Card style={styles.itemCard}>
-      <Pressable accessibilityRole="button" onPress={openAssetPage} style={styles.assetMain}>
+      <Pressable
+        accessibilityRole={openAsset ? 'button' : undefined}
+        disabled={!openAsset}
+        onPress={openAssetPage}
+        style={styles.assetMain}
+      >
         <MarketUiLogo image={liveImage} seed={item.mint} size={42} symbol={item.symbol} />
         <View style={styles.flex}>
           <View style={styles.assetTitleRow}>
@@ -565,7 +603,7 @@ function FolderChip({ active, label, onPress }: { active: boolean; label: string
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityState={{ selected: active }}
+      aria-selected={active}
       onPress={onPress}
       style={[
         styles.folderChip,

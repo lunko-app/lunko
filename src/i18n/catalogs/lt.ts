@@ -23,7 +23,7 @@ export const lt: Catalog = {
     pickAsset: 'Pasirink aktyvą sąraše',
     saved: {
       emptyBody: 'Laikyk čia užrašus, nuorodas ir aktyvų korteles – net ir be ryšio.',
-      failed: '„Išsaugota“ neatsidarė. Iš naujo paleisk LUNKO ir bandyk dar kartą.',
+      failed: '„Išsaugota“ neatsidarė. Bandyk dar kartą.',
       privateNotePlaceholder: 'Kodėl išsaugojai šį aktyvą…',
     },
     sealed: {
@@ -468,6 +468,10 @@ export const lt: Catalog = {
           ? `Jo telkiniuose ${held}: vienas sandoris gali smarkiai pajudinti kainą`
           : `Jo telkiniuose ${held}`
     },
+    nativeCoin: {
+      label: 'Tinklo moneta',
+      note: 'SOL yra paties Solana tinklo moneta, todėl prekybos telkiniai jos neapibūdina',
+    },
     noMoneyPools: 'nė vienas jo didžiausias telkinys nėra su SOL, USDC ar USDT',
     littleData: (note) => `Mažai duomenų: ${note}`,
     littleMarketData: (name) => `Apie ${name} kol kas mažai rinkos duomenų.`,
@@ -502,6 +506,7 @@ export const lt: Catalog = {
   },
 
   onboarding: {
+    leftoverWipe: 'Dalis LUNKO duomenų dar liko šiame telefone.',
     legalAnd: 'ir',
     legalLead: 'Tęsdamas sutinki su mūsų',
     privacyLink: 'Privatumo politika',
@@ -547,6 +552,7 @@ export const lt: Catalog = {
       reserved: 'Šis @vardas laikomas rezerve',
       taken: 'Šis @vardas užimtas',
     },
+    wipeAgain: 'Ištrinti dar kartą',
   },
 
   recovery: {
@@ -578,7 +584,15 @@ export const lt: Catalog = {
   },
   pay: {
     noUndo: 'Patvirtinus atšaukti nebegalima.',
+    receiptNotForRequest: 'Šis pervedimas ne pagal tavo užklausą',
+    receiptNoRequest: 'Tavo užklausos šiame pokalbyje nebėra, todėl kvitas nesutikrintas',
+    receiptMatches: 'Atitinka tavo užklausą',
+    receiptChecksInfo:
+      'Gautas kvitas sutikrinamas su tavo užklausa: mokanti piniginė, suma ir žetonas bei užklausos žymė, kurią turi tik šis mokėjimas.',
+    receiptAmountOff: 'Suma ar žetonas skiriasi nuo tavo užklausos',
     receiptNotFound: 'Tinklas šio mokėjimo dar nerodo.',
+    receiptPayerUnchecked: 'Atitinka užklausą; mokėtojo piniginė netikrinta',
+    receiptOtherPayer: (name) => `Sumokėta iš piniginės, nesusietos su ${name}`,
     send: {
       amountHint: 'Suma',
       amountInvalid: 'Įvesk sumą, pavyzdžiui, 5 arba 0,5.',
@@ -602,6 +616,8 @@ export const lt: Catalog = {
     checking: 'Tikrinama užklausa…',
     checks: {
       bound: (name) => `Šis adresas nepriklauso naudotojui ${name}.`,
+      changed: (name) =>
+        `${name} adresas pasikeitė nuo tavo paskutinio mokėjimo. Prieš mokant pasitikrink jį su tuo žmogumi.`,
       expired: 'Šios užklausos galiojimas baigėsi.',
       first: (name) => `Dar niekada nesiuntei pinigų naudotojui ${name}.`,
       lookalike: 'Šis adresas panašus į kitą adresą iš tavo istorijos.',
@@ -658,6 +674,7 @@ export const lt: Catalog = {
       unchecked:
         'Programėlė negalėjo patikrinti, ar mokėjimas įvyko. Prieš mokant dar kartą, patikrink interneto ryšį.',
       unsupportedToken: 'Ši programėlė negali mokėti šiuo žetonu.',
+      wrongNetwork: 'LUNKO pasiekė ne tą tinklą, todėl niekas neišsiųsta. Bandyk dar kartą po minutės.',
     },
     quoteFailed: 'Programėlė negalėjo paruošti mokėjimo. Patikrink interneto ryšį ir pabandyk dar kartą.',
     readingReceipt: 'Mokėjimas skaitomas iš tinklo…',
@@ -878,6 +895,10 @@ export const lt: Catalog = {
       sinceSaved: (change) => `${change} nuo išsaugojimo`,
     },
     clearSearch: 'Išvalyti paiešką',
+    deleteSheet: {
+      body: 'Jis dings iš skilties „Išsaugota“ šiame telefone ir jo nebus galima grąžinti.',
+      title: 'Ištrinti šį įrašą?',
+    },
     editor: {
       bodyPlaceholder: 'Parašyk užrašą, darbų sąrašą arba įklijuok nuorodą…',
       editTitle: 'Redaguoti užrašą',
@@ -902,7 +923,7 @@ export const lt: Catalog = {
         'Eksportuotame .md faile tavo užrašai ir aplankai pateikiami paprastu tekstu be šifravimo, kad juos galėtų atidaryti Obsidian ar kitas redaktorius. Raktai ir tarnybiniai žetonai niekada neįtraukiami.',
       title: 'Eksportas į Obsidian',
     },
-    failed: '„Išsaugota“ neatsidarė šiame telefone. Iš naujo paleisk LUNKO ir bandyk dar kartą.',
+    failed: '„Išsaugota“ neatsidarė šiame telefone. Bandyk dar kartą.',
     filters: {
       all: 'Viskas',
       assets: 'Aktyvai',
@@ -950,6 +971,7 @@ export const lt: Catalog = {
       toSavings: 'Į taupymo tikslus',
     },
     title: 'Išsaugota',
+    tryAgain: 'Bandyti dar kartą',
   },
 
   spaces: {
@@ -1132,6 +1154,15 @@ export const lt: Catalog = {
   },
 
   settings: {
+    aboutPage: {
+      googleNotice: '„Google“ pranešimas',
+      marketBody: 'Žetonų kortelės rodo rizikos signalus, o ne verdiktą.',
+      marketTitle: 'Rinkos duomenys',
+      miaBody: 'Mia atsako pagal nustatytą scenarijų, be DI.',
+      translationBody:
+        'Kita kalba parašytos žinutės išverčiamos šiame telefone. Vertimą atlieka „Google“ vertėjas. Originalas visada vienu prisilietimu.',
+      translationTitle: 'Vertimas',
+    },
     privacyPolicy: 'Privatumo politika',
     terms: 'Naudojimo sąlygos',
     about: 'Apie LUNKO',
@@ -1208,14 +1239,17 @@ export const lt: Catalog = {
     expired: 'Kol piniginė buvo atidaryta, kaina paseno. Nieko nenuskaičiuota – pabandyk dar kartą.',
     factAtLeast: 'Mažiausiai',
     factFee: 'Tinklo mokestis',
+    factImpact: 'Poveikis kainai',
     factNetwork: 'Tinklas',
     factNewAccount: 'Nauja žetono sąskaita',
     factRoute: 'Maršrutas',
+    factSlippage: 'Slydimo riba',
     failed: 'Keitimas neįvyko. Nieko nenuskaičiuota – gali bandyti dar kartą.',
     failedOnChain: 'Tinklas atmetė keitimą. Nuskaičiuotas tik tinklo mokestis.',
     feeChecking: 'Tikrinama…',
     feeLater: 'Rodomas prieš pasirašant',
     have: (amount) => `Turi ${amount}`,
+    impactInfo: 'Kiek šis sandoris pats pastumia kainą fonde.',
     mismatch:
       'Transakcija neatitinka rodomų sąlygų, todėl piniginė nebuvo atidaryta. Pabandyk vėliau arba pasirink kitą aktyvą.',
     myFunds: 'Mano pinigai',
@@ -1240,6 +1274,7 @@ export const lt: Catalog = {
     sell: (symbol) => `Parduoti ${symbol}`,
     sellTitle: (symbol) => `Parduoti ${symbol}`,
     signature: 'Parašas',
+    slippageInfo: 'Kiek kaina gali nukrypti nuo rodomos, kol vyksta keitimas. Viršijus šią ribą, keitimas neįvyksta.',
     stageConfirming: 'Išsiųsta. Laukiama tinklo patvirtinimo…',
     stagePending: 'Pavedimas pateiktas. Jis bus įvykdytas per kelias minutes; atšaukti jo negalima.',
     stageQuoting: 'Ruošiamas keitimas…',
@@ -1247,6 +1282,7 @@ export const lt: Catalog = {
     stageSending: 'Siunčiama į tinklą…',
     stockSteps:
       'Tokenizuotos akcijos pirkimas vyksta dviem žingsniais: pirmiausia pavedimas, tada jo įvykdymas. Atšaukti jo negalima.',
+    stocksUnavailableHere: 'Ten, kur esi, akcijų pirkti ir parduoti negalima. Kainos lieka matomos.',
     swap: 'Keisti',
     switchSides: 'Sukeisti puses',
     percent: (n) => `${n} %`,

@@ -3,6 +3,8 @@ import { describe, expect, it, jest } from '@jest/globals'
 import { ALL_ON, MODES } from '@/features/my-lunko/util/features'
 import {
   BAR_PLACEMENTS,
+  type BarItemId,
+  customBarSwitch,
   canHideScreenBlock,
   chatFilterIds,
   isBarItemAvailable,
@@ -20,6 +22,7 @@ import {
   setBarItemHiddenInChoice,
   setBlockHiddenInChoice,
 } from '@/features/my-lunko/util/layout'
+import { TOKENS } from '@/ui/tokens.generated'
 
 // The community preview is on for these tests; the build without it has its own tests.
 jest.mock('@/core/build-flags', () => ({
@@ -252,6 +255,40 @@ describe('a build without the community preview', () => {
     withoutCommunity(() => {
       const entries = listHiddenEntries(hidden)
       expect(entries.some((entry) => (entry.kind === 'bar' ? entry.item : entry.blockId) === 'moments')).toBe(false)
+    })
+  })
+})
+
+describe('custom bar switches', () => {
+  const side: BarItemId[] = ['chats', 'money', 'lunko', 'moments', 'menu']
+
+  it('shows Menu pinned on the side as on and locked, so four switches never read as 5/5', () => {
+    const chosen: BarItemId[] = ['chats', 'money', 'lunko', 'moments']
+    expect(customBarSwitch('menu', { chosen, drawn: side, walletOnly: false })).toEqual({
+      chosen: false,
+      locked: true,
+      onBar: true,
+    })
+    expect(side.length).toBe(TOKENS.layout.maxBarItems)
+  })
+
+  it('takes no new item once the drawn bar is full, and keeps Chats on', () => {
+    const chosen: BarItemId[] = ['chats', 'money', 'lunko', 'moments']
+    expect(customBarSwitch('saved', { chosen, drawn: side, walletOnly: false }).locked).toBe(true)
+    expect(customBarSwitch('chats', { chosen, drawn: side, walletOnly: false }).locked).toBe(true)
+    expect(customBarSwitch('money', { chosen, drawn: side, walletOnly: false })).toEqual({
+      chosen: true,
+      locked: false,
+      onBar: true,
+    })
+  })
+
+  it('lets an item join while the drawn bar has room', () => {
+    const chosen: BarItemId[] = ['chats', 'money', 'menu']
+    expect(customBarSwitch('saved', { chosen, drawn: chosen, walletOnly: false })).toEqual({
+      chosen: false,
+      locked: false,
+      onBar: false,
     })
   })
 })

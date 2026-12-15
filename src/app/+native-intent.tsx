@@ -41,7 +41,9 @@ export async function redirectSystemPath({ initial, path }: { initial: boolean; 
       launchUrl: launchUrl(),
     })
     if (decision.kind === 'launch') return initial ? await startTab(path) : path
-    if (decision.kind === 'open') return initial && decision.href === '/' ? await startTab('/') : decision.href
+    // A link that opens nothing of its own (a forged one, another page of our site) lands on the start tab the
+    // person chose, whether the app was running or not; never on Money only because Money is the root.
+    if (decision.kind === 'open') return decision.href === '/' ? await startTab('/') : decision.href
     // At a cold start the account is still being read.
     if (initial) await loadAccount()
     if ($account.get().status === 'ready') return invitePath(decision.invite)

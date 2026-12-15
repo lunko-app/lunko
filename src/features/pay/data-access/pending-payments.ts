@@ -49,10 +49,18 @@ export function knownRecipients(): string[] {
   }
 }
 
-export function rememberRecipient(recipient: string): void {
+const pairKey = (handle: string) => `paid-handle.${handle.toLowerCase()}`
+
+/** The address this phone last paid the @name at: the pair «@name → address» lives on the phone only. */
+export function addressPaidFor(handle: string): string | null {
+  return storage.getString(pairKey(handle)) ?? null
+}
+
+export function rememberRecipient(recipient: string, handle?: string): void {
   const known = knownRecipients()
   if (!known.includes(recipient)) storage.set(knownKey, JSON.stringify([...known, recipient].slice(-200)))
   rememberPaid(recipient)
+  if (handle) storage.set(pairKey(handle), recipient)
 }
 
 const draftKey = (peerInboxId: string) => `send-draft.${peerInboxId}`

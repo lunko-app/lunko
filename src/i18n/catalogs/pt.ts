@@ -14,7 +14,7 @@ export const pt: Catalog = {
     pickAsset: 'Escolha um ativo na lista',
     saved: {
       emptyBody: 'Guarde aqui notas, links e cartões de ativos — mesmo offline.',
-      failed: 'Salvos não abriu. Reinicie o LUNKO e tente de novo.',
+      failed: 'Salvos não abriu. Tente de novo.',
       privateNotePlaceholder: 'Por que você salvou este ativo…',
     },
     sealed: {
@@ -455,6 +455,10 @@ export const pt: Catalog = {
           ? `Os pools têm ${held}: uma negociação pode mexer muito no preço`
           : `Os pools têm ${held}`
     },
+    nativeCoin: {
+      label: 'Moeda da rede',
+      note: 'SOL é a moeda própria da rede Solana, então os pools de negociação não a descrevem',
+    },
     noMoneyPools: 'nenhum dos maiores pools é contra SOL, USDC ou USDT',
     littleData: (note) => `Poucos dados: ${note}`,
     littleMarketData: (name) => `Ainda há poucos dados de mercado sobre ${name}.`,
@@ -489,6 +493,7 @@ export const pt: Catalog = {
   },
 
   onboarding: {
+    leftoverWipe: 'Parte dos dados do LUNKO ainda está neste telefone.',
     legalAnd: 'e com a',
     legalLead: 'Ao continuar, você concorda com nossos',
     privacyLink: 'Política de Privacidade',
@@ -534,6 +539,7 @@ export const pt: Catalog = {
       reserved: 'Este @nome está em reserva',
       taken: 'Este @nome já está em uso',
     },
+    wipeAgain: 'Apagar de novo',
   },
 
   recovery: {
@@ -565,7 +571,15 @@ export const pt: Catalog = {
   },
   pay: {
     noUndo: 'Depois que você aprovar, não dá para cancelar.',
+    receiptNotForRequest: 'Esta transferência não é do seu pedido',
+    receiptNoRequest: 'Seu pedido não está mais nesta conversa, então o comprovante não foi conferido',
+    receiptMatches: 'Confere com o seu pedido',
+    receiptChecksInfo:
+      'Um comprovante recebido é conferido com o seu pedido: a carteira que pagou, o valor e o token, e a marca do próprio pedido, que só este pagamento carrega.',
+    receiptAmountOff: 'O valor ou o token não confere com o seu pedido',
     receiptNotFound: 'A rede ainda não mostra este pagamento.',
+    receiptPayerUnchecked: 'Confere com o pedido; a carteira de quem pagou não foi verificada',
+    receiptOtherPayer: (name) => `Pago de uma carteira não vinculada a ${name}`,
     send: {
       amountHint: 'Valor',
       amountInvalid: 'Digite um valor, como 5 ou 0,5.',
@@ -589,6 +603,8 @@ export const pt: Catalog = {
     checking: 'Verificando o pedido…',
     checks: {
       bound: (name) => `Este endereço não pertence a ${name}.`,
+      changed: (name) =>
+        `O endereço de ${name} mudou desde o seu último pagamento. Confira com a pessoa antes de pagar.`,
       expired: 'Este pedido expirou.',
       first: (name) => `Você nunca enviou dinheiro para ${name}.`,
       lookalike: 'Este endereço parece outro do seu histórico.',
@@ -646,6 +662,7 @@ export const pt: Catalog = {
       unchecked:
         'O app não conseguiu verificar se o pagamento foi concluído. Verifique a conexão com a internet antes de pagar de novo.',
       unsupportedToken: 'Este app não consegue pagar com este token.',
+      wrongNetwork: 'O LUNKO chegou à rede errada, então nada foi enviado. Tente de novo em um minuto.',
     },
     quoteFailed: 'O app não conseguiu preparar o pagamento. Verifique a conexão com a internet e tente de novo.',
     readingReceipt: 'Lendo o pagamento na rede…',
@@ -866,6 +883,10 @@ export const pt: Catalog = {
       sinceSaved: (change) => `${change} desde que foi salvo`,
     },
     clearSearch: 'Limpar busca',
+    deleteSheet: {
+      body: 'Ela sairá de Salvos neste telefone e não poderá ser recuperada.',
+      title: 'Apagar esta entrada?',
+    },
     editor: {
       bodyPlaceholder: 'Escreva uma nota, lista de tarefas ou cole um link…',
       editTitle: 'Editar nota',
@@ -890,7 +911,7 @@ export const pt: Catalog = {
         'No arquivo .md exportado, suas notas e pastas ficam em texto simples, sem criptografia, para que o Obsidian ou outro editor possa abri-las. Chaves e tokens de serviço nunca são incluídos.',
       title: 'Exportar para o Obsidian',
     },
-    failed: 'Salvos não abriu neste celular. Reinicie o LUNKO e tente de novo.',
+    failed: 'Salvos não abriu neste celular. Tente de novo.',
     filters: {
       all: 'Tudo',
       assets: 'Ativos',
@@ -937,6 +958,7 @@ export const pt: Catalog = {
       toSavings: 'Para Cofrinhos',
     },
     title: 'Salvos',
+    tryAgain: 'Tentar de novo',
   },
 
   spaces: {
@@ -1118,6 +1140,15 @@ export const pt: Catalog = {
   },
 
   settings: {
+    aboutPage: {
+      googleNotice: 'Aviso do Google',
+      marketBody: 'Os cartões de tokens mostram sinais de risco, não um veredito.',
+      marketTitle: 'Dados de mercado',
+      miaBody: 'Mia responde com um roteiro fixo, sem IA.',
+      translationBody:
+        'Mensagens em outro idioma são traduzidas neste celular. A tradução usa o Google Tradutor. O original está sempre a um toque.',
+      translationTitle: 'Tradução',
+    },
     privacyPolicy: 'Política de Privacidade',
     terms: 'Termos de Uso',
     about: 'Sobre o LUNKO',
@@ -1194,14 +1225,17 @@ export const pt: Catalog = {
     expired: 'O preço ficou desatualizado enquanto a carteira estava aberta. Nada foi debitado — tente de novo.',
     factAtLeast: 'No mínimo',
     factFee: 'Taxa da rede',
+    factImpact: 'Impacto no preço',
     factNetwork: 'Rede',
     factNewAccount: 'Nova conta de token',
     factRoute: 'Rota',
+    factSlippage: 'Limite de derrapagem',
     failed: 'A troca não foi concluída. Nada foi debitado — você pode tentar de novo.',
     failedOnChain: 'A rede recusou a troca. Só a taxa da rede foi cobrada.',
     feeChecking: 'Verificando…',
     feeLater: 'Aparece antes de você assinar',
     have: (amount) => `Você tem ${amount}`,
+    impactInfo: 'Quanto esta operação, por si só, move o preço no pool.',
     mismatch:
       'A transação não corresponde às condições mostradas, então a carteira não foi aberta. Tente mais tarde ou escolha outro ativo.',
     myFunds: 'Meu dinheiro',
@@ -1226,6 +1260,8 @@ export const pt: Catalog = {
     sell: (symbol) => `Vender ${symbol}`,
     sellTitle: (symbol) => `Vender ${symbol}`,
     signature: 'Assinatura',
+    slippageInfo:
+      'Quanto o preço pode se afastar do mostrado enquanto a troca acontece. Além deste limite, a troca não acontece.',
     stageConfirming: 'Enviado. Aguardando a confirmação da rede…',
     stagePending: 'Ordem enviada. Ela é concluída em alguns minutos; não pode ser cancelada.',
     stageQuoting: 'Preparando a troca…',
@@ -1233,6 +1269,7 @@ export const pt: Catalog = {
     stageSending: 'Enviando para a rede…',
     stockSteps:
       'A compra de uma ação tokenizada é liquidada em duas etapas: primeiro a ordem, depois a execução. Ela não pode ser cancelada.',
+    stocksUnavailableHere: 'Comprar e vender ações não está disponível onde você está. Os preços continuam visíveis.',
     swap: 'Trocar',
     switchSides: 'Inverter lados',
     percent: (n) => `${n}%`,

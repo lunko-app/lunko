@@ -40,6 +40,17 @@ export function quoteForRow(
   return { change24h: item.change24h, price: item.price }
 }
 
+/** The lists that place each row by its day's change: there the sign must match the list it stands in. */
+const BY_CHANGE: ReadonlySet<string> = new Set(['gainers', 'losers'])
+
+/**
+ * The asset's own figures for the rows of a list, or none. In Rising and Falling a row stands where the list's own
+ * change put it, so it keeps the list's figures: a fresher answer beside it could show a fall in Rising.
+ */
+export function shownQuoteForList(mode: string, shown: ShownQuote | null): ShownQuote | null {
+  return BY_CHANGE.has(mode) ? null : shown
+}
+
 export function useRowQuote(item: Pick<MarketItem, 'change24h' | 'id' | 'kind' | 'price'>) {
   return quoteForRow(item, useContext(MarketShownQuote)?.quote ?? null)
 }

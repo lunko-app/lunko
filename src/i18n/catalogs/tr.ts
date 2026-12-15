@@ -18,7 +18,7 @@ export const tr: Catalog = {
     pickAsset: 'Listeden bir varlık seçin',
     saved: {
       emptyBody: 'Notları, bağlantıları ve varlık kartlarını çevrimdışıyken bile burada tutun.',
-      failed: 'Kaydedilenler açılamadı. LUNKO’yu yeniden başlatıp tekrar deneyin.',
+      failed: 'Kaydedilenler açılamadı. Tekrar deneyin.',
       privateNotePlaceholder: 'Bu varlığı neden kaydettiniz…',
     },
     sealed: {
@@ -449,6 +449,10 @@ export const tr: Catalog = {
           ? `${held} ${usd} var: bir işlem fiyatı çok oynatabilir`
           : `${held} ${usd} var`
     },
+    nativeCoin: {
+      label: 'Ağın coini',
+      note: 'SOL, Solana ağının kendi coinidir; bu yüzden işlem havuzları onu tanımlamaz',
+    },
     noMoneyPools: 'en büyük havuzların hiçbiri SOL, USDC veya USDT karşılığında değil',
     littleData: (note) => `Az veri: ${note}`,
     littleMarketData: (name) => `Şunun hakkında henüz az piyasa verisi var: ${name}.`,
@@ -483,6 +487,7 @@ export const tr: Catalog = {
   },
 
   onboarding: {
+    leftoverWipe: 'LUNKO verilerinin bir kısmı hâlâ bu telefonda.',
     legalAnd: 've',
     legalLead: 'Devam ederek',
     privacyLink: 'Gizlilik Politikası’nı kabul edersin',
@@ -528,6 +533,7 @@ export const tr: Catalog = {
       reserved: 'Bu @ad ayrılmış',
       taken: 'Bu @ad zaten kullanımda',
     },
+    wipeAgain: 'Yeniden sil',
   },
 
   recovery: {
@@ -559,7 +565,15 @@ export const tr: Catalog = {
   },
   pay: {
     noUndo: 'Onayladıktan sonra iptal edilemez.',
+    receiptNotForRequest: 'Bu transfer senin isteğin için değil',
+    receiptNoRequest: 'İsteğin artık bu sohbette yok, bu yüzden makbuz kontrol edilmedi',
+    receiptMatches: 'İsteğinle eşleşiyor',
+    receiptChecksInfo:
+      'Gelen makbuz isteğinle karşılaştırılır: ödeyen cüzdan, tutar ve token ile yalnızca bu ödemenin taşıdığı isteğe özel işaret.',
+    receiptAmountOff: 'Tutar veya token isteğinden farklı',
     receiptNotFound: 'Ağ bu ödemeyi henüz göstermiyor.',
+    receiptPayerUnchecked: 'İstekle eşleşiyor; ödeyenin cüzdanı kontrol edilmedi',
+    receiptOtherPayer: (name) => `${name} ile bağlantılı olmayan bir cüzdandan ödendi`,
     send: {
       amountHint: 'Tutar',
       amountInvalid: 'Bir tutar girin, örneğin 5 veya 0,5.',
@@ -583,6 +597,7 @@ export const tr: Catalog = {
     checking: 'İstek kontrol ediliyor…',
     checks: {
       bound: (name) => `Bu adres şu kişiye ait değil: ${name}.`,
+      changed: (name) => `${name} adresi son ödemenden bu yana değişti. Ödemeden önce kişiyle kontrol et.`,
       expired: 'Bu isteğin süresi doldu.',
       first: (name) => `Şu kişiye daha önce hiç para göndermediniz: ${name}.`,
       lookalike: 'Bu adres geçmişinizdeki başka bir adrese benziyor.',
@@ -639,6 +654,7 @@ export const tr: Catalog = {
       unchecked:
         'Uygulama ödemenin gerçekleşip gerçekleşmediğini kontrol edemedi. Yeniden ödemeden önce internet bağlantınızı kontrol edin.',
       unsupportedToken: 'Bu uygulama bu tokenle ödeme yapamıyor.',
+      wrongNetwork: 'LUNKO yanlış ağa ulaştı, bu yüzden hiçbir şey gönderilmedi. Bir dakika sonra tekrar dene.',
     },
     quoteFailed: 'Uygulama ödemeyi hazırlayamadı. İnternet bağlantınızı kontrol edip tekrar deneyin.',
     readingReceipt: 'Ödeme ağdan okunuyor…',
@@ -859,6 +875,10 @@ export const tr: Catalog = {
       sinceSaved: (change) => `Kaydedildiğinden beri ${change}`,
     },
     clearSearch: 'Aramayı temizle',
+    deleteSheet: {
+      body: 'Bu telefondaki Kaydedilenler’den kalkar ve geri getirilemez.',
+      title: 'Bu kayıt silinsin mi?',
+    },
     editor: {
       bodyPlaceholder: 'Not, yapılacaklar listesi yazın veya bağlantı yapıştırın…',
       editTitle: 'Notu düzenle',
@@ -883,7 +903,7 @@ export const tr: Catalog = {
         'Dışa aktarılan .md dosyasında notlarınız ve klasörleriniz, Obsidian veya başka bir düzenleyicinin açabilmesi için şifresiz düz metin olarak yer alır. Anahtarlar ve hizmet tokenleri hiçbir zaman dahil edilmez.',
       title: 'Obsidian için dışa aktar',
     },
-    failed: 'Kaydedilenler bu telefonda açılamadı. LUNKO’yu yeniden başlatıp tekrar deneyin.',
+    failed: 'Kaydedilenler bu telefonda açılamadı. Tekrar deneyin.',
     filters: {
       all: 'Tümü',
       assets: 'Varlıklar',
@@ -932,6 +952,7 @@ export const tr: Catalog = {
       toSavings: 'Kumbaralar’a',
     },
     title: 'Kaydedilenler',
+    tryAgain: 'Tekrar dene',
   },
 
   spaces: {
@@ -1111,6 +1132,15 @@ export const tr: Catalog = {
   },
 
   settings: {
+    aboutPage: {
+      googleNotice: 'Google bildirimi',
+      marketBody: 'Token kartları bir hüküm değil, risk sinyalleri gösterir.',
+      marketTitle: 'Piyasa verileri',
+      miaBody: 'Mia yapay zekâ kullanmadan sabit bir senaryoyla yanıt verir.',
+      translationBody:
+        'Başka dildeki mesajlar bu telefonda çevrilir. Çeviriyi Google Çeviri sağlar. Orijinal her zaman bir dokunuş uzağınızda.',
+      translationTitle: 'Çeviri',
+    },
     privacyPolicy: 'Gizlilik Politikası',
     terms: 'Kullanım Koşulları',
     about: 'LUNKO hakkında',
@@ -1187,14 +1217,17 @@ export const tr: Catalog = {
     expired: 'Cüzdan açıkken fiyat eskidi. Hiçbir şey çekilmedi — tekrar deneyin.',
     factAtLeast: 'En az',
     factFee: 'Ağ ücreti',
+    factImpact: 'Fiyat etkisi',
     factNetwork: 'Ağ',
     factNewAccount: 'Yeni token hesabı',
     factRoute: 'Rota',
+    factSlippage: 'Kayma sınırı',
     failed: 'Takas gerçekleşmedi. Hiçbir şey çekilmedi — tekrar deneyebilirsiniz.',
     failedOnChain: 'Ağ takası reddetti. Yalnızca ağ ücreti alındı.',
     feeChecking: 'Kontrol ediliyor…',
     feeLater: 'İmzalamadan önce gösterilir',
     have: (amount) => `Bakiyeniz: ${amount}`,
+    impactInfo: 'Bu işlemin kendisinin havuzdaki fiyatı ne kadar kaydırdığı.',
     mismatch:
       'İşlem gösterilen koşullarla eşleşmiyor, bu yüzden cüzdan açılmadı. Daha sonra deneyin ya da başka bir varlık seçin.',
     myFunds: 'Varlıklarım',
@@ -1219,12 +1252,14 @@ export const tr: Catalog = {
     sell: (symbol) => `${symbol} sat`,
     sellTitle: (symbol) => `${symbol} sat`,
     signature: 'İmza',
+    slippageInfo: 'Takas sürerken fiyatın gösterilenden ne kadar sapabileceği. Bu sınırın ötesinde takas gerçekleşmez.',
     stageConfirming: 'Gönderildi. Ağın onayı bekleniyor…',
     stagePending: 'Emir gönderildi. Birkaç dakika içinde tamamlanır; iptal edilemez.',
     stageQuoting: 'Takas hazırlanıyor…',
     stageSigning: 'Takası cüzdanınızda onaylayın…',
     stageSending: 'Ağa gönderiliyor…',
     stockSteps: 'Tokenleştirilmiş hisse alımı iki adımda tamamlanır: önce emir, sonra gerçekleşme. İptal edilemez.',
+    stocksUnavailableHere: 'Bulunduğun yerde hisse alım satımı yapılamıyor. Fiyatlar görünür kalır.',
     swap: 'Takas et',
     switchSides: 'Tarafları değiştir',
     percent: (n) => `%${n}`,

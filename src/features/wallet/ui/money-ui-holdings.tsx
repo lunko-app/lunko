@@ -1,9 +1,9 @@
-import { useRouter } from 'expo-router'
 import { Pressable, StyleSheet, View } from 'react-native'
 
 import { openExternal } from '@/core/open-external'
 import type { Attribution } from '@/features/market/data-access/market-edge'
 import { MarketUiLogo } from '@/features/market/ui/market-ui-parts'
+import { useOpenAsset } from '@/features/market/use-open-asset'
 import { formatClock } from '@/features/market/util/format'
 import { useSwapToken } from '@/features/swap/data-access/use-swap-token'
 import type { HoldingPrice, TokenEstimate } from '@/features/wallet/data-access/use-token-estimate'
@@ -51,7 +51,8 @@ export function MoneyUiHoldings({
 }
 
 function HoldingRow({ estimate, holding }: { estimate: TokenEstimate | null; holding: TokenHolding }) {
-  const router = useRouter()
+  // With Market off the row is a plain line: the asset page does not open.
+  const openAsset = useOpenAsset()
   const lang = useUiLanguage()
   const palette = usePalette()
   const token = useSwapToken(holding.mint).data ?? null
@@ -63,13 +64,14 @@ function HoldingRow({ estimate, holding }: { estimate: TokenEstimate | null; hol
     const params: Record<string, string> = { id: holding.mint, kind: 'token', mint: holding.mint, symbol }
     if (token?.name) params.name = token.name
     if (token?.image) params.image = token.image
-    router.push({ params, pathname: '/asset' })
+    openAsset?.(params)
   }
 
   return (
     <Pressable
       accessibilityLabel={[symbol, amount, fiat].filter(Boolean).join(', ')}
-      accessibilityRole="button"
+      accessibilityRole={openAsset ? 'button' : undefined}
+      disabled={!openAsset}
       onPress={open}
       style={({ pressed }) => [styles.row, pressed ? { backgroundColor: palette.sunken } : null]}
     >

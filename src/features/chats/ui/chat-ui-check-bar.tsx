@@ -5,7 +5,9 @@ import { CHATS_COPY } from '@/features/chats/chats-copy'
 import { CHECK_EXAMPLES, type ParsedCheckCommand, presetMatches } from '@/features/chats/util/check-command'
 import { type MarketKind, useMarketSearch } from '@/features/market/data-access/market-screen'
 import { useUsdRate } from '@/features/market/data-access/use-usd-rate'
-import { MarketUiLogo } from '@/features/market/ui/market-ui-parts'
+import { moneyRowSource } from '@/features/chats/util/money-row-source'
+import { MARKET_COPY } from '@/features/market/market-copy'
+import { MarketUiLogo, MarketUiSource } from '@/features/market/ui/market-ui-parts'
 import { formatCardPrice } from '@/features/market/util/card-currency'
 import { useCurrency } from '@/i18n/currency-store'
 import { useCopy, useUiLanguage } from '@/i18n/language'
@@ -42,6 +44,7 @@ export function ChatUiCheckBar({
   onSelectMint: (mint: string) => void
 }) {
   const copy = useCopy(CHATS_COPY)
+  const marketCopy = useCopy(MARKET_COPY)
   const lang = useUiLanguage()
   const palette = usePalette()
   const currency = useCurrency()
@@ -105,7 +108,8 @@ export function ChatUiCheckBar({
         image: null,
         kind: 'token',
         mint: command.mint,
-        name: 'Solana',
+        // Never named after the network: a token without a name, as on its Living Card.
+        name: marketCopy.unnamedToken,
         priceUsd: null,
         symbol: '',
       })
@@ -113,6 +117,13 @@ export function ChatUiCheckBar({
   }
 
   const shown = candidates.slice(0, 3)
+  // The prices in the list say where they come from and when, like every price card.
+  const source = moneyRowSource({
+    currency,
+    priced: shown.some((item) => item.priceUsd !== null),
+    rate,
+    search: search.data,
+  })
 
   return (
     <View
@@ -170,7 +181,7 @@ export function ChatUiCheckBar({
             const kindLabel = item.kind === 'stock' ? copy.check.tokenizedStock : 'Solana'
             return (
               <Pressable
-                accessibilityLabel={`${item.name}, ${item.symbol}, ${copy.check.sendCard}`}
+                accessibilityLabel={[item.name, item.symbol, copy.check.sendCard].filter(Boolean).join(', ')}
                 accessibilityRole="button"
                 key={item.mint}
                 onPress={() => onSelectMint(item.mint)}
@@ -209,6 +220,7 @@ export function ChatUiCheckBar({
               </Pressable>
             )
           })}
+          {source ? <MarketUiSource asOf={source.asOf} attribution={source.attribution} stale={source.stale} /> : null}
         </View>
       ) : (
         <Txt tone="secondary" variant="footnote">

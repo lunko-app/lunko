@@ -553,3 +553,21 @@ export function parseLayoutChoice(raw: string | undefined): LayoutChoice {
     return { ...DEFAULT_LAYOUT_CHOICE }
   }
 }
+
+/**
+ * One switch of the custom bar. `chosen` is what the person switched on, in order; `drawn` is the bar as it is drawn,
+ * which can hold an item they did not choose: Chats stay, and on the side Menu is pinned. Such an item shows on and
+ * locked, so the switches and the count above them tell the same story; a full drawn bar takes no new item.
+ */
+export function customBarSwitch(
+  item: BarItemId,
+  bar: { chosen: readonly BarItemId[]; drawn: readonly BarItemId[]; walletOnly: boolean },
+): { chosen: boolean; locked: boolean; onBar: boolean } {
+  const chosen = bar.chosen.includes(item)
+  const pinned = !chosen && bar.drawn.includes(item)
+  const onBar = chosen || pinned
+  if (pinned) return { chosen, locked: true, onBar }
+  if (!onBar) return { chosen, locked: bar.drawn.length >= TOKENS.layout.maxBarItems, onBar }
+  const core = item === 'chats' && !bar.walletOnly
+  return { chosen, locked: core || bar.chosen.length <= TOKENS.layout.minBarItems, onBar }
+}

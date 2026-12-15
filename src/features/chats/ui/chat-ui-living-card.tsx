@@ -31,6 +31,7 @@ import { swapVisible } from '@/features/my-lunko/util/features'
 import { type SavedAssetCardItem, useSavedVault } from '@/features/saved/data-access/saved-store'
 import { SAVED_COPY } from '@/features/saved/saved-copy'
 import { SaveAssetSheet } from '@/features/saved/ui/save-asset-sheet'
+import type { OpenerTab } from '@/features/wallet/util/opener-tab'
 import { useCurrency } from '@/i18n/currency-store'
 import { useCopy, useUiLanguage } from '@/i18n/language'
 import { Button } from '@/ui/button'
@@ -49,13 +50,17 @@ import { Txt } from '@/ui/text'
 
 // The (i) above keeps its 14 dp slop; the bookmark's own reaches up only 2 dp, so a tap takes the
 // icon whose half it lands in.
-const SAVE_SLOP = { bottom: 14, left: 12, right: 12, top: 2 }
+// With the box (32 × 24) the bookmark takes a whole 48 × 48 touch; it reaches down, never up into the (i).
+const SAVE_SLOP = { bottom: 22, left: 8, right: 8, top: 2 }
 
 const WIDTH = {
   asset: { width: '100%' },
   chat: { alignSelf: 'flex-start', width: '92%' },
   screen: { width: '100%' },
 } as const
+
+/** Where each layout of the card is drawn: a chat, Lens, or an asset page inside Money. */
+const OPENER: Record<keyof typeof WIDTH, OpenerTab | undefined> = { asset: undefined, chat: 'chats', screen: 'lunko' }
 
 export function ChatUiLivingCard({
   layout = 'chat',
@@ -96,18 +101,23 @@ export function ChatUiLivingCard({
       </Card>
     )
   }
-  return <LoadedCard card={query.data} header={layout !== 'asset'} onSend={onSend} width={width} />
+  return (
+    <LoadedCard card={query.data} header={layout !== 'asset'} onSend={onSend} opener={OPENER[layout]} width={width} />
+  )
 }
 
 function LoadedCard({
   card,
   header,
   onSend,
+  opener,
   width,
 }: {
   card: TokenCardData
   header: boolean
   onSend?: (mint: string) => void
+  /** The tab a Buy from this card returns to on Back: the chat, or Lens; none on an asset page in Money. */
+  opener?: OpenerTab
   width: (typeof WIDTH)[keyof typeof WIDTH]
 }) {
   const router = useRouter()
@@ -174,7 +184,7 @@ function LoadedCard({
   function handleBuy() {
     const kind = TOKENIZED_STOCKS.has(card.mint) ? 'stock' : 'token'
     router.push({
-      params: { kind, mint: card.mint, side: 'buy', symbol: card.symbol || card.name },
+      params: { kind, mint: card.mint, side: 'buy', symbol: card.symbol || card.name, ...(opener ? { opener } : {}) },
       pathname: '/swap',
     })
   }
@@ -194,7 +204,7 @@ function LoadedCard({
           <MarketUiLogo image={card.imageUrl ?? null} seed={card.mint} size={44} symbol={card.symbol || card.name} />
           <View style={styles.title}>
             <View style={styles.titleText}>
-              <Txt numberOfLines={1} variant="title3">
+              <Txt numberOfLines={2} variant="title3">
                 {card.name || copy.unnamedToken}
               </Txt>
               <Txt numberOfLines={1} tone="secondary" variant="footnote">
@@ -232,7 +242,7 @@ function LoadedCard({
             </View>
           </View>
           <View style={styles.price}>
-            <Txt tabular variant="title3">
+            <Txt adjustsFontSizeToFit minimumFontScale={0.7} numberOfLines={1} tabular variant="title3">
               {formatCardPrice(card.priceUsd, currency, rate, lang)}
             </Txt>
             {change !== null ? (
@@ -579,12 +589,13 @@ const styles = StyleSheet.create({
     paddingVertical: 2,
   },
   link: { textDecorationLine: 'underline' },
-  price: { alignItems: 'flex-end', gap: 2 },
+  // A long price in large type shrinks before it takes the name's room: at most half the row.
+  price: { alignItems: 'flex-end', flexShrink: 1, gap: 2, maxWidth: '50%' },
   reading: { alignItems: 'flex-end', gap: 2, maxWidth: '45%' },
   row: { alignItems: 'center', flexDirection: 'row', gap: space[1] },
   sheetButtons: { flexDirection: 'row', gap: space[2] },
   sheetTitleRow: { alignItems: 'center', flexDirection: 'row', gap: space[2] },
-  saveTap: { alignItems: 'center', height: 20, justifyContent: 'center', width: 24 },
+  saveTap: { alignItems: 'center', height: 24, justifyContent: 'center', width: 32 },
   signal: { alignItems: 'center', flexDirection: 'row', gap: space[2], minHeight: 36 },
   signals: { gap: space[1] },
   state: {

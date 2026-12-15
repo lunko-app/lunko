@@ -2,6 +2,8 @@ import { describe, expect, it } from '@jest/globals'
 
 import type { UsdRate } from '@/features/market/data-access/use-usd-rate'
 import { cardMoneyMeta, formatCardCompact, formatCardPrice } from '@/features/market/util/card-currency'
+import { approxFiat } from '@/i18n/currency'
+import { UI_LANGUAGES } from '@/i18n/languages'
 
 const CARD_SOURCE = {
   asOf: '2026-12-11T10:05:00.000Z',
@@ -37,7 +39,20 @@ describe('Living Card currency formatting', () => {
   })
 
   it('falls back cleanly to USD while the local currency rate is still loading, and shows No data for null', () => {
-    expect(formatCardPrice(141.65, 'uah', null, 'uk')).toBe('$141,65')
+    expect(formatCardPrice(141.65, 'uah', null, 'uk')).toBe('141,65\u00A0$')
     expect(formatCardPrice(null, 'uah', UAH_RATE, 'uk')).toBe('Немає даних')
+  })
+
+  it('writes a dollar price the way the estimate next to it is written, in every language', () => {
+    // A chat shows a token's price ("Seeker · SKR · 0,00841 $") and the estimate of a buy ("≈ 5,52 $") in one
+    // conversation: one sign, one place, one decimal mark.
+    expect(formatCardPrice(0.00841, 'usd', null, 'uk')).toBe('0,00841\u00A0$')
+    expect(approxFiat(5.52, 'usd', 'uk')).toBe('≈ 5,52\u00A0$')
+    expect(formatCardPrice(0.00841, 'usd', null, 'en')).toBe('$0.00841')
+    expect(approxFiat(5.52, 'usd', 'en')).toBe('≈ $5.52')
+    for (const lang of UI_LANGUAGES) {
+      const price = formatCardPrice(5.52, 'usd', null, lang)
+      expect(`≈ ${price}`).toBe(approxFiat(5.52, 'usd', lang))
+    }
   })
 })

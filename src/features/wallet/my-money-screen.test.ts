@@ -38,9 +38,10 @@ describe('My money on the Money screen', () => {
     }
   })
 
-  it('opens a token’s Living Card on a tap, where its risk signals stand', () => {
+  it('opens a token’s Living Card on a tap, where its risk signals stand, only while Market is on', () => {
     const text = source('features/wallet/ui/money-ui-holdings.tsx')
     expect(text).toContain("kind: 'token'")
-    expect(text).toContain("pathname: '/asset'")
+    expect(text).toContain('const openAsset = useOpenAsset()')
+    expect(text).toContain('disabled={!openAsset}')
   })
 })

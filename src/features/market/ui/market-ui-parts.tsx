@@ -8,6 +8,7 @@ import { MARKET_SCREEN_COPY } from '@/features/market/market-screen-copy'
 import { useMarketSelected, useRowQuote } from '@/features/market/ui/market-selection'
 import { changeTone } from '@/features/market/ui/market-ui-tones'
 import { formatChange, formatClock } from '@/features/market/util/format'
+import { logoThroughEdge } from '@/features/market/util/logo-url'
 import { formatPrice } from '@/features/market/util/format-price'
 import { useCopy, useUiLanguage } from '@/i18n/language'
 import { Avatar } from '@/ui/avatar'
@@ -32,14 +33,16 @@ export function MarketUiLogo({
   const palette = usePalette()
   const [failed, setFailed] = useState(false)
   const letter = Array.from(symbol)[0]?.toUpperCase() ?? '?'
-  if (!image || failed) return <Avatar label={letter} seed={seed} size={size} />
+  // Through Lunko Edge: the image host never sees the phone.
+  const shown = logoThroughEdge(image)
+  if (!shown || failed) return <Avatar label={letter} seed={seed} size={size} />
   return (
     <Image
       accessibilityIgnoresInvertColors
       onError={() => setFailed(true)}
       // Token logos arrive at 250 px or more and are drawn at 40: decoded at the size they are drawn.
       resizeMethod="resize"
-      source={{ uri: image }}
+      source={{ uri: shown }}
       style={{ backgroundColor: palette.sunken, borderRadius: size / 2, height: size, width: size }}
     />
   )

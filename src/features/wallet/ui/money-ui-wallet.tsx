@@ -33,6 +33,8 @@ export function MoneyUiWallet({ account, disconnect }: { account: Account; disco
   const largeText = useLargeText()
   const { badge, handle, identity, link, linked } = useWalletLink()
   const [problem, setProblem] = useState<Problem>(null)
+  // The wallet Edge just found without a Seeker token: its «Show the Seeker badge» goes, the reason stays.
+  const [noTokenFor, setNoTokenFor] = useState<string | null>(null)
   const [disconnecting, setDisconnecting] = useState(false)
   const isLinked = linked?.address === account.address
   const seeker = isLinked ? identity.data : undefined
@@ -83,8 +85,10 @@ export function MoneyUiWallet({ account, disconnect }: { account: Account; disco
         setProblem({ text: copy.seekerFailed, tone: 'danger' })
       },
       onSuccess: (result) => {
-        if (result.status === 'no_token') setProblem({ text: copy.seekerNone, tone: 'caution' })
-        else if (result.status === 'token_in_use') setProblem({ text: copy.seekerInUse, tone: 'caution' })
+        if (result.status === 'no_token') {
+          setProblem({ text: copy.seekerNone, tone: 'caution' })
+          setNoTokenFor(account.address)
+        } else if (result.status === 'token_in_use') setProblem({ text: copy.seekerInUse, tone: 'caution' })
       },
     })
   }
@@ -134,7 +138,7 @@ export function MoneyUiWallet({ account, disconnect }: { account: Account; disco
             </View>
             <LinkText onPress={() => handleBadge(false)}>{copy.seekerHide}</LinkText>
           </View>
-        ) : (
+        ) : noTokenFor === account.address ? null : (
           <View style={styles.line}>
             <Button
               disabled={badge.isPending || identity.isPending}

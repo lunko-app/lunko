@@ -12,6 +12,7 @@ import {
   requestSkrChallenge,
 } from '@/features/account/data-access/edge-account'
 import { peekDeviceKey } from '@/features/account/data-access/device-key'
+import { useLeftoverWipe } from '@/features/account/data-access/use-leftover-wipe'
 import { useWiping } from '@/features/account/data-access/use-wiping'
 import { type HandleProblem, handleProblem, handleVariants, normalizeHandle } from '@/features/account/util/handle'
 import { AccountUiLanguageList } from '@/features/account/ui/account-ui-language-list'
@@ -147,6 +148,7 @@ function LanguageStep({
   /** This phone is still being wiped: the buttons wait. */
   waiting?: boolean
 }) {
+  const { leftover, wipeAgain, working } = useLeftoverWipe()
   return (
     <View style={styles.fill}>
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false} style={styles.fill}>
@@ -170,8 +172,18 @@ function LanguageStep({
         <AccountUiLanguageList firstDrawn={LANGUAGES_FIRST_DRAWN} onSelect={onChange} selected={language} />
       </ScrollView>
       <View style={styles.footer}>
+        {leftover && !waiting ? (
+          <View style={styles.leftover}>
+            <Txt style={styles.fill} tone="secondary" variant="subhead">
+              {copy.leftoverWipe}
+            </Txt>
+            <Button kind="secondary" loading={working} onPress={() => void wipeAgain()} size="small">
+              {copy.wipeAgain}
+            </Button>
+          </View>
+        ) : null}
         <OnboardingLegalLinks copy={copy} language={language} />
-        <Button loading={waiting} onPress={onNext}>
+        <Button loading={waiting || working} onPress={onNext}>
           {copy.next}
         </Button>
         {waiting ? null : <HaveAccountLink language={language} onPress={onRestore} />}
@@ -656,6 +668,7 @@ const styles = StyleSheet.create({
   fill: { flex: 1 },
   footer: { gap: space[2], paddingTop: space[3] },
   haveAccount: { alignItems: 'center' },
+  leftover: { alignItems: 'center', flexDirection: 'row', gap: space[3] },
   handleField: { alignItems: 'center', flexDirection: 'row', paddingLeft: space[3] },
   input: { flex: 1, paddingLeft: space[1], paddingRight: space[3], paddingVertical: space[3] },
   intro: { gap: space[1] },

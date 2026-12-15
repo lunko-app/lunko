@@ -20,6 +20,7 @@ import {
   readRawSavedCiphertextForTest,
   removeSavedFolder,
   removeSavedItem,
+  retrySavedLoad,
   saveAssetCard,
   savedAssetDeltaPercent,
   saveTextEntry,
@@ -254,6 +255,27 @@ describe('Saved personal encrypted space', () => {
     )
     await expect(addSavedFolder('Never')).rejects.toBeInstanceOf(SavedUnavailable)
     expect(readRawSavedCiphertextForTest()).toBeUndefined()
+  })
+
+  it('opens on «Try again» once the key store answers, without a restart', async () => {
+    await saveTextEntry({ body: 'Still here', folderId: null, title: 'Kept' })
+    let down = true
+    setSavedKeyStore({
+      read: async () => {
+        if (down) throw new Error('keystore unavailable')
+        return keys.read()
+      },
+      remove: keys.remove,
+      write: keys.write,
+    })
+    $savedVault.set({ failed: false, folders: [], items: [], loaded: false })
+    await ensureSavedLoaded()
+    expect($savedVault.get().failed).toBe(true)
+
+    down = false
+    await retrySavedLoad()
+    expect($savedVault.get()).toMatchObject({ failed: false, loaded: true })
+    expect($savedVault.get().items.map((item) => ('title' in item ? item.title : null))).toEqual(['Kept'])
   })
 
   it('stays closed when the key store does not keep the key it was given', async () => {

@@ -28,6 +28,9 @@ export interface OnboardingCopy {
   later: string
   offline: string
   failed: string
+  /** Part of a wipe of this phone did not go through: one plain line and a button to run it again. */
+  leftoverWipe: string
+  wipeAgain: string
   displayNameTitle: string
   displayNameHint: string
   privacy: string
@@ -64,6 +67,7 @@ const EN: OnboardingCopy = {
   languageHint: 'Messages in other languages are translated into it.',
   languageTitle: 'Your language',
   later: 'Can’t check handles right now. Try again in a minute.',
+  leftoverWipe: 'Some of LUNKO’s data is still on this phone.',
   legalAnd: 'and',
   legalLead: 'By continuing, you agree to our',
   next: 'Next',
@@ -90,6 +94,7 @@ const EN: OnboardingCopy = {
     reserved: 'This handle is reserved',
     taken: 'This handle is taken',
   },
+  wipeAgain: 'Wipe again',
 }
 
 const UK: OnboardingCopy = {
@@ -112,6 +117,7 @@ const UK: OnboardingCopy = {
   languageHint: 'Повідомлення іншими мовами перекладаємо цією мовою.',
   languageTitle: 'Твоя мова',
   later: 'Зараз не можу перевірити ім’я. Спробуй за хвилину.',
+  leftoverWipe: 'Частина даних LUNKO ще лишилась на цьому телефоні.',
   legalAnd: 'та',
   legalLead: 'Продовжуючи, ти приймаєш',
   next: 'Далі',
@@ -138,6 +144,7 @@ const UK: OnboardingCopy = {
     reserved: 'Це ім’я зарезервоване',
     taken: 'Ім’я зайняте',
   },
+  wipeAgain: 'Стерти ще раз',
 }
 
 export const ONBOARDING_COPY: Record<SourceLanguage, OnboardingCopy> = { en: EN, uk: UK }

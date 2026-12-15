@@ -14,7 +14,7 @@ export const fr: Catalog = {
     pickAsset: 'Choisissez un actif dans la liste',
     saved: {
       emptyBody: 'Gardez ici vos notes, liens et cartes d’actifs — même hors ligne.',
-      failed: 'Enregistrés ne s’est pas ouvert. Redémarrez LUNKO et réessayez.',
+      failed: 'Enregistrés ne s’est pas ouvert. Réessayez.',
       privateNotePlaceholder: 'Pourquoi vous avez enregistré cet actif…',
     },
     sealed: {
@@ -461,6 +461,10 @@ export const fr: Catalog = {
           ? `Ses pools contiennent ${held} : une seule transaction peut beaucoup faire bouger le prix`
           : `Ses pools contiennent ${held}`
     },
+    nativeCoin: {
+      label: 'Monnaie du réseau',
+      note: 'SOL est la monnaie propre du réseau Solana, donc les pools d’échange ne la décrivent pas',
+    },
     noMoneyPools: 'aucun de ses plus grands pools n’est apparié à SOL, USDC ou USDT',
     littleData: (note) => `Peu de données : ${note}`,
     littleMarketData: (name) => `Il y a encore peu de données de marché sur ${name}.`,
@@ -497,6 +501,7 @@ export const fr: Catalog = {
   },
 
   onboarding: {
+    leftoverWipe: 'Une partie des données de LUNKO est encore sur ce téléphone.',
     legalAnd: 'et notre',
     legalLead: 'En continuant, tu acceptes nos',
     privacyLink: 'Politique de confidentialité',
@@ -544,6 +549,7 @@ export const fr: Catalog = {
       reserved: 'Ce @nom est en réserve',
       taken: 'Ce @nom est déjà pris',
     },
+    wipeAgain: 'Effacer à nouveau',
   },
 
   recovery: {
@@ -576,7 +582,15 @@ export const fr: Catalog = {
   },
   pay: {
     noUndo: 'Une fois approuvé, impossible d’annuler.',
+    receiptNotForRequest: 'Ce virement ne correspond pas à ta demande',
+    receiptNoRequest: 'Ta demande n’est plus dans ce chat, le reçu n’a donc pas été vérifié',
+    receiptMatches: 'Correspond à ta demande',
+    receiptChecksInfo:
+      'Un reçu entrant est comparé à ta demande : le portefeuille qui paie, le montant et le jeton, et la marque propre de la demande que seul ce paiement porte.',
+    receiptAmountOff: 'Le montant ou le jeton diffère de ta demande',
     receiptNotFound: 'Le réseau n’affiche pas encore ce paiement.',
+    receiptPayerUnchecked: 'Correspond à ta demande ; le portefeuille du payeur n’a pas été vérifié',
+    receiptOtherPayer: (name) => `Payé depuis un portefeuille non lié à ${name}`,
     send: {
       amountHint: 'Montant',
       amountInvalid: 'Saisissez un montant, par exemple 5 ou 0,5.',
@@ -600,6 +614,8 @@ export const fr: Catalog = {
     checking: 'Vérification de la demande…',
     checks: {
       bound: (name) => `Cette adresse n’appartient pas à ${name}.`,
+      changed: (name) =>
+        `L’adresse de ${name} a changé depuis votre dernier paiement. Vérifiez-la avec cette personne avant de payer.`,
       expired: 'Cette demande a expiré.',
       first: (name) => `Vous n’avez encore jamais envoyé d’argent à ${name}.`,
       lookalike: 'Cette adresse ressemble à une autre de votre historique.',
@@ -658,6 +674,7 @@ export const fr: Catalog = {
       unchecked:
         'L’app n’a pas pu vérifier si le paiement a abouti. Vérifiez la connexion Internet avant de payer à nouveau.',
       unsupportedToken: 'Cette app ne peut pas payer avec ce jeton.',
+      wrongNetwork: 'LUNKO a atteint le mauvais réseau, donc rien n’a été envoyé. Réessayez dans une minute.',
     },
     quoteFailed: 'L’app n’a pas pu préparer le paiement. Vérifiez la connexion Internet et réessayez.',
     readingReceipt: 'Lecture du paiement sur le réseau…',
@@ -879,6 +896,10 @@ export const fr: Catalog = {
       sinceSaved: (change) => `${change} depuis l’enregistrement`,
     },
     clearSearch: 'Effacer la recherche',
+    deleteSheet: {
+      body: 'Elle disparaîtra des Enregistrés sur ce téléphone et ne pourra pas être récupérée.',
+      title: 'Supprimer cette entrée ?',
+    },
     editor: {
       bodyPlaceholder: 'Écrivez une note, une liste ou collez un lien…',
       editTitle: 'Modifier la note',
@@ -903,7 +924,7 @@ export const fr: Catalog = {
         'Dans le fichier .md exporté, vos notes et dossiers sont en texte brut sans chiffrement afin qu’Obsidian ou un autre éditeur puisse les ouvrir. Les clés et les jetons de service ne sont jamais inclus.',
       title: 'Exporter pour Obsidian',
     },
-    failed: 'Enregistrés ne s’est pas ouvert sur ce téléphone. Redémarrez LUNKO et réessayez.',
+    failed: 'Enregistrés ne s’est pas ouvert sur ce téléphone. Réessayez.',
     filters: {
       all: 'Tout',
       assets: 'Actifs',
@@ -952,6 +973,7 @@ export const fr: Catalog = {
       toSavings: 'Vers Épargne',
     },
     title: 'Enregistrés',
+    tryAgain: 'Réessayer',
   },
 
   spaces: {
@@ -1135,6 +1157,15 @@ export const fr: Catalog = {
   },
 
   settings: {
+    aboutPage: {
+      googleNotice: 'Avis de Google',
+      marketBody: 'Les cartes de jetons montrent des signaux de risque, pas un verdict.',
+      marketTitle: 'Données de marché',
+      miaBody: 'Mia répond selon un script fixe, sans IA.',
+      translationBody:
+        'Les messages dans une autre langue sont traduits sur ce téléphone. La traduction repose sur Google Traduction. L’original est toujours à portée d’un toucher.',
+      translationTitle: 'Traduction',
+    },
     privacyPolicy: 'Politique de confidentialité',
     terms: 'Conditions d’utilisation',
     about: 'À propos de LUNKO',
@@ -1212,14 +1243,17 @@ export const fr: Catalog = {
     expired: 'Le prix est devenu obsolète pendant que le portefeuille était ouvert. Rien n’a été prélevé — réessayez.',
     factAtLeast: 'Au moins',
     factFee: 'Frais de réseau',
+    factImpact: 'Impact sur le prix',
     factNetwork: 'Réseau',
     factNewAccount: 'Nouveau compte de jeton',
     factRoute: 'Route',
+    factSlippage: 'Limite de glissement',
     failed: 'L’échange n’a pas abouti. Rien n’a été prélevé — vous pouvez réessayer.',
     failedOnChain: 'Le réseau a refusé l’échange. Seuls les frais de réseau ont été prélevés.',
     feeChecking: 'Vérification…',
     feeLater: 'Affichés avant votre signature',
     have: (amount) => `Vous avez ${amount}`,
+    impactInfo: 'De combien cette opération déplace à elle seule le prix dans le pool.',
     mismatch:
       'La transaction ne correspond pas aux conditions affichées, le portefeuille n’a donc pas été ouvert. Réessayez plus tard ou choisissez un autre actif.',
     myFunds: 'Mon argent',
@@ -1246,6 +1280,8 @@ export const fr: Catalog = {
     sell: (symbol) => `Vendre ${symbol}`,
     sellTitle: (symbol) => `Vendre ${symbol}`,
     signature: 'Signature',
+    slippageInfo:
+      'De combien le prix peut s’écarter de celui affiché pendant l’échange. Au-delà de cette limite, l’échange n’a pas lieu.',
     stageConfirming: 'Envoyé. En attente de confirmation du réseau…',
     stagePending: 'Ordre passé. Il s’exécute en quelques minutes ; il ne peut pas être annulé.',
     stageQuoting: 'Préparation de l’échange…',
@@ -1253,6 +1289,8 @@ export const fr: Catalog = {
     stageSending: 'Envoi au réseau…',
     stockSteps:
       'L’achat d’une action tokenisée se règle en deux étapes : d’abord l’ordre, puis son exécution. Il ne peut pas être annulé.',
+    stocksUnavailableHere:
+      'L’achat et la vente d’actions ne sont pas disponibles là où vous êtes. Les prix restent visibles.',
     swap: 'Échanger',
     switchSides: 'Inverser',
     percent: (n) => `${n} %`,

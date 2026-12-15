@@ -141,6 +141,28 @@ export function fullDate(language: UiLanguage, date: Date): string {
   return dateText(language, date, { day: 'numeric', month: 'short', year: 'numeric' })
 }
 
+const SOURCE_MONTHS: Record<'en' | 'uk', readonly string[]> = {
+  en: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
+  uk: ['січ.', 'лют.', 'бер.', 'квіт.', 'трав.', 'черв.', 'лип.', 'серп.', 'вер.', 'жовт.', 'лист.', 'груд.'],
+}
+
+/**
+ * The reader's local day with its year, the way money history writes it: "Dec 15, 2026", "15 груд. 2026", and
+ * the language's own short form in a catalog language ("15 déc. 2026").
+ */
+export function localDay(language: UiLanguage, date: Date): string {
+  if (language !== 'en' && language !== 'uk') return fullDate(language, date)
+  const month = SOURCE_MONTHS[language][date.getMonth()] ?? ''
+  return language === 'uk'
+    ? `${date.getDate()} ${month} ${date.getFullYear()}`
+    : `${month} ${date.getDate()}, ${date.getFullYear()}`
+}
+
+/** The reader's local time on a 24-hour clock: "14:02". */
+export function localClock(date: Date): string {
+  return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
+}
+
 /** The decimal mark: "." in English, "," in Ukrainian, the language's own in a catalog language. */
 export function decimalMark(language: UiLanguage): string {
   return language === 'en' ? '.' : language === 'uk' ? ',' : numberMarks(language).decimal

@@ -78,6 +78,18 @@ export function sendJson(
  * Sends a JSON body as bytes, unchanged. For upstream answers that a JavaScript round trip
  * would alter: JSON numbers above 2^53 (such as a u64 `rentEpoch`) lose their exact value.
  */
+/** A picture: its type read from its own bytes, nothing in it run or rendered as a page. */
+export function sendImage(res: ServerResponse, body: Uint8Array, contentType: string): void {
+  res.writeHead(200, {
+    ...SECURITY_HEADERS,
+    ...cacheHeaderOf(res, 200),
+    'content-security-policy': "default-src 'none'; sandbox",
+    'content-type': contentType,
+    'content-length': body.byteLength.toString(),
+  })
+  res.end(Buffer.from(body.buffer, body.byteOffset, body.byteLength))
+}
+
 export function sendJsonBytes(res: ServerResponse, status: number, body: Buffer): void {
   res.writeHead(status, {
     ...SECURITY_HEADERS,

@@ -94,6 +94,8 @@ jest.mock('expo-router', () => ({
 }))
 jest.mock('@/i18n/language', () => ({ useCopy: (copy: { en: unknown }) => copy.en, useUiLanguage: () => 'en' }))
 jest.mock('@/i18n/currency-store', () => ({ useCurrency: () => 'USD' }))
+// Token logos go through Edge: the address only, never a call.
+jest.mock('@/core/config', () => ({ EDGE_URL: 'https://edge.test', MARKET_EDGE_URL: 'https://edge.test' }))
 // The look's saved choice lives in stores jest cannot load; the palette and the tokens stay real.
 jest.mock('@nanostores/react', () => ({ useStore: (store: { get: () => unknown }) => store.get() }))
 jest.mock('nanostores', () => ({ atom: (value: unknown) => ({ get: () => value, set: () => undefined }) }))

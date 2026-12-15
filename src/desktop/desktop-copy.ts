@@ -38,7 +38,7 @@ export const DESKTOP_COPY: Record<SourceLanguage, DesktopCopy> = {
     pickAsset: 'Choose an asset from the list',
     saved: {
       emptyBody: 'Keep notes, links, and asset cards here — even offline.',
-      failed: 'Saved did not open. Restart LUNKO and try again.',
+      failed: 'Saved did not open. Try again.',
       privateNotePlaceholder: 'Why you saved this asset…',
     },
     sealed: {
@@ -60,7 +60,7 @@ export const DESKTOP_COPY: Record<SourceLanguage, DesktopCopy> = {
     pickAsset: 'Обери актив у списку',
     saved: {
       emptyBody: 'Тримай тут нотатки, посилання й картки активів — навіть без мережі.',
-      failed: 'Збережене не відкрилося. Перезапусти LUNKO й спробуй ще раз.',
+      failed: 'Збережене не відкрилося. Спробуй ще раз.',
       privateNotePlaceholder: 'Чому ти зберіг цей актив…',
     },
     sealed: {

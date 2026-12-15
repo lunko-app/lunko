@@ -14,7 +14,7 @@ const TECHNICAL = /dpapi|indexeddb|tauri|webview|secure.?kv|crypt|\b0x|devnet|rp
 
 function screenLines(language: (typeof UI_LANGUAGES)[number]): string[] {
   const copy = copyIn(DESKTOP_COPY, language)
-  return [copy.failedTitle, copy.failedBody, copy.tryAgain, ...Object.values(copy.sealed)]
+  return [copy.failedTitle, copy.failedBody, copy.tryAgain, copy.saved.failed, ...Object.values(copy.sealed)]
 }
 
 describe('the window that cannot open its store', () => {

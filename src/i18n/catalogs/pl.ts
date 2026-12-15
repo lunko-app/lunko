@@ -18,7 +18,7 @@ export const pl: Catalog = {
     pickAsset: 'Wybierz aktywo z listy',
     saved: {
       emptyBody: 'Trzymaj tu notatki, linki i karty aktywów — nawet offline.',
-      failed: 'Zapisane nie otworzyły się. Uruchom LUNKO ponownie i spróbuj jeszcze raz.',
+      failed: 'Zapisane nie otworzyły się. Spróbuj jeszcze raz.',
       privateNotePlaceholder: 'Dlaczego zapisujesz to aktywo…',
     },
     sealed: {
@@ -451,6 +451,10 @@ export const pl: Catalog = {
           ? `W jego pulach jest ${held}: jedna transakcja może mocno zmienić cenę`
           : `W jego pulach jest ${held}`
     },
+    nativeCoin: {
+      label: 'Moneta sieci',
+      note: 'SOL to własna moneta sieci Solana, więc pule handlowe jej nie opisują',
+    },
     noMoneyPools: 'żadna z jego największych pul nie jest sparowana z SOL, USDC ani USDT',
     littleData: (note) => `Mało danych: ${note}`,
     littleMarketData: (name) => `O ${name} jest jeszcze mało danych rynkowych.`,
@@ -490,6 +494,7 @@ export const pl: Catalog = {
   },
 
   onboarding: {
+    leftoverWipe: 'Część danych LUNKO wciąż jest na tym telefonie.',
     legalAnd: 'oraz',
     legalLead: 'Kontynuując, akceptujesz nasze',
     privacyLink: 'Politykę prywatności',
@@ -535,6 +540,7 @@ export const pl: Catalog = {
       reserved: 'Ta @nazwa jest zastrzeżona',
       taken: 'Ta @nazwa jest zajęta',
     },
+    wipeAgain: 'Wyczyść ponownie',
   },
 
   recovery: {
@@ -566,7 +572,15 @@ export const pl: Catalog = {
   },
   pay: {
     noUndo: 'Po zatwierdzeniu nie da się tego anulować.',
+    receiptNotForRequest: 'Ten przelew nie dotyczy twojej prośby',
+    receiptNoRequest: 'Twojej prośby nie ma już w tym czacie, więc pokwitowania nie sprawdzono',
+    receiptMatches: 'Zgadza się z twoją prośbą',
+    receiptChecksInfo:
+      'Przychodzące pokwitowanie porównujemy z twoją prośbą: portfel płacącego, kwotę i token oraz znacznik prośby, który ma tylko ta płatność.',
+    receiptAmountOff: 'Kwota lub token różnią się od twojej prośby',
     receiptNotFound: 'Sieć jeszcze nie pokazuje tej płatności.',
+    receiptPayerUnchecked: 'Zgadza się z prośbą; portfel płacącego nie został sprawdzony',
+    receiptOtherPayer: (name) => `Zapłacono z portfela niepowiązanego z ${name}`,
     send: {
       amountHint: 'Kwota',
       amountInvalid: 'Wpisz kwotę, na przykład 5 albo 0,5.',
@@ -590,6 +604,8 @@ export const pl: Catalog = {
     checking: 'Sprawdzam prośbę…',
     checks: {
       bound: (name) => `Ten adres nie należy do ${name}.`,
+      changed: (name) =>
+        `Adres ${name} zmienił się od twojej ostatniej płatności. Sprawdź go z tą osobą przed zapłatą.`,
       expired: 'Ta prośba wygasła.',
       first: (name) => `To twój pierwszy przelew do ${name}.`,
       lookalike: 'Ten adres jest podobny do innego z twojej historii.',
@@ -644,6 +660,7 @@ export const pl: Catalog = {
       unchecked:
         'Aplikacja nie mogła sprawdzić, czy płatność przeszła. Sprawdź połączenie z internetem, zanim zapłacisz ponownie.',
       unsupportedToken: 'Ta aplikacja nie może płacić tym tokenem.',
+      wrongNetwork: 'LUNKO trafił do niewłaściwej sieci, więc nic nie zostało wysłane. Spróbuj ponownie za minutę.',
     },
     quoteFailed: 'Aplikacja nie mogła przygotować płatności. Sprawdź połączenie z internetem i spróbuj ponownie.',
     readingReceipt: 'Odczytuję płatność z sieci…',
@@ -863,6 +880,10 @@ export const pl: Catalog = {
       sinceSaved: (change) => `${change} od zapisania`,
     },
     clearSearch: 'Wyczyść wyszukiwanie',
+    deleteSheet: {
+      body: 'Zniknie z Zapisanych na tym telefonie i nie da się go przywrócić.',
+      title: 'Usunąć ten wpis?',
+    },
     editor: {
       bodyPlaceholder: 'Napisz notatkę, listę zadań albo wklej link…',
       editTitle: 'Edytuj notatkę',
@@ -887,7 +908,7 @@ export const pl: Catalog = {
         'W wyeksportowanym pliku .md twoje notatki i katalogi są zwykłym tekstem bez szyfrowania, aby mógł je otworzyć Obsidian lub inny edytor. Klucze i tokeny techniczne nigdy nie są dołączane.',
       title: 'Eksport dla Obsidian',
     },
-    failed: 'Zapisane nie otworzyły się na tym telefonie. Uruchom LUNKO ponownie i spróbuj jeszcze raz.',
+    failed: 'Zapisane nie otworzyły się na tym telefonie. Spróbuj jeszcze raz.',
     filters: {
       all: 'Wszystko',
       assets: 'Aktywa',
@@ -935,6 +956,7 @@ export const pl: Catalog = {
       toSavings: 'Do Skarbonki',
     },
     title: 'Zapisane',
+    tryAgain: 'Spróbuj ponownie',
   },
 
   spaces: {
@@ -1115,6 +1137,15 @@ export const pl: Catalog = {
   },
 
   settings: {
+    aboutPage: {
+      googleNotice: 'Informacja Google',
+      marketBody: 'Karty tokenów pokazują sygnały ryzyka, a nie werdykt.',
+      marketTitle: 'Dane rynkowe',
+      miaBody: 'Mia odpowiada według stałego scenariusza, bez AI.',
+      translationBody:
+        'Wiadomości w innym języku są tłumaczone na tym telefonie. Tłumaczenie działa dzięki Tłumaczowi Google. Oryginał jest zawsze o jedno dotknięcie.',
+      translationTitle: 'Tłumaczenie',
+    },
     privacyPolicy: 'Polityka prywatności',
     terms: 'Warunki korzystania',
     about: 'O LUNKO',
@@ -1191,14 +1222,17 @@ export const pl: Catalog = {
     expired: 'Cena się zdezaktualizowała, gdy portfel był otwarty. Nie pobrano żadnych środków — spróbuj ponownie.',
     factAtLeast: 'Co najmniej',
     factFee: 'Opłata sieci',
+    factImpact: 'Wpływ na cenę',
     factNetwork: 'Sieć',
     factNewAccount: 'Nowe konto tokena',
     factRoute: 'Trasa',
+    factSlippage: 'Limit poślizgu',
     failed: 'Wymiana nie przeszła. Nie pobrano żadnych środków — możesz spróbować ponownie.',
     failedOnChain: 'Sieć odrzuciła wymianę. Pobrano tylko opłatę sieci.',
     feeChecking: 'Sprawdzam…',
     feeLater: 'Pokazujemy przed podpisem',
     have: (amount) => `Masz ${amount}`,
+    impactInfo: 'Jak bardzo ta transakcja sama przesuwa cenę w puli.',
     mismatch:
       'Transakcja nie zgadza się z pokazanymi warunkami, więc portfel nie został otwarty. Spróbuj później albo wybierz inne aktywo.',
     myFunds: 'Moje środki',
@@ -1223,6 +1257,8 @@ export const pl: Catalog = {
     sell: (symbol) => `Sprzedaj ${symbol}`,
     sellTitle: (symbol) => `Sprzedaj ${symbol}`,
     signature: 'Podpis',
+    slippageInfo:
+      'Jak bardzo cena może odejść od pokazanej, gdy wymiana trwa. Poza tym limitem wymiana się nie odbywa.',
     stageConfirming: 'Wysłano. Czekam na potwierdzenie sieci…',
     stagePending: 'Zlecenie złożone. Zrealizuje się w ciągu kilku minut; nie można go anulować.',
     stageQuoting: 'Przygotowuję wymianę…',
@@ -1230,6 +1266,7 @@ export const pl: Catalog = {
     stageSending: 'Wysyłam do sieci…',
     stockSteps:
       'Zakup tokenizowanej akcji rozlicza się w dwóch krokach: najpierw zlecenie, potem jego realizacja. Nie można go anulować.',
+    stocksUnavailableHere: 'Kupno i sprzedaż akcji są niedostępne tam, gdzie jesteś. Ceny pozostają widoczne.',
     swap: 'Wymień',
     switchSides: 'Zamień strony',
     percent: (n) => `${n}%`,

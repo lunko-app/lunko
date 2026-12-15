@@ -174,10 +174,11 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     name: 'LUNKO',
     slug: 'lunko',
     scheme: 'lunko',
-    // Release 1.1.1, versionCode 6: the recovery key — shown after sign-up and in Menu, and «I already have an
-    // account» brings the @name back after a reinstall or on a new phone. 1.1.0 (5) brought My LUNKO, Saved, a
-    // stock as money, amounts in the person's own currency and money commands in chats.
-    version: '1.1.1',
+    // Release 1.2.0, versionCode 7: a faster start, the app lock with a PIN or fingerprint at entry and before
+    // money and a duress PIN that wipes the phone, the hiding bar, a chat by exact @name with people who let
+    // themselves be found, slippage and price impact on the swap review, and a checked receipt. 1.1.1 (6) brought
+    // the recovery key; 1.1.0 (5) My LUNKO, Saved, a stock as money and money commands in chats.
+    version: '1.2.0',
     android: {
       ...config.android,
       // No backups or device transfers of app data: see plugins/with-no-backup.js.
@@ -207,7 +208,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
         },
       ],
       package: androidPackage,
-      versionCode: 6,
+      versionCode: 7,
     },
     extra: {
       ...config.extra,
@@ -275,6 +276,8 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       './plugins/with-release-rules.js',
       // The wallet may take three minutes, not the adapter's 90 seconds.
       './plugins/with-wallet-wait.js',
+      // Back from a wallet that has not taken the request never stops the app.
+      './plugins/with-wallet-cancel.js',
       // Never with the store's id: readAndroidPackage stops such a config first.
       ...(process.env.LUNKO_LOCAL_CLEARTEXT?.trim() === '1' ? ['./plugins/with-local-cleartext.js'] : []),
     ],

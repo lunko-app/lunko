@@ -3,6 +3,7 @@ import { address, getBase58Decoder, type TransactionSendingSigner } from '@solan
 import type { Account } from '@/adapters/wallet'
 
 import type { SolanaClient } from '@/features/cluster/data-access/create-solana-client'
+import { GENESIS_HASH } from '@/features/cluster/data-access/genesis'
 
 import {
   executePracticePayment,
@@ -49,6 +50,7 @@ function fakeNetwork() {
         },
       }),
       getFeeForMessage: () => answer({ value: 5_000n }),
+      getGenesisHash: () => answer(GENESIS_HASH.devnet),
       getLatestBlockhash: () =>
         answer({
           context: { slot: 1n },

@@ -165,6 +165,14 @@ export function swapVisible(features: Features): boolean {
   return features.money && features.swap
 }
 
+/**
+ * Market and the asset pages are Living Cards on Money's data: with Money or "Lens, Market and Living Cards" off,
+ * neither opens by any path.
+ */
+export function marketVisible(features: Features): boolean {
+  return features.money && features.lens
+}
+
 /** The start tab falls back to Chats when the chosen tab's required feature is switched off. */
 export function effectiveStartTab(features: Features): StartTab {
   const required = START_TAB_REQUIREMENT[features.startTab]

@@ -18,6 +18,7 @@ import { openExternal } from '@/core/open-external'
 import { CHATS_COPY } from '@/features/chats/chats-copy'
 import { waitForConfirmation } from '@/features/chats/util/practice-receipt'
 import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
+import { assertGenesis, genesisNetworkOf } from '@/features/cluster/data-access/genesis'
 import { formatClock } from '@/features/market/util/format'
 import { PAY_COPY, formatTokenAmount } from '@/features/pay/pay-copy'
 import { PayUiFacts, PayUiLine, useWalletConnect } from '@/features/pay/ui/pay-ui-parts'
@@ -61,6 +62,7 @@ import { LunkoColorMark } from '@/ui/mark'
 import { type InfoRow, InfoButton } from '@/ui/sheet'
 import { Card, Screen } from '@/ui/surface'
 import { Txt } from '@/ui/text'
+import { readLimit } from '@/features/pay/util/read-limit'
 
 // Payment review before signing a channel subscription, on a clean money surface (`<MoneyLookScope>`)
 // with no chat wallpaper and no theme recolouring. Shows the mark, the token amount and its fiat
@@ -106,7 +108,7 @@ function SpaceChannelPayReviewInner({
   const palette = usePalette()
   const wallet = useMobileWallet()
   const connection = useWalletConnect(wallet.connect)
-  const { client } = useAppCluster()
+  const { client, cluster } = useAppCluster()
 
   // A payment of this channel whose outcome is still unknown, from an earlier visit: its reference is reused.
   const [earlier] = useState(() => $pendingChannelPayments.get()[item.conversationId] ?? null)
@@ -201,7 +203,7 @@ function SpaceChannelPayReviewInner({
       reference: address(reference),
     } as Pick<PayRequest, 'mint' | 'recipient' | 'reference'> as PayRequest
     const verdict = await checkEarlierChannelPayment({
-      blockHeight: () => client.rpc.getBlockHeight({ commitment: 'confirmed' }).send(),
+      blockHeight: () => client.rpc.getBlockHeight({ commitment: 'confirmed' }).send(readLimit()),
       findByReference: () => findPaymentByReference(client, lookup, BigInt(target.amount), unknown.payer),
       lastValidBlockHeight: unknown.lastValidBlockHeight,
     })
@@ -235,10 +237,12 @@ function SpaceChannelPayReviewInner({
     let walletOpened = false
     const unknownNow = (): ChannelPayPhase => ({ lastValidBlockHeight, payer, step: 'unknown' })
     try {
+      // The node must be on the network the app shows before anything is built for the wallet.
+      await assertGenesis(client.rpc, genesisNetworkOf(cluster.id), readLimit())
       const {
         context: { slot: minContextSlot },
         value: latestBlockhash,
-      } = await client.rpc.getLatestBlockhash({ commitment: 'confirmed' }).send()
+      } = await client.rpc.getLatestBlockhash({ commitment: 'confirmed' }).send(readLimit())
       lastValidBlockHeight = latestBlockhash.lastValidBlockHeight
 
       let resolvedDecimals: number | undefined
@@ -247,7 +251,7 @@ function SpaceChannelPayReviewInner({
         const mintAddr = address(config.mint)
         const { value } = await client.rpc
           .getAccountInfo(mintAddr, { commitment: 'confirmed', encoding: 'jsonParsed' })
-          .send()
+          .send(readLimit())
         const parsed = value?.data as { parsed?: { info?: { decimals?: unknown } } } | undefined
         if (typeof parsed?.parsed?.info?.decimals === 'number') {
           resolvedDecimals = parsed.parsed.info.decimals

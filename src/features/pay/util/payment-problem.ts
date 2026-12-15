@@ -4,6 +4,7 @@ import {
   WALLET_NOT_SUBMITTED,
   walletErrorCode,
 } from '@/features/chats/util/execute-practice-payment'
+import { WrongNetwork } from '@/features/cluster/data-access/genesis'
 import { formatTokenAmount, PAY_COPY, type ProblemWords } from '@/features/pay/pay-copy'
 import { formatError } from '@/features/wallet/util/format-error'
 import type { UiLanguage } from '@/i18n/language'
@@ -45,6 +46,7 @@ export function paymentProblem(
 ): string {
   if (error instanceof NotEnoughFunds) return notEnoughText(error, words, lang)
   if (error instanceof UnsupportedToken) return words.unsupportedToken
+  if (error instanceof WrongNetwork) return words.wrongNetwork
   const missing = error instanceof PaymentMissing
   const unchecked = error instanceof PaymentUnchecked
   const cause = missing || unchecked ? error.walletError : error

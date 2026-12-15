@@ -1,4 +1,5 @@
 import { HANDLE_PATTERN } from '@/features/account/util/handle'
+import { cleanName } from '@/features/chats/util/display-name'
 import { isReaderLanguage } from '@/features/chats/util/reader-language'
 
 /** The account on this phone: the registered handle, the display name and the reading language. */
@@ -8,11 +9,12 @@ export interface AccountProfile {
   language: string
 }
 
-const DISPLAY_NAME_MAX_LENGTH = 40
-
-/** A display name as saved: trimmed, single spaces, at most 40 characters, never empty. */
+/**
+ * A display name as saved: the rule a chat shows names by (no control, invisible or direction marks, single spaces,
+ * at most 40 characters), never empty.
+ */
 export function cleanDisplayName(value: string, handle: string): string {
-  const cleaned = value.replace(/\s+/g, ' ').trim().slice(0, DISPLAY_NAME_MAX_LENGTH).trim()
+  const cleaned = cleanName(value)
   return cleaned.length > 0 ? cleaned : handle
 }
 

@@ -607,6 +607,8 @@ describe('calibration v0.2 on four tokens of 08.12', () => {
     symbol: 'AAPLx',
   })
   const state = (card: TokenCardData) => cardState(riskSignals(card))
+  // The pool and holder rules, read on SOL's sample under another mint: native SOL's own card leaves them out.
+  const solPools = { ...sol, mint: 'PoolRu1es1111111111111111111111111111111111' }
 
   it('reads USDC and AAPLx as worth a look, SOL and WIF as calm', () => {
     expect([usdc, aaplx, sol, wif].map(state)).toEqual(['caution', 'caution', 'calm', 'calm'])
@@ -615,7 +617,7 @@ describe('calibration v0.2 on four tokens of 08.12', () => {
   })
 
   it('adds up the 10 largest ordinary holders: pools and the issuer are left out, an unlabelled holder stays', () => {
-    expect([usdc, sol, wif, aaplx].map((card) => signal(card, 'concentration').value)).toEqual([
+    expect([usdc, solPools, wif, aaplx].map((card) => signal(card, 'concentration').value)).toEqual([
       '39.1%',
       '28.9%',
       '44.8%',
@@ -627,7 +629,7 @@ describe('calibration v0.2 on four tokens of 08.12', () => {
       issuer: 78.5376,
       poolsAndExchanges: expect.closeTo(0.3746, 4),
     })
-    expect(signal(sol, 'concentration', 'uk').note).toBe(
+    expect(signal(solPools, 'concentration', 'uk').note).toBe(
       `10 найбільших власників, крім пулів і бірж, мають ${formatPercent(28.9464, 'uk')} усіх токенів`,
     )
     expect(signal(aaplx, 'concentration', 'uk').note).toBe(
@@ -650,14 +652,32 @@ describe('calibration v0.2 on four tokens of 08.12', () => {
     expect(state({ ...wif, developerSharePercent: null })).toBe('calm')
   })
 
-  it('gives native SOL no developer row', () => {
-    expect(riskSignals(sol).map((item) => item.id)).not.toContain('developer')
-    expect(riskSignals(sol)).toHaveLength(7)
-    expect(riskSignals(wif).map((item) => item.id)).toContain('developer')
+  it("gives native SOL none of its pools' signals, only a plain line that it is the network's own coin", () => {
+    // Liquidity, the honeypot check, the top 10 and the age describe wrapped SOL's pools and holders, not the coin.
+    const poolSignals = ['liquidity', 'honeypot', 'concentration', 'age', 'developer']
+    for (const lang of ['en', 'uk'] as const) {
+      const shown = riskSignals(sol, lang)
+      expect(shown.map((item) => item.id)).toEqual(['score', 'mint', 'freeze', 'native'])
+      const text = shown.map((item) => `${item.label} ${item.value} ${item.note}`).join(' ')
+      expect(text).not.toMatch(
+        /liquidity|largest holders|top 10|on the market|honeypot|ліквідн|найбільших власників|топ-10|на ринку|пастк/i,
+      )
+    }
+    expect(signal(sol, 'native', 'uk')).toMatchObject({
+      label: 'Монета мережі',
+      level: 'ok',
+      note: 'SOL — власна монета мережі Solana, тому торгові пули не описують саму монету',
+    })
+    expect(state(sol)).toBe('calm')
+    // USDC, a stock and any other token keep every signal.
+    for (const card of [usdc, aaplx, wif]) {
+      expect(riskSignals(card).map((item) => item.id)).toEqual(expect.arrayContaining(poolSignals))
+      expect(riskSignals(card).map((item) => item.id)).not.toContain('native')
+    }
   })
 
   it("falls back to the provider's own top-10 share without the list or with a share missing", () => {
-    const without = { ...sol, holderList: null }
+    const without = { ...solPools, holderList: null }
     expect(signal(without, 'concentration')).toMatchObject({
       label: 'Top 10, all holders',
       level: 'caution',
@@ -666,8 +686,8 @@ describe('calibration v0.2 on four tokens of 08.12', () => {
     })
     // The number on the card always says what it counts: every holder here, ordinary holders with the list.
     expect(signal(without, 'concentration', 'uk').label).toBe('Топ-10 усіх власників')
-    expect(signal(sol, 'concentration').label).toBe('Top 10 holders')
-    expect(signal(sol, 'concentration', 'uk').label).toBe('Топ-10 власників')
+    expect(signal(solPools, 'concentration').label).toBe('Top 10 holders')
+    expect(signal(solPools, 'concentration', 'uk').label).toBe('Топ-10 власників')
     const gap = {
       ...sol,
       holderList: { asOf: AS_OF, holders: [{ ...sol.holderList!.holders[1]!, sharePercent: null }] },

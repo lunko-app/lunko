@@ -183,6 +183,12 @@ export function ensureSavedLoaded(): Promise<void> {
   return loadPromise
 }
 
+/** Tries to open Saved again after it did not open: the person's «Try again», no restart needed. */
+export function retrySavedLoad(): Promise<void> {
+  if ($savedVault.get().failed) $savedVault.set(EMPTY_STATE)
+  return ensureSavedLoaded()
+}
+
 let encryptingPhotos: Promise<void> | null = null
 
 /**

@@ -70,6 +70,11 @@ jest.mock('@/features/account/data-access/recovery-key', () => ({
   restoreAccount: async () => ({ status: 'bad_code' }),
 }))
 jest.mock('@/adapters/screen-shield', () => ({ useShieldedScreen: () => undefined }))
+let mockLeftover = false
+jest.mock('@/features/account/data-access/wipe-phone', () => ({
+  hasUnfinishedWipe: () => mockLeftover,
+  resumeWipe: async () => undefined,
+}))
 jest.mock('@/features/chats/data-access/use-keyboard-overlap', () => ({
   useKeyboardOverlap: () => ({ onLayout: undefined, overlap: 0, ref: undefined }),
 }))
@@ -156,7 +161,7 @@ describe('the recovery screens before the first touch', () => {
     expect(words).toEqual(expect.arrayContaining([copy.keyTitle, copy.keyLead('olena'), copy.saved, copy.continue]))
     expect(markup).toContain('<ActivityIndicator')
     // The switch is off and cannot be turned on before the key is on screen; Continue is off.
-    expect(markup).toMatch(/accessibilityRole="switch"[^>]*&quot;checked&quot;:false/)
+    expect(markup).toMatch(/accessibilityRole="switch" aria-checked="false"/)
     expect(markup).toMatch(/accessibilityState="\{&quot;busy&quot;:false,&quot;disabled&quot;:true\}"/)
     for (const word of words) expect(word).not.toMatch(NOT_A_WALLET_PHRASE)
   })
@@ -192,6 +197,21 @@ describe('the recovery screens before the first touch', () => {
       const restore = words.indexOf(recoveryCopy(language).haveAccount)
       expect(next).toBeGreaterThan(-1)
       expect(restore).toBeGreaterThan(next)
+    }
+  })
+
+  it('says when part of a wipe of this phone is left, with a button to wipe again, and only then', () => {
+    for (const language of ['en', 'uk', 'de'] as const) {
+      const copy = onboardingCopy(language)
+      mockLeftover = true
+      const left = drawn(<OnboardingFeature initialLanguage={language} />).words
+      expect(left).toContain(copy.leftoverWipe)
+      expect(left).toContain(copy.wipeAgain)
+      expect(left.indexOf(copy.leftoverWipe)).toBeLessThan(left.indexOf(copy.next))
+      mockLeftover = false
+      const clean = drawn(<OnboardingFeature initialLanguage={language} />).words
+      expect(clean).not.toContain(copy.leftoverWipe)
+      expect(clean).not.toContain(copy.wipeAgain)
     }
   })
 })

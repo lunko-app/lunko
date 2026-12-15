@@ -77,6 +77,27 @@ describe('Verified Request checks', () => {
     expect(strongestState(problems)).toBe('danger')
   })
 
+  it('compares a look-alike in full: the same start or the same end alone is enough', () => {
+    const sameStart = `${RECIPIENT.slice(0, 4)}${'1'.repeat(40)}`
+    const sameEnd = `${'1'.repeat(40)}${RECIPIENT.slice(-4)}`
+    const other = '7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU'
+    expect(looksLike(sameStart, RECIPIENT)).toBe(true)
+    expect(looksLike(sameEnd, RECIPIENT)).toBe(true)
+    expect(looksLike(other, RECIPIENT)).toBe(false)
+    expect(checks({ known: [RECIPIENT], recipient: sameEnd }).map((problem) => problem.check)).toContain('lookalike')
+  })
+
+  it('remembers «@name → address» on the phone: another address for the same @name warns and asks the extra step', () => {
+    const other = '7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU'
+    expect(checks({ paidAt: RECIPIENT })).toEqual([])
+    const problems = checks({ paidAt: other })
+    expect(problems).toEqual([
+      { blocks: false, check: 'changed', state: 'caution', text: PAY_COPY.en.checks.changed('@olena_k') },
+    ])
+    // Paid before, at another address: never «you have not sent money to @olena_k before».
+    expect(checks({ paidAt: other, paidBefore: false }).map((problem) => problem.check)).toEqual(['changed'])
+  })
+
   it('shows an expired request quietly and locks it', () => {
     expect(checks({ expired: true })[0]).toMatchObject({
       blocks: true,

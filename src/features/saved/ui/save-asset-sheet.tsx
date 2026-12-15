@@ -210,7 +210,7 @@ function FolderPill({ active, label, onPress }: { active: boolean; label: string
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityState={{ selected: active }}
+      aria-selected={active}
       onPress={onPress}
       style={[
         styles.folderPill,

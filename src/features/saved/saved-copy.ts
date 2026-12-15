@@ -14,6 +14,8 @@ export interface SavedCopy {
   encryptedInfoBody: string
   /** Saved cannot open because the phone's key store did not answer: nothing is shown or written. */
   failed: string
+  /** Opens Saved again after it did not open. */
+  tryAgain: string
   /** A photo whose details could not be removed, or that could not be resized, is not kept at all. */
   photoNotSaved: string
   searchPlaceholder: string
@@ -49,6 +51,11 @@ export interface SavedCopy {
     title: string
     placeholder: string
     create: string
+  }
+  /** Asked before an entry is deleted: it cannot be brought back. */
+  deleteSheet: {
+    title: string
+    body: string
   }
   exportSheet: {
     title: string
@@ -122,6 +129,7 @@ const EN: SavedCopy = {
     sinceSaved: (change) => `${change} since saved`,
   },
   clearSearch: 'Clear search',
+  deleteSheet: { body: 'It leaves Saved on this phone, and it can’t be brought back.', title: 'Delete this entry?' },
   editor: {
     bodyPlaceholder: 'Write a note, checklist, or paste a link…',
     editTitle: 'Edit note',
@@ -146,7 +154,7 @@ const EN: SavedCopy = {
       'In the exported .md file, your notes and folders are plain text without encryption so Obsidian or another editor can open them. Keys and service tokens are never included.',
     title: 'Export for Obsidian',
   },
-  failed: 'Saved did not open on this phone. Restart LUNKO and try again.',
+  failed: 'Saved did not open on this phone. Try again.',
   filters: {
     all: 'All',
     assets: 'Assets',
@@ -193,6 +201,7 @@ const EN: SavedCopy = {
     toSavings: 'To Savings',
   },
   title: 'Saved',
+  tryAgain: 'Try again',
 }
 
 const UK: SavedCopy = {
@@ -218,6 +227,10 @@ const UK: SavedCopy = {
     sinceSaved: (change) => `${change} від збереження`,
   },
   clearSearch: 'Очистити пошук',
+  deleteSheet: {
+    body: 'Він зникне зі «Збереженого» на цьому телефоні, і повернути його не вийде.',
+    title: 'Видалити запис?',
+  },
   editor: {
     bodyPlaceholder: 'Напиши нотатку, список справ або встав посилання…',
     editTitle: 'Редагувати нотатку',
@@ -242,7 +255,7 @@ const UK: SavedCopy = {
       'У файлі .md вибрані нотатки й теки зберігаються звичайним текстом без шифрування, щоб їх відкрив Obsidian або інший редактор. Ключі та службові токени в експорт ніколи не входять.',
     title: 'Експорт для Obsidian',
   },
-  failed: 'Збережене не відкрилося на цьому телефоні. Перезапусти LUNKO й спробуй ще раз.',
+  failed: 'Збережене не відкрилося на цьому телефоні. Спробуй ще раз.',
   filters: {
     all: 'Усе',
     assets: 'Активи',
@@ -290,6 +303,7 @@ const UK: SavedCopy = {
     toSavings: 'У Скарбничку',
   },
   title: 'Збережене',
+  tryAgain: 'Спробувати ще',
 }
 
 export const SAVED_COPY: Record<SourceLanguage, SavedCopy> = { en: EN, uk: UK }

@@ -14,7 +14,7 @@ export const id: Catalog = {
     pickAsset: 'Pilih aset dari daftar',
     saved: {
       emptyBody: 'Simpan catatan, tautan, dan kartu aset di sini — bahkan saat luring.',
-      failed: 'Tersimpan tidak terbuka. Mulai ulang LUNKO, lalu coba lagi.',
+      failed: 'Tersimpan tidak terbuka. Coba lagi.',
       privateNotePlaceholder: 'Alasan Anda menyimpan aset ini…',
     },
     sealed: {
@@ -396,6 +396,10 @@ export const id: Catalog = {
       concentration: 'belum ada data pemegang',
       age: 'tidak ada tanggal pool atau pemegang pertamanya',
     },
+    nativeCoin: {
+      label: 'Koin jaringan',
+      note: 'SOL adalah koin milik jaringan Solana sendiri, jadi pool perdagangan tidak menggambarkannya',
+    },
     score: (shown, level) => {
       const grade = level === 'danger' ? ': rendah' : level === 'caution' ? ': sedang' : ''
       return `Skor GT ${shown} dari 100${grade}`
@@ -487,6 +491,7 @@ export const id: Catalog = {
   },
 
   onboarding: {
+    leftoverWipe: 'Sebagian data LUNKO masih ada di ponsel ini.',
     legalAnd: 'dan',
     legalLead: 'Dengan melanjutkan, kamu menyetujui',
     privacyLink: 'Kebijakan Privasi',
@@ -532,6 +537,7 @@ export const id: Catalog = {
     privacy: 'Privat: tanpa nomor telepon, dengan nama samaran',
     continue: 'Lanjutkan',
     creatingKeys: 'Membuat kunci…',
+    wipeAgain: 'Hapus lagi',
   },
 
   recovery: {
@@ -563,7 +569,15 @@ export const id: Catalog = {
   },
   pay: {
     noUndo: 'Setelah Anda setujui, ini tidak bisa dibatalkan.',
+    receiptNotForRequest: 'Transfer ini bukan untuk permintaanmu',
+    receiptNoRequest: 'Permintaanmu sudah tidak ada di chat ini, jadi tanda terima tidak dicocokkan',
+    receiptMatches: 'Sesuai dengan permintaanmu',
+    receiptChecksInfo:
+      'Tanda terima masuk dicocokkan dengan permintaanmu: dompet pembayar, jumlah dan token, serta tanda khusus permintaan yang hanya dibawa pembayaran ini.',
+    receiptAmountOff: 'Jumlah atau token berbeda dari permintaanmu',
     receiptNotFound: 'Jaringan belum menampilkan pembayaran ini.',
+    receiptPayerUnchecked: 'Sesuai permintaan; dompet pembayar tidak diperiksa',
+    receiptOtherPayer: (name) => `Dibayar dari dompet yang tidak tertaut ke ${name}`,
     send: {
       amountHint: 'Jumlah',
       amountInvalid: 'Masukkan jumlah, misalnya 5 atau 0,5.',
@@ -640,6 +654,7 @@ export const id: Catalog = {
       'Uang sungguhan berjalan di jaringan utama Solana. Buka pengaturan dompet, cari jaringan, lalu pilih jaringan utamanya.',
     connectFailed: 'Dompet tidak terhubung. Buka aplikasi dompet Anda, lalu coba lagi.',
     checks: {
+      changed: (name) => `Alamat ${name} berubah sejak pembayaran terakhirmu. Cek dengan orangnya sebelum membayar.`,
       expired: 'Permintaan ini sudah kedaluwarsa.',
       proof: (name) => `Permintaan ini tidak ditandatangani oleh ${name}.`,
       bound: (name) => `Alamat ini bukan milik ${name}.`,
@@ -668,6 +683,7 @@ export const id: Catalog = {
       checkInternet: ' Periksa koneksi internet.',
       checkLater:
         'Dompet sudah mengirim pembayaran, tetapi aplikasi belum dapat memeriksanya. Periksa lagi dalam semenit.',
+      wrongNetwork: 'LUNKO terhubung ke jaringan yang salah, jadi tidak ada yang dikirim. Coba lagi sebentar lagi.',
     },
   },
 
@@ -860,6 +876,10 @@ export const id: Catalog = {
       sinceSaved: (change) => `${change} sejak disimpan`,
     },
     clearSearch: 'Hapus pencarian',
+    deleteSheet: {
+      body: 'Entri ini akan hilang dari Tersimpan di ponsel ini dan tidak bisa dikembalikan.',
+      title: 'Hapus entri ini?',
+    },
     editor: {
       bodyPlaceholder: 'Tulis catatan, daftar periksa, atau tempel tautan…',
       editTitle: 'Ubah catatan',
@@ -884,7 +904,7 @@ export const id: Catalog = {
         'Dalam file .md hasil ekspor, catatan dan folder Anda berupa teks biasa tanpa enkripsi agar Obsidian atau editor lain dapat membukanya. Kunci dan token layanan tidak pernah disertakan.',
       title: 'Ekspor untuk Obsidian',
     },
-    failed: 'Tersimpan tidak terbuka di ponsel ini. Mulai ulang LUNKO, lalu coba lagi.',
+    failed: 'Tersimpan tidak terbuka di ponsel ini. Coba lagi.',
     filters: {
       all: 'Semua',
       assets: 'Aset',
@@ -932,6 +952,7 @@ export const id: Catalog = {
       toSavings: 'Ke Celengan',
     },
     title: 'Tersimpan',
+    tryAgain: 'Coba lagi',
   },
 
   spaces: {
@@ -1112,6 +1133,15 @@ export const id: Catalog = {
   },
 
   settings: {
+    aboutPage: {
+      googleNotice: 'Pemberitahuan Google',
+      marketBody: 'Kartu token menunjukkan sinyal risiko, bukan vonis.',
+      marketTitle: 'Data pasar',
+      miaBody: 'Mia menjawab dari naskah tetap, tanpa AI.',
+      translationBody:
+        'Pesan dalam bahasa lain diterjemahkan di ponsel ini. Terjemahan didukung oleh Google Terjemahan. Teks asli selalu bisa dibuka dengan satu ketukan.',
+      translationTitle: 'Terjemahan',
+    },
     privacyPolicy: 'Kebijakan Privasi',
     terms: 'Ketentuan Penggunaan',
     title: 'Menu',
@@ -1169,6 +1199,12 @@ export const id: Catalog = {
   },
 
   swap: {
+    slippageInfo:
+      'Seberapa jauh harga boleh bergeser dari yang ditampilkan selama penukaran berjalan. Melewati batas ini, penukaran tidak terjadi.',
+    impactInfo: 'Seberapa besar transaksi ini sendiri menggeser harga di pool.',
+    factSlippage: 'Batas slippage',
+    factImpact: 'Dampak harga',
+    stocksUnavailableHere: 'Beli dan jual saham tidak tersedia di tempatmu sekarang. Harga tetap bisa dilihat.',
     title: 'Tukar',
     buyTitle: (symbol) => `Beli ${symbol}`,
     sellTitle: (symbol) => `Jual ${symbol}`,

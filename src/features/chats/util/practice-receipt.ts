@@ -1,6 +1,7 @@
 import { signature as toSignature } from '@solana/kit'
 
 import type { SolanaClient } from '@/features/cluster/data-access/create-solana-client'
+import { READ_LIMIT_MS, readLimit } from '@/features/pay/util/read-limit'
 
 // A Receipt keeps only facts from the chain: who paid whom, how much and when. The app
 // sends it after the network confirms the payment, and every reader reads the facts again.
@@ -14,7 +15,10 @@ export type Confirmation = 'confirmed' | 'failed' | 'timeout'
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
-/** Waits until the network confirms the payment, at most `timeoutMs`. */
+/**
+ * Waits until the network confirms the payment, at most `timeoutMs`. Each look is held to the time that is left,
+ * and a look that fails or runs out is followed by the next one: the wait ends on time whatever the network does.
+ */
 export async function waitForConfirmation(
   client: SolanaClient,
   signature: string,
@@ -22,12 +26,19 @@ export async function waitForConfirmation(
 ): Promise<Confirmation> {
   const deadline = Date.now() + timeoutMs
   while (Date.now() < deadline) {
-    const {
-      value: [status],
-    } = await client.rpc.getSignatureStatuses([toSignature(signature)]).send()
-    if (status?.err) return 'failed'
-    if (status?.confirmationStatus === 'confirmed' || status?.confirmationStatus === 'finalized') return 'confirmed'
-    await sleep(1_500)
+    try {
+      const {
+        value: [status],
+      } = await client.rpc
+        .getSignatureStatuses([toSignature(signature)])
+        .send(readLimit(Math.min(READ_LIMIT_MS, deadline - Date.now())))
+      if (status?.err) return 'failed'
+      if (status?.confirmationStatus === 'confirmed' || status?.confirmationStatus === 'finalized') return 'confirmed'
+    } catch {
+      // A look that failed or ran out: the next one tries again, within the same limit.
+    }
+    if (Date.now() >= deadline) break
+    await sleep(Math.min(1_500, Math.max(0, deadline - Date.now())))
   }
   return 'timeout'
 }
@@ -46,7 +57,7 @@ export async function readPracticeReceipt(client: SolanaClient, signature: strin
       encoding: 'jsonParsed',
       maxSupportedTransactionVersion: 1,
     })
-    .send()
+    .send(readLimit())
   if (!transaction) return { status: 'pending' }
   if (transaction.meta?.err) return { status: 'failed' }
   const instructions = transaction.transaction.message.instructions as unknown as ParsedInstruction[]

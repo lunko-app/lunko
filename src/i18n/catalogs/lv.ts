@@ -14,7 +14,7 @@ export const lv: Catalog = {
     pickAsset: 'Izvēlies aktīvu sarakstā',
     saved: {
       emptyBody: 'Glabā šeit piezīmes, saites un aktīvu kartītes — pat bezsaistē.',
-      failed: '„Saglabātie” neatvērās. Restartē LUNKO un mēģini vēlreiz.',
+      failed: '„Saglabātie” neatvērās. Mēģini vēlreiz.',
       privateNotePlaceholder: 'Kāpēc saglabāji šo aktīvu…',
     },
     sealed: {
@@ -455,6 +455,10 @@ export const lv: Catalog = {
           ? `Tā pūlos ir ${held}: viens darījums var stipri kustināt cenu`
           : `Tā pūlos ir ${held}`
     },
+    nativeCoin: {
+      label: 'Tīkla monēta',
+      note: 'SOL ir paša Solana tīkla monēta, tāpēc tirdzniecības pūli to neapraksta',
+    },
     noMoneyPools: 'neviens no tā lielākajiem pūliem nav pārī ar SOL, USDC vai USDT',
     littleData: (note) => `Maz datu: ${note}`,
     littleMarketData: (name) => `Par ${name} vēl ir maz tirgus datu.`,
@@ -491,6 +495,7 @@ export const lv: Catalog = {
   },
 
   onboarding: {
+    leftoverWipe: 'Daļa LUNKO datu vēl ir šajā tālrunī.',
     legalAnd: 'un',
     legalLead: 'Turpinot tu piekrīti mūsu',
     privacyLink: 'Privātuma politikai',
@@ -536,6 +541,7 @@ export const lv: Catalog = {
       reserved: 'Šis @vārds tiek turēts rezervē',
       taken: 'Šis @vārds jau ir aizņemts',
     },
+    wipeAgain: 'Dzēst vēlreiz',
   },
 
   recovery: {
@@ -567,7 +573,15 @@ export const lv: Catalog = {
   },
   pay: {
     noUndo: 'Pēc apstiprināšanas to vairs nevar atcelt.',
+    receiptNotForRequest: 'Šis pārskaitījums nav par tavu pieprasījumu',
+    receiptNoRequest: 'Tava pieprasījuma šajā tērzēšanā vairs nav, tāpēc kvīts netika salīdzināta',
+    receiptMatches: 'Atbilst tavam pieprasījumam',
+    receiptChecksInfo:
+      'Ienākošā kvīts tiek salīdzināta ar tavu pieprasījumu: maksātāja maks, summa un tokens, kā arī pieprasījuma zīme, kas ir tikai šim maksājumam.',
+    receiptAmountOff: 'Summa vai tokens atšķiras no tava pieprasījuma',
     receiptNotFound: 'Tīkls šo maksājumu vēl nerāda.',
+    receiptPayerUnchecked: 'Atbilst pieprasījumam; maksātāja maks netika pārbaudīts',
+    receiptOtherPayer: (name) => `Samaksāts no maka, kas nav saistīts ar ${name}`,
     send: {
       amountHint: 'Summa',
       amountInvalid: 'Ievadi summu, piemēram, 5 vai 0,5.',
@@ -590,6 +604,8 @@ export const lv: Catalog = {
     checking: 'Pārbauda pieprasījumu…',
     checks: {
       bound: (name) => `Šī adrese nepieder ${name}.`,
+      changed: (name) =>
+        `${name} adrese ir mainījusies kopš tava pēdējā maksājuma. Pirms maksāšanas pārbaudi to ar šo cilvēku.`,
       expired: 'Šī pieprasījuma termiņš ir beidzies.',
       first: (name) => `Naudu ${name} tu sūti pirmo reizi.`,
       lookalike: 'Šī adrese izskatās līdzīga citai adresei no tavas vēstures.',
@@ -644,6 +660,7 @@ export const lv: Catalog = {
       unchecked:
         'Lietotne nevarēja pārbaudīt, vai maksājums izdevās. Pirms maksā vēlreiz, pārbaudi interneta savienojumu.',
       unsupportedToken: 'Šī lietotne nevar maksāt ar šo tokenu.',
+      wrongNetwork: 'LUNKO sasniedza nepareizo tīklu, tāpēc nekas netika nosūtīts. Mēģini vēlreiz pēc minūtes.',
     },
     quoteFailed: 'Lietotne nevarēja sagatavot maksājumu. Pārbaudi interneta savienojumu un mēģini vēlreiz.',
     readingReceipt: 'Nolasa maksājumu no tīkla…',
@@ -863,6 +880,10 @@ export const lv: Catalog = {
       sinceSaved: (change) => `${change} kopš saglabāšanas`,
     },
     clearSearch: 'Notīrīt meklēšanu',
+    deleteSheet: {
+      body: 'Tas pazudīs no sadaļas “Saglabātie” šajā tālrunī, un to nevarēs atgūt.',
+      title: 'Dzēst šo ierakstu?',
+    },
     editor: {
       bodyPlaceholder: 'Uzraksti piezīmi, sarakstu vai ielīmē saiti…',
       editTitle: 'Rediģēt piezīmi',
@@ -887,7 +908,7 @@ export const lv: Catalog = {
         'Eksportētajā .md failā tavas piezīmes un mapes ir vienkāršs teksts bez šifrēšanas, lai tās varētu atvērt Obsidian vai cits redaktors. Atslēgas un dienesta tokeni eksportā nekad netiek iekļauti.',
       title: 'Eksports priekš Obsidian',
     },
-    failed: '„Saglabātie” šajā tālrunī neatvērās. Restartē LUNKO un mēģini vēlreiz.',
+    failed: '„Saglabātie” šajā tālrunī neatvērās. Mēģini vēlreiz.',
     filters: {
       all: 'Viss',
       assets: 'Aktīvi',
@@ -935,6 +956,7 @@ export const lv: Catalog = {
       toSavings: 'Uz Krājmērķiem',
     },
     title: 'Saglabātie',
+    tryAgain: 'Mēģināt vēlreiz',
   },
 
   spaces: {
@@ -1115,6 +1137,15 @@ export const lv: Catalog = {
   },
 
   settings: {
+    aboutPage: {
+      googleNotice: 'Google paziņojums',
+      marketBody: 'Žetonu kartītes rāda riska signālus, nevis spriedumu.',
+      marketTitle: 'Tirgus dati',
+      miaBody: 'Mia atbild pēc noteikta scenārija, bez MI.',
+      translationBody:
+        'Ziņas citā valodā tiek tulkotas šajā tālrunī. Tulkošanu nodrošina Google tulkotājs. Oriģināls vienmēr ir viena pieskāriena attālumā.',
+      translationTitle: 'Tulkojums',
+    },
     privacyPolicy: 'Privātuma politika',
     terms: 'Lietošanas noteikumi',
     about: 'Par LUNKO',
@@ -1191,14 +1222,17 @@ export const lv: Catalog = {
     expired: 'Kamēr maks bija atvērts, cena novecoja. Nekas netika noņemts — mēģini vēlreiz.',
     factAtLeast: 'Vismaz',
     factFee: 'Tīkla maksa',
+    factImpact: 'Ietekme uz cenu',
     factNetwork: 'Tīkls',
     factNewAccount: 'Jauns tokena konts',
     factRoute: 'Maršruts',
+    factSlippage: 'Slīdēšanas robeža',
     failed: 'Apmaiņa neizdevās. Nekas netika noņemts — vari mēģināt vēlreiz.',
     failedOnChain: 'Tīkls noraidīja apmaiņu. Tika noņemta tikai tīkla maksa.',
     feeChecking: 'Pārbauda…',
     feeLater: 'Tiek parādīta pirms paraksta',
     have: (amount) => `Tev ir ${amount}`,
+    impactInfo: 'Cik daudz šis darījums pats pabīda cenu pūlā.',
     mismatch:
       'Darījums neatbilst parādītajiem nosacījumiem, tāpēc maks netika atvērts. Mēģini vēlāk vai izvēlies citu aktīvu.',
     myFunds: 'Mani līdzekļi',
@@ -1222,12 +1256,14 @@ export const lv: Catalog = {
     sell: (symbol) => `Pārdot ${symbol}`,
     sellTitle: (symbol) => `Pārdot ${symbol}`,
     signature: 'Paraksts',
+    slippageInfo: 'Cik tālu cena var novirzīties no parādītās, kamēr notiek maiņa. Pāri šai robežai maiņa nenotiek.',
     stageConfirming: 'Nosūtīts. Gaida tīkla apstiprinājumu…',
     stagePending: 'Rīkojums iesniegts. Tas tiek izpildīts dažu minūšu laikā; to nevar atcelt.',
     stageQuoting: 'Sagatavo apmaiņu…',
     stageSigning: 'Apstiprini apmaiņu savā makā…',
     stageSending: 'Sūta uz tīklu…',
     stockSteps: 'Tokenizētas akcijas pirkums notiek divos soļos: vispirms rīkojums, tad tā izpilde. To nevar atcelt.',
+    stocksUnavailableHere: 'Akciju pirkšana un pārdošana tur, kur esi, nav pieejama. Cenas paliek redzamas.',
     swap: 'Apmainīt',
     switchSides: 'Samainīt',
     percent: (n) => `${n}%`,

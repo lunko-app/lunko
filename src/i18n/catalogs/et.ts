@@ -21,7 +21,7 @@ export const et: Catalog = {
     pickAsset: 'Vali loendist vara',
     saved: {
       emptyBody: 'Hoia siin märkmeid, linke ja varakaarte – ka ilma võrguta.',
-      failed: '„Salvestatud“ ei avanenud. Käivita LUNKO uuesti ja proovi veel kord.',
+      failed: '„Salvestatud“ ei avanenud. Proovi veel kord.',
       privateNotePlaceholder: 'Miks sa selle vara salvestasid…',
     },
     sealed: {
@@ -458,6 +458,10 @@ export const et: Catalog = {
           ? `Poolides on ${held}: üks tehing võib hinda tugevalt liigutada`
           : `Poolides on ${held}`
     },
+    nativeCoin: {
+      label: 'Võrgu münt',
+      note: 'SOL on Solana võrgu oma münt, seega kauplemispoolid seda ei kirjelda',
+    },
     noMoneyPools: 'ükski suurimatest poolidest ei kauple SOL-i, USDC ega USDT vastu',
     littleData: (note) => `Vähe andmeid: ${note}`,
     littleMarketData: (name) => `Tokeni ${name} kohta on veel vähe turuandmeid.`,
@@ -492,6 +496,7 @@ export const et: Catalog = {
   },
 
   onboarding: {
+    leftoverWipe: 'Osa LUNKO andmetest on veel selles telefonis.',
     legalAnd: 'ja',
     legalLead: 'Jätkates nõustud meie',
     privacyLink: 'Privaatsuspoliitikaga',
@@ -537,6 +542,7 @@ export const et: Catalog = {
       reserved: 'See nimi on reservis',
       taken: 'See nimi on võetud',
     },
+    wipeAgain: 'Kustuta uuesti',
   },
 
   recovery: {
@@ -568,7 +574,15 @@ export const et: Catalog = {
   },
   pay: {
     noUndo: 'Pärast kinnitamist ei saa seda enam tühistada.',
+    receiptNotForRequest: 'See ülekanne ei ole sinu päringu eest',
+    receiptNoRequest: 'Sinu päringut selles vestluses enam pole, seega kviitungit ei võrreldud',
+    receiptMatches: 'Vastab sinu päringule',
+    receiptChecksInfo:
+      'Sissetulevat kviitungit võrreldakse sinu päringuga: maksja rahakott, summa ja token ning päringu oma märk, mida kannab ainult see makse.',
+    receiptAmountOff: 'Summa või token erineb sinu päringust',
     receiptNotFound: 'Võrk ei näita seda makset veel.',
+    receiptPayerUnchecked: 'Vastab päringule; maksja rahakotti ei kontrollitud',
+    receiptOtherPayer: (name) => `Makstud rahakotist, mis pole seotud kasutajaga ${name}`,
     send: {
       amountHint: 'Summa',
       amountInvalid: 'Sisesta summa, näiteks 5 või 0,5.',
@@ -591,6 +605,8 @@ export const et: Catalog = {
     checking: 'Kontrollin päringut…',
     checks: {
       bound: (name) => `See aadress ei kuulu kasutajale ${name}.`,
+      changed: (name) =>
+        `${name} aadress on pärast sinu viimast makset muutunud. Kontrolli seda inimesega enne maksmist.`,
       expired: 'Selle päringu tähtaeg on möödunud.',
       first: (name) => `See on esimene ülekanne kasutajale ${name}.`,
       lookalike: 'See aadress sarnaneb teisega sinu ajaloost.',
@@ -645,6 +661,7 @@ export const et: Catalog = {
       timedOut: (nothingPaid) => `Rahakott ei vastanud õigel ajal.${nothingPaid}`,
       unchecked: 'Ei õnnestunud kontrollida, kas makse läks läbi. Kontrolli internetiühendust enne, kui uuesti maksad.',
       unsupportedToken: 'Rakendus ei saa selle tokeniga maksta.',
+      wrongNetwork: 'LUNKO jõudis valesse võrku, seega midagi ei saadetud. Proovi minuti pärast uuesti.',
     },
     quoteFailed: 'Makset ei õnnestunud ette valmistada. Kontrolli internetiühendust ja proovi uuesti.',
     readingReceipt: 'Loen makset võrgust…',
@@ -865,6 +882,10 @@ export const et: Catalog = {
       sinceSaved: (change) => `${change} alates salvestamisest`,
     },
     clearSearch: 'Tühjenda otsing',
+    deleteSheet: {
+      body: 'See kaob selle telefoni jaotisest Salvestatud ja seda ei saa tagasi tuua.',
+      title: 'Kas kustutada see kirje?',
+    },
     editor: {
       bodyPlaceholder: 'Kirjuta märge, kontrollnimekiri või kleebi link…',
       editTitle: 'Muuda märget',
@@ -889,7 +910,7 @@ export const et: Catalog = {
         'Eksporditud .md-failis on sinu märkmed ja kaustad lihttekstina ilma krüpteeringuta, et Obsidian või muu redaktor saaks need avada. Võtmeid ja teenusetokeneid ei lisata kunagi.',
       title: 'Eksport Obsidiani jaoks',
     },
-    failed: '„Salvestatud“ ei avanenud selles telefonis. Käivita LUNKO uuesti ja proovi veel kord.',
+    failed: '„Salvestatud“ ei avanenud selles telefonis. Proovi veel kord.',
     filters: {
       all: 'Kõik',
       assets: 'Varad',
@@ -936,6 +957,7 @@ export const et: Catalog = {
       toSavings: 'Säästudesse',
     },
     title: 'Salvestatud',
+    tryAgain: 'Proovi uuesti',
   },
 
   spaces: {
@@ -1116,6 +1138,15 @@ export const et: Catalog = {
   },
 
   settings: {
+    aboutPage: {
+      googleNotice: 'Google’i teade',
+      marketBody: 'Tokenikaardid näitavad riskisignaale, mitte otsust.',
+      marketTitle: 'Turuandmed',
+      miaBody: 'Mia vastab kindla stsenaariumi järgi, ilma tehisintellektita.',
+      translationBody:
+        'Teises keeles sõnumid tõlgitakse selles telefonis. Tõlke taga on Google’i tõlge. Originaal on alati ühe puudutuse kaugusel.',
+      translationTitle: 'Tõlge',
+    },
     privacyPolicy: 'Privaatsuspoliitika',
     terms: 'Tingimused',
     about: 'LUNKO kohta',
@@ -1191,14 +1222,17 @@ export const et: Catalog = {
     expired: 'Hind aegus, kui rahakott oli avatud. Midagi ei võetud maha – proovi uuesti.',
     factAtLeast: 'Vähemalt',
     factFee: 'Võrgutasu',
+    factImpact: 'Mõju hinnale',
     factNetwork: 'Võrk',
     factNewAccount: 'Uus tokenikonto',
     factRoute: 'Marsruut',
+    factSlippage: 'Libisemise piir',
     failed: 'Vahetus ei läinud läbi. Midagi ei võetud maha – võid uuesti proovida.',
     failedOnChain: 'Võrk lükkas vahetuse tagasi. Maha võeti ainult võrgutasu.',
     feeChecking: 'Kontrollin…',
     feeLater: 'Näitame enne allkirjastamist',
     have: (amount) => `Sul on ${amount}`,
+    impactInfo: 'Kui palju see tehing ise hinda kogumis nihutab.',
     mismatch: 'Tehing ei vasta näidatud tingimustele, seega rahakotti ei avatud. Proovi hiljem või vali teine vara.',
     myFunds: 'Minu raha',
     newAccountInfo: (amount) =>
@@ -1222,6 +1256,7 @@ export const et: Catalog = {
     sell: (symbol) => `Müü ${symbol}`,
     sellTitle: (symbol) => `Müü ${symbol}`,
     signature: 'Allkiri',
+    slippageInfo: 'Kui palju võib hind vahetuse ajal näidatust erineda. Üle selle piiri vahetust ei toimu.',
     stageConfirming: 'Saadetud. Ootan võrgu kinnitust…',
     stagePending: 'Tellimus on vastu võetud. See täidetakse mõne minutiga; seda ei saa tühistada.',
     stageQuoting: 'Valmistan vahetust ette…',
@@ -1229,6 +1264,7 @@ export const et: Catalog = {
     stageSending: 'Saadan võrku…',
     stockSteps:
       'Tokeniseeritud aktsia ost käib kahes etapis: kõigepealt tellimus, siis selle täitmine. Seda ei saa tühistada.',
+    stocksUnavailableHere: 'Aktsiate ost ja müük pole seal, kus oled, saadaval. Hinnad jäävad nähtavaks.',
     swap: 'Vaheta',
     switchSides: 'Vaheta pooled',
     percent: (n) => `${n}%`,

@@ -30,11 +30,6 @@ const KNOWN: Record<string, SwapToken> = {
   [USDT_MINT]: { decimals: 6, image: null, mint: USDT_MINT, name: 'Tether', symbol: 'USDT' },
 }
 
-/** Majors with no risk signals to read: the swap screen shows signals for other tokens only. */
-export function isMajor(mint: string): boolean {
-  return mint in KNOWN
-}
-
 /** Some token lists write a ticker as a word ("Bonk"); markets show it in capitals, as here. */
 function tickerOf(symbol: string): string {
   return /^[A-Z][a-z]+$/.test(symbol) ? symbol.toUpperCase() : symbol

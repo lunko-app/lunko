@@ -532,8 +532,12 @@ describe('money against the token', () => {
       global.fetch = fetchMock as unknown as typeof fetch
       return fetchMock
     }
+    // Native SOL's own signals leave its pools out (they trade wrapped SOL): the pool rules are read on the same
+    // card under another mint.
+    const poolRules = (card: Awaited<ReturnType<typeof fetchTokenCard>>) =>
+      riskSignals({ ...card, mint: 'PoolRu1es1111111111111111111111111111111111' })
     const liquidityLevel = (card: Awaited<ReturnType<typeof fetchTokenCard>>) =>
-      riskSignals(card).find((signal) => signal.id === 'liquidity')?.level
+      poolRules(card).find((signal) => signal.id === 'liquidity')?.level
 
     it('reads USDC as OK: SOL and USDT against it in its busiest pools', async () => {
       const busiest = [SOL_USDC_ORCA, SOL_USDC_METEORA, USDT_USDC, SOL_USDC_RAYDIUM]
@@ -629,7 +633,7 @@ describe('money against the token', () => {
         },
       })
       const ageLevel = (card: Awaited<ReturnType<typeof fetchTokenCard>>) =>
-        riskSignals(card).find((signal) => signal.id === 'age')?.level
+        poolRules(card).find((signal) => signal.id === 'age')?.level
       expect(ageLevel(toTokenCard(SOL, young, info))).toBe('caution')
       expect(ageLevel(await fetchTokenCard(SOL))).toBe('ok')
     })

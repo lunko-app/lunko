@@ -14,7 +14,7 @@ export const vi: Catalog = {
     pickAsset: 'Chọn một tài sản trong danh sách',
     saved: {
       emptyBody: 'Giữ ghi chú, liên kết và thẻ tài sản tại đây — ngay cả khi ngoại tuyến.',
-      failed: 'Không mở được Đã lưu. Hãy khởi động lại LUNKO rồi thử lại.',
+      failed: 'Không mở được Đã lưu. Hãy thử lại.',
       privateNotePlaceholder: 'Vì sao bạn lưu tài sản này…',
     },
     sealed: {
@@ -398,6 +398,10 @@ export const vi: Catalog = {
       concentration: 'chưa có dữ liệu người nắm giữ',
       age: 'không có ngày của pool hay của người nắm giữ đầu tiên',
     },
+    nativeCoin: {
+      label: 'Coin của mạng',
+      note: 'SOL là coin riêng của mạng Solana, nên các pool giao dịch không mô tả nó',
+    },
     score: (shown, level) => {
       const grade = level === 'danger' ? ': thấp' : level === 'caution' ? ': trung bình' : ''
       return `Điểm GT ${shown} trên 100${grade}`
@@ -485,6 +489,7 @@ export const vi: Catalog = {
   },
 
   onboarding: {
+    leftoverWipe: 'Một phần dữ liệu LUNKO vẫn còn trên điện thoại này.',
     legalAnd: 'và',
     legalLead: 'Bằng việc tiếp tục, bạn đồng ý với',
     privacyLink: 'Chính sách quyền riêng tư',
@@ -530,6 +535,7 @@ export const vi: Catalog = {
     privacy: 'Riêng tư: không số điện thoại, dùng bí danh',
     continue: 'Tiếp tục',
     creatingKeys: 'Đang tạo khóa…',
+    wipeAgain: 'Xóa lại',
   },
 
   recovery: {
@@ -562,7 +568,15 @@ export const vi: Catalog = {
   },
   pay: {
     noUndo: 'Sau khi bạn duyệt, không thể hủy.',
+    receiptNotForRequest: 'Giao dịch chuyển này không thuộc yêu cầu của bạn',
+    receiptNoRequest: 'Yêu cầu của bạn không còn trong cuộc trò chuyện này nên biên nhận chưa được đối chiếu',
+    receiptMatches: 'Khớp với yêu cầu của bạn',
+    receiptChecksInfo:
+      'Biên nhận đến được đối chiếu với yêu cầu của bạn: ví thanh toán, số tiền và token, cùng dấu riêng của yêu cầu mà chỉ khoản thanh toán này mang.',
+    receiptAmountOff: 'Số tiền hoặc token khác với yêu cầu của bạn',
     receiptNotFound: 'Mạng chưa hiển thị khoản thanh toán này.',
+    receiptPayerUnchecked: 'Khớp với yêu cầu; ví của người trả chưa được kiểm tra',
+    receiptOtherPayer: (name) => `Đã trả từ một ví không liên kết với ${name}`,
     send: {
       amountHint: 'Số tiền',
       amountInvalid: 'Nhập số tiền, ví dụ 5 hoặc 0,5.',
@@ -639,6 +653,8 @@ export const vi: Catalog = {
       'Tiền thật chạy trên mạng chính của Solana. Mở cài đặt của ví, tìm mục mạng và chọn mạng chính của nó.',
     connectFailed: 'Ví chưa kết nối được. Hãy mở ứng dụng ví, rồi thử lại.',
     checks: {
+      changed: (name) =>
+        `Địa chỉ của ${name} đã thay đổi kể từ lần thanh toán gần nhất của bạn. Hãy kiểm tra với người đó trước khi thanh toán.`,
       expired: 'Yêu cầu này đã hết hạn.',
       proof: (name) => `Yêu cầu này không do ${name} ký.`,
       bound: (name) => `Địa chỉ này không thuộc về ${name}.`,
@@ -666,6 +682,7 @@ export const vi: Catalog = {
       nothingPaid: ' Chưa có tiền nào bị trừ, nên bạn có thể thử lại.',
       checkInternet: ' Hãy kiểm tra kết nối internet.',
       checkLater: 'Ví đã gửi khoản thanh toán, nhưng ứng dụng chưa kiểm tra được. Hãy kiểm tra lại sau một phút.',
+      wrongNetwork: 'LUNKO đã kết nối nhầm mạng nên chưa có gì được gửi. Hãy thử lại sau một phút.',
     },
   },
 
@@ -858,6 +875,10 @@ export const vi: Catalog = {
       sinceSaved: (change) => `${change} từ lúc lưu`,
     },
     clearSearch: 'Xóa tìm kiếm',
+    deleteSheet: {
+      body: 'Mục này sẽ biến mất khỏi Đã lưu trên điện thoại này và không thể khôi phục.',
+      title: 'Xóa mục này?',
+    },
     editor: {
       bodyPlaceholder: 'Viết ghi chú, danh sách việc cần làm hoặc dán liên kết…',
       editTitle: 'Sửa ghi chú',
@@ -882,7 +903,7 @@ export const vi: Catalog = {
         'Trong tệp .md đã xuất, ghi chú và thư mục của bạn ở dạng văn bản thuần không mã hóa để Obsidian hoặc trình soạn thảo khác có thể mở. Khóa và token dịch vụ không bao giờ được đưa vào.',
       title: 'Xuất cho Obsidian',
     },
-    failed: 'Không mở được Đã lưu trên điện thoại này. Hãy khởi động lại LUNKO rồi thử lại.',
+    failed: 'Không mở được Đã lưu trên điện thoại này. Hãy thử lại.',
     filters: {
       all: 'Tất cả',
       assets: 'Tài sản',
@@ -929,6 +950,7 @@ export const vi: Catalog = {
       toSavings: 'Vào Hũ tiết kiệm',
     },
     title: 'Đã lưu',
+    tryAgain: 'Thử lại',
   },
 
   spaces: {
@@ -1106,6 +1128,15 @@ export const vi: Catalog = {
   },
 
   settings: {
+    aboutPage: {
+      googleNotice: 'Thông báo của Google',
+      marketBody: 'Thẻ token cho thấy tín hiệu rủi ro, không phải kết luận.',
+      marketTitle: 'Dữ liệu thị trường',
+      miaBody: 'Mia trả lời theo kịch bản cố định, không dùng AI.',
+      translationBody:
+        'Tin nhắn bằng ngôn ngữ khác được dịch ngay trên điện thoại này. Bản dịch dùng Google Dịch. Bản gốc luôn chỉ cách một lần chạm.',
+      translationTitle: 'Bản dịch',
+    },
     privacyPolicy: 'Chính sách quyền riêng tư',
     terms: 'Điều khoản sử dụng',
     title: 'Menu',
@@ -1163,6 +1194,12 @@ export const vi: Catalog = {
   },
 
   swap: {
+    slippageInfo:
+      'Giá có thể lệch bao nhiêu so với giá hiển thị trong lúc hoán đổi. Vượt quá giới hạn này, hoán đổi không diễn ra.',
+    impactInfo: 'Mức chính giao dịch này làm dịch chuyển giá trong pool.',
+    factSlippage: 'Giới hạn trượt giá',
+    factImpact: 'Tác động giá',
+    stocksUnavailableHere: 'Không thể mua và bán cổ phiếu ở nơi bạn đang ở. Giá vẫn hiển thị.',
     title: 'Hoán đổi',
     buyTitle: (symbol) => `Mua ${symbol}`,
     sellTitle: (symbol) => `Bán ${symbol}`,

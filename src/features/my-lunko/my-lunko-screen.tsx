@@ -46,6 +46,7 @@ import {
   ALL_BAR_ITEMS,
   BAR_PLACEMENTS,
   type BarItemId,
+  customBarSwitch,
   type BarPlacement,
   isBarItemAvailable,
   SECONDARY_SECTIONS,
@@ -262,7 +263,7 @@ export function MyLunkoScreen() {
               return (
                 <Pressable
                   accessibilityRole="tab"
-                  accessibilityState={{ selected: active }}
+                  aria-selected={active}
                   key={item.id}
                   onPress={() => {
                     tapHaptic()
@@ -306,7 +307,7 @@ export function MyLunkoScreen() {
                   <Pressable
                     accessibilityLabel={settingsCopy.themes[name]}
                     accessibilityRole="radio"
-                    accessibilityState={{ checked: selected }}
+                    aria-checked={selected}
                     key={name}
                     onPress={() => {
                       tapHaptic()
@@ -356,7 +357,7 @@ export function MyLunkoScreen() {
                     <Pressable
                       accessibilityLabel={myCopy.wallpapers[name]}
                       accessibilityRole="radio"
-                      accessibilityState={{ checked: selected }}
+                      aria-checked={selected}
                       key={name}
                       onPress={() => void handleSelectWallpaper(name)}
                       style={[
@@ -413,7 +414,7 @@ export function MyLunkoScreen() {
                           <Pressable
                             accessibilityLabel={`${myCopy.photo.blur} ${idx + 1}`}
                             accessibilityRole="button"
-                            accessibilityState={{ selected: active }}
+                            aria-selected={active}
                             key={blurVal}
                             onPress={() => {
                               tapHaptic()
@@ -446,7 +447,7 @@ export function MyLunkoScreen() {
                           <Pressable
                             accessibilityLabel={`${myCopy.photo.dim} ${idx + 1}`}
                             accessibilityRole="button"
-                            accessibilityState={{ selected: active }}
+                            aria-selected={active}
                             key={dimVal}
                             onPress={() => {
                               tapHaptic()
@@ -501,7 +502,7 @@ export function MyLunkoScreen() {
                     <Pressable
                       accessibilityLabel={`${myCopy.text.size} ${pct}%`}
                       accessibilityRole="radio"
-                      accessibilityState={{ checked: selected }}
+                      aria-checked={selected}
                       key={step}
                       onPress={() => {
                         tapHaptic()
@@ -542,7 +543,7 @@ export function MyLunkoScreen() {
                     <Pressable
                       accessibilityLabel={myCopy.text.weights[w]}
                       accessibilityRole="radio"
-                      accessibilityState={{ checked: selected }}
+                      aria-checked={selected}
                       key={w}
                       onPress={() => {
                         tapHaptic()
@@ -592,7 +593,7 @@ export function MyLunkoScreen() {
                   <Pressable
                     accessibilityLabel={myCopy.icons[styleName]}
                     accessibilityRole="radio"
-                    accessibilityState={{ checked: selected }}
+                    aria-checked={selected}
                     key={styleName}
                     onPress={() => {
                       tapHaptic()
@@ -646,7 +647,7 @@ export function MyLunkoScreen() {
                 accessibilityHint={myCopy.layouts[place].hint}
                 accessibilityLabel={myCopy.layouts[place].title}
                 accessibilityRole="radio"
-                accessibilityState={{ checked: selected }}
+                aria-checked={selected}
                 key={place}
                 onPress={() => {
                   tapHaptic()
@@ -695,7 +696,7 @@ export function MyLunkoScreen() {
                 accessibilityHint={myCopy.barMode[mode].hint}
                 accessibilityLabel={`${myCopy.barMode.title}: ${myCopy.barMode[mode].title}`}
                 accessibilityRole="radio"
-                accessibilityState={{ checked: selected }}
+                aria-checked={selected}
                 key={mode}
                 onPress={() => {
                   tapHaptic()
@@ -827,7 +828,7 @@ export function MyLunkoScreen() {
                 accessibilityHint={settingsCopy.modes[name].hint}
                 accessibilityLabel={settingsCopy.modes[name].title}
                 accessibilityRole="button"
-                accessibilityState={{ selected }}
+                aria-selected={selected}
                 key={name}
                 onPress={() => {
                   tapHaptic()
@@ -878,7 +879,7 @@ export function MyLunkoScreen() {
                   accessibilityHint={myCopy.lunkoPositions[pos].hint}
                   accessibilityLabel={myCopy.lunkoPositions[pos].title}
                   accessibilityRole="radio"
-                  accessibilityState={{ checked: selected }}
+                  aria-checked={selected}
                   key={pos}
                   onPress={() => {
                     tapHaptic()
@@ -1001,7 +1002,7 @@ export function MyLunkoScreen() {
 
       {/* Custom Layout Editor Sheet */}
       <Sheet onClose={() => setCustomOpen(false)} open={customOpen} title={myCopy.custom.title}>
-        <CustomLayoutSheet onClose={() => setCustomOpen(false)} resolvedCount={resolvedBar.items.length} />
+        <CustomLayoutSheet onClose={() => setCustomOpen(false)} resolvedItems={resolvedBar.items} />
       </Sheet>
 
       {/* Hidden Items Sheet */}
@@ -1178,7 +1179,11 @@ function StartTabControl() {
   )
 }
 
-function CustomLayoutSheet({ onClose, resolvedCount }: { onClose: () => void; resolvedCount: number }) {
+/**
+ * `resolvedItems` is the bar as it is drawn. It can hold an item the person did not switch on: Chats stay, and on
+ * the side Menu is pinned. Such an item shows on and locked, so the switches and the count tell the same story.
+ */
+function CustomLayoutSheet({ onClose, resolvedItems }: { onClose: () => void; resolvedItems: readonly BarItemId[] }) {
   const palette = useSheetPalette()
   const myCopy = useCopy(MY_LUNKO_COPY)
   const settingsCopy = useCopy(SETTINGS_COPY)
@@ -1218,24 +1223,25 @@ function CustomLayoutSheet({ onClose, resolvedCount }: { onClose: () => void; re
       />
 
       <View style={styles.customBlock}>
-        <Txt variant="bodyStrong">{`${myCopy.custom.barItems} (${resolvedCount}/${layoutTokens.maxBarItems})`}</Txt>
+        <Txt variant="bodyStrong">{`${myCopy.custom.barItems} (${resolvedItems.length}/${layoutTokens.maxBarItems})`}</Txt>
         <Txt tone="secondary" variant="footnote">
           {myCopy.custom.barItemsHint}
         </Txt>
         <View style={[styles.customList, { backgroundColor: palette.sunken }]}>
           {displayItems.map((item) => {
-            const onBar = orderedSelected.includes(item)
+            const { chosen, locked, onBar } = customBarSwitch(item, {
+              chosen: orderedSelected,
+              drawn: resolvedItems,
+              walletOnly,
+            })
             const idx = orderedSelected.indexOf(item)
-            const lockedCore = item === 'chats' && !walletOnly
-            const disableAdd = !onBar && orderedSelected.length >= layoutTokens.maxBarItems
-            const disableRemove = onBar && (lockedCore || orderedSelected.length <= layoutTokens.minBarItems)
 
             return (
               <View key={item} style={[styles.customItemRow, { borderBottomColor: palette.border }]}>
                 <Txt style={styles.flex} variant="subhead" weight={onBar ? 700 : 500}>
                   {labelForItem(item)}
                 </Txt>
-                {onBar ? (
+                {chosen ? (
                   <View style={styles.orderArrows}>
                     <IconButton
                       accessibilityLabel={`${myCopy.custom.moveUp}: ${labelForItem(item)}`}
@@ -1253,7 +1259,7 @@ function CustomLayoutSheet({ onClose, resolvedCount }: { onClose: () => void; re
                 ) : null}
                 <Toggle
                   accessibilityLabel={labelForItem(item)}
-                  disabled={onBar ? disableRemove : disableAdd}
+                  disabled={locked}
                   onChange={() => toggleCustomBarItem(item)}
                   value={onBar}
                 />

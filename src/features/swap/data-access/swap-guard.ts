@@ -23,6 +23,7 @@ import {
   type TokenRights,
   walletChanges,
 } from '@/features/swap/util/swap-check'
+import { ownSwapCheck } from '@/features/swap/util/swap-own-check'
 
 // The last look before the wallet. The provider builds the swap transaction, so LUNKO simulates the
 // very bytes the wallet will be asked to sign through its own RPC and holds them to the screen: the
@@ -144,6 +145,12 @@ export async function checkSwapOrder(client: SolanaClient, order: SwapOrder, wal
   const message = getCompiledTransactionMessageDecoder().decode(
     getTransactionDecoder().decode(getBase64Encoder().encode(order.transaction)).messageBytes,
   )
+  // First the phone's own look at the bytes, with no server in it; then the simulation through Edge. A message
+  // whose instructions this app cannot read is not passed.
+  if (!('instructions' in message)) return UNVERIFIABLE
+  const own = ownSwapCheck(message, wallet, order.submit === 'edge')
+  if (own === 'not_signer') return UNVERIFIABLE
+  if (own !== null) return MISMATCH
   const watched = writableStatic(message)
   // The wallet pays the fee and signs: a transaction that does not write to it is not this person's swap.
   if (!watched.includes(wallet)) return UNVERIFIABLE

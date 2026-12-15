@@ -5,10 +5,12 @@ import { Pressable, StyleSheet, View } from 'react-native'
 import { CHATS_COPY } from '@/features/chats/chats-copy'
 import { $chatList, $contacts } from '@/features/chats/data-access/chat-directory'
 import { commandAmountFor, formatCommandAmount, type ParsedMoneyCommand } from '@/features/chats/util/money-command'
+import { moneyRowSource } from '@/features/chats/util/money-row-source'
 import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
 import { type MarketKind, useMarketSearch } from '@/features/market/data-access/market-screen'
 import { useUsdRate } from '@/features/market/data-access/use-usd-rate'
-import { MarketUiLogo } from '@/features/market/ui/market-ui-parts'
+import { MARKET_COPY } from '@/features/market/market-copy'
+import { MarketUiLogo, MarketUiSource } from '@/features/market/ui/market-ui-parts'
 import { formatCardPrice } from '@/features/market/util/card-currency'
 import { setFeature, useFeatures } from '@/features/my-lunko/data-access/features-store'
 import { swapVisible } from '@/features/my-lunko/util/features'
@@ -77,6 +79,7 @@ export function ChatUiMoneyBar({
 }) {
   const copy = useCopy(CHATS_COPY)
   const kitCopy = useCopy(KIT_COPY)
+  const marketCopy = useCopy(MARKET_COPY)
   const lang = useUiLanguage()
   const palette = usePalette()
   const features = useFeatures()
@@ -144,14 +147,15 @@ export function ChatUiMoneyBar({
               : (exact.stock?.ticker ?? exact.symbol),
         }
       } else if (command.mint && !search.isPending && settled === rawQuery) {
-        // Direct base58 mint pasted with no CoinGecko entry: never display raw base58 text on screen.
+        // Direct base58 mint pasted with no CoinGecko entry: never display raw base58 text on screen, and never
+        // name the unknown token after the network: it is a token without a name, as on its Living Card.
         resolvedTrade = {
           image: null,
           kind: 'token',
           mint: command.mint,
-          name: 'Solana',
+          name: marketCopy.unnamedToken,
           priceUsd: null,
-          symbol: 'Solana',
+          symbol: '',
         }
       }
     }
@@ -183,9 +187,16 @@ export function ChatUiMoneyBar({
         )
       }
       const trade = resolvedTrade
-      const assetPhrase = formattedAmount ? `${formattedAmount} ${trade.symbol}` : trade.symbol
-      const actionLabel =
+      // A token without a ticker is named once, in the line under the action, never by the network.
+      const named = trade.symbol !== ''
+      const assetPhrase = named
+        ? formattedAmount
+          ? `${formattedAmount} ${trade.symbol}`
+          : trade.symbol
+        : (formattedAmount ?? '')
+      const actionLabel = (
         command.kind === 'buy' ? copy.moneyCommand.buyAction(assetPhrase) : copy.moneyCommand.sellAction(assetPhrase)
+      ).trim()
 
       const qty = command.amount ? Number(command.amount) : null
       const estLocal =
@@ -196,65 +207,77 @@ export function ChatUiMoneyBar({
       const kindLabel = trade.kind === 'stock' ? copy.check.tokenizedStock : 'Solana'
       const subtitle = command.amountUnclear
         ? kitCopy.amountUnclear
-        : [estLocal ?? unitLine, kindLabel].filter(Boolean).join(' · ')
+        : [named ? null : trade.name, estLocal ?? unitLine, kindLabel].filter(Boolean).join(' · ')
+      // A price shown here says where it comes from and when, like every price card.
+      const source = moneyRowSource({
+        currency,
+        priced: !command.amountUnclear && (estLocal ?? unitLine) !== null,
+        rate,
+        search: search.data,
+      })
 
       return (
-        <Pressable
-          accessibilityLabel={`${actionLabel}, ${copy.moneyCommand.openCard}`}
-          accessibilityRole="button"
-          onPress={() => {
-            const side = command.kind === 'buy' ? 'buy' : 'sell'
-            const [fromMint] = startingMints(side, trade.mint, trade.kind)
-            let prefilledPayAmount: string | undefined
-            if (side === 'sell' && command.amount) {
-              prefilledPayAmount = command.amount
-            } else if (side === 'buy' && command.amount && fromMint === USDC_MINT && trade.priceUsd !== null) {
-              prefilledPayAmount =
-                targetToPayInput({
-                  fromDecimals: 6,
-                  fromMint: USDC_MINT,
-                  fromUsd: 1,
-                  lang,
-                  targetAmount: command.amount,
-                  toDecimals: trade.kind === 'stock' ? 8 : trade.mint === SOL_MINT ? 9 : 6,
-                  toUsd: trade.priceUsd,
-                }) ?? undefined
-            }
-            onOpenSwap({
-              amount: prefilledPayAmount,
-              kind: trade.kind,
-              mint: trade.mint,
-              side,
-              symbol: trade.symbol,
-              targetAmount: side === 'buy' ? (command.amount ?? undefined) : undefined,
-            })
-          }}
-          style={({ pressed }) => [
-            styles.matchRow,
-            {
-              backgroundColor: palette.surface,
-              borderColor: palette.money,
-              opacity: pressed ? 0.84 : 1,
-            },
-          ]}
-        >
-          <MarketUiLogo image={trade.image} seed={trade.mint} size={32} symbol={trade.symbol} />
-          <View style={styles.flex}>
-            <Txt numberOfLines={1} tabular variant="subhead" weight={700}>
-              {actionLabel}
-            </Txt>
-            {/* A reason is never cut: what went wrong and what to do stay whole, in large type too. */}
-            <Txt tabular tone="secondary" variant="caption">
-              {subtitle}
-            </Txt>
-          </View>
-          <View style={[styles.moneyPill, { backgroundColor: palette.money }]}>
-            <Txt color={palette.onMoney} variant="caption" weight={700}>
-              {copy.moneyCommand.openCard}
-            </Txt>
-            <Icon color={palette.onMoney} name="arrow-up-right" size={12} />
-          </View>
-        </Pressable>
+        <View style={styles.tradeBlock}>
+          <Pressable
+            accessibilityLabel={[actionLabel, named ? null : trade.name, copy.moneyCommand.openCard]
+              .filter(Boolean)
+              .join(', ')}
+            accessibilityRole="button"
+            onPress={() => {
+              const side = command.kind === 'buy' ? 'buy' : 'sell'
+              const [fromMint] = startingMints(side, trade.mint, trade.kind)
+              let prefilledPayAmount: string | undefined
+              if (side === 'sell' && command.amount) {
+                prefilledPayAmount = command.amount
+              } else if (side === 'buy' && command.amount && fromMint === USDC_MINT && trade.priceUsd !== null) {
+                prefilledPayAmount =
+                  targetToPayInput({
+                    fromDecimals: 6,
+                    fromMint: USDC_MINT,
+                    fromUsd: 1,
+                    lang,
+                    targetAmount: command.amount,
+                    toDecimals: trade.kind === 'stock' ? 8 : trade.mint === SOL_MINT ? 9 : 6,
+                    toUsd: trade.priceUsd,
+                  }) ?? undefined
+              }
+              onOpenSwap({
+                amount: prefilledPayAmount,
+                kind: trade.kind,
+                mint: trade.mint,
+                side,
+                symbol: trade.symbol,
+                targetAmount: side === 'buy' ? (command.amount ?? undefined) : undefined,
+              })
+            }}
+            style={({ pressed }) => [
+              styles.matchRow,
+              {
+                backgroundColor: palette.surface,
+                borderColor: palette.money,
+                opacity: pressed ? 0.84 : 1,
+              },
+            ]}
+          >
+            <MarketUiLogo image={trade.image} seed={trade.mint} size={32} symbol={trade.symbol || trade.name} />
+            <View style={styles.flex}>
+              <Txt numberOfLines={1} tabular variant="subhead" weight={700}>
+                {actionLabel}
+              </Txt>
+              {/* A reason is never cut: what went wrong and what to do stay whole, in large type too. */}
+              <Txt tabular tone="secondary" variant="caption">
+                {subtitle}
+              </Txt>
+            </View>
+            <View style={[styles.moneyPill, { backgroundColor: palette.money }]}>
+              <Txt color={palette.onMoney} variant="caption" weight={700}>
+                {copy.moneyCommand.openCard}
+              </Txt>
+              <Icon color={palette.onMoney} name="arrow-up-right" size={12} />
+            </View>
+          </Pressable>
+          {source ? <MarketUiSource asOf={source.asOf} attribution={source.attribution} stale={source.stale} /> : null}
+        </View>
       )
     }
 
@@ -482,6 +505,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     width: 32,
   },
+  tradeBlock: { gap: space[1] },
   turnOnRow: { alignItems: 'center', flexDirection: 'row', gap: space[2] },
   wrap: {
     borderRadius: radius.card,

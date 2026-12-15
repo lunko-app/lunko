@@ -56,6 +56,20 @@ export function formatPercent(value: number | null, lang: UiLanguage = 'en'): st
   return localPercent(decimal(value.toFixed(1), lang), lang)
 }
 
+/**
+ * A small percent with up to two decimals, for a swap's limits: "0.5%", "0.05%" / "0,5 %"; above zero but under
+ * 0.01 it reads "<0.01%", so a tiny figure never shows as none.
+ */
+export function formatFinePercent(value: number, lang: UiLanguage = 'en'): string {
+  const size = Math.abs(value)
+  const tiny = size > 0 && size < 0.01
+  const shown = decimal(tiny ? '0.01' : String(Number(size.toFixed(2))), lang)
+  const less = tiny ? '<' : ''
+  if (lang === 'en') return `${less}${shown}%`
+  if (lang === 'uk') return `${less}${shown}${THIN}%`
+  return `${less}${localPercent(shown, lang)}`
+}
+
 /** A signed change: "+7.0%", "−2.4%" / "+7,0 %", "−2,4 %". */
 export function formatChange(value: number | null, lang: UiLanguage = 'en'): string {
   if (value === null) return noData(lang)

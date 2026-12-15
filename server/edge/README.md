@@ -10,6 +10,11 @@ This file is the contract. A route is described here before it is built, and the
 
 One line per change, newest first.
 
+- 2026-12-15 · v0.3.17 · Token logos through Edge: `GET /logo?u=<https address>` fetches a logo only from the market's
+  image hosts (`coin-images.coingecko.com`, `assets.coingecko.com`, `assets.geckoterminal.com`), never by a
+  redirect and never above 256 KiB, and answers with the type its first bytes show (PNG, JPEG, GIF or WebP; an SVG
+  or a page is `502 not_an_image`). The CDN keeps a logo a day. Any other address is `400 invalid_query` before
+  anything is fetched. It counts in the general per-minute limit, not in the market reads.
 - 2026-12-15 · v0.3.16 · Search by exact @name («Search by @name»): `POST /names/findable` turns a person's
   «Findable by handle» on or off (off until they turn it on), and `POST /names/find` answers a signed search
   with the inbox of a person who turned it on, or `inboxId: null` with the same answer for every other case.

@@ -31,7 +31,7 @@ export interface SwapOrder {
   asOf: string
 }
 
-export type SwapProblemCode = 'no_route' | 'rejected' | 'expired' | 'invalid' | 'unavailable'
+export type SwapProblemCode = 'no_route' | 'rejected' | 'expired' | 'invalid' | 'unavailable' | 'unavailable_here'
 
 /** A swap that cannot go on, with a short code for the screen's plain sentence. */
 export class SwapProblem extends Error {
@@ -104,6 +104,9 @@ async function readJson(response: Response): Promise<Record<string, unknown>> {
 /** The problem a refused answer means for the person. */
 export function problemFrom(status: number, body: Record<string, unknown>): SwapProblem {
   const reason = textOf(body.reason) ?? textOf(body.error)
+  // Stocks are not sold where the person is: its own sentence, before the reason no_route it also carries.
+  if (status === 422 && textOf(body.error) === 'stocks_unavailable_here')
+    return new SwapProblem('unavailable_here', 'stocks_unavailable_here')
   if (status === 422 && (reason === 'route_not_found' || reason === 'no_route'))
     return new SwapProblem('no_route', reason)
   if (status === 422 && reason === 'blockhash_expired') return new SwapProblem('expired', reason)

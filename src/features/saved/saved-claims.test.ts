@@ -49,3 +49,34 @@ describe('Saved wording across all 14 languages', () => {
     expect(uk.encryptedInfoBody).not.toMatch(/фото[^.;]*зашифр/i)
   })
 })
+
+describe('deleting a saved entry', () => {
+  it('asks first in every language, since the entry cannot be brought back', () => {
+    for (const language of UI_LANGUAGES) {
+      const copy = copyIn(SAVED_COPY, language)
+      expect(copy.deleteSheet.title.trim().length).toBeGreaterThan(0)
+      expect(copy.deleteSheet.body.trim().length).toBeGreaterThan(0)
+    }
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { readFileSync } = require('node:fs') as typeof import('node:fs')
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { join } = require('node:path') as typeof import('node:path')
+    const workspace = readFileSync(join(__dirname, 'ui', 'saved-workspace.tsx'), 'utf8')
+    expect(workspace).not.toContain('onDelete={() => void removeSavedItem(')
+    expect(workspace.match(/onDelete=\{\(\) => setAskDelete\(item\.id\)\}/g)).toHaveLength(2)
+  })
+})
+
+describe('when Saved does not open', () => {
+  /** "Restart LUNKO", as each language said it before: a closed vault stays closed after a restart. */
+  const RESTART =
+    /restart|перезапус|neu starten|starte lunko neu|reinici|käivita|redémarr|mulai ulang|paleisk|restartē|uruchom|yeniden başlat|khởi động lại/i
+
+  it('asks for «Try again», never a restart, in every language', () => {
+    for (const language of UI_LANGUAGES) {
+      const copy = copyIn(SAVED_COPY, language)
+      expect(copy.failed).not.toMatch(RESTART)
+      expect(copy.tryAgain.trim().length).toBeGreaterThan(0)
+    }
+  })
+})

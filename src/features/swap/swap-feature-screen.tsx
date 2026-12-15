@@ -19,13 +19,17 @@ import {
   walletErrorCode,
 } from '@/features/chats/util/execute-practice-payment'
 import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
+import { assertGenesis, WrongNetwork } from '@/features/cluster/data-access/genesis'
 import { ClusterUiPracticeFix } from '@/features/cluster/ui/cluster-ui-practice-switch'
 import { ClusterUiPracticeTag } from '@/features/cluster/ui/cluster-ui-practice-tag'
 import { type TokenCardData, useTokenCard } from '@/features/market/data-access/token-card'
 import { type FiatAmount, fiatFromUsd, type UsdRate, useUsdRate } from '@/features/market/data-access/use-usd-rate'
 import { MarketUiLogo } from '@/features/market/ui/market-ui-parts'
+import { formatFinePercent } from '@/features/market/util/format'
 import { type CardState, cardState, cardStateText, riskSignals } from '@/features/market/util/risk-signals'
+import { PAY_COPY } from '@/features/pay/pay-copy'
 import { type LineTone, PayUiCheckbox, PayUiFacts, PayUiLine, useWalletConnect } from '@/features/pay/ui/pay-ui-parts'
+import { readLimit } from '@/features/pay/util/read-limit'
 import { orderStateQuery, waitForOrder } from '@/features/swap/data-access/order-wait'
 import { fetchSwapOrder, type SwapOrder, SwapProblem, submitSwap } from '@/features/swap/data-access/swap-edge'
 import {
@@ -39,7 +43,6 @@ import {
 } from '@/features/swap/data-access/swap-guard'
 import { type SwapUsdPrice, useSwapUsdPrice } from '@/features/swap/data-access/use-swap-usd'
 import {
-  isMajor,
   readTokenBalance,
   SOL_RESERVE,
   type SwapToken,
@@ -93,7 +96,8 @@ import { Txt, textStyle } from '@/ui/text'
 type Stage =
   'idle' | 'quoting' | 'signing' | 'sending' | 'confirming' | 'pending' | 'placed' | 'unsure' | 'closed' | 'done'
 type Outcome = 'confirmed' | 'closed' | 'returned' | 'failed' | 'expired' | 'placed' | 'unknown'
-type ProblemKey = 'declined' | 'noRoute' | 'expired' | 'unavailable' | 'failed' | 'notEnough' | 'unknown'
+type ProblemKey =
+  'declined' | 'noRoute' | 'expired' | 'unavailable' | 'failed' | 'notEnough' | 'unknown' | 'stocksUnavailableHere'
 type Problem = { text: string; tone: LineTone }
 /** What the screen knows of the bought token's risk; a token whose signals cannot be read asks for a tick. */
 type RiskView = 'none' | 'checking' | 'unknown' | CardState
@@ -130,8 +134,7 @@ function ownSignature(transaction: Transaction): string | null {
   }
 }
 
-function riskView(watch: boolean, card: { data?: TokenCardData; isError: boolean }, lang: UiLanguage): RiskView {
-  if (!watch) return 'none'
+function riskView(card: { data?: TokenCardData; isError: boolean }, lang: UiLanguage): RiskView {
   if (card.data) {
     const signals = riskSignals(card.data, lang)
     return signals.every((signal) => signal.missing) ? 'unknown' : cardState(signals)
@@ -139,9 +142,11 @@ function riskView(watch: boolean, card: { data?: TokenCardData; isError: boolean
   return card.isError ? 'unknown' : 'checking'
 }
 
-export function SwapFeatureScreen() {
+/** `onBack` replaces the plain back step: a chat or Lens that opened the swap gets the person back (see the route). */
+export function SwapFeatureScreen({ onBack }: { onBack?: () => void } = {}) {
   const copy = useCopy(SWAP_COPY)
   const kitCopy = useCopy(KIT_COPY)
+  const payCopy = useCopy(PAY_COPY)
   const lang = useUiLanguage()
   const router = useRouter()
   const queryClient = useQueryClient()
@@ -236,7 +241,8 @@ export function SwapFeatureScreen() {
         signal,
       ),
     queryKey: quoteKey,
-    refetchInterval: 15_000,
+    // A refusal for where the person is stays until they leave: no asking again every 15 seconds.
+    refetchInterval: (query) => (isUnavailableHere(query.state.error) ? false : 15_000),
     retry: false,
     staleTime: 10_000,
   })
@@ -258,13 +264,10 @@ export function SwapFeatureScreen() {
   const checked = check.data && !check.isPlaceholderData ? check.data : null
   const shown = checked?.ok ? checked : null
 
-  // Signals for what is being bought: majors have none to read; a stock's issuer is named on its page.
-  const stockTrade = order
-    ? order.stock !== null
-    : params.kind === 'stock' && (fromMint === params.mint || toMint === params.mint)
-  const watchRisk = !isMajor(toMint) && !stockTrade
-  const card = useTokenCard(toMint, watchRisk)
-  const risk = riskView(watchRisk, card, lang)
+  // Signals for what is being bought, for every asset: a large coin and a tokenized stock get their line too
+  // (the signals know a regulated issuer's freeze right), and one that could not be read needs the tick.
+  const card = useTokenCard(toMint)
+  const risk = riskView(card, lang)
   const needsTick = risk === 'danger' || risk === 'unknown'
   // The tick belongs to the risk line it was given under: any change of the line takes it away.
   const riskTick = tickFor(tick, risk)
@@ -523,6 +526,8 @@ export function SwapFeatureScreen() {
     let handedOver = false
     try {
       if (!placed.transaction) throw new SwapProblem('unavailable', 'no_transaction')
+      // A swap order is a mainnet transaction: the node that read and simulated it must be on mainnet.
+      await assertGenesis(client.rpc, 'mainnet', readLimit())
       // A stock order settles later: the bought asset's balance now tells afterwards what arrived.
       if (placed.execution === 'async')
         before = await readTokenBalance(client, account.address, placed.outputMint).catch(() => null)
@@ -543,6 +548,11 @@ export function SwapFeatureScreen() {
         signature = getBase58Decoder().decode(bytes)
       }
     } catch (error) {
+      if (error instanceof WrongNetwork) {
+        setStage('idle')
+        setProblem({ text: payCopy.problems.wrongNetwork, tone: 'danger' })
+        return
+      }
       const key = problemKey(error, handedOver)
       if (key !== 'unknown') {
         setStage('idle')
@@ -568,7 +578,7 @@ export function SwapFeatureScreen() {
     return (
       <Done
         cluster={cluster}
-        onDone={() => router.back()}
+        onDone={onBack ?? (() => router.back())}
         order={result.order}
         received={received}
         signature={result.signature}
@@ -581,7 +591,7 @@ export function SwapFeatureScreen() {
     <Screen
       header={
         <View style={styles.header}>
-          <IconButton accessibilityLabel={copy.back} icon="caret-left" onPress={() => router.back()} />
+          <IconButton accessibilityLabel={copy.back} icon="caret-left" onPress={onBack ?? (() => router.back())} />
           <Txt accessibilityRole="header" numberOfLines={1} style={styles.flex} variant="title2">
             {title}
           </Txt>
@@ -754,6 +764,7 @@ export function SwapFeatureScreen() {
 function problemKey(error: unknown, handedOver: boolean): ProblemKey {
   if (error instanceof SwapProblem) {
     if (error.code === 'no_route') return 'noRoute'
+    if (error.code === 'unavailable_here') return 'stocksUnavailableHere'
     if (error.code === 'expired') return 'expired'
     if (error.code === 'unavailable') return handedOver ? 'unknown' : 'unavailable'
     // Refused by Edge or the provider before it reached the network (contract: 400 and 422).
@@ -775,8 +786,13 @@ function checkProblem(problem: SwapCheckProblem, copy: SwapCopy): Problem {
   return { text: copy.checkFailed, tone: 'caution' }
 }
 
+function isUnavailableHere(error: unknown): boolean {
+  return error instanceof SwapProblem && error.code === 'unavailable_here'
+}
+
 function quoteProblem(error: unknown, copy: SwapCopy): string {
   if (error instanceof SwapProblem && error.code === 'no_route') return copy.noRoute
+  if (error instanceof SwapProblem && error.code === 'unavailable_here') return copy.stocksUnavailableHere
   if (error instanceof SwapProblem && error.code === 'unavailable') return copy.unavailable
   return copy.quoteFailed
 }
@@ -943,8 +959,11 @@ function Facts({
     atLeast: `${formatUnits(order.minOutAmount, to.decimals, lang)} ${to.symbol}`,
     copy,
     fee,
+    // The order carries slippage in basis points and the price impact as a fraction (0.01 is 1 %).
+    impact: order.priceImpactPct !== null ? formatFinePercent(order.priceImpactPct * 100, lang) : null,
     newAccountFee,
     route: routeOf(order.venues),
+    slippage: order.slippageBps !== null ? formatFinePercent(order.slippageBps / 100, lang) : null,
   })
   return <PayUiFacts rows={rows} />
 }

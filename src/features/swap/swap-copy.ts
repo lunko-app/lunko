@@ -28,6 +28,12 @@ export interface SwapCopy {
   newAccountInfo: (amount: string) => string
   factNetwork: string
   factRoute: string
+  /** The slippage limit the order carries, as a percent; the swap does not happen past it. */
+  factSlippage: string
+  slippageInfo: string
+  /** How much this trade itself moves the pool's price, as a percent. */
+  factImpact: string
+  impactInfo: string
   publicLine: string
   /** The short line with the order's facts; the full sentence waits under (i). */
   publicShort: string
@@ -54,6 +60,9 @@ export interface SwapCopy {
   viewExplorer: string
   declined: string
   noRoute: string
+  /** Lunko Edge refused a stock order from where the person is: what happened, and that prices stay. */
+  stocksUnavailableHere: string
+  /** The review row for a stock order the server let through: it is available where the person is. */
   expired: string
   notEnough: string
   notEnoughFee: string
@@ -103,14 +112,17 @@ const EN: SwapCopy = {
   expired: 'The price went stale while the wallet was open. Nothing was taken — try again.',
   factAtLeast: 'At least',
   factFee: 'Network fee',
+  factImpact: 'Price impact',
   factNetwork: 'Network',
   factNewAccount: 'New token account',
   factRoute: 'Route',
+  factSlippage: 'Slippage limit',
   failed: 'The swap did not go through. Nothing was taken — you can try again.',
   failedOnChain: 'The network refused the swap. Only the network fee was taken.',
   feeChecking: 'Checking…',
   feeLater: 'Shown before you sign',
   have: (amount) => `You have ${amount}`,
+  impactInfo: 'How much this trade itself moves the price in the pool.',
   mismatch:
     'The transaction does not match the terms shown, so the wallet was not opened. Try later or choose another asset.',
   myFunds: 'My money',
@@ -135,6 +147,8 @@ const EN: SwapCopy = {
   sell: (symbol) => `Sell ${symbol}`,
   sellTitle: (symbol) => `Sell ${symbol}`,
   signature: 'Signature',
+  slippageInfo:
+    'How far the price may move from the one shown while the swap runs. Past this limit the swap does not happen.',
   stageConfirming: 'Sent. Waiting for the network to confirm…',
   stagePending: 'Order placed. It completes in a few minutes; it cannot be cancelled.',
   stageQuoting: 'Preparing the swap…',
@@ -142,6 +156,7 @@ const EN: SwapCopy = {
   stageSending: 'Sending to the network…',
   stockSteps:
     'A tokenized stock purchase settles in two steps: the order first, then its execution. It cannot be cancelled.',
+  stocksUnavailableHere: 'Buying and selling stocks isn’t available where you are. Prices stay open.',
   swap: 'Swap',
   switchSides: 'Switch sides',
   percent: (n) => `${n}%`,
@@ -180,14 +195,17 @@ const UK: SwapCopy = {
   expired: 'Ціна застаріла, поки був відкритий гаманець. Нічого не списано — спробуй ще раз.',
   factAtLeast: 'Щонайменше',
   factFee: 'Комісія мережі',
+  factImpact: 'Вплив на ціну',
   factNetwork: 'Мережа',
   factNewAccount: 'Новий рахунок токена',
   factRoute: 'Маршрут',
+  factSlippage: 'Межа проковзування',
   failed: 'Обмін не відбувся. Нічого не списано — можна спробувати ще раз.',
   failedOnChain: 'Мережа відхилила обмін. Списано лише комісію мережі.',
   feeChecking: 'Перевіряю…',
   feeLater: 'Покажемо до підпису',
   have: (amount) => `Маєш ${amount}`,
+  impactInfo: 'На скільки сама ця угода зсуває ціну в пулі.',
   mismatch:
     'Транзакція не збігається з показаними умовами, тож гаманець не відкрито. Спробуй пізніше або обери інший актив.',
   myFunds: 'Мої кошти',
@@ -212,12 +230,15 @@ const UK: SwapCopy = {
   sell: (symbol) => `Продати ${symbol}`,
   sellTitle: (symbol) => `Продати ${symbol}`,
   signature: 'Підпис',
+  slippageInfo:
+    'Наскільки ціна може відійти від показаної, поки обмін виконується. За цією межею обмін не відбувається.',
   stageConfirming: 'Надіслано. Чекаю підтвердження мережі…',
   stagePending: 'Замовлення прийнято. Воно виконається за кілька хвилин; скасувати його не можна.',
   stageQuoting: 'Готую обмін…',
   stageSigning: 'Підтверди обмін у гаманці…',
   stageSending: 'Надсилаю в мережу…',
   stockSteps: 'Купівля токенізованої акції — у два кроки: спершу замовлення, потім виконання. Скасувати його не можна.',
+  stocksUnavailableHere: 'Купівля й продаж акцій недоступні там, де ти зараз. Ціни лишаються відкритими.',
   swap: 'Обміняти',
   switchSides: 'Поміняти місцями',
   percent: (n) => `${n} %`,

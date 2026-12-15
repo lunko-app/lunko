@@ -16,6 +16,7 @@ import {
   type SpaceFeedEntry,
   useSpaceEntries,
 } from '@/features/spaces/data-access/spaces-directory'
+import { useOpenAsset } from '@/features/market/use-open-asset'
 import { SPACES_COPY } from '@/features/spaces/spaces-copy'
 import { NothingLeavesInfoButton, SamplePill, SeekerPill, SpaceTopBar } from '@/features/spaces/ui/space-pills'
 import { NVDAX_MAINNET_MINT, SKR_MAINNET_MINT } from '@/features/spaces/util/channel-pay'
@@ -93,14 +94,15 @@ export function SpaceGroupChatView({ onBack, space: item }: { onBack: () => void
     }
   }
 
+  // Null while Market is switched off in My LUNKO: then the card prompt is not drawn.
+  const openAsset = useOpenAsset()
   function openTokenCard(symbol: 'SKR' | 'NVDAx') {
-    router.push({
-      params:
-        symbol === 'NVDAx'
-          ? { kind: 'stock', mint: NVDAX_MAINNET_MINT, name: 'NVIDIA xStock', symbol: 'NVDAx' }
-          : { kind: 'token', mint: SKR_MAINNET_MINT, name: 'Seeker', symbol: 'SKR' },
-      pathname: '/(wallet)/asset',
-    })
+    openAsset?.(
+      symbol === 'NVDAx'
+        ? { kind: 'stock', mint: NVDAX_MAINNET_MINT, name: 'NVIDIA xStock', symbol: 'NVDAx' }
+        : { kind: 'token', mint: SKR_MAINNET_MINT, name: 'Seeker', symbol: 'SKR' },
+      'chats',
+    )
   }
 
   return (
@@ -199,6 +201,7 @@ export function SpaceGroupChatView({ onBack, space: item }: { onBack: () => void
                     side: params.side,
                     symbol: params.symbol,
                     ...(params.targetAmount ? { targetAmount: params.targetAmount } : {}),
+                    opener: 'chats',
                   },
                   pathname: '/(wallet)/swap',
                 })
@@ -208,7 +211,7 @@ export function SpaceGroupChatView({ onBack, space: item }: { onBack: () => void
                 setDraft((current) => `${current.trim()} @${handle}`)
               }}
             />
-          ) : (
+          ) : openAsset ? (
             <Pressable
               accessibilityRole="button"
               onPress={() => openTokenCard('SKR')}
@@ -234,7 +237,7 @@ export function SpaceGroupChatView({ onBack, space: item }: { onBack: () => void
                 </Txt>
               </View>
             </Pressable>
-          )}
+          ) : null}
 
           <View style={styles.composerRow}>
             <View style={[styles.inputBox, { backgroundColor: palette.sunken, borderColor: palette.border }]}>

@@ -99,6 +99,8 @@ export function ClusterUiPracticeFix({ info, to }: { info?: { body: string; titl
         onPress={to === 'practice' ? money.turnOn : money.askReal}
         size="small"
         style={styles.flex}
+        // Large type wraps the label to a second line instead of cutting it.
+        wrap
       >
         {to === 'practice' ? copy.practiceTurnOn : copy.realConfirm}
       </Button>

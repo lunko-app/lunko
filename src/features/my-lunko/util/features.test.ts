@@ -9,6 +9,7 @@ import {
   defaultLunkoPosition,
   effectiveBarTabs,
   effectiveStartTab,
+  marketVisible,
   MODE_DEFINITIONS,
   MODE_NAMES,
   MODES,
@@ -42,6 +43,13 @@ describe('My LUNKO features & declarative ready modes (Seam 8)', () => {
     expect(currentMode(ALL_ON)).toBe('market')
     expect(currentMode({ ...MODES.messenger, startTab: 'lunko' })).toBe('messenger')
     expect(currentMode({ ...MODES.wallet, startTab: 'chats' })).toBe('wallet')
+  })
+
+  it('hides Market and the asset pages without Money or Lens, Market and Living Cards', () => {
+    expect(marketVisible(ALL_ON)).toBe(true)
+    expect(marketVisible({ ...ALL_ON, lens: false })).toBe(false)
+    expect(marketVisible({ ...ALL_ON, money: false })).toBe(false)
+    expect(marketVisible({ ...ALL_ON, swap: false })).toBe(true)
   })
 
   it('hides swap without money and falls back to Chats for a hidden start tab', () => {

@@ -31,7 +31,11 @@ function placeCurrencySymbol(compactNumber: string, currency: FiatCurrency, lang
   return pattern.replace('{s}', () => symbol).replace('{n}', () => compactNumber)
 }
 
-/** Formats a token's unit price in the person's chosen currency (`FIAT_SYMBOL[currency]`). */
+/**
+ * Formats a token's unit price in the person's chosen currency (`FIAT_SYMBOL[currency]`). A dollar price keeps the
+ * market's digits ("0.00841") and puts the sign where the reader's language puts it, as every estimate does, so a
+ * price and an estimate side by side read alike ("0,00841 $" and "≈ 5,52 $").
+ */
 export function formatCardPrice(
   priceUsd: number | null,
   currency: FiatCurrency,
@@ -39,7 +43,7 @@ export function formatCardPrice(
   language: UiLanguage,
 ): string {
   if (priceUsd === null || !Number.isFinite(priceUsd) || priceUsd < 0) return noData(language)
-  if (currency === 'usd' || !rate) return formatPrice(priceUsd, language)
+  if (currency === 'usd' || !rate) return placeCurrencySymbol(formatPrice(priceUsd, language).slice(1), 'usd', language)
   return approxFiat(priceUsd * rate.perUsd, currency, language)
 }
 

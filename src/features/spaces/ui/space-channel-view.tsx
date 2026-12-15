@@ -1,11 +1,11 @@
 import { useStore } from '@nanostores/react'
-import { useRouter } from 'expo-router'
 import { useState } from 'react'
 import { Pressable, StyleSheet, TextInput, View } from 'react-native'
 
 import { canRoleAuthorContent, publicSpaceDisclosureKind } from '@/adapters/messaging/port'
 import { $account } from '@/features/account/data-access/account-store'
 import { CHATS_COPY } from '@/features/chats/chats-copy'
+import { useOpenAsset } from '@/features/market/use-open-asset'
 import { formatTokenAmount } from '@/features/pay/pay-copy'
 import {
   $channelSubscriptions,
@@ -305,7 +305,8 @@ function SubscribedOrPublicChannelFeed({
   const chatsCopy = useCopy(CHATS_COPY)
   const lang = useUiLanguage()
   const palette = usePalette()
-  const router = useRouter()
+  // Null while Market is switched off in My LUNKO: then the tickers stay plain labels.
+  const openAsset = useOpenAsset()
   const account = useStore($account)
   const entries = useSpaceEntries(item.conversationId)
 
@@ -416,14 +417,16 @@ function SubscribedOrPublicChannelFeed({
             lang={lang}
             nothingLeaves={item.metadata.nothingLeaves}
             onOpenComments={() => setOpenCommentsEntryId(entry.id)}
-            onOpenTicker={(ticker) =>
-              router.push({
-                params:
-                  ticker === 'NVDAx'
-                    ? { kind: 'stock', mint: NVDAX_MAINNET_MINT, name: 'NVIDIA xStock', symbol: 'NVDAx' }
-                    : { kind: 'token', mint: SKR_MAINNET_MINT, name: 'Seeker', symbol: 'SKR' },
-                pathname: '/(wallet)/asset',
-              })
+            onOpenTicker={
+              openAsset
+                ? (ticker) =>
+                    openAsset(
+                      ticker === 'NVDAx'
+                        ? { kind: 'stock', mint: NVDAX_MAINNET_MINT, name: 'NVIDIA xStock', symbol: 'NVDAx' }
+                        : { kind: 'token', mint: SKR_MAINNET_MINT, name: 'Seeker', symbol: 'SKR' },
+                      'chats',
+                    )
+                : undefined
             }
           />
         ))}
@@ -514,7 +517,8 @@ function ChannelPostCard({
   lang: string
   nothingLeaves: boolean
   onOpenComments: () => void
-  onOpenTicker: (ticker: 'SKR' | 'NVDAx') => void
+  /** Undefined while Market is switched off: the tickers stay plain labels. */
+  onOpenTicker: ((ticker: 'SKR' | 'NVDAx') => void) | undefined
 }) {
   const palette = usePalette()
   const comments = useEntryComments(entry.id)
@@ -549,9 +553,10 @@ function ChannelPostCard({
         <View style={styles.tickersRow}>
           {(entry.mentionedTickers ?? []).map((ticker) => (
             <Pressable
-              accessibilityRole="button"
+              accessibilityRole={onOpenTicker ? 'button' : undefined}
+              disabled={!onOpenTicker}
               key={ticker}
-              onPress={() => onOpenTicker(ticker)}
+              onPress={() => onOpenTicker?.(ticker)}
               style={[styles.tickerChip, { backgroundColor: palette.sunken, borderColor: palette.border }]}
             >
               <Txt variant="caption" weight={700}>

@@ -10,6 +10,8 @@ export interface CheckWords {
   expired: string
   proof: (name: string) => string
   bound: (name: string) => string
+  /** This phone paid the @name at another address before: the pair it remembers no longer matches. */
+  changed: (name: string) => string
   unchecked: (name: string) => string
   /** The name could not be checked because the phone could not reach the network. */
   offline: (name: string) => string
@@ -23,6 +25,8 @@ export interface ProblemWords {
   feeShortfall: string
   shortfall: (currency: string, has: string, needs: string) => string
   unsupportedToken: string
+  /** The node answered for another network than the one on screen (its first block differs): nothing was signed. */
+  wrongNetwork: string
   unchecked: string
   declined: string
   notAllowed: string
@@ -87,6 +91,15 @@ export interface PayCopy {
   you: string
   confirmed: string
   confirmedAt: (time: string) => string
+  /** An incoming receipt held against the request it answers: the line under the amount. */
+  receiptMatches: string
+  receiptNotForRequest: string
+  receiptAmountOff: string
+  receiptOtherPayer: (name: string) => string
+  receiptPayerUnchecked: string
+  receiptNoRequest: string
+  /** What the check holds the receipt against, under the receipt's (i). */
+  receiptChecksInfo: string
   readingReceipt: string
   receiptFailed: string
   /** The network has not shown the payment for the whole time a receipt looks for it. */
@@ -130,6 +143,7 @@ const EN: PayCopy = {
   checking: 'Checking the request…',
   checks: {
     bound: (name) => `This address does not belong to ${name}.`,
+    changed: (name) => `${name}’s address changed since your last payment. Check it with them before paying.`,
     expired: 'This request has expired.',
     first: (name) => `You have not sent money to ${name} before.`,
     lookalike: 'This address looks like another one in your history.',
@@ -184,14 +198,23 @@ const EN: PayCopy = {
     unchecked:
       'The app could not check whether the payment went through. Check the internet connection before paying again.',
     unsupportedToken: 'This app cannot pay in this token.',
+    wrongNetwork: 'LUNKO reached the wrong network, so nothing was sent. Try again in a minute.',
   },
   quoteFailed: 'The app could not prepare the payment. Check the internet connection and try again.',
   readingReceipt: 'Reading the payment from the network…',
   receipt: 'Receipt',
+  receiptAmountOff: 'The amount or token differs from your request',
   receiptBody: 'The receipt is read from the network on every phone, not taken from the message.',
+  receiptChecksInfo:
+    'An incoming receipt is held against your request: the paying wallet, the amount and token, and the payment mark that only a payment for this request carries.',
   receiptDetails: 'Receipt details',
   receiptFailed: 'The receipt did not load. Check your internet connection and try again.',
+  receiptNotForRequest: 'This transfer is not for your request',
+  receiptNoRequest: 'Your request is no longer in this chat, so the receipt was not checked against it',
+  receiptMatches: 'Matches your request',
   receiptNotFound: 'The network has not shown this payment yet.',
+  receiptPayerUnchecked: 'Matches your request; the payer’s wallet was not checked',
+  receiptOtherPayer: (name) => `Paid from a wallet not linked to ${name}`,
   requestDetails: 'Request details',
   signature: 'Signature',
   simulationFailed: 'The network says this payment would not go through right now. Try again in a minute.',
@@ -238,6 +261,7 @@ const UK: PayCopy = {
   checking: 'Перевіряю запит…',
   checks: {
     bound: (name) => `Ця адреса не належить ${name}.`,
+    changed: (name) => `Адреса ${name} змінилася з часу твоєї останньої оплати. Звір її з людиною перед оплатою.`,
     expired: 'Строк цього запиту минув.',
     first: (name) => `Це перший переказ для ${name}.`,
     lookalike: 'Ця адреса схожа на іншу з твоєї історії.',
@@ -290,14 +314,23 @@ const UK: PayCopy = {
     timedOut: (nothingPaid) => `Гаманець не відповів вчасно.${nothingPaid}`,
     unchecked: 'Не вдалося перевірити, чи пройшла оплата. Перевір інтернет, перш ніж платити знову.',
     unsupportedToken: 'Застосунок не може платити цим токеном.',
+    wrongNetwork: 'LUNKO потрапив не в ту мережу, тож нічого не надіслано. Спробуй ще раз за хвилину.',
   },
   quoteFailed: 'Не вдалося підготувати оплату. Перевір інтернет і спробуй ще раз.',
   readingReceipt: 'Читаю оплату з мережі…',
   receipt: 'Квитанція',
+  receiptAmountOff: 'Сума чи токен не такі, як у запиті',
   receiptBody: 'Квитанцію кожен телефон читає з мережі, а не з повідомлення.',
+  receiptChecksInfo:
+    'Вхідну квитанцію звіряємо з твоїм запитом: гаманець платника, суму й токен, а також позначку платежу, яку несе лише оплата цього запиту.',
   receiptDetails: 'Деталі квитанції',
   receiptFailed: 'Квитанція не завантажилась. Перевір інтернет і спробуй ще раз.',
+  receiptNotForRequest: 'Цей переказ не за твій запит',
+  receiptNoRequest: 'Твого запиту в цьому чаті вже немає — квитанцію не звірено',
+  receiptMatches: 'Збігається з твоїм запитом',
   receiptNotFound: 'Мережа поки не показує цю оплату.',
+  receiptPayerUnchecked: 'Збігається з запитом; гаманець платника не звірено',
+  receiptOtherPayer: (name) => `Оплачено з гаманця, не прив’язаного до ${name}`,
   requestDetails: 'Деталі запиту',
   signature: 'Підпис',
   simulationFailed: 'Мережа каже, що зараз ця оплата не пройде. Спробуй за хвилину.',

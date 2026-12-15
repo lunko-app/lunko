@@ -30,11 +30,13 @@ import {
   HttpError,
   readJsonBody,
   readJsonBodyExact,
+  sendImage,
   sendJson,
   sendJsonBytes,
 } from './http.ts'
 import type { StockMatch } from './dflow.ts'
 import { TtlCache } from './cache.ts'
+import { fetchLogo, logoSource } from './logos.ts'
 import { createPostgresInboxStore, MemoryInboxStore, type InboxStore } from './inboxes.ts'
 import {
   MarketScreen,
@@ -95,7 +97,7 @@ import { telegramReady, telegramRoutes } from './telegram.ts'
 import { inboxIdOf, parseInboxId, signerAddress } from './xmtp-identity.ts'
 import { createTokenIssuer } from './xmtp-tokens.ts'
 
-export const VERSION = '0.3.16'
+export const VERSION = '0.3.17'
 
 /**
  * "Is this inbox @handle's?" per account (a device key with a @name, or a service key), on top of the
@@ -210,6 +212,8 @@ const LIVE: CdnPolicy = { sMaxAge: 10, staleWhileRevalidate: 20 }
 const LISTS: CdnPolicy = { sMaxAge: 30, staleWhileRevalidate: 60 }
 /** Charts and history. */
 const HISTORY: CdnPolicy = { sMaxAge: 60, staleWhileRevalidate: 300 }
+/** Token logos: a picture at an address changes rarely, and a CDN copy spares the image host and Edge. */
+const IMAGES: CdnPolicy = { sMaxAge: 86_400, staleWhileRevalidate: 604_800 }
 /** The watcher's coarse answer: it changes at most every few minutes. */
 const WATCH: CdnPolicy = { sMaxAge: 60, staleWhileRevalidate: 60 }
 
@@ -238,6 +242,7 @@ export const CDN_CACHE: Readonly<Record<string, CdnPolicy>> = {
   '/market/coin/:id/ohlc': HISTORY,
   '/market/token/solana/:address/chart': HISTORY,
   '/market/token/solana/:address/holders-chart': HISTORY,
+  '/logo': IMAGES,
 }
 
 export function cdnCacheControl(policy: CdnPolicy): string {
@@ -627,6 +632,18 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
             () => ({ status: 'unknown' as const, checkedAt: null }),
           )
         sendJson(res, 200, answer)
+      },
+    },
+    {
+      // A token logo from a known image host, so the phone never calls that host itself. Outside /market, the
+      // logos of a list count in the general limit, not in the market reads; most come from the CDN.
+      method: 'GET',
+      name: '/logo',
+      pattern: /^\/logo$/,
+      handler: async ({ res, url }) => {
+        const source = logoSource(url.searchParams.get('u'))
+        const logo = await fetchLogo(source, deps.fetchImpl)
+        sendImage(res, logo.bytes, logo.type)
       },
     },
     {

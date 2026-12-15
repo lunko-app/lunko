@@ -23,11 +23,13 @@ export interface RequestCheckInput {
   paidBefore: boolean
   /** Addresses this phone paid before. */
   known: readonly string[]
+  /** The address this phone last paid the @name at, remembered on the phone; null before a first payment. */
+  paidAt?: string | null
   expired: boolean
 }
 
 export interface RequestProblem {
-  check: 'proof' | 'bound' | 'unchecked' | 'skr' | 'first' | 'lookalike' | 'expired'
+  check: 'proof' | 'bound' | 'unchecked' | 'skr' | 'first' | 'changed' | 'lookalike' | 'expired'
   state: CheckState
   text: string
   /** True when the Pay button stays locked. */
@@ -37,11 +39,11 @@ export interface RequestProblem {
 const STATE_ORDER: Record<CheckState, number> = { caution: 1, danger: 2, quiet: 0 }
 
 /**
- * True when `candidate` imitates `known`: the same first and last four characters, the part a
- * person compares, but another address (address poisoning).
+ * True when `candidate` imitates `known` (address poisoning): another address, compared in full, that shares the first
+ * or the last four characters, the parts a wallet or a list shows of an address.
  */
 export function looksLike(candidate: string, known: string): boolean {
-  return candidate !== known && candidate.slice(0, 4) === known.slice(0, 4) && candidate.slice(-4) === known.slice(-4)
+  return candidate !== known && (candidate.slice(0, 4) === known.slice(0, 4) || candidate.slice(-4) === known.slice(-4))
 }
 
 /** The sentences come in the reader's language; English when none is given. */
@@ -80,7 +82,17 @@ export function checkRequest(input: RequestCheckInput, words: CheckWords = PAY_C
       text: words.lookalike,
     })
   }
-  if (!input.paidBefore) {
+  // Edge can say an address is bound to the @name; the phone still remembers where it paid that @name before.
+  const changed = Boolean(input.paidAt) && input.paidAt !== input.recipient
+  if (changed) {
+    problems.push({
+      blocks: false,
+      check: 'changed',
+      state: 'caution',
+      text: words.changed(name),
+    })
+  }
+  if (!input.paidBefore && !changed) {
     problems.push({
       blocks: false,
       check: 'first',

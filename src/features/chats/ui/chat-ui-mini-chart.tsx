@@ -73,7 +73,7 @@ export function ChatUiMiniChart({
             return (
               <Pressable
                 accessibilityRole="button"
-                accessibilityState={{ selected: active }}
+                aria-selected={active}
                 hitSlop={4}
                 key={option}
                 onPress={() => setRange(option)}

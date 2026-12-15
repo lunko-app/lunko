@@ -192,6 +192,14 @@ export function ChatUiConversation({
   // A person with a name besides the @name: payments say "To <name>" with the @name beside it.
   const recipientName = peerHandle && peerName !== `@${peerHandle}` ? { handle: peerHandle, name: peerName } : undefined
   const links = texts.map((text) => ({ link: parseChatLink(text.text), text }))
+  /** The Verified requests I sent here, by id: an incoming receipt is held against the one it answers. */
+  const sentRequests = new Map(
+    links.flatMap((item) =>
+      item.text.fromMe && item.link?.kind === 'verified-request'
+        ? [[item.link.request.requestId, item.link.request] as const]
+        : [],
+    ),
+  )
   /** The newest address the other person shared here. */
   const theirs = links.findLast((item) => !item.text.fromMe && item.link?.kind === 'wallet')?.link
   const sharedAddress = theirs?.kind === 'wallet' ? theirs.address : null
@@ -349,10 +357,12 @@ export function ChatUiConversation({
             deletable={deletable.has(text.id)}
             onDelete={deleteSend}
             onRetry={retrySend}
+            peerHandle={peerHandle}
             peerName={peerName}
             receipts={receipts}
             recipientName={recipientName}
             request={Boolean(request)}
+            sentRequests={sentRequests}
             text={text}
           />
         )}
@@ -415,6 +425,7 @@ export function ChatUiConversation({
                     side: params.side,
                     symbol: params.symbol,
                     ...(params.targetAmount ? { targetAmount: params.targetAmount } : {}),
+                    opener: 'chats',
                   },
                   pathname: '/(wallet)/swap',
                 })
@@ -581,11 +592,15 @@ type ChatMessageProps = {
   onDelete: (id: string) => void
   /** "Delete" can still cancel it: not while it is being handed to the server. */
   deletable: boolean
+  /** The chat's confirmed @name, when it has one. */
+  peerHandle: string | undefined
   peerName: string
   receipts: SentReceipt[]
   /** The person's own name with the @name it belongs to, for a payment card that names them. */
   recipientName: { handle: string; name: string } | undefined
   request: boolean
+  /** The Verified requests I sent in this chat, by id. */
+  sentRequests: ReadonlyMap<string, PayRequest>
   text: MessagingText
 }
 
@@ -614,10 +629,12 @@ function MessageBody({
   onPaid,
   onPaidRequest,
   onShare,
+  peerHandle,
   peerName,
   receipts,
   recipientName,
   request,
+  sentRequests,
   text,
 }: ChatMessageProps) {
   const features = useFeatures()
@@ -690,7 +707,17 @@ function MessageBody({
     )
   }
   if (link?.kind === 'paid' && link.requestId) {
-    return <PayUiReceipt cluster={link.cluster} fromMe={text.fromMe} peerName={peerName} signature={link.signature} />
+    // An incoming receipt is held against the request it answers; mine was checked before I paid.
+    const against = text.fromMe ? undefined : { peerHandle, request: sentRequests.get(link.requestId) }
+    return (
+      <PayUiReceipt
+        against={against}
+        cluster={link.cluster}
+        fromMe={text.fromMe}
+        peerName={peerName}
+        signature={link.signature}
+      />
+    )
   }
   if (link?.kind === 'paid') {
     return <ChatUiReceipt fromMe={text.fromMe} peerName={peerName} signature={link.signature} />

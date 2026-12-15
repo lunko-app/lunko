@@ -3,6 +3,7 @@ import { type Address, signature as toSignature } from '@solana/kit'
 import type { SolanaClient } from '@/features/cluster/data-access/create-solana-client'
 
 import { fromBaseUnits } from './pay-request'
+import { readLimit } from './read-limit'
 
 // What a confirmed transaction moved, read from the chain: the facts a Receipt shows and
 // the test that a transaction found by its reference is the requested payment.
@@ -19,6 +20,8 @@ export interface ChainTransfer {
   blockTime: number | null
   /** The fee payer, who signed the transaction. */
   feePayer: string
+  /** Every account the transaction names, the payment reference among them when it carried one. */
+  accounts: readonly string[]
 }
 
 export type ChainTransferState =
@@ -65,7 +68,7 @@ export async function readChainTransfer(client: SolanaClient, signature: string)
       encoding: 'jsonParsed',
       maxSupportedTransactionVersion: 1,
     })
-    .send()
+    .send(readLimit())
   if (!transaction) return { status: 'pending' }
   if (transaction.meta?.err) return { status: 'failed' }
   const message = transaction.transaction.message as unknown as {
@@ -90,6 +93,7 @@ export async function readChainTransfer(client: SolanaClient, signature: string)
     const lamports = asBigInt(info.lamports)
     if (lamports === null) return { status: 'unreadable' }
     return {
+      accounts: keys,
       amount: lamports,
       blockTime,
       decimals: 9,
@@ -111,6 +115,7 @@ export async function readChainTransfer(client: SolanaClient, signature: string)
   const owner = balances.find((balance) => Number(balance.accountIndex) === destinationIndex)?.owner
   if (typeof owner !== 'string') return { status: 'unreadable' }
   return {
+    accounts: keys,
     amount,
     blockTime,
     decimals,

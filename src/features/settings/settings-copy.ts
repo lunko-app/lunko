@@ -32,6 +32,15 @@ export interface SettingsCopy {
   currency: string
   about: string
   aboutHint: string
+  /** The About page. The attribution lines of CoinGecko, GeckoTerminal and Google stay word for word in English. */
+  aboutPage: {
+    googleNotice: string
+    marketBody: string
+    marketTitle: string
+    miaBody: string
+    translationBody: string
+    translationTitle: string
+  }
   terms: string
   privacyPolicy: string
   privacy: string
@@ -41,6 +50,15 @@ export interface SettingsCopy {
 const EN: SettingsCopy = {
   about: 'About LUNKO',
   aboutHint: 'Translation, market data and the demo bot',
+  aboutPage: {
+    googleNotice: 'Google’s notice',
+    marketBody: 'Token cards show risk signals, not a verdict.',
+    marketTitle: 'Market data',
+    miaBody: 'Mia answers from a fixed script, without AI.',
+    translationBody:
+      'Messages in another language are translated on this phone. Google Translate powers the translation. The original is always one tap away.',
+    translationTitle: 'Translation',
+  },
   base: { daylight: 'Daylight', system: 'Auto', twilight: 'Twilight' },
   features: {
     helper: { hint: 'Lunko’s hints and moods', title: 'Lunko the helper' },
@@ -98,6 +116,15 @@ const EN: SettingsCopy = {
 const UK: SettingsCopy = {
   about: 'Про LUNKO',
   aboutHint: 'Переклад, дані ринку й демо-бот',
+  aboutPage: {
+    googleNotice: 'Примітка Google',
+    marketBody: 'Картки токенів показують сигнали ризику, а не вирок.',
+    marketTitle: 'Дані ринку',
+    miaBody: 'Mia відповідає за готовим сценарієм, без ШІ.',
+    translationBody:
+      'Повідомлення іншою мовою перекладаються на цьому телефоні. Переклад працює на Google Перекладачі. Оригінал завжди за один дотик.',
+    translationTitle: 'Переклад',
+  },
   base: { daylight: 'Світла', system: 'Авто', twilight: 'Темна' },
   features: {
     helper: { hint: 'Підказки й настрій Lunko', title: 'Помічник Lunko' },
