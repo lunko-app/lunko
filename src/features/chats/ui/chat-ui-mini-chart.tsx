@@ -64,11 +64,17 @@ export function ChatUiMiniChart({
 
   return (
     <Well style={styles.well}>
-      <View style={cardRows.rangeRow}>
-        <Txt numberOfLines={2} style={cardRows.rangeText} tabular tone="tertiary" variant="caption">
+      <View style={cardRows.range}>
+        <Txt numberOfLines={2} tabular tone="tertiary" variant="caption">
           {`${lowLabel} – ${highLabel}`}
         </Txt>
-        <View style={[styles.pills, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+        <View
+          style={[
+            styles.pills,
+            cardRows.rangePeriods,
+            { backgroundColor: palette.surface, borderColor: palette.border },
+          ]}
+        >
           {MINI_RANGES.map((option) => {
             const active = option === range
             return (

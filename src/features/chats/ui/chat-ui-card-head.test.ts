@@ -26,13 +26,17 @@ describe('the rows of a token card', () => {
     expect(rows.headPrice).toMatchObject({ alignItems: 'flex-end', flexGrow: 1 })
   })
 
-  it('wraps the periods under the chart’s low-high line, so a sum is never cut or shrunk', () => {
-    expect(rows.rangeRow).toMatchObject({ flexDirection: 'row', flexWrap: 'wrap' })
-    keepsItsWidth(rows.rangeText)
+  it('gives the chart’s low-high line a line of its own above the periods, so a sum is never cut or shrunk', () => {
+    // A column: the line takes the card's whole width, never a share beside the period buttons.
+    expect(rows.range.flexDirection).toBeUndefined()
+    expect(rows.rangePeriods).toMatchObject({ alignSelf: 'flex-start' })
   })
 
-  it('wraps the pill and the (i) under the pool trades caption, so it never shrinks to an ellipsis', () => {
-    expect(rows.captionRow).toMatchObject({ flexDirection: 'row', flexWrap: 'wrap' })
-    keepsItsWidth(rows.caption)
+  it('keeps only the (i) beside the pool trades caption and puts the pill under it', () => {
+    expect(rows.captionRow).toMatchObject({ flexDirection: 'row' })
+    // No wrap: the caption takes what the (i) leaves and wraps its own words, never squeezed by a pill.
+    expect(rows.captionRow.flexWrap).toBeUndefined()
+    expect(rows.caption).toMatchObject({ flexGrow: 1, flexShrink: 1 })
+    expect(rows.captionPill).toMatchObject({ alignSelf: 'flex-start' })
   })
 })

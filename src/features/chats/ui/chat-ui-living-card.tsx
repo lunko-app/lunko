@@ -502,15 +502,15 @@ function TradesPressureBar({
         <Txt numberOfLines={2} style={cardRows.caption} tone="secondary" variant="caption" weight={700}>
           {copy.check.recentTrades}
         </Txt>
-        {heavy ? (
-          <View style={[styles.aiPill, { backgroundColor: palette.mood.caution.tint }]}>
-            <Txt color={palette.mood.caution.text} numberOfLines={1} variant="caption" weight={700}>
-              {copy.check.heavySelling}
-            </Txt>
-          </View>
-        ) : null}
         <InfoButton body={infoText} size={16} title={copy.check.recentTrades} />
       </View>
+      {heavy ? (
+        <View style={[styles.aiPill, cardRows.captionPill, { backgroundColor: palette.mood.caution.tint }]}>
+          <Txt color={palette.mood.caution.text} numberOfLines={1} variant="caption" weight={700}>
+            {copy.check.heavySelling}
+          </Txt>
+        </View>
+      ) : null}
       <View style={[styles.tradesTrack, { backgroundColor: palette.surface }]}>
         {trades.buySharePercent > 0 ? (
           <View
