@@ -1226,7 +1226,6 @@ export const vi: Catalog = {
     factRoute: 'Lộ trình',
     publicLine: 'Hoán đổi và mua là công khai: ai đã mua hoặc hoán đổi gì đều thấy được trên mạng Solana',
     publicShort: 'Hoán đổi hiển thị trên mạng Solana',
-    publicInfoTitle: 'Hoán đổi công khai',
     connect: 'Kết nối ví',
     buy: (symbol) => `Mua ${symbol}`,
     sell: (symbol) => `Bán ${symbol}`,
@@ -1464,7 +1463,8 @@ export const vi: Catalog = {
     menuRow: 'Khóa ứng dụng',
     mismatch: 'Hai PIN không khớp. Hãy chọn lại.',
     notNow: 'Để sau',
-    offerLead: 'Chúng tôi sẽ hỏi PIN hoặc vân tay của bạn khi bạn mở LUNKO, mở Tiền và trước mỗi lần ký.',
+    offerLead:
+      'Chúng tôi sẽ hỏi PIN hoặc vân tay của bạn khi bạn mở LUNKO, mở Tiền và trước khi thanh toán bên ngoài Tiền.',
     offerTitle: 'Khóa LUNKO bằng PIN?',
     paused: (wait) => `Quá nhiều lần thử. Hãy thử lại sau ${wait}`,
     pinChangedDuressOff: 'PIN mới của bạn đã tắt PIN bị ép buộc. Hãy đặt lại nếu bạn cần.',

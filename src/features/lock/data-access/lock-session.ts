@@ -109,7 +109,7 @@ function onAppState(state: AppStateStatus): void {
 
 let started = false
 
-/** Starts the lock for this run: the cold-start lock, the return rule and the check before every signature. */
+/** Starts the lock for this run: the cold-start lock, the return rule and the check before a signature. */
 export function startLockSession(): void {
   if (started) return
   started = true

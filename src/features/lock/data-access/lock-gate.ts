@@ -1,9 +1,10 @@
 // Where the app lock asks: one lock layer above every screen, raised on a cold start, on a return from the
-// background after the chosen time, on entering Money, before every signature, before the recovery key and before
-// the lock's own settings. Callers ask with `requireUnlock(purpose)` and get true once the person unlocked, false
+// background after the chosen time, on entering Money, before a signature outside Money, before the recovery key
+// and before the lock's own settings. Callers ask with `requireUnlock(purpose)` and get true once the person unlocked, false
 // when they cancelled. With the lock off every ask is a yes at once.
 //
-// Money keeps its unlock while the person stays there: the session ends on another tab or in the background.
+// Money keeps its unlock while the person stays there: the session ends on another tab or in the background. A
+// signature inside that visit does not ask again, the wallet asks its own; a signature from a chat asks once.
 
 import { atom } from 'nanostores'
 
@@ -48,7 +49,7 @@ function lockOn(): boolean {
 /** Asks for the PIN or fingerprint for `purpose`. True at once when the lock is off. */
 export function requireUnlock(purpose: Exclude<UnlockPurpose, 'open'>): Promise<boolean> {
   if (!lockOn()) return Promise.resolve(true)
-  if (purpose === 'money' && moneyOpen) return Promise.resolve(true)
+  if ((purpose === 'money' || purpose === 'sign') && moneyOpen) return Promise.resolve(true)
   return new Promise((resolve) => {
     waiters.push({ purpose, resolve })
     show()

@@ -1231,7 +1231,6 @@ export const id: Catalog = {
     factRoute: 'Rute',
     publicLine: 'Penukaran dan pembelian bersifat publik: siapa membeli atau menukar apa terlihat di jaringan Solana',
     publicShort: 'Penukaran terlihat di jaringan Solana',
-    publicInfoTitle: 'Penukaran publik',
     connect: 'Hubungkan dompet',
     buy: (symbol) => `Beli ${symbol}`,
     sell: (symbol) => `Jual ${symbol}`,
@@ -1471,7 +1470,7 @@ export const id: Catalog = {
     mismatch: 'PIN tidak cocok. Pilih lagi.',
     notNow: 'Nanti saja',
     offerLead:
-      'Kami akan meminta PIN atau sidik jari Anda saat Anda membuka LUNKO, membuka Uang, dan sebelum setiap tanda tangan.',
+      'Kami akan meminta PIN atau sidik jari Anda saat Anda membuka LUNKO, membuka Uang, dan sebelum membayar di luar Uang.',
     offerTitle: 'Kunci LUNKO dengan PIN?',
     paused: (wait) => `Terlalu banyak percobaan. Coba lagi dalam ${wait}`,
     pinChangedDuressOff: 'PIN baru Anda mematikan PIN paksaan. Atur lagi jika Anda membutuhkannya.',

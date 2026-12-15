@@ -1242,7 +1242,6 @@ export const lv: Catalog = {
     noRoute: 'Šim pārim pašlaik nav apmaiņas maršruta. Izmēģini citu summu vai citu aktīvu.',
     popular: 'Populāri',
     practice: 'Apmaiņa darbojas tikai ar reālu naudu.',
-    publicInfoTitle: 'Publiska apmaiņa',
     publicLine: 'Apmaiņas un pirkumi ir publiski: kas ko nopirka vai apmainīja, ir redzams Solana tīklā',
     publicShort: 'Apmaiņa ir redzama Solana tīklā',
     quoteFailed: 'Pašlaik neizdodas iegūt cenu. Mēģini vēlreiz pēc brīža.',
@@ -1472,7 +1471,8 @@ export const lv: Catalog = {
     menuRow: 'Lietotnes slēdzene',
     mismatch: 'PIN nesakrita. Izvēlies vēlreiz.',
     notNow: 'Ne tagad',
-    offerLead: 'Mēs prasīsim PIN vai pirkstu nospiedumu, kad atvērsi LUNKO, atvērsi Naudu un pirms katra paraksta.',
+    offerLead:
+      'Mēs prasīsim PIN vai pirkstu nospiedumu, kad atvērsi LUNKO, atvērsi Naudu un pirms maksājuma ārpus Naudas.',
     offerTitle: 'Bloķēt LUNKO ar PIN?',
     paused: (wait) => `Pārāk daudz mēģinājumu. Mēģini vēlreiz pēc ${wait}`,
     pinChangedDuressOff: 'Jaunais PIN izslēdza trauksmes PIN. Iestati to vēlreiz, ja tas ir vajadzīgs.',

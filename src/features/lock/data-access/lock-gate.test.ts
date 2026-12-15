@@ -54,6 +54,21 @@ describe('lock gate', () => {
     expect($lockLayer.get()?.purpose).toBe('money')
   })
 
+  it('lets a signature inside a Money visit pass without a second ask, and asks for one outside it', async () => {
+    const entered = requireUnlock('money')
+    settleUnlocked()
+    await entered
+    await expect(requireUnlock('sign')).resolves.toBe(true)
+    expect($lockLayer.get()).toBeNull()
+    endMoneySession()
+    const fromChat = requireUnlock('sign')
+    expect($lockLayer.get()).toEqual({ cancellable: true, purpose: 'sign' })
+    settleUnlocked()
+    await expect(fromChat).resolves.toBe(true)
+    // An unlock for a signature from a chat does not open Money: entering it still asks.
+    expect(moneySessionOpen()).toBe(false)
+  })
+
   it('never keeps Money open across an entry lock', async () => {
     const first = requireUnlock('money')
     settleUnlocked()

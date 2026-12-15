@@ -37,7 +37,6 @@ export interface SwapCopy {
   publicLine: string
   /** The short line with the order's facts; the full sentence waits under (i). */
   publicShort: string
-  publicInfoTitle: string
   connect: string
   buy: (symbol: string) => string
   sell: (symbol: string) => string
@@ -132,7 +131,6 @@ const EN: SwapCopy = {
   noRoute: 'There is no swap route for this pair right now. Try another amount or asset.',
   popular: 'Popular',
   practice: 'Swaps work with real money only.',
-  publicInfoTitle: 'Public swap',
   publicLine: 'Swaps and purchases are public: who bought or swapped what is visible on the Solana network',
   publicShort: 'Swaps are visible on the Solana network',
   quoteFailed: 'Could not get a price right now. Try again in a moment.',
@@ -215,7 +213,6 @@ const UK: SwapCopy = {
   noRoute: 'Для цієї пари зараз немає маршруту обміну. Спробуй іншу суму чи актив.',
   popular: 'Популярне',
   practice: 'Обмін — лише зі справжніми грошима.',
-  publicInfoTitle: 'Публічний обмін',
   publicLine: 'Обмін і покупки публічні: хто що купив чи обміняв, видно в мережі Solana',
   publicShort: 'Обмін видно в мережі Solana',
   quoteFailed: 'Не вдалося отримати ціну. Спробуй ще раз за хвилину.',

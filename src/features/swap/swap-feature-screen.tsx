@@ -26,9 +26,10 @@ import { type TokenCardData, useTokenCard } from '@/features/market/data-access/
 import { type FiatAmount, fiatFromUsd, type UsdRate, useUsdRate } from '@/features/market/data-access/use-usd-rate'
 import { MarketUiLogo } from '@/features/market/ui/market-ui-parts'
 import { formatFinePercent } from '@/features/market/util/format'
-import { type CardState, cardState, cardStateText, riskSignals } from '@/features/market/util/risk-signals'
+import { cardState, cardStateText, riskSignals } from '@/features/market/util/risk-signals'
+import { isRegulatedIssuer } from '@/features/market/util/regulated-issuers'
 import { PAY_COPY } from '@/features/pay/pay-copy'
-import { type LineTone, PayUiCheckbox, PayUiFacts, PayUiLine, useWalletConnect } from '@/features/pay/ui/pay-ui-parts'
+import { type LineTone, PayUiCheckbox, PayUiLine, useWalletConnect } from '@/features/pay/ui/pay-ui-parts'
 import { readLimit } from '@/features/pay/util/read-limit'
 import { orderStateQuery, waitForOrder } from '@/features/swap/data-access/order-wait'
 import { fetchSwapOrder, type SwapOrder, SwapProblem, submitSwap } from '@/features/swap/data-access/swap-edge'
@@ -50,6 +51,7 @@ import {
   useSwapToken,
 } from '@/features/swap/data-access/use-swap-token'
 import { SWAP_COPY, type SwapCopy } from '@/features/swap/swap-copy'
+import { SwapUiFacts } from '@/features/swap/ui/swap-ui-facts'
 import { SwapUiPicker } from '@/features/swap/ui/swap-ui-picker'
 import { useAmountEdit } from '@/features/swap/ui/use-amount-edit'
 import { SwapUiBalanceLine, SwapUiFiat, SwapUiShares } from '@/features/swap/ui/swap-ui-shares'
@@ -57,7 +59,8 @@ import { type RiskTick, tickFor } from '@/features/swap/util/risk-tick'
 import { cleanAmountInput, formatUnits, toUnits, unitsToInput } from '@/features/swap/util/swap-amount'
 import { receivedEnough, scaledAmount } from '@/features/swap/util/swap-check'
 import { landingDeadline, pastDeadline } from '@/features/swap/util/swap-deadline'
-import { swapFacts } from '@/features/swap/util/swap-facts'
+import { detailsWanted, swapFacts } from '@/features/swap/util/swap-facts'
+import { swapRiskLine, type SwapRiskView } from '@/features/swap/util/swap-risk-line'
 import { routeOf } from '@/features/swap/util/swap-route'
 import {
   fiatInputDecimals,
@@ -100,7 +103,7 @@ type ProblemKey =
   'declined' | 'noRoute' | 'expired' | 'unavailable' | 'failed' | 'notEnough' | 'unknown' | 'stocksUnavailableHere'
 type Problem = { text: string; tone: LineTone }
 /** What the screen knows of the bought token's risk; a token whose signals cannot be read asks for a tick. */
-type RiskView = 'none' | 'checking' | 'unknown' | CardState
+type RiskView = SwapRiskView
 
 const QUOTE_DELAY = 450
 /** An order on screen this recent is signed as shown; an older one is asked for again first. */
@@ -264,10 +267,12 @@ export function SwapFeatureScreen({ onBack }: { onBack?: () => void } = {}) {
   const checked = check.data && !check.isPlaceholderData ? check.data : null
   const shown = checked?.ok ? checked : null
 
-  // Signals for what is being bought, for every asset: a large coin and a tokenized stock get their line too
-  // (the signals know a regulated issuer's freeze right), and one that could not be read needs the tick.
+  // Signals for what is being bought, read for every asset; one that could not be read needs the tick. The screen
+  // shows only what asks for a look (see `swapRiskLine`): SOL, a regulated stablecoin and a stock keep their
+  // structural caution on their card, so buying them is never lit yellow.
   const card = useTokenCard(toMint)
   const risk = riskView(card, lang)
+  const riskLine = swapRiskLine(risk, toMint === SOL_MINT || isRegulatedIssuer(toMint))
   const needsTick = risk === 'danger' || risk === 'unknown'
   // The tick belongs to the risk line it was given under: any change of the line takes it away.
   const riskTick = tickFor(tick, risk)
@@ -677,23 +682,13 @@ export function SwapFeatureScreen({ onBack }: { onBack?: () => void } = {}) {
       {tooMuch ? <PayUiLine text={copy.notEnough} tone="caution" /> : null}
       {quote.isError && units !== null ? <PayUiLine text={quoteProblem(quote.error, copy)} tone="caution" /> : null}
 
-      {/* An empty swap says nothing: the empty field and the dash already ask for an amount.
-          "Not private" stands with the order's facts, one short line, the full sentence under (i). */}
-      {order && from && to ? (
-        <>
-          <Facts check={check.data} connected={Boolean(account)} order={order} to={to} />
-          <View style={styles.publicLine}>
-            <View style={styles.flex}>
-              <PayUiLine icon="eye" text={copy.publicShort} tone="quiet" />
-            </View>
-            <InfoButton body={`${copy.publicLine}.`} size={18} title={copy.publicInfoTitle} />
-          </View>
-        </>
+      {/* An empty swap says nothing: the empty field and the dash already ask for an amount. With an order: the
+          cost and the one quiet "not private" line; the rest waits behind "Details". */}
+      {order && from && to ? <Facts check={check.data} connected={Boolean(account)} order={order} to={to} /> : null}
+
+      {order ? (
+        <Risk ack={ack} card={card.data} onAck={(given) => setTick({ given, line: risk })} risk={riskLine} />
       ) : null}
-
-      {order ? <Risk ack={ack} card={card.data} onAck={(given) => setTick({ given, line: risk })} risk={risk} /> : null}
-
-      {order?.execution === 'async' ? <PayUiLine text={copy.stockSteps} tone="quiet" /> : null}
 
       {stage !== 'idle' && stage !== 'unsure' && stage !== 'closed' ? (
         <PayUiLine icon="clock" text={stageText(stage, copy)} tone="quiet" />
@@ -929,7 +924,7 @@ function SwitchButton({ disabled, label, onPress }: { disabled: boolean; label: 
   )
 }
 
-/** The facts before the wallet; both fees come from the simulation, the route sits under its info. */
+/** The facts before the wallet, folded: both fees come from the simulation, the route sits under its info. */
 function Facts({
   check,
   connected,
@@ -955,7 +950,7 @@ function Facts({
           : '—'
   const newAccountFee =
     simulated?.ok && simulated.newAccountFee > 0n ? formatSolExact(simulated.newAccountFee, lang) : null
-  const rows = swapFacts({
+  const { details, shown } = swapFacts({
     atLeast: `${formatUnits(order.minOutAmount, to.decimals, lang)} ${to.symbol}`,
     copy,
     fee,
@@ -965,7 +960,17 @@ function Facts({
     route: routeOf(order.venues),
     slippage: order.slippageBps !== null ? formatFinePercent(order.slippageBps / 100, lang) : null,
   })
-  return <PayUiFacts rows={rows} />
+  return (
+    <SwapUiFacts
+      details={details}
+      detailsLabel={copy.details}
+      openAtFirst={detailsWanted(order)}
+      publicLine={`${copy.publicLine}.`}
+      publicShort={copy.publicShort}
+      shown={shown}
+      stockSteps={order.execution === 'async' ? copy.stockSteps : null}
+    />
+  )
 }
 
 /**

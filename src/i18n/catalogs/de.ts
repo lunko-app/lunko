@@ -1265,7 +1265,6 @@ export const de: Catalog = {
     noRoute: 'Für dieses Paar gibt es gerade keine Tauschroute. Versuch einen anderen Betrag oder ein anderes Asset.',
     popular: 'Beliebt',
     practice: 'Tauschen geht nur mit echtem Geld.',
-    publicInfoTitle: 'Öffentlicher Tausch',
     publicLine: 'Tausch und Käufe sind öffentlich: Wer was gekauft oder getauscht hat, ist im Solana-Netzwerk sichtbar',
     publicShort: 'Der Tausch ist im Solana-Netzwerk sichtbar',
     quoteFailed: 'Gerade ließ sich kein Preis abrufen. Versuch es gleich noch mal.',
@@ -1502,7 +1501,7 @@ export const de: Catalog = {
     mismatch: 'Die PINs stimmen nicht überein. Wähle noch mal eine.',
     notNow: 'Nicht jetzt',
     offerLead:
-      'Wir fragen nach deiner PIN oder deinem Fingerabdruck, wenn du LUNKO öffnest, Geld öffnest und vor jeder Signatur.',
+      'Wir fragen nach deiner PIN oder deinem Fingerabdruck, wenn du LUNKO öffnest, Geld öffnest und bevor du außerhalb von Geld bezahlst.',
     offerTitle: 'LUNKO mit einer PIN sperren?',
     paused: (wait) => `Zu viele Versuche. Versuch es in ${wait} noch mal`,
     pinChangedDuressOff: 'Deine neue PIN hat die Alarm-PIN ausgeschaltet. Richte sie neu ein, falls du sie brauchst.',

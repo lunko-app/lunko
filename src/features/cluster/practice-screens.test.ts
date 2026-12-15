@@ -66,17 +66,20 @@ describe('practice money on the screens', () => {
     )
   })
 
-  it('an empty swap asks for nothing in words; "public" stands with the order\'s facts', () => {
+  it('an empty swap asks for nothing in words; "public" stands with the order\'s facts, the sentence once', () => {
     const text = source('features/swap/swap-feature-screen.tsx')
     expect(text).not.toContain('copy.enterAmount')
     expect(text).not.toContain('text={copy.publicLine}')
-    // The (i) holds the one full sentence, said once.
-    expect(text).toContain('<InfoButton body={`${copy.publicLine}.`} size={18} title={copy.publicInfoTitle} />')
-    const facts = text.indexOf('{order && from && to ? (')
-    const line = text.indexOf('text={copy.publicShort}')
-    expect(facts).toBeGreaterThan(-1)
-    expect(line).toBeGreaterThan(facts)
-    expect(line).toBeLessThan(text.indexOf(') : null}', facts))
+    // The facts come only with an order and carry both lines: the short one on the screen, the full sentence folded.
+    expect(text).toContain('{order && from && to ? <Facts ')
+    expect(text).toContain('publicLine={`${copy.publicLine}.`}')
+    expect(text).toContain('publicShort={copy.publicShort}')
+    const facts = source('features/swap/ui/swap-ui-facts.tsx')
+    const folded = facts.indexOf('{open ? (')
+    expect(facts.indexOf('{publicShort}')).toBeGreaterThan(-1)
+    expect(facts.indexOf('{publicShort}')).toBeLessThan(folded)
+    expect(facts.indexOf('{publicLine}')).toBeGreaterThan(folded)
+    expect(facts.split('{publicLine}')).toHaveLength(2)
   })
 
   it.each(['features/chats/ui/chat-ui-payment-request.tsx', 'features/pay/ui/pay-ui-verified-request.tsx'])(

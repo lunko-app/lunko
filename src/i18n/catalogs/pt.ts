@@ -1246,7 +1246,6 @@ export const pt: Catalog = {
     noRoute: 'Não há rota de troca para este par agora. Tente outro valor ou ativo.',
     popular: 'Populares',
     practice: 'As trocas só funcionam com dinheiro real.',
-    publicInfoTitle: 'Troca pública',
     publicLine: 'Trocas e compras são públicas: quem comprou ou trocou o quê é visível na rede Solana',
     publicShort: 'A troca é visível na rede Solana',
     quoteFailed: 'Não foi possível obter um preço agora. Tente de novo daqui a pouco.',
@@ -1476,7 +1475,8 @@ export const pt: Catalog = {
     menuRow: 'Cadeado do app',
     mismatch: 'Os PINs não coincidem. Escolha de novo.',
     notNow: 'Agora não',
-    offerLead: 'Vamos pedir seu PIN ou sua digital ao abrir o LUNKO, ao abrir Dinheiro e antes de cada assinatura.',
+    offerLead:
+      'Vamos pedir seu PIN ou sua digital ao abrir o LUNKO, ao abrir Dinheiro e antes de pagar fora de Dinheiro.',
     offerTitle: 'Bloquear o LUNKO com um PIN?',
     paused: (wait) => `Muitas tentativas. Tente de novo em ${wait}`,
     pinChangedDuressOff: 'Seu novo PIN desativou o PIN de coação. Configure-o de novo se precisar dele.',

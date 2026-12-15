@@ -1238,7 +1238,6 @@ export const tr: Catalog = {
     noRoute: 'Bu çift için şu anda takas rotası yok. Başka bir tutar veya varlık deneyin.',
     popular: 'Popüler',
     practice: 'Takaslar yalnızca gerçek parayla çalışır.',
-    publicInfoTitle: 'Herkese açık takas',
     publicLine: 'Takaslar ve alımlar herkese açıktır: kimin neyi aldığı veya takas ettiği Solana ağında görünür',
     publicShort: 'Takas Solana ağında görünür',
     quoteFailed: 'Şu anda fiyat alınamadı. Biraz sonra tekrar deneyin.',
@@ -1466,7 +1465,7 @@ export const tr: Catalog = {
     mismatch: 'PIN’ler eşleşmedi. Yeniden seçin.',
     notNow: 'Şimdi değil',
     offerLead:
-      'LUNKO’yu açtığınızda, Para’yı açtığınızda ve her imzadan önce PIN’inizi ya da parmak izinizi isteyeceğiz.',
+      'LUNKO’yu açtığınızda, Para’yı açtığınızda ve Para dışında ödeme yapmadan önce PIN’inizi ya da parmak izinizi isteyeceğiz.',
     offerTitle: 'LUNKO PIN ile kilitlensin mi?',
     paused: (wait) => `Çok fazla deneme. ${wait} sonra yeniden deneyin`,
     pinChangedDuressOff: 'Yeni PIN’iniz Alarm PIN’ini kapattı. Gerekirse yeniden ayarlayın.',

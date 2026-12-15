@@ -1260,7 +1260,6 @@ export const lt: Catalog = {
     noRoute: 'Šiai porai dabar nėra keitimo maršruto. Pabandyk kitą sumą ar aktyvą.',
     popular: 'Populiarūs',
     practice: 'Keitimai veikia tik su tikrais pinigais.',
-    publicInfoTitle: 'Viešas keitimas',
     publicLine: 'Keitimai ir pirkimai yra vieši: kas ką pirko ar keitė, matoma Solana tinkle',
     publicShort: 'Keitimas matomas Solana tinkle',
     quoteFailed: 'Šiuo metu nepavyko gauti kainos. Pabandyk dar kartą po akimirkos.',
@@ -1498,7 +1497,7 @@ export const lt: Catalog = {
     mismatch: 'PIN kodai nesutapo. Pasirink dar kartą.',
     notNow: 'Ne dabar',
     offerLead:
-      'Paprašysime PIN arba pirštų atspaudo, kai atidarysi LUNKO, atidarysi Pinigus ir prieš kiekvieną parašą.',
+      'Paprašysime PIN arba pirštų atspaudo, kai atidarysi LUNKO, atidarysi Pinigus ir prieš mokėjimą už Pinigų ribų.',
     offerTitle: 'Užrakinti LUNKO PIN?',
     paused: (wait) => `Per daug bandymų. Pabandyk dar kartą po ${wait}`,
     pinChangedDuressOff: 'Naujas PIN išjungė pavojaus PIN. Nustatyk jį iš naujo, jei jo reikia.',

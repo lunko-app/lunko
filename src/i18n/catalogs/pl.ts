@@ -1243,7 +1243,6 @@ export const pl: Catalog = {
     noRoute: 'Dla tej pary nie ma teraz trasy wymiany. Spróbuj innej kwoty albo innego aktywa.',
     popular: 'Popularne',
     practice: 'Wymiana działa tylko z prawdziwymi pieniędzmi.',
-    publicInfoTitle: 'Publiczna wymiana',
     publicLine: 'Wymiany i zakupy są publiczne: w sieci Solana widać, kto co kupił lub wymienił',
     publicShort: 'Wymiana jest widoczna w sieci Solana',
     quoteFailed: 'Nie udało się teraz uzyskać ceny. Spróbuj ponownie za chwilę.',
@@ -1480,7 +1479,8 @@ export const pl: Catalog = {
     menuRow: 'Zamek aplikacji',
     mismatch: 'PIN-y się nie zgadzają. Wybierz jeszcze raz.',
     notNow: 'Nie teraz',
-    offerLead: 'Poprosimy o PIN lub odcisk palca, gdy otworzysz LUNKO, otworzysz Pieniądze i przed każdym podpisem.',
+    offerLead:
+      'Poprosimy o PIN lub odcisk palca, gdy otworzysz LUNKO, otworzysz Pieniądze i zanim zapłacisz poza Pieniędzmi.',
     offerTitle: 'Zablokować LUNKO PIN-em?',
     paused: (wait) => `Za dużo prób. Spróbuj znowu za ${wait}`,
     pinChangedDuressOff: 'Nowy PIN wyłączył PIN alarmowy. Ustaw go ponownie, jeśli go potrzebujesz.',

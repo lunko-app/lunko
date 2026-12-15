@@ -1265,7 +1265,6 @@ export const fr: Catalog = {
       'Il n’y a pas de route d’échange pour cette paire pour le moment. Essayez un autre montant ou un autre actif.',
     popular: 'Populaires',
     practice: 'Les échanges fonctionnent uniquement avec de l’argent réel.',
-    publicInfoTitle: 'Échange public',
     publicLine:
       'Les échanges et les achats sont publics : qui a acheté ou échangé quoi est visible sur le réseau Solana',
     publicShort: 'L’échange est visible sur le réseau Solana',
@@ -1500,7 +1499,7 @@ export const fr: Catalog = {
     mismatch: 'Les PIN ne correspondent pas. Choisissez-en un autre.',
     notNow: 'Pas maintenant',
     offerLead:
-      'Nous demanderons votre PIN ou votre empreinte à l’ouverture de LUNKO, à l’ouverture d’Argent et avant chaque signature.',
+      'Nous demanderons votre PIN ou votre empreinte à l’ouverture de LUNKO, à l’ouverture d’Argent et avant un paiement hors d’Argent.',
     offerTitle: 'Verrouiller LUNKO avec un PIN ?',
     paused: (wait) => `Trop d’essais. Réessayez dans ${wait}`,
     pinChangedDuressOff:

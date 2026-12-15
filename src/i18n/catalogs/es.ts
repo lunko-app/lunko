@@ -1253,7 +1253,6 @@ export const es: Catalog = {
     noRoute: 'Ahora no hay ruta de intercambio para este par. Prueba otro importe u otro activo.',
     popular: 'Populares',
     practice: 'Los intercambios solo funcionan con dinero real.',
-    publicInfoTitle: 'Intercambio público',
     publicLine:
       'Los intercambios y las compras son públicos: quién compró o intercambió qué es visible en la red Solana',
     publicShort: 'El intercambio es visible en la red Solana',
@@ -1484,7 +1483,7 @@ export const es: Catalog = {
     menuRow: 'Candado de la app',
     mismatch: 'Los PIN no coinciden. Elige uno otra vez.',
     notNow: 'Ahora no',
-    offerLead: 'Te pediremos tu PIN o tu huella al abrir LUNKO, al abrir Dinero y antes de cada firma.',
+    offerLead: 'Te pediremos tu PIN o tu huella al abrir LUNKO, al abrir Dinero y antes de pagar fuera de Dinero.',
     offerTitle: '¿Bloquear LUNKO con un PIN?',
     paused: (wait) => `Demasiados intentos. Inténtalo de nuevo en ${wait}`,
     pinChangedDuressOff: 'Tu nuevo PIN desactivó el PIN de coacción. Vuelve a crearlo si lo necesitas.',
