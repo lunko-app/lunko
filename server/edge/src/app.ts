@@ -24,6 +24,8 @@ import {
 } from './coingecko.ts'
 import type { EdgeConfig } from './config.ts'
 import { DflowClient, parseOrderRequest, parseOrderStatusRequest, parseSignedTransaction } from './dflow.ts'
+import { deviceRoutes, recoveryProof } from './device-routes.ts'
+import { createPostgresDeviceStore, MemoryDeviceStore, type DeviceStore } from './devices.ts'
 import {
   allowSharedCache,
   clientIp,
@@ -121,6 +123,8 @@ export interface EdgeDeps {
   reservations?: ReservationStore
   wallets?: WalletStore
   inboxes?: InboxStore
+  /** The devices of accounts and their recovery keys (src/devices.ts); read only with `DEVICES=on`. */
+  devices?: DeviceStore
   /** The switch «Findable by handle»; by default over the stores above. */
   findable?: FindableStore
   /** The operator panel's figures; by default read from the stores above. */
@@ -258,7 +262,7 @@ function bearerMatches(req: IncomingMessage, secret: string | null): boolean {
 }
 
 /** The parts of the sweep, in the order they run. */
-type SweepPart = 'reports' | 'feedback' | 'holds' | 'reservations'
+type SweepPart = 'reports' | 'feedback' | 'holds' | 'reservations' | 'offers'
 
 /** What the reservation part counts when it failed: nothing. */
 const NOTHING_SWEPT: SweepReport = {
@@ -308,8 +312,9 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
   const reservations = deps.reservations ?? createReservationStore(database, names, now)
   const wallets = deps.wallets ?? (database ? createPostgresWalletStore(database, now) : new MemoryWalletStore(now))
   const inboxes = deps.inboxes ?? (database ? createPostgresInboxStore(database, now) : new MemoryInboxStore(now))
+  const devices = deps.devices ?? (database ? createPostgresDeviceStore(database, now) : new MemoryDeviceStore(now))
   const findable = deps.findable ?? createFindableStore(database, { inboxes, names, wallets }, now)
-  const accounts = deps.accounts ?? createAccountStore(database, { findable, inboxes, names, wallets }, now)
+  const accounts = deps.accounts ?? createAccountStore(database, { devices, findable, inboxes, names, wallets }, now)
   const reports = deps.reports ?? createReportStore(database, { inboxes, names }, now)
   const feedback = deps.feedback ?? createFeedbackStore(database, now)
   const probeMarks = deps.probeMarks ?? (database ? createPostgresProbeMarks(database, now) : new MemoryProbeMarks(now))
@@ -340,6 +345,29 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
     const publicKey = parsePublicKey(body.publicKey)
     checkSignature(publicKey, message(nonce), body.signature)
     return { publicKey, hex: publicKey.toString('hex'), nonce }
+  }
+
+  /**
+   * The account a device key acts for: the one step every route takes from a device key to its account
+   * (src/devices.ts). A revoked key, the old key after the move to a recovery key and a device that left
+   * get `401 device_revoked`. With `DEVICES=off` the key is the account, as before.
+   */
+  async function deviceAccount(publicKey: Buffer): Promise<string> {
+    const subject = keySubject(publicKey)
+    // Whatever DEVICES says: the switch closes the routes that change devices, and a key revoked while it
+    // was on stays revoked (src/devices.ts).
+    const found = await devices.accountOf(subject)
+    if (found.status === 'revoked') {
+      throw new HttpError(401, 'device_revoked', 'this device was signed out of its account; sign in again')
+    }
+    return found.account
+  }
+
+  /** Whether `subject` is still an account of its own: one with a recovery key, or a key no account lists. */
+  async function isOwnAccount(subject: string): Promise<boolean> {
+    if ((await devices.recoveryOf(subject)) !== null) return true
+    const found = await devices.accountOf(subject)
+    return found.status === 'active' && found.account === subject
   }
 
   /**
@@ -935,7 +963,7 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
           const { publicKey, hex, nonce } = signedKey(fields, (challenge) =>
             SIGNED_MESSAGE.walletCheck(handle, address, challenge),
           )
-          if (!config.auth.serviceKeys.has(hex) && (await names.nameOf(keySubject(publicKey))) === null) {
+          if (!config.auth.serviceKeys.has(hex) && (await names.nameOf(await deviceAccount(publicKey))) === null) {
             throw new HttpError(403, 'no_name', 'claim a @name first')
           }
           await spendChallenge(nonce)
@@ -962,7 +990,7 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
         const handle = parseHandle(body?.handle)
         const inboxId = parseInboxId(body.inboxId)
         const { publicKey, hex } = signedKey(body, (nonce) => SIGNED_MESSAGE.inboxCheck(handle, inboxId, nonce))
-        const subject = keySubject(publicKey)
+        const subject = await deviceAccount(publicKey)
         takeInboxCheck(subject)
         if (!config.auth.serviceKeys.has(hex) && (await names.nameOf(subject)) === null) {
           throw new HttpError(403, 'no_name', 'claim a @name first')
@@ -990,7 +1018,7 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
         const state = wanted === undefined ? 'read' : wanted ? 'on' : 'off'
         const { publicKey, nonce } = signedKey(fields, (challenge) => SIGNED_MESSAGE.findable(state, challenge))
         await spendChallenge(nonce)
-        const subject = keySubject(publicKey)
+        const subject = await deviceAccount(publicKey)
         if ((await names.nameOf(subject)) === null) throw new HttpError(403, 'no_name', 'claim a @name first')
         sendJson(res, 200, {
           findable: wanted === undefined ? await findable.get(subject) : await findable.set(subject, wanted),
@@ -1011,7 +1039,7 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
         const handle = parseHandle(fields.handle)
         const { publicKey, nonce } = signedKey(fields, (challenge) => SIGNED_MESSAGE.nameFind(handle, challenge))
         await spendChallenge(nonce)
-        const subject = keySubject(publicKey)
+        const subject = await deviceAccount(publicKey)
         // Service keys get no way around it: searching is for people.
         if ((await names.nameOf(subject)) === null) throw new HttpError(403, 'no_name', 'claim a @name first')
         // Without an inbox of its own the account could not write to whoever it finds.
@@ -1039,7 +1067,7 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
         // The device signs over the same nonce, so the wallet and the account both agree to this binding.
         const publicKey = parsePublicKey(body.publicKey)
         checkSignature(publicKey, SIGNED_MESSAGE.walletBind(signIn.address, signIn.nonce), body.signature)
-        const subject = keySubject(publicKey)
+        const subject = await deviceAccount(publicKey)
         if (!config.auth.serviceKeys.has(publicKey.toString('hex')) && (await names.nameOf(subject)) === null) {
           throw new HttpError(403, 'no_name', 'claim a @name first')
         }
@@ -1062,11 +1090,16 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
       name: '/inbox/bind',
       pattern: /^\/inbox\/bind$/,
       handler: async ({ req, res }) => {
-        const body = (await readJsonBody(req, 2048)) as SignedBody & { inboxId?: unknown; identitySignature?: unknown }
+        const body = (await readJsonBody(req, 2048)) as SignedBody & {
+          inboxId?: unknown
+          identitySignature?: unknown
+          recoveryKey?: unknown
+          recoverySignature?: unknown
+        }
         const nonce = checkChallenge(body.nonce, config.auth.challengeSecret, now())
         const publicKey = parsePublicKey(body.publicKey)
         const claimed = parseInboxId(body.inboxId)
-        const subject = keySubject(publicKey)
+        const subject = await deviceAccount(publicKey)
         // Only the account that holds a name binds it, and the text carries that name, as Edge reads it.
         const handle = await names.nameOf(subject)
         if (handle === null) throw new HttpError(403, 'no_name', 'claim a @name first')
@@ -1075,6 +1108,18 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
         const inboxId = inboxIdOf(signerAddress(text, body.identitySignature))
         if (inboxId !== claimed) {
           throw new HttpError(400, 'inbox_not_yours', "the identity signature is not by this inbox's key")
+        }
+        // Once an account has a recovery key, only that key binds its @name to an inbox, beside the device
+        // key: a stolen unlocked device cannot move the name to an inbox of its own. DEVICES=off keeps this.
+        const recovery = await devices.recoveryOf(subject)
+        if (recovery !== null) {
+          const proof = recoveryProof(body, text)
+          if (proof === null) {
+            throw new HttpError(403, 'recovery_key_needed', 'this account binds its inbox with its recovery key')
+          }
+          if (proof !== recovery) {
+            throw new HttpError(403, 'not_your_recovery_key', 'this is not the recovery key of this account')
+          }
         }
         if (!(await inboxes.spendNonce(nonce, challengeExpiresAt(nonce)))) {
           throw new HttpError(409, 'nonce_used', 'this challenge was used already; ask for a new one')
@@ -1092,7 +1137,7 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
         const body = (await readJsonBody(req, 2048)) as SignedBody
         const { publicKey, nonce } = signedKey(body, SIGNED_MESSAGE.walletUnbind)
         await spendChallenge(nonce)
-        sendJson(res, 200, { unbound: await wallets.unbind(keySubject(publicKey)) })
+        sendJson(res, 200, { unbound: await wallets.unbind(await deviceAccount(publicKey)) })
       },
     },
     {
@@ -1107,7 +1152,7 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
         // Counted before the challenge is spent: over the limit, it stays good for a later try.
         if (show) takeSolana(req)
         await spendChallenge(nonce)
-        const subject = keySubject(publicKey)
+        const subject = await deviceAccount(publicKey)
         const binding = await wallets.get(subject)
         if (!binding) throw new HttpError(409, 'no_wallet', 'link a wallet first')
         if (!show) {
@@ -1141,8 +1186,13 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
       log,
       signedKey,
       spendChallenge,
+      deviceAccount,
+      isOwnAccount,
       takeSolana,
     }),
+    ...(config.devices.enabled
+      ? deviceRoutes({ devices, names, inboxes, signedKey, spendChallenge, deviceAccount })
+      : []),
     ...telegramRoutes({ config, reservations, log }),
     {
       // The person deletes their own account from the app: the device key signs a text with the @name the person typed
@@ -1156,7 +1206,7 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
         const body = (await readJsonBody(req, 1024)) as SignedBody & { handle?: unknown }
         const handle = parseHandle(body?.handle)
         const { publicKey, nonce } = signedKey(body, (challenge) => SIGNED_MESSAGE.accountDelete(handle, challenge))
-        const subject = keySubject(publicKey)
+        const subject = await deviceAccount(publicKey)
         const own = await names.nameOf(subject)
         if (own !== null && own !== handle) throw new HttpError(409, 'not_your_name', 'this key holds another @name')
         await spendChallenge(nonce)
@@ -1180,7 +1230,7 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
         const { publicKey, nonce } = signedKey(body, (challenge) =>
           SIGNED_MESSAGE.report(report.inboxId, digest, challenge),
         )
-        const subject = keySubject(publicKey)
+        const subject = await deviceAccount(publicKey)
         if ((await names.nameOf(subject)) === null) throw new HttpError(403, 'no_name', 'claim a @name first')
         if ((await inboxes.get(subject))?.inboxId === report.inboxId) {
           throw new HttpError(400, 'own_inbox', 'a report names another person')
@@ -1224,7 +1274,7 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
         const text = typeof body?.feedback === 'string' ? body.feedback : ''
         const digest = createHash('sha256').update(text, 'utf8').digest('hex')
         const { publicKey, nonce } = signedKey(body, (challenge) => SIGNED_MESSAGE.feedback(digest, challenge))
-        const subject = keySubject(publicKey)
+        const subject = await deviceAccount(publicKey)
         const handle = await names.nameOf(subject)
         if (handle === null) throw new HttpError(403, 'no_name', 'claim a @name first')
         // The screenshots are decoded and checked only for an account's own signed feedback.
@@ -1295,7 +1345,7 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
       handler: async ({ req, res }) => {
         const body = (await readJsonBody(req, 2048)) as SignedBody
         const { publicKey, hex, nonce } = signedKey(body, SIGNED_MESSAGE.messagingToken)
-        const subject = keySubject(publicKey)
+        const subject = await deviceAccount(publicKey)
         // Messaging is for accounts: a device key with a @name, or one of our own services.
         if (!config.auth.serviceKeys.has(hex) && (await names.nameOf(subject)) === null) {
           throw new HttpError(403, 'no_name', 'claim a @name first')
@@ -1341,6 +1391,7 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
       reports: { removed: number }
       feedback: { removed: number }
       holds: { ended: number }
+      offers?: { removed: number }
       failed?: SweepPart[]
     }
   > {
@@ -1359,11 +1410,14 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
     const counters = await part('feedback', () => feedback.sweep(dayOf(now() - 86_400_000)), 0)
     const ended = await part('holds', () => accounts.endHolds(), 0)
     const report = await part('reservations', () => runSweep({ config, reservations, now, log }), NOTHING_SWEPT)
-    log(`sweep reports=${removed} feedback=${counters} holds=${ended}`)
+    // Offers for a device by QR live two minutes (src/devices.ts).
+    const offers = config.devices.enabled ? await part('offers', () => devices.sweepOffers(), 0) : null
+    log(`sweep reports=${removed} feedback=${counters} holds=${ended}${offers === null ? '' : ` offers=${offers}`}`)
     return {
       ...report,
       feedback: { removed: counters },
       holds: { ended },
+      ...(offers === null ? {} : { offers: { removed: offers } }),
       reports: { removed },
       ...(failed.length > 0 ? { failed } : {}),
     }
@@ -1445,6 +1499,8 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
     handle,
     /** The names of the routes this Edge answers (tests check that every limit names real routes). */
     routeNames: liveRoutes.map((route) => route.name),
+    /** The routes this Edge answers (a test checks that every one takes a device key to its account first). */
+    routes: liveRoutes as readonly Route[],
     sweep,
     probe,
     tokens,

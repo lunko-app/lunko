@@ -17,8 +17,9 @@ import { solveChallenge, type Challenge } from 'altcha-lib'
 import { deriveKey } from 'altcha-lib/algorithms/pbkdf2'
 
 import { createEdgeApp } from '../src/app.ts'
-import { keySubject, SIGNED_MESSAGE } from '../src/auth.ts'
+import { keySubject, recoverySubject, SIGNED_MESSAGE } from '../src/auth.ts'
 import { loadConfig } from '../src/config.ts'
+import { MemoryDeviceStore } from '../src/devices.ts'
 import { MemoryNameStore } from '../src/names.ts'
 import { secondsToMidnight } from '../src/network-limits.ts'
 import {
@@ -86,7 +87,7 @@ interface Edge {
 
 async function startEdge(
   env: Record<string, string> = {},
-  stores: { names?: MemoryNameStore; reservations?: ReservationStore } = {},
+  stores: { devices?: MemoryDeviceStore; names?: MemoryNameStore; reservations?: ReservationStore } = {},
 ): Promise<Edge> {
   const chain = fakeMainnet()
   const logs: string[] = []
@@ -108,6 +109,7 @@ async function startEdge(
     ...env,
   })
   const app = createEdgeApp(config, {
+    ...(stores.devices ? { devices: stores.devices } : {}),
     fetchImpl: chain.fetchImpl,
     log: (line) => logs.push(line),
     names: stores.names ?? new MemoryNameStore(),
@@ -663,6 +665,30 @@ describe('Lunko Edge · name reservations on the site', () => {
       200,
       'the reservation stays',
     )
+  })
+
+  it('gives no reserved name to a phone that joined another account before the page confirmed', async () => {
+    const devices = new MemoryDeviceStore(() => clock)
+    const own = await startEdge({}, { devices })
+    try {
+      const key = newKeys()
+      assert.equal((await reserve(own, 'nadia_p', key)).status, 201)
+      const code = await transferCode(own, key)
+      const phone = newKeys()
+      assert.equal((await transfer(own, phone, () => ({ kind: 'code', code: code.code }))).status, 202)
+      // Before the page answers, the phone joins an account it found by a recovery key.
+      const account = keySubject(Buffer.from(newKeys().hex, 'hex'))
+      const recovery = recoverySubject(Buffer.from(newKeys().hex, 'hex'))
+      assert.equal(await devices.setRecovery({ account, recovery, device: account, next: null }), 'set')
+      assert.equal(await devices.addDevice(account, keySubject(Buffer.from(phone.hex, 'hex'))), 'added')
+      const confirmed = await confirmMove(own, await keyProof(own, key, 'transfer_confirm'), code.watch)
+      assert.equal(confirmed.status, 409)
+      assert.equal((await json(confirmed)).error, 'key_has_name')
+      const kept = await post(`${own.base}/reservations/status`, { proof: await keyProof(own, key, 'status') })
+      assert.equal(kept.status, 200, 'the reservation stays with its Name Key')
+    } finally {
+      own.close()
+    }
   })
 
   it('moves a name with the Name Key itself, bound to the receiving device', async () => {

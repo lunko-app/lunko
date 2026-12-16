@@ -7,7 +7,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 
 import type { AuthenticationResponseJSON } from '@simplewebauthn/server'
 
-import { checkChallenge, checkSignature, keySubject, parsePublicKey, SIGNED_MESSAGE } from './auth.ts'
+import { checkChallenge, checkSignature, parsePublicKey, SIGNED_MESSAGE } from './auth.ts'
 import { TtlCache } from './cache.ts'
 import type { EdgeConfig } from './config.ts'
 import { HttpError, readJsonBody, sendJson, UpstreamError } from './http.ts'
@@ -78,6 +78,10 @@ export interface RegistryDeps {
   log: (line: string) => void
   /** Checks the challenge and the device signature over `message(nonce)`; returns the device key. */
   signedKey: (body: SignedBody, message: (nonce: string) => string) => { publicKey: Buffer; hex: string; nonce: string }
+  /** The account a device key acts for; `401 device_revoked` for a revoked key (src/app.ts). */
+  deviceAccount: (publicKey: Buffer) => Promise<string>
+  /** Whether `subject` is still an account of its own: no other account lists it as a device (src/app.ts). */
+  isOwnAccount: (subject: string) => Promise<boolean>
   /** Spends a device challenge, so a signed request acts once (`409 nonce_used` the second time). */
   spendChallenge: (nonce: string) => Promise<void>
   /**
@@ -349,7 +353,7 @@ export function registryRoutes(deps: RegistryDeps): Route[] {
     }
     switch (target.kind) {
       case 'device':
-        return { handle: parseHandle(body.handle), subject: keySubject(parsePublicKey(target.publicKey)) }
+        return { handle: parseHandle(body.handle), subject: await deps.deviceAccount(parsePublicKey(target.publicKey)) }
       case 'key':
         return { handle: parseHandle(body.handle), subject: await nameKeyOf(parsePublicKey(target.publicKey)) }
       case 'passkey': {
@@ -523,7 +527,7 @@ export function registryRoutes(deps: RegistryDeps): Route[] {
           SIGNED_MESSAGE.nameClaim(handle, challenge),
         )
         const service = config.auth.serviceKeys.has(hex)
-        const subject = keySubject(publicKey)
+        const subject = await deps.deviceAccount(publicKey)
         await deps.spendChallenge(nonce)
         const own = await names.nameOf(subject)
         if (own !== null) {
@@ -829,7 +833,7 @@ export function registryRoutes(deps: RegistryDeps): Route[] {
         if (!(await spend(spentId('challenge', nonce), challengeExpiry(nonce)))) {
           throw conflict('nonce_used', 'this challenge was used already; ask for a new one')
         }
-        const deviceSubject = keySubject(devicePublicKey)
+        const deviceSubject = await deps.deviceAccount(devicePublicKey)
         const proof = objectOf(body.proof)
         if (proof.kind === 'code') {
           return transferByCode(res, proof.code, deviceSubject, deviceTag(devicePublicKey))
@@ -870,6 +874,19 @@ export function registryRoutes(deps: RegistryDeps): Route[] {
         const proven = await prove(body.proof, 'transfer_confirm', ['key', 'passkey'])
         const reservation = await reservationOf(proven.subject)
         requireWaveOpen(reservation)
+        if (body.accept) {
+          // The phone may have joined another account since it scanned: the name would go to a key that
+          // acts for that account, and so to nobody. It stays with its Name Key.
+          const code = await reservations.watch(watch)
+          if (
+            code?.kind === 'transfer' &&
+            code.subject === proven.subject &&
+            code.deviceSubject !== null &&
+            !(await deps.isOwnAccount(code.deviceSubject))
+          ) {
+            throw conflict('key_has_name', 'this device already has a name')
+          }
+        }
         const result = await reservations.confirm({
           subject: proven.subject,
           handle: reservation.handle,

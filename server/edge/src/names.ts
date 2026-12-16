@@ -85,6 +85,17 @@ export interface NameStore {
    * reservations use it (column `member_no` of sql/2026-12-08-name-reservations.sql).
    */
   memberNo(handle: string): Promise<number | null>
+  /**
+   * Whether a hold that has not ended keeps a name for the recovery key `recovery` (`r1_…`): the account
+   * was deleted while it had that recovery key (src/accounts.ts). Reads the column `recovery` of
+   * sql/pending/2026-12-16-devices.sql: only with `DEVICES=on`.
+   */
+  heldFor(recovery: string): Promise<boolean>
+  /**
+   * Takes `handle` back from its hold for `subject`, when the hold keeps it for the recovery key `recovery`:
+   * the hold ends and the name is claimed at once. `not_held` when no such hold stands for that name.
+   */
+  claimHeld(handle: string, subject: string, recovery: string): Promise<'claimed' | 'not_held'>
   /** Closes the database connection, if any. */
   close?(): Promise<void>
 }
@@ -109,8 +120,11 @@ export class MemoryNameStore implements NameStore {
   private readonly skeletons = new Map<string, string>()
   private readonly members = new Map<string, number>()
   private readonly created = new Map<string, number>()
-  /** Held folded forms of deleted accounts' names, with the time each hold ends (ms). */
-  private readonly holds = new Map<string, number>()
+  /**
+   * Held folded forms of deleted accounts' names: the time each hold ends (ms), and the recovery key the
+   * account had, if any.
+   */
+  private readonly holds = new Map<string, { until: number; recovery: string | null }>()
 
   constructor(now: () => number = Date.now) {
     this.now = now
@@ -173,16 +187,33 @@ export class MemoryNameStore implements NameStore {
   }
 
   private isHeld(handle: string): boolean {
-    const until = this.holds.get(skeleton(handle))
-    return until !== undefined && until > this.now()
+    const hold = this.holds.get(skeleton(handle))
+    return hold !== undefined && hold.until > this.now()
+  }
+
+  async heldFor(recovery: string): Promise<boolean> {
+    for (const hold of this.holds.values()) if (hold.recovery === recovery && hold.until > this.now()) return true
+    return false
+  }
+
+  async claimHeld(handle: string, subject: string, recovery: string): Promise<'claimed' | 'not_held'> {
+    const hold = this.holds.get(skeleton(handle))
+    if (!hold || hold.recovery !== recovery || hold.until <= this.now() || this.bySubject.has(subject)) {
+      return 'not_held'
+    }
+    this.holds.delete(skeleton(handle))
+    if ((await this.claim(handle, subject)).status === 'claimed') return 'claimed'
+    // As the transaction in Postgres rolls back: the hold stands again.
+    this.holds.set(skeleton(handle), hold)
+    return 'not_held'
   }
 
   /**
    * Deletes the app name `signed` of `subject` (a device key) and holds its folded form until `until`
-   * (ms); the name, or null when the key does not hold it. For account deletion in memory
-   * (src/accounts.ts).
+   * (ms), for the account's recovery key `recovery` if it had one; the name, or null when the key does not
+   * hold it. For account deletion in memory (src/accounts.ts).
    */
-  deleteAndHold(subject: string, signed: string, until: number): string | null {
+  deleteAndHold(subject: string, signed: string, until: number, recovery: string | null = null): string | null {
     const handle = this.bySubject.get(subject)
     if (handle === undefined || handle !== signed || !subject.startsWith('k1_')) return null
     this.owners.delete(handle)
@@ -190,14 +221,14 @@ export class MemoryNameStore implements NameStore {
     this.skeletons.delete(skeleton(handle))
     this.members.delete(handle)
     this.created.delete(handle)
-    this.holds.set(skeleton(handle), until)
+    this.holds.set(skeleton(handle), { until, recovery })
     return handle
   }
 
   /** Ends the holds whose time has passed; how many ended. */
   endHolds(): number {
     let ended = 0
-    for (const [form, until] of this.holds) {
+    for (const [form, { until }] of this.holds) {
       if (until < this.now()) {
         this.holds.delete(form)
         ended += 1
@@ -275,6 +306,26 @@ export function createPostgresNameStore(databaseUrl: Database | string, now: () 
         select member_no from edge.names where handle = ${handle}`
       const value = rows[0]?.member_no
       return value === undefined || value === null ? null : Number(value)
+    },
+    async heldFor(recovery) {
+      const rows = await sql`
+        select 1 from edge.name_holds where recovery = ${recovery} and held_until > ${new Date(now())}`
+      return rows.length > 0
+    },
+    async claimHeld(handle, subject, recovery) {
+      return (await sql.begin(async (tx) => {
+        // The hold ends only for its own recovery key; the name goes to the new device in the same step.
+        const ended = await tx`
+          delete from edge.name_holds
+          where skeleton = ${skeleton(handle)} and recovery = ${recovery} and held_until > ${new Date(now())}
+          returning 1`
+        if (ended.length === 0) return 'not_held'
+        const inserted = await tx`
+          insert into edge.names (handle, owner_subject) values (${handle}, ${subject})
+          on conflict do nothing returning handle`
+        if (inserted.length === 0) throw new Error('the name of a hold was taken while it was held')
+        return 'claimed'
+      })) as 'claimed' | 'not_held'
     },
     async close() {
       await sql.end({ timeout: 5 })

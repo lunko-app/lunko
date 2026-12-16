@@ -803,7 +803,8 @@ usable for another phone), `wave_not_open`, `code_used`, `code_declined`, `nonce
 The page with the Name Key (a fresh proof `key` or `passkey`, `action: transfer_confirm`; a session
 left open on a screen is not enough: `400 invalid_proof`) answers the phone that scanned its QR. `accept: true` moves the name: `200 { "status": "transferred",
 "handle", "memberNo", "founder", "device" }`; `accept: false` declines, and the code is spent:
-`200 { "status": "declined", "device" }`.
+`200 { "status": "declined", "device" }`. A phone that joined another account after it scanned
+(«Devices and the recovery key») gets nothing: `409 key_has_name`, and the name stays.
 
 Errors: `400 invalid_accept`, `invalid_watch`, `invalid_proof` · `404 not_found` (no such code for this key),
 `no_reservation` · `409 not_scanned`, `code_used`, `key_has_name`, `wave_not_open` ·
@@ -1522,6 +1523,77 @@ against a fake chain and counts what reaches the provider, by method: `--instanc
 three instances, `--restart-every 60` starts them again empty every hour, `--edge <src>` runs another
 build to compare.
 
+## Devices and the recovery key
+
+With `DEVICES=on` an account has a recovery key and devices. Edge keeps for each account the subject of its recovery key's public key (`r1_…`, a hash) and the subjects of
+its device keys, with how and when each came and when it was revoked; never the recovery code, a key
+itself or a device's name (sql/pending/2026-12-16-devices.sql). The account is still the subject that holds
+its @name: the first device's. Every route that reads a device key takes it to its account first
+(`deviceAccount` in src/app.ts): a revoked key, or the old key of an account that moved, answers
+`401 device_revoked` everywhere (test/devices.test.ts takes the routes from the router itself). An account
+without a recovery key works as before: its key is its account, and `1.2.0` with this server works as it
+did. With `DEVICES=off` none of the routes below exist, and what they wrote keeps holding: while the device
+tables are there, every route still takes a key to its account, so a revoked key never comes back, and the
+recovery key still guards the inbox binding. Only a registry without the tables (the migration not applied,
+or undone) reads nothing from them: Edge asks once per instance. The undo (sql/rollback/2026-12-16-devices.sql)
+refuses once any account has a recovery key or a hold waits for one: then go forward, never back.
+
+Each route takes the usual device proof (`publicKey`, `nonce`, `signature` over the text below); a second
+key signs the same text where the route names one. Every key is 64 hex, every signature 128 hex (Ed25519);
+`identitySignature` is the inbox's signature, 130 hex. The challenge works once.
+
+#### `POST /account/recovery`
+
+Sets the recovery key of the account the device holds (`{ "recoveryKey", "recoverySignature" }`, and for an
+account of an old code `next: { "publicKey", "signature" }`, the key that takes over), text
+`LUNKO recovery set v1` / `recovery: <key>` / `next: <key or ->` / `nonce: <nonce>`. With `next` the old key
+is revoked at once and the next key acts for the account (`moved: true`). `200 { "set": true, "moved" }`;
+`403 no_name`; `409 recovery_exists`, `recovery_key_taken`, `key_listed`, `key_has_name` (a next key with a
+@name of its own). Replacing it: `replaces: { "publicKey", "signature" }` of the old recovery key, text
+`LUNKO recovery replace v1` / `recovery: <new>` / `replaces: <old>` / `nonce`; `200 { "replaced": true }`;
+`403 not_your_recovery_key`.
+
+#### `POST /account/restore`
+
+A new device joins the account its recovery key holds (`{ "recoveryKey", "recoverySignature" }`), text
+`LUNKO account restore v1` / `recovery: <key>` / `handle: <@name or ->` / `nonce`. `200 { "handle",
+"inboxId" }`, again harmless. After the account was deleted, its @name waits in the hold with this recovery
+key's subject: the same key takes it back with `handle` (the hold keeps only the name's folded form), the
+device starts the account again with the same recovery key, and `inboxId` is null until the phone binds
+the inbox anew. The recovery key adds the device past the limits a QR keeps: a stolen phone that linked
+devices up to them never locks its person out, and the new device then lists them and revokes the rest.
+`404 no_account`; `409 handle_needed`, `not_held`, `key_listed`, `key_has_name`; `401 device_revoked`.
+
+#### `POST /devices/offer`, `POST /devices/approve`
+
+A device by QR. The old device leaves the text the new device is to sign for the inbox and its HMAC on the
+QR's secret, which never reaches Edge (`{ "device", "text", "mac" }`, text `LUNKO device offer v1` /
+`device: <new key>` / `sha256: <of text>` / `mac` / `nonce`), for two minutes; `409 no_recovery_key`,
+`key_listed`, `offer_busy`; `429 too_many_offers` (3). The new device reads it (`/devices/approve` with no
+answer, text `LUNKO device approve v1` / `sha256: -` / `nonce`: `200 { "text", "mac" }`, `404 no_offer`),
+checks the MAC and answers with its `identitySignature` (`sha256: <of identitySignature>`): Edge checks that
+signature against the text and adds the device (`200 { "handle", "inboxId" }`; `409 too_many_devices` at
+10 active devices, or 256 in all, revoked ones too). The old device reads the
+answer (`/devices/offer` with `device` only, text `LUNKO device offer read v1` / `device` / `nonce`:
+`200 { "identitySignature" }`) and adds it to the inbox itself.
+
+#### `POST /devices/revoke`, `POST /devices/leave`, `POST /devices`
+
+Revoke: 1–10 device subjects (`k1_…`) with the recovery key (`{ "devices", "recoveryKey",
+"recoverySignature" }`, text `LUNKO devices revoke v1` / `devices: <subjects, comma>` / `nonce`);
+`200 { "revoked": [...] }`, those that were active; `409 no_recovery_key`, `403 not_your_recovery_key`.
+Leave: the device revokes its own key (`LUNKO device leave v1` / `nonce`), `200 { "left" }`. List
+(`LUNKO devices v1` / `nonce`): `200 { "recovery": bool, "devices": [{ "subject", "addedAt", "via",
+"revokedAt", "self" }] }`, `via` one of `first`, `move`, `code`, `qr`.
+
+Once an account has a recovery key, `POST /inbox/bind` takes `recoveryKey` and `recoverySignature` over
+its text too: a device alone, even an unlocked stolen one, cannot move the @name to another inbox
+(`403 recovery_key_needed`, `not_your_recovery_key`). Deleting the account deletes its recovery key,
+devices and offers with it, and its hold keeps the recovery key's subject (`edge.name_holds.recovery`). The
+sweep deletes the offers that ran out (`offers: { "removed" }` in its answer, with `DEVICES=on` only). A
+phone that scanned a site transfer code and joined another account before the page confirmed gets no
+name: the page hears `409 key_has_name`, and the reservation stays with its Name Key.
+
 ## Other routes
 
 | Route                                                                                                   | What                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
@@ -1731,6 +1803,7 @@ range, stops the start and names the variable; an empty one takes the default.
 | `CORS_ORIGINS`                                                                      | Origins allowed to call Edge from a browser                                                                                                                                                                                                                                                                                                                                                                                              |
 | `RESERVATIONS`                                                                      | `on` or `off`: the reservation, Seeker and card routes. Default `off` everywhere, development included                                                                                                                                                                                                                                                                                                                                   |
 | `OPEN_WAVE`                                                                         | 0–3: the highest open wave. Default 0 everywhere                                                                                                                                                                                                                                                                                                                                                                                         |
+| `DEVICES`                                                                           | `on` or `off`: the routes that change devices and the recovery key (see «Devices and the recovery key»); needs sql/pending/2026-12-16-devices.sql applied first. Off again forgets nothing: while the tables are there, every route still takes a device key to its account. Default `off` everywhere                                                                                                                                    |
 | `SKR_HOLD_UNTIL`                                                                    | When the `.skr` hold ends: the date the first wave opens plus 30 days (see the name rules), as an ISO time with its zone, in the form `YYYY-MM-DDThh:mm:ssZ` or with `+hh:mm`; anything else stops the start. Unset until that date is known, and the hold does not end                                                                                                                                                                  |
 | `RESERVATION_LIMIT_PER_DAY`                                                         | Reservations a day per IPv6 /64 (one address) before `429 limit_reached` (default 20); from one IPv4 address, where the proof of work starts to grow                                                                                                                                                                                                                                                                                     |
 | `RESERVATION_CAP_PER_DAY_V4`                                                        | Reservations a day per IPv4 address before `429 limit_reached` (default 300): one carrier address may carry many people, so this is a safety cap only                                                                                                                                                                                                                                                                                    |

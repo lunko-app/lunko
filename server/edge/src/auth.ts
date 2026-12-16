@@ -45,6 +45,43 @@ export const SIGNED_MESSAGE = {
     `LUNKO report v1\ninbox: ${inboxId}\nsha256: ${sha256}\nnonce: ${nonce}`,
   /** In-app feedback; `sha256` is the hex digest of the feedback text exactly as sent (src/feedback.ts). */
   feedback: (sha256: string, nonce: string) => `LUNKO feedback v1\nsha256: ${sha256}\nnonce: ${nonce}`,
+  /**
+   * Sets the account's first recovery key (`POST /account/recovery`): signed by the device key and the
+   * recovery key (src/devices.ts). On the move from a code of 1.1.1–1.2.0 the next device key signs too and
+   * the signing device key is revoked; `next: -` when the device stays.
+   */
+  recoverySet: (recovery: string, next: string | null, nonce: string) =>
+    `LUNKO recovery set v1\nrecovery: ${recovery}\nnext: ${next ?? '-'}\nnonce: ${nonce}`,
+  /** Replaces the recovery key: signed by the device key, the new recovery key and the one it replaces. */
+  recoveryReplace: (recovery: string, replaces: string, nonce: string) =>
+    `LUNKO recovery replace v1\nrecovery: ${recovery}\nreplaces: ${replaces}\nnonce: ${nonce}`,
+  /**
+   * A new device joins the account its recovery key holds (`POST /account/restore`): both keys sign. After
+   * a deletion the @name the hold keeps is named too; `handle: -` otherwise.
+   */
+  accountRestore: (recovery: string, handle: string | null, nonce: string) =>
+    `LUNKO account restore v1\nrecovery: ${recovery}\nhandle: ${handle ?? '-'}\nnonce: ${nonce}`,
+  /**
+   * A device of the account offers the new device `device` (its key, from the QR) the text to sign for the
+   * inbox: `sha256` is the hex digest of that text exactly as sent and `mac` its HMAC on the QR's secret.
+   */
+  deviceOffer: (device: string, sha256: string, mac: string, nonce: string) =>
+    `LUNKO device offer v1\ndevice: ${device}\nsha256: ${sha256}\nmac: ${mac}\nnonce: ${nonce}`,
+  /** The device that made an offer reads the new device's answer to it. */
+  deviceOfferRead: (device: string, nonce: string) => `LUNKO device offer read v1\ndevice: ${device}\nnonce: ${nonce}`,
+  /**
+   * The new device reads the offer made for it (`sha256: -`), or answers it with its identity signature:
+   * `sha256` is the hex digest of that signature exactly as sent.
+   */
+  deviceApprove: (sha256: string | null, nonce: string) =>
+    `LUNKO device approve v1\nsha256: ${sha256 ?? '-'}\nnonce: ${nonce}`,
+  /** Revokes the account's devices, named by their subjects: a device key and the recovery key sign. */
+  devicesRevoke: (devices: readonly string[], nonce: string) =>
+    `LUNKO devices revoke v1\ndevices: ${devices.join(',')}\nnonce: ${nonce}`,
+  /** The signing device leaves its account (sign-out, the panic PIN, deletion on the phone). */
+  deviceLeave: (nonce: string) => `LUNKO device leave v1\nnonce: ${nonce}`,
+  /** Lists the devices of the signing device's account. */
+  devicesList: (nonce: string) => `LUNKO devices v1\nnonce: ${nonce}`,
 } as const
 
 export interface Challenge {
@@ -112,4 +149,10 @@ export function checkSignature(publicKey: Buffer, message: string, signature: un
 export function keySubject(publicKey: Buffer): string {
   const digest = createHash('sha256').update('lunko-subject-v1').update(publicKey).digest('base64url')
   return `k1_${digest.slice(0, 32)}`
+}
+
+/** A stable pseudonymous id of a recovery key (its Ed25519 key for Edge): the only form Edge keeps of it. */
+export function recoverySubject(publicKey: Buffer): string {
+  const digest = createHash('sha256').update('lunko-recovery-v1').update(publicKey).digest('base64url')
+  return `r1_${digest.slice(0, 32)}`
 }

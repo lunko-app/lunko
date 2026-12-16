@@ -105,6 +105,16 @@ export interface EdgeConfig {
   cors: { origins: ReadonlySet<string> }
   /** WebAuthn for the Name Key: relying party and the origins whose answers are accepted. */
   passkey: { rpId: string; origins: string[] }
+  devices: {
+    /**
+     * Whether the routes that change devices and the recovery key exist (src/devices.ts):
+     * `/account/recovery`, `/account/restore` and `/devices/*`; off, they answer 404 and the offer sweep
+     * rests. Off unless `DEVICES=on`: it needs sql/pending/2026-12-16-devices.sql applied first. Turning it
+     * off again forgets nothing: every route keeps turning a device key into its account through
+     * `edge.devices` while the table is there, so a revoked key stays revoked.
+     */
+    enabled: boolean
+  }
   reservations: {
     /**
      * Whether the reservation routes (`/reservations/*`, `/seeker/*`, `/cards/*`, `/telegram/*`,
@@ -580,6 +590,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): EdgeConfig {
     },
     cors: { origins: readOrigins(env.CORS_ORIGINS, production) },
     passkey: { rpId: readRpId(env.PASSKEY_RP_ID), origins: readPasskeyOrigins(env.PASSKEY_ORIGINS) },
+    devices: { enabled: readSwitch('DEVICES', env.DEVICES, false) },
     reservations: {
       // Fail closed: a deploy that forgets these, or a host that leaves NODE_ENV unset, opens nothing.
       enabled: readSwitch('RESERVATIONS', env.RESERVATIONS, false),
