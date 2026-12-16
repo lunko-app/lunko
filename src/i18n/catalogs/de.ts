@@ -637,7 +637,9 @@ export const de: Catalog = {
     replace: 'Schlüssel ersetzen',
     replaceLead: 'Ein neuer Schlüssel ersetzt den aktuellen. Der aktuelle gilt dann nicht mehr.',
     restoreLead: 'Gib deinen Schlüssel zur Wiederherstellung ein.',
-    restoredLead: 'Frühere Nachrichten bleiben auf dem alten Handy. Neue kommen hier an, in denselben Chats.',
+    restoredLead: 'Frühere Nachrichten kommen nicht auf dieses Handy.',
+    restoredRequests:
+      'Leute, die du kennst, erscheinen zuerst unter „Anfragen“. Nimm an, und der Chat geht dort weiter, wo er war.',
     restoredTitle: 'Dein Konto ist zurück',
     retry: 'Erneut versuchen',
     revokeInfo:
@@ -1622,7 +1624,7 @@ export const de: Catalog = {
     fingerprint: 'Fingerabdruck',
     forgotPin: 'PIN vergessen?',
     forgotWipe:
-      'Du kannst die Daten von LUNKO auf diesem Handy löschen: Mit deinem Wiederherstellungsschlüssel bekommst du deinen @Namen zurück. Chats kommen nicht zurück.',
+      'Du kannst die Daten von LUNKO auf diesem Handy löschen: Mit deinem Wiederherstellungsschlüssel bekommst du deinen @Namen zurück. Frühere Nachrichten kommen nicht zurück.',
     info: 'Nur dieses Handy kennt deine PIN: LUNKO kann dich nicht daran erinnern.',
     menuRow: 'App-Sperre',
     mismatch: 'Die PINs stimmen nicht überein. Wähle noch mal eine.',
@@ -1673,7 +1675,7 @@ export const de: Catalog = {
     looks: 'Danach öffnet sich LUNKO wie frisch installiert.',
     needKey:
       'Speichere zuerst deinen Wiederherstellungsschlüssel: Ohne ihn bekommst du deinen @Namen nach dem Löschen nicht zurück.',
-    noReturn: 'Chats kommen nicht zurück.',
+    noReturn: 'Frühere Nachrichten kommen nicht zurück.',
     remove: 'Alarm-PIN ausschalten',
     repeatTitle: 'Wiederhole deine Alarm-PIN',
     row: 'Alarm-PIN',

@@ -621,7 +621,9 @@ export const id: Catalog = {
     replace: 'Ganti kunci',
     replaceLead: 'Kunci baru menggantikan kunci saat ini. Kunci saat ini berhenti berlaku.',
     restoreLead: 'Masukkan kunci pemulihan Anda.',
-    restoredLead: 'Pesan sebelumnya tetap di ponsel lama. Pesan baru masuk ke sini, ke chat yang sama.',
+    restoredLead: 'Pesan sebelumnya tidak pindah ke ponsel ini.',
+    restoredRequests:
+      'Orang yang Anda kenal muncul lebih dulu di Permintaan. Terima, dan chat berlanjut dari tempat terakhir.',
     restoredTitle: 'Akun Anda sudah kembali',
     retry: 'Coba lagi',
     revokeInfo:
@@ -1592,7 +1594,7 @@ export const id: Catalog = {
     fingerprint: 'Sidik jari',
     forgotPin: 'Lupa PIN?',
     forgotWipe:
-      'Anda bisa menghapus data LUNKO di ponsel ini: kunci pemulihan Anda mengembalikan @nama Anda. Chat tidak akan kembali.',
+      'Anda bisa menghapus data LUNKO di ponsel ini: kunci pemulihan Anda mengembalikan @nama Anda. Pesan sebelumnya tidak akan kembali.',
     info: 'Hanya ponsel ini yang tahu PIN Anda: LUNKO tidak bisa mengingatkannya kepada Anda.',
     menuRow: 'Kunci aplikasi',
     mismatch: 'PIN tidak cocok. Pilih lagi.',
@@ -1642,7 +1644,7 @@ export const id: Catalog = {
     looks: 'Setelah itu LUNKO terbuka seperti baru dipasang.',
     needKey:
       'Simpan dulu kunci pemulihan Anda: tanpa kunci itu Anda tidak bisa mendapatkan @nama Anda kembali setelah penghapusan.',
-    noReturn: 'Chat tidak akan kembali.',
+    noReturn: 'Pesan sebelumnya tidak akan kembali.',
     remove: 'Matikan PIN paksaan',
     repeatTitle: 'Ulangi PIN paksaan Anda',
     row: 'PIN paksaan',

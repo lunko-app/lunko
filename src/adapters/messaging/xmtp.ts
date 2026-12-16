@@ -14,6 +14,7 @@ import {
   type BackendSource,
   type ClientOptions,
   type Credential,
+  type Dm,
   encodeText,
   generateInboxId,
   LocalSigningKey,
@@ -58,6 +59,7 @@ import {
   ownDevicesGroups,
   parseNote,
 } from './devices-group'
+import { cancelKept, type ChatWithKeptText, heldByDm, keepHeldAgain, newDeviceCheck, publishKept } from './new-devices'
 import {
   adoptRecovery,
   joinAccountInbox,
@@ -420,6 +422,32 @@ export async function connectMessaging(options: MessagingOptions): Promise<Messa
   // The other person of each one-to-one chat, by conversation id: a stream message names only its
   // conversation. Duplicate chats with the same person map to the same person.
   const peers = new Map<string, string | null>()
+
+  // A kept text goes after the devices the chat may not hold yet (new-devices.ts), checked as it is about to go.
+  const newDevices = newDeviceCheck(async (ids) => client.inboxStates([...ids], true), client.installationId)
+  const isSent = async (id: string) => (await client.conversations.getMessageById(id))?.deliveryStatus === 'published'
+  const memory = options.memoryOf?.(inboxId)
+  /** Texts held in this run: their send is on its way, so the recovery of a start leaves them alone. */
+  const heldNow = new Set<string>()
+  const withKeptText = (dm: Dm, peerInboxId: string): ChatWithKeptText => ({
+    cancel: (id) => cancelKept(dm, id, () => isSent(id)),
+    heldDevices: () => heldByDm(dm, memory?.devices),
+    hold: (id, text) => {
+      heldNow.add(id)
+      memory?.held.put({ atMs: Date.now(), id, peerInboxId, text })
+    },
+    id: dm.id,
+    release: (id) => memory?.held.drop(id),
+    remember: (devices) => memory?.devices.add(dm.id, devices),
+    introduce: () => {
+      const hello = options.newDeviceHello?.(peerInboxId) ?? null
+      return hello === null ? dm.sendReadReceipt() : dm.sendText(hello)
+    },
+    keep: (text) => dm.prepareMessage(encodeText(text)),
+    memberInboxIds: async () => [inboxId, peerInboxId],
+    publish: (id) => dm.publishMessage(id),
+  })
+
   async function peerOf(conversationId: string): Promise<string | null> {
     if (peers.has(conversationId)) return peers.get(conversationId) ?? null
     const conversation = await client.conversations.getById(conversationId)
@@ -520,11 +548,17 @@ export async function connectMessaging(options: MessagingOptions): Promise<Messa
       peers.set(dm.id, peerInboxId)
       return dm.prepareMessage(encodeText(text))
     },
-    async publishText(peerInboxId, id) {
+    async publishText(peerInboxId, id, keptAgain) {
       const dm = await client.conversations.createDm(peerInboxId)
+      const before = await client.conversations.getMessageById(id)
+      let sentId = id
       // A text a sync already sent is not sent again.
-      if ((await client.conversations.getMessageById(id))?.deliveryStatus !== 'published') await dm.publishMessage(id)
-      const kept = await client.conversations.getMessageById(id)
+      if (before?.deliveryStatus !== 'published') {
+        const text = before ? toText(before, inboxId, peerInboxId)?.text : undefined
+        if (text === undefined) await dm.publishMessage(id)
+        else sentId = await publishKept(withKeptText(dm, peerInboxId), newDevices, id, text, keptAgain)
+      }
+      const kept = await client.conversations.getMessageById(sentId)
       const text = kept ? toText(kept, inboxId, peerInboxId) : undefined
       if (!text) return null
       // The server has it: the phone's copy may say so only after the next sync.
@@ -536,6 +570,29 @@ export async function connectMessaging(options: MessagingOptions): Promise<Messa
       if (dm) await dm.deleteMessage(id)
     },
     async unsentTexts() {
+      // A text the app held when it was stopped is kept again first, so it is among them (new-devices.ts).
+      if (memory) {
+        await keepHeldAgain(memory.held, heldNow, async (held) => {
+          const dm = await client.conversations.createDm(held.peerInboxId)
+          return {
+            has: async (id) => (await client.conversations.getMessageById(id)) != null,
+            keep: (text) => dm.prepareMessage(encodeText(text)),
+            keptSince: async (text, atMs) => {
+              const since = BigInt(atMs) * 1_000_000n
+              const [sent, unsent] = await Promise.all([
+                dm.messages({ direction: 'ascending', limit: UNSENT_PAGE_SIZE, sentAfter: new Timestamp(since - 1n) }),
+                dm.messageRecoveryPage({ limit: UNSENT_PAGE_SIZE }, undefined, undefined),
+              ])
+              return [...sent, ...unsent.messages].some(
+                (message) =>
+                  message.senderInboxId === inboxId &&
+                  message.sentAt.ns >= since &&
+                  toText(message, inboxId, held.peerInboxId)?.text === text,
+              )
+            },
+          }
+        })
+      }
       // `messages` pages what the server has; the rows it does not have come from the recovery page.
       const dms = await client.conversations.listDms({ consentStates: ['allowed', 'unknown'] })
       const perChat = await Promise.all(

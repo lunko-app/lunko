@@ -624,7 +624,9 @@ export const lv: Catalog = {
     replace: 'Nomainīt atslēgu',
     replaceLead: 'Jauna atslēga aizstāj pašreizējo. Pašreizējā pārstāj darboties.',
     restoreLead: 'Ievadi savu atkopšanas atslēgu.',
-    restoredLead: 'Iepriekšējās ziņas paliek vecajā tālrunī. Jaunās nāks šeit, tajās pašās tērzēšanās.',
+    restoredLead: 'Iepriekšējās ziņas uz šo tālruni nepāriet.',
+    restoredRequests:
+      'Paziņas vispirms parādīsies sadaļā “Pieprasījumi”. Pieņem, un saruna turpināsies turpat, kur bija.',
     restoredTitle: 'Tavs konts ir atgūts',
     retry: 'Mēģināt vēlreiz',
     revokeInfo: 'Noņemta ierīce dažu sekunžu laikā pārstāj saņemt jaunas ziņas. Tas, kas tajā jau ir, tur arī paliek.',
@@ -1590,7 +1592,7 @@ export const lv: Catalog = {
     fingerprint: 'Pirkstu nospiedums',
     forgotPin: 'Aizmirsi PIN?',
     forgotWipe:
-      'Tu vari izdzēst LUNKO datus šajā tālrunī: atkopšanas atslēga atgriež tavu @vārdu. Tērzēšanas neatgriezīsies.',
+      'Tu vari izdzēst LUNKO datus šajā tālrunī: atkopšanas atslēga atgriež tavu @vārdu. Iepriekšējās ziņas neatgriezīsies.',
     info: 'Tavu PIN zina tikai šis tālrunis: LUNKO nevar tev to atgādināt.',
     menuRow: 'Lietotnes slēdzene',
     mismatch: 'PIN nesakrita. Izvēlies vēlreiz.',
@@ -1640,7 +1642,7 @@ export const lv: Catalog = {
     lead: 'Atsevišķs kods izdzēš LUNKO datus šajā tālrunī. Izmanto to, ja kāds piespiež tevi atvērt LUNKO.',
     looks: 'Pēc tam LUNKO atveras kā tikko instalēta.',
     needKey: 'Vispirms saglabā atkopšanas atslēgu: bez tās pēc izdzēšanas savu @vārdu atpakaļ nedabūsi.',
-    noReturn: 'Tērzēšanas neatgriezīsies.',
+    noReturn: 'Iepriekšējās ziņas neatgriezīsies.',
     remove: 'Izslēgt trauksmes PIN',
     repeatTitle: 'Atkārto trauksmes PIN',
     row: 'Trauksmes PIN',

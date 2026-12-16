@@ -625,7 +625,9 @@ export const et: Catalog = {
     replace: 'Asenda võti',
     replaceLead: 'Uus võti asendab praeguse. Praegune lakkab kehtimast.',
     restoreLead: 'Sisesta oma taastevõti.',
-    restoredLead: 'Varasemad sõnumid jäävad vanasse telefoni. Uued tulevad siia, samadesse vestlustesse.',
+    restoredLead: 'Varasemad sõnumid sellesse telefoni ei tule.',
+    restoredRequests:
+      'Tuttavad ilmuvad esmalt jaotises „Päringud“. Nõustu ja vestlus jätkub sealt, kus see pooleli jäi.',
     restoredTitle: 'Sinu konto on tagasi',
     retry: 'Proovi uuesti',
     revokeInfo: 'Eemaldatud seade lakkab mõne sekundiga uusi sõnumeid saamast. Mis sellel juba on, jääb sinna.',
@@ -1589,7 +1591,7 @@ export const et: Catalog = {
     fingerprint: 'Sõrmejälg',
     forgotPin: 'PIN ununes?',
     forgotWipe:
-      'Saad LUNKO andmed sellest telefonist kustutada: sinu taastevõti toob @nime tagasi. Vestlused ei tule tagasi.',
+      'Saad LUNKO andmed sellest telefonist kustutada: sinu taastevõti toob @nime tagasi. Varasemad sõnumid ei tule tagasi.',
     info: 'Ainult see telefon teab sinu PIN-i: LUNKO ei saa seda sulle meelde tuletada.',
     menuRow: 'Rakenduse lukk',
     mismatch: 'PIN-id ei kattunud. Vali uuesti.',
@@ -1637,7 +1639,7 @@ export const et: Catalog = {
     lead: 'Eraldi kood kustutab LUNKO andmed sellest telefonist. Kasuta seda, kui keegi sunnib sind LUNKO avama.',
     looks: 'Pärast seda avaneb LUNKO nagu äsja paigaldatud.',
     needKey: 'Salvesta kõigepealt oma taastevõti: ilma selleta ei saa sa pärast kustutamist oma @nime tagasi.',
-    noReturn: 'Vestlused ei tule tagasi.',
+    noReturn: 'Varasemad sõnumid ei tule tagasi.',
     remove: 'Lülita häire-PIN välja',
     repeatTitle: 'Korda oma häire-PIN-i',
     row: 'Häire-PIN',

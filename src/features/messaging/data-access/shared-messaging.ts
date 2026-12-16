@@ -1,8 +1,10 @@
 import type { MessagingSession, MessagingText, RecoveryIdentity } from '@/adapters/messaging/xmtp'
 import { XMTP_URL } from '@/core/config'
 import { announceThisDevice } from '@/features/account/data-access/device-note'
+import { chatMemoryOf } from '@/features/messaging/data-access/chat-memory'
 import { linkInboxToName } from '@/features/messaging/data-access/inbox-binding'
 import { fetchMessagingToken } from '@/features/messaging/data-access/messaging-token'
+import { newDeviceHello } from '@/features/messaging/data-access/new-device-hello'
 import { formatError } from '@/features/wallet/util/format-error'
 
 // One messaging session for the whole app. The SDK allows one message reader per database, so
@@ -49,6 +51,10 @@ export function openSharedMessaging(): Promise<MessagingSession> {
           opening?.then((session) => announceThisDevice(session)).catch(() => undefined)
         }, ANSWER_AFTER_MS)
       },
+      // A person's new device gets the hello with this account's @name before a kept text (new-device-hello.ts).
+      newDeviceHello,
+      // What that check keeps on the phone: each chat's devices, and a text taken off the library for a moment.
+      memoryOf: chatMemoryOf,
       onText: (text) => {
         for (const listener of textListeners) listener(text)
       },

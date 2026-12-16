@@ -620,8 +620,9 @@ export const vi: Catalog = {
     replace: 'Thay khóa',
     replaceLead: 'Khóa mới sẽ thay khóa hiện tại. Khóa hiện tại sẽ ngừng hoạt động.',
     restoreLead: 'Nhập khóa khôi phục của bạn.',
-    restoredLead:
-      'Tin nhắn trước đây vẫn ở trên điện thoại cũ. Tin nhắn mới sẽ đến đây, trong cùng các cuộc trò chuyện.',
+    restoredLead: 'Tin nhắn trước đây không chuyển sang điện thoại này.',
+    restoredRequests:
+      'Người bạn quen sẽ xuất hiện trước trong mục Yêu cầu. Chấp nhận, và cuộc trò chuyện tiếp tục như cũ.',
     restoredTitle: 'Tài khoản của bạn đã trở lại',
     retry: 'Thử lại',
     revokeInfo: 'Thiết bị bị thu hồi sẽ ngừng nhận tin nhắn mới trong vài giây. Những gì đã có trên đó vẫn ở lại đó.',
@@ -1585,7 +1586,7 @@ export const vi: Catalog = {
     fingerprint: 'Vân tay',
     forgotPin: 'Quên PIN?',
     forgotWipe:
-      'Bạn có thể xóa dữ liệu LUNKO trên điện thoại này: khóa khôi phục đưa @tên của bạn trở lại. Các cuộc trò chuyện sẽ không trở lại.',
+      'Bạn có thể xóa dữ liệu LUNKO trên điện thoại này: khóa khôi phục đưa @tên của bạn trở lại. Tin nhắn trước đây sẽ không trở lại.',
     info: 'Chỉ điện thoại này biết PIN của bạn: LUNKO không thể nhắc lại cho bạn.',
     menuRow: 'Khóa ứng dụng',
     mismatch: 'Hai PIN không khớp. Hãy chọn lại.',
@@ -1634,7 +1635,7 @@ export const vi: Catalog = {
     lead: 'Một mã riêng sẽ xóa dữ liệu LUNKO trên điện thoại này. Dùng khi ai đó ép bạn mở LUNKO.',
     looks: 'Sau đó LUNKO mở ra như vừa được cài.',
     needKey: 'Hãy lưu khóa khôi phục trước: không có nó, bạn không lấy lại được @tên của mình sau khi xóa.',
-    noReturn: 'Các cuộc trò chuyện sẽ không trở lại.',
+    noReturn: 'Tin nhắn trước đây sẽ không trở lại.',
     remove: 'Tắt PIN bị ép buộc',
     repeatTitle: 'Nhập lại PIN bị ép buộc',
     row: 'PIN bị ép buộc',

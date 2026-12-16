@@ -2,6 +2,8 @@
 // Defines conversation kinds (1:1 chat, closed group, channel, voice room), member roles (including
 // the strictly scoped `admission_worker` for 24/7 Solana Pay admission), and versioned space metadata.
 
+import type { ChatDevicesMemory, HeldTexts } from './new-devices'
+
 export const CONVERSATION_KINDS = ['chat', 'group', 'channel', 'room'] as const
 export type ConversationKind = (typeof CONVERSATION_KINDS)[number]
 export type SpaceConversationKind = Exclude<ConversationKind, 'chat'>
@@ -404,6 +406,17 @@ export interface MessagingOptions {
    * learns this one is there (the note marks what it has read), and both turn «Active».
    */
   onDeviceNote?(): void
+  /**
+   * The hidden text that tells a new device of the person who writes: it goes the plain way before a kept text when
+   * the chat may not hold a device of its members yet (new-devices.ts). Null: a read receipt goes instead.
+   */
+  newDeviceHello?(peerInboxId: string): string | null
+  /**
+   * What the phone keeps for that check, per account: the devices each one-to-one chat holds, and a text taken off
+   * the library for a moment so a stopped app loses none. Without it the check remembers for the run only, and such a
+   * text lives in memory.
+   */
+  memoryOf?(inboxId: string): { devices: ChatDevicesMemory; held: HeldTexts }
 }
 
 /** The inbox's recovery identity: the key a recovery key gives the messaging network (util/recovery-keys.ts). */
@@ -455,8 +468,12 @@ export interface MessagingSession {
    * not sent yet, and returns its id. It survives the app being closed; `publishText` sends it.
    */
   prepareText?(peerInboxId: string, text: string): Promise<string>
-  /** Sends a text `prepareText` kept; resolves with the text as the phone keeps it once the server has it. */
-  publishText?(peerInboxId: string, id: string): Promise<MessagingText | null>
+  /**
+   * Sends a text `prepareText` kept; resolves with the text as the phone keeps it once the server has it. Before a new
+   * device of the chat the text is kept again under a new id (new-devices.ts): `keptAgain` hears it at once, even when
+   * the send then fails, and the text goes on under that id.
+   */
+  publishText?(peerInboxId: string, id: string, keptAgain?: (id: string) => void): Promise<MessagingText | null>
   /**
    * Takes back a text of mine from the chat with `peerInboxId`: one the server does not have yet is
    * cancelled on this phone and nothing goes out. It fails for one `publishText` was asked to send in

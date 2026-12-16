@@ -629,8 +629,8 @@ export const es: Catalog = {
     replace: 'Reemplazar la clave',
     replaceLead: 'Una clave nueva reemplaza la actual. La actual deja de funcionar.',
     restoreLead: 'Escribe tu clave de recuperación.',
-    restoredLead:
-      'Los mensajes anteriores se quedan en el teléfono antiguo. Los nuevos llegan aquí, a los mismos chats.',
+    restoredLead: 'Los mensajes anteriores no pasan a este teléfono.',
+    restoredRequests: 'Las personas que conoces aparecen primero en Solicitudes. Acepta y el chat sigue donde estaba.',
     restoredTitle: 'Tu cuenta ha vuelto',
     retry: 'Reintentar',
     revokeInfo: 'Un dispositivo revocado deja de recibir mensajes nuevos en segundos. Lo que ya tiene se queda ahí.',
@@ -1604,7 +1604,7 @@ export const es: Catalog = {
     fingerprint: 'Huella',
     forgotPin: '¿Olvidaste tu PIN?',
     forgotWipe:
-      'Puedes borrar los datos de LUNKO en este teléfono: tu clave de recuperación te devuelve tu @nombre. Los chats no vuelven.',
+      'Puedes borrar los datos de LUNKO en este teléfono: tu clave de recuperación te devuelve tu @nombre. Los mensajes anteriores no vuelven.',
     info: 'Solo este teléfono conoce tu PIN: LUNKO no puede recordártelo.',
     menuRow: 'Candado de la app',
     mismatch: 'Los PIN no coinciden. Elige uno otra vez.',
@@ -1652,7 +1652,7 @@ export const es: Catalog = {
     lead: 'Un código aparte borra los datos de LUNKO en este teléfono. Úsalo si alguien te obliga a abrir LUNKO.',
     looks: 'Después LUNKO se abre como recién instalado.',
     needKey: 'Guarda primero tu clave de recuperación: sin ella no podrás recuperar tu @nombre tras un borrado.',
-    noReturn: 'Los chats no vuelven.',
+    noReturn: 'Los mensajes anteriores no vuelven.',
     remove: 'Desactivar el PIN de coacción',
     repeatTitle: 'Repite tu PIN de coacción',
     row: 'PIN de coacción',

@@ -634,8 +634,9 @@ export const fr: Catalog = {
     replace: 'Remplacer la clé',
     replaceLead: 'Une nouvelle clé remplace l’actuelle. L’actuelle cesse de fonctionner.',
     restoreLead: 'Saisissez votre clé de récupération.',
-    restoredLead:
-      'Les messages précédents restent sur l’ancien téléphone. Les nouveaux arrivent ici, dans les mêmes discussions.',
+    restoredLead: 'Les messages précédents ne passent pas sur ce téléphone.',
+    restoredRequests:
+      'Les personnes que vous connaissez apparaissent d’abord dans Demandes. Acceptez, et la discussion reprend là où elle en était.',
     restoredTitle: 'Votre compte est de retour',
     retry: 'Réessayer',
     revokeInfo:
@@ -1623,7 +1624,7 @@ export const fr: Catalog = {
     fingerprint: 'Empreinte',
     forgotPin: 'PIN oublié ?',
     forgotWipe:
-      'Vous pouvez effacer les données de LUNKO sur ce téléphone : votre clé de récupération vous rend votre @nom. Les discussions ne reviendront pas.',
+      'Vous pouvez effacer les données de LUNKO sur ce téléphone : votre clé de récupération vous rend votre @nom. Les messages précédents ne reviendront pas.',
     info: 'Seul ce téléphone connaît votre PIN : LUNKO ne peut pas vous le rappeler.',
     menuRow: 'Verrouillage de l’app',
     mismatch: 'Les PIN ne correspondent pas. Choisissez-en un autre.',
@@ -1675,7 +1676,7 @@ export const fr: Catalog = {
     looks: 'Ensuite, LUNKO s’ouvre comme s’il venait d’être installé.',
     needKey:
       'Enregistrez d’abord votre clé de récupération : sans elle, vous ne retrouverez pas votre @nom après un effacement.',
-    noReturn: 'Les discussions ne reviendront pas.',
+    noReturn: 'Les messages précédents ne reviendront pas.',
     remove: 'Désactiver le PIN de détresse',
     repeatTitle: 'Répétez votre PIN de détresse',
     row: 'PIN de détresse',

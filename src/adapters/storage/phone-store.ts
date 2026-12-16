@@ -28,6 +28,7 @@ export const ENCRYPTED_STORES = [
   'lunko-saved',
   'lunko-spaces',
   'lunko-wallet-link',
+  'lunko-chats',
 ] as const
 export type EncryptedStoreId = (typeof ENCRYPTED_STORES)[number]
 

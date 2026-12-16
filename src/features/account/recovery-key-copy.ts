@@ -63,7 +63,9 @@ export interface RecoveryKeyCopy {
   noAccount: string
   movedCode: string
   restoredTitle: string
+  /** Under the title: what a phone back by the key holds, and how the people come back. */
   restoredLead: string
+  restoredRequests: string
   revokeOthers: (count: number) => string
   revokeInfo: string
   revoking: string
@@ -117,7 +119,8 @@ const EN: RecoveryKeyCopy = {
   replace: 'Replace the key',
   replaceLead: 'A new key replaces the current one. The current one stops working.',
   restoreLead: 'Enter your recovery key.',
-  restoredLead: 'Earlier messages stay on the old phone. New ones come here, to the same chats.',
+  restoredLead: "Earlier messages don't move to this phone.",
+  restoredRequests: 'People you know show up in Requests first. Accept, and the chat carries on where it was.',
   restoredTitle: 'Your account is back',
   retry: 'Try again',
   revokeInfo: 'A revoked device stops getting new messages within seconds. What’s already on it stays there.',
@@ -177,7 +180,8 @@ const UK: RecoveryKeyCopy = {
   replace: 'Замінити ключ',
   replaceLead: 'Новий ключ замінить теперішній. Теперішній перестане діяти.',
   restoreLead: 'Введи свій ключ відновлення.',
-  restoredLead: 'Старі повідомлення лишились на старому телефоні. Нові приходитимуть сюди, у ті самі чати.',
+  restoredLead: 'Старі повідомлення на цей телефон не переходять.',
+  restoredRequests: "Знайомі спершу з'являться в «Запитах». Прийми — і розмова піде далі в тому самому чаті.",
   restoredTitle: 'Обліковий запис повернуто',
   retry: 'Спробувати ще раз',
   revokeInfo:

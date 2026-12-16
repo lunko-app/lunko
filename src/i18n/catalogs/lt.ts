@@ -636,7 +636,8 @@ export const lt: Catalog = {
     replace: 'Pakeisti raktą',
     replaceLead: 'Naujas raktas pakeis dabartinį. Dabartinis nustos galioti.',
     restoreLead: 'Įvesk savo atkūrimo raktą.',
-    restoredLead: 'Ankstesnės žinutės lieka senajame telefone. Naujos ateis čia, į tuos pačius pokalbius.',
+    restoredLead: 'Ankstesnės žinutės į šį telefoną nepereina.',
+    restoredRequests: 'Pažįstami pirmiausia atsiras „Užklausose“. Priimk, ir pokalbis tęsis ten, kur buvo.',
     restoredTitle: 'Tavo paskyra grąžinta',
     retry: 'Bandyti dar kartą',
     revokeInfo:
@@ -1616,7 +1617,8 @@ export const lt: Catalog = {
     eraseDigit: 'Ištrinti skaitmenį',
     fingerprint: 'Pirštų atspaudas',
     forgotPin: 'Pamiršai PIN?',
-    forgotWipe: 'Gali ištrinti LUNKO duomenis šiame telefone: atkūrimo raktas grąžina tavo @vardą. Pokalbiai negrįš.',
+    forgotWipe:
+      'Gali ištrinti LUNKO duomenis šiame telefone: atkūrimo raktas grąžina tavo @vardą. Ankstesnės žinutės negrįš.',
     info: 'Tavo PIN žino tik šis telefonas: LUNKO negali tau jo priminti.',
     menuRow: 'Programėlės užraktas',
     mismatch: 'PIN kodai nesutapo. Pasirink dar kartą.',
@@ -1666,7 +1668,7 @@ export const lt: Catalog = {
     lead: 'Atskiras kodas ištrina LUNKO duomenis šiame telefone. Naudok jį, jei kas nors verčia tave atidaryti LUNKO.',
     looks: 'Po to LUNKO atsidaro lyg ką tik įdiegta.',
     needKey: 'Pirmiausia išsaugok atkūrimo raktą: be jo po ištrynimo savo @vardo negausi atgal.',
-    noReturn: 'Pokalbiai negrįš.',
+    noReturn: 'Ankstesnės žinutės negrįš.',
     remove: 'Išjungti pavojaus PIN',
     repeatTitle: 'Pakartok pavojaus PIN',
     row: 'Pavojaus PIN',

@@ -94,7 +94,7 @@ const EN: LockCopy = {
   fingerprint: 'Fingerprint',
   forgotPin: 'Forgot your PIN?',
   forgotWipe:
-    "You can wipe LUNKO's data on this phone: your recovery key brings your handle back. Chats won't come back.",
+    "You can wipe LUNKO's data on this phone: your recovery key brings your handle back. Earlier messages won't come back.",
   info: "Only this phone knows your PIN: LUNKO can't remind you of it.",
   menuRow: 'App lock',
   mismatch: "The PINs didn't match. Choose one again.",
@@ -150,7 +150,8 @@ const UK: LockCopy = {
   eraseDigit: 'Стерти цифру',
   fingerprint: 'Відбиток',
   forgotPin: 'Забув PIN?',
-  forgotWipe: "Можна стерти дані LUNKO на цьому телефоні: @ім'я повертає ключ відновлення. Чати не повернуться.",
+  forgotWipe:
+    "Можна стерти дані LUNKO на цьому телефоні: @ім'я повертає ключ відновлення. Старі повідомлення не повернуться.",
   info: 'PIN знає лише цей телефон: LUNKO не зможе його нагадати.',
   menuRow: 'Замок',
   mismatch: 'PIN не збігся. Придумай ще раз.',

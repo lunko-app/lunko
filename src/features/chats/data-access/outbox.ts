@@ -252,7 +252,10 @@ function publishOnce(entry: Entry): Promise<MessagingText | null> {
       entry.id = id
       return { ...view(entry), id }
     }
-    return session.publishText(entry.peerInboxId, entry.id)
+    // Kept again before a new device of the chat (new-devices.ts): "Try again" and "Delete" use the new id.
+    return session.publishText(entry.peerInboxId, entry.id, (id) => {
+      entry.id = id
+    })
   })()
   entry.publishing = run
   run.then(

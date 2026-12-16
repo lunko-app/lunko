@@ -623,7 +623,9 @@ export const pl: Catalog = {
     replace: 'Wymień klucz',
     replaceLead: 'Nowy klucz zastąpi obecny. Obecny przestanie działać.',
     restoreLead: 'Wpisz swój klucz odzyskiwania.',
-    restoredLead: 'Wcześniejsze wiadomości zostają na starym telefonie. Nowe przychodzą tutaj, do tych samych czatów.',
+    restoredLead: 'Wcześniejsze wiadomości nie przechodzą na ten telefon.',
+    restoredRequests:
+      'Znajomi pojawią się najpierw w Prośbach. Przyjmij, a rozmowa potoczy się dalej w tym samym czacie.',
     restoredTitle: 'Twoje konto wróciło',
     retry: 'Spróbuj ponownie',
     revokeInfo:
@@ -1599,7 +1601,7 @@ export const pl: Catalog = {
     fingerprint: 'Odcisk palca',
     forgotPin: 'Nie pamiętasz PIN-u?',
     forgotWipe:
-      'Możesz wymazać dane LUNKO na tym telefonie: klucz odzyskiwania przywraca twoją @nazwę. Czaty nie wrócą.',
+      'Możesz wymazać dane LUNKO na tym telefonie: klucz odzyskiwania przywraca twoją @nazwę. Wcześniejsze wiadomości nie wrócą.',
     info: 'Twój PIN zna tylko ten telefon: LUNKO nie może ci go przypomnieć.',
     menuRow: 'Zamek aplikacji',
     mismatch: 'PIN-y się nie zgadzają. Wybierz jeszcze raz.',
@@ -1649,7 +1651,7 @@ export const pl: Catalog = {
     lead: 'Osobny kod wymazuje dane LUNKO na tym telefonie. Użyj go, jeśli ktoś zmusza cię do otwarcia LUNKO.',
     looks: 'Potem LUNKO otwiera się tak, jakby dopiero je zainstalowano.',
     needKey: 'Najpierw zapisz klucz odzyskiwania: bez niego po wymazaniu nie odzyskasz swojej @nazwy.',
-    noReturn: 'Czaty nie wrócą.',
+    noReturn: 'Wcześniejsze wiadomości nie wrócą.',
     remove: 'Wyłącz PIN alarmowy',
     repeatTitle: 'Powtórz PIN alarmowy',
     row: 'PIN alarmowy',

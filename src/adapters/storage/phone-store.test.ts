@@ -121,6 +121,13 @@ describe('the encrypted stores on the phone', () => {
     for (const id of ENCRYPTED_STORES) expect(mockFiles.get(id)?.key).toBe(after.key)
   })
 
+  it("a wipe empties the chats' memory too: the devices each chat holds and a held text", () => {
+    openPhoneStore('lunko-chats').set('held.me', '[]')
+    mockSecure.clear()
+    rekeyPhoneStores()
+    expect(openPhoneStore('lunko-chats').getString('held.me')).toBeUndefined()
+  })
+
   it('keeps a store in memory for the run when the key cannot be read, and leaves the file alone', () => {
     jest.spyOn(console, 'warn').mockImplementation(() => undefined)
     mockFiles.set('lunko-look', { key: 'k'.repeat(32), values: new Map([['theme', 'mint']]) })

@@ -8,6 +8,12 @@ type Adapter = { connectMessaging: jest.Mock; forgetMessagingOnDevice: jest.Mock
 jest.mock('@/core/config', () => ({ XMTP_URL: 'https://xmtp.test' }))
 jest.mock('@/features/messaging/data-access/inbox-binding', () => ({ linkInboxToName: async () => undefined }))
 jest.mock('@/features/messaging/data-access/messaging-token', () => ({ fetchMessagingToken: async () => 'token' }))
+jest.mock('@/features/messaging/data-access/new-device-hello', () => ({
+  newDeviceHello: (peer: string) => `hello for ${peer}`,
+}))
+jest.mock('@/features/messaging/data-access/chat-memory', () => ({
+  chatMemoryOf: (inboxId: string) => ({ devices: `devices of ${inboxId}`, held: `held of ${inboxId}` }),
+}))
 
 /** A fresh shared session module over an adapter whose session opens (or not) as given. */
 function sharedWith(session: Partial<MessagingSession> | null): { shared: Shared; adapter: Adapter } {
@@ -61,5 +67,21 @@ describe('erasing the shared messaging session at account deletion', () => {
     shared.endMessagingErase()
     await expect(shared.openSharedMessaging()).rejects.toThrow('no network')
     expect(adapter.connectMessaging).toHaveBeenCalledTimes(tries + 1)
+  })
+})
+
+describe('opening the shared messaging session', () => {
+  it("hands the adapter the hello a person's new device gets before a kept text", async () => {
+    const { adapter, shared } = sharedWith({ inboxId: 'inbox-me' })
+    await shared.openSharedMessaging()
+    const options = adapter.connectMessaging.mock.calls[0]?.[0] as { newDeviceHello?: (peer: string) => string | null }
+    expect(options.newDeviceHello?.('inbox-marta')).toBe('hello for inbox-marta')
+  })
+
+  it('hands the adapter what the phone keeps for that check, for the account that opens', async () => {
+    const { adapter, shared } = sharedWith({ inboxId: 'inbox-me' })
+    await shared.openSharedMessaging()
+    const options = adapter.connectMessaging.mock.calls[0]?.[0] as { memoryOf?: (inboxId: string) => unknown }
+    expect(options.memoryOf?.('inbox-me')).toEqual({ devices: 'devices of inbox-me', held: 'held of inbox-me' })
   })
 })

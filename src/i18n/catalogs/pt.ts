@@ -623,7 +623,9 @@ export const pt: Catalog = {
     replace: 'Substituir a chave',
     replaceLead: 'Uma chave nova substitui a atual. A atual para de funcionar.',
     restoreLead: 'Digite sua chave de recuperação.',
-    restoredLead: 'As mensagens anteriores ficam no celular antigo. As novas chegam aqui, nas mesmas conversas.',
+    restoredLead: 'As mensagens anteriores não passam para este celular.',
+    restoredRequests:
+      'Quem você conhece aparece primeiro em Solicitações. Aceite, e a conversa continua de onde parou.',
     restoredTitle: 'Sua conta voltou',
     retry: 'Tentar de novo',
     revokeInfo: 'Um dispositivo removido para de receber mensagens novas em segundos. O que já está nele continua lá.',
@@ -1596,7 +1598,7 @@ export const pt: Catalog = {
     fingerprint: 'Digital',
     forgotPin: 'Esqueceu o PIN?',
     forgotWipe:
-      'Você pode apagar os dados do LUNKO neste celular: sua chave de recuperação traz seu @nome de volta. As conversas não voltam.',
+      'Você pode apagar os dados do LUNKO neste celular: sua chave de recuperação traz seu @nome de volta. As mensagens anteriores não voltam.',
     info: 'Só este celular conhece seu PIN: o LUNKO não consegue te lembrar dele.',
     menuRow: 'Cadeado do app',
     mismatch: 'Os PINs não coincidem. Escolha de novo.',
@@ -1645,7 +1647,7 @@ export const pt: Catalog = {
     lead: 'Um código separado apaga os dados do LUNKO neste celular. Use se alguém forçar você a abrir o LUNKO.',
     looks: 'Depois, o LUNKO abre como se tivesse acabado de ser instalado.',
     needKey: 'Salve antes a sua chave de recuperação: sem ela, você não consegue seu @nome de volta depois de apagar.',
-    noReturn: 'As conversas não voltam.',
+    noReturn: 'As mensagens anteriores não voltam.',
     remove: 'Desativar o PIN de coação',
     repeatTitle: 'Repita seu PIN de coação',
     row: 'PIN de coação',

@@ -25,6 +25,9 @@ const TIMEOUT = 1_000
 function fakeLibrary() {
   const kept = new Map<string, string>()
   const published: string[] = []
+  const publishedIds: string[] = []
+  /** Texts the library keeps again under a new id before it sends them (a new device in the chat). */
+  const keepsAgain = new Set<string>()
   const fail = new Set<string>()
   const hold = new Map<string, () => void>()
   const deleted: string[] = []
@@ -54,14 +57,23 @@ function fakeLibrary() {
       kept.set(id, text)
       return id
     },
-    async publishText(peer: string, id: string): Promise<MessagingText | null> {
+    async publishText(peer: string, keptId: string, keptAgain?: (id: string) => void): Promise<MessagingText | null> {
+      let id = keptId
       const text = kept.get(id) ?? ''
+      if (keepsAgain.has(text)) {
+        kept.delete(id)
+        count += 1
+        id = `m${count}`
+        kept.set(id, text)
+        keptAgain?.(id)
+      }
       if (holdNext) {
         holdNext = false
         await new Promise<void>((resolve) => hold.set(text, resolve))
       }
       if (fail.has(text)) throw new Error('no network')
       published.push(text)
+      publishedIds.push(id)
       return { conversationId: 'c', fromMe: true, id, peerInboxId: peer, senderInboxId: 'me', sentAt: new Date(), text }
     },
     async sendText(_peer: string, text: string) {
@@ -102,6 +114,8 @@ function fakeLibrary() {
       return () => release()
     },
     kept,
+    keepsAgain,
+    publishedIds,
     unsent,
     unsentReads: () => unsentReads,
     published,
@@ -185,6 +199,27 @@ describe('texts on their way out', () => {
     await settle()
     expect(library.published).toEqual(['tomorrow, not today', "I'll pay you back"])
     expect(shown()).toEqual([])
+  })
+
+  it('follows a text the library keeps again before a new device: it goes under its new id, after "Try again" too', async () => {
+    const library = fakeLibrary()
+    const sent: string[] = []
+    const stop = onSentFromOutbox((text) => sent.push(`${text.id}:${text.text}`))
+    library.keepsAgain.add('Hi')
+    library.fail.add('Hi')
+    void sendFromOutbox(PEER, 'Hi', library.session)
+    await settle()
+    expect(shown()).toEqual(['Hi:failed'])
+    expect([...library.kept.entries()]).toEqual([['m2', 'Hi']])
+
+    library.keepsAgain.delete('Hi')
+    library.fail.delete('Hi')
+    retryFromOutbox(PEER, outboxOf($outbox.get(), PEER)[0].id)
+    await settle()
+    expect(library.publishedIds).toEqual(['m2'])
+    expect(shown()).toEqual([])
+    expect(sent).toEqual(['m2:Hi'])
+    stop()
   })
 
   it('shows a text the server does not answer for as not sent, and takes a late answer as sent, once', async () => {

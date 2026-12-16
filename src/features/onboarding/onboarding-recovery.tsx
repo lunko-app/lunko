@@ -22,6 +22,7 @@ import { RECOVERY_KEY_COPY, type RecoveryKeyCopy } from '@/features/account/reco
 import { readTypedRecoveryCode } from '@/features/account/util/recovery-key-code'
 import { AccountUiRecoveryCode } from '@/features/account/ui/account-ui-recovery-code'
 import { handleProblem, normalizeHandle } from '@/features/account/util/handle'
+import { ChatsUiFindableRow } from '@/features/chats/ui/chats-ui-findable-row'
 import type { OnboardingCopy } from '@/features/onboarding/onboarding-copy'
 import { copyIn, toUiLanguage } from '@/i18n/language'
 import { KIT_COPY } from '@/ui/kit-copy'
@@ -596,7 +597,12 @@ function RestoredStep({
           <Txt tone="secondary" variant="subhead">
             {keyCopy.restoredLead}
           </Txt>
+          <Txt tone="secondary" variant="subhead">
+            {keyCopy.restoredRequests}
+          </Txt>
         </View>
+        {/* The search by @name as Edge has it: off after a deletion, so the person can turn it on here or in Menu. */}
+        <ChatsUiFindableRow language={language} />
         {others > 0 ? (
           <View style={[styles.savedRow, { backgroundColor: palette.sunken, borderColor: palette.border }]}>
             <Txt style={styles.fill} variant="bodyStrong">

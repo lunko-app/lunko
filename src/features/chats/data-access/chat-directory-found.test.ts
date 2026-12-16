@@ -12,6 +12,11 @@ import { $chatList, $contacts, refreshChats, rememberFound } from './chat-direct
 
 const SEARCHER = 'b'.repeat(64)
 const FOUND = 'c'.repeat(64)
+/** Someone whose hello claims an @name that is not theirs. */
+const PRETENDER = 'd'.repeat(64)
+/** The @name Edge binds to no one who claims it here. */
+const FORGED = 'forged_k'
+let mockPeer = SEARCHER
 
 const mockStore = new Map<string, string>()
 const mockConsent: string[] = []
@@ -21,8 +26,8 @@ const hello = (handle: string, code: string): MessagingText => ({
   conversationId: 'c',
   fromMe: false,
   id: 'hello',
-  peerInboxId: SEARCHER,
-  senderInboxId: SEARCHER,
+  peerInboxId: mockPeer,
+  senderInboxId: mockPeer,
   sentAt: new Date(1_000),
   text: helloLink({ code, handle }),
 })
@@ -32,7 +37,7 @@ let mockTexts: MessagingText[] = []
 function mockSession(): MessagingSession {
   return {
     async chats(): Promise<ChatSummary[]> {
-      return [{ consent: 'unknown', createdAt: new Date(0), last: mockTexts[0] ?? null, peerInboxId: SEARCHER }]
+      return [{ consent: 'unknown', createdAt: new Date(0), last: mockTexts[0] ?? null, peerInboxId: mockPeer }]
     },
     history: async () => mockTexts,
     inboxId: 'me',
@@ -59,7 +64,7 @@ jest.mock('@/features/account/data-access/account-store', () => {
 jest.mock('@/features/account/data-access/edge-account', () => ({
   checkInboxOf: async (handle: string) => {
     mockChecked.push(handle)
-    return 'bound'
+    return handle === 'forged_k' ? 'not_bound' : 'bound'
   },
   EdgeBusyError: class extends Error {},
 }))
@@ -95,6 +100,22 @@ describe('a chat started by a search, on the phone of the person found', () => {
     expect(list.status === 'ready' ? list.requests[0]?.last : undefined).toBeNull()
     expect(mockConsent).toEqual([])
     expect(mockChecked).toEqual(['anna_k'])
+  })
+
+  it('shows no @name a hello claims when Edge does not bind it to the sender', async () => {
+    mockPeer = PRETENDER
+    mockTexts = [hello(FORGED, FOUND_CODE)]
+    try {
+      await refreshChats()
+      await settle()
+    } finally {
+      mockPeer = SEARCHER
+    }
+
+    expect(mockChecked).toEqual([FORGED])
+    expect($contacts.get()[PRETENDER]?.handle).toBeUndefined()
+    expect($contacts.get()[PRETENDER]?.refused).toBe(true)
+    expect(mockConsent).toEqual([])
   })
 })
 
