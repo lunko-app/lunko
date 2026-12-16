@@ -11,9 +11,10 @@
     "setup": "node setup.ts",
     "smoke": "node smoke.ts",
     "bot": "node bot.ts",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.e2e.json",
     "mia": "node mia.ts",
-    "test": "node --test \"test/**/*.test.ts\""
+    "test": "node --test \"test/**/*.test.ts\"",
+    "e2e": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test --test-reporter=spec \"e2e/**/*.test.ts\""
   },
   "dependencies": {
     "@solana/kit": "8.6.0",

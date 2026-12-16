@@ -112,9 +112,14 @@ export function dropSharedMessaging(): void {
   void open?.then((session) => session.pause?.()).catch(() => undefined)
 }
 
+/** A new account's inbox, made before the shared session: this phone's identity makes it, the key guards it. */
+export function makeInboxWithRecoveryKey(recovery: RecoveryIdentity): Promise<string> {
+  return messagingAdapter().makeInboxWithRecovery(recovery, { getToken: fetchMessagingToken, serverUrl: XMTP_URL })
+}
+
 /**
- * Opens the inbox of a recovery key on this phone, before the shared session: a new account's inbox, or on
- * a new phone the inbox the account binds (`expectedInboxId`). The shared session then opens it as usual.
+ * Opens the account's inbox on a new phone by the recovery key, before the shared session: the inbox the account
+ * binds (`expectedInboxId`), or with null the inbox the key guards. The shared session then opens it as usual.
  */
 export function openInboxWithRecoveryKey(recovery: RecoveryIdentity, expectedInboxId: string | null): Promise<string> {
   return messagingAdapter().openInboxWithRecovery(recovery, expectedInboxId, {

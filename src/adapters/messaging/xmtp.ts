@@ -45,6 +45,18 @@ import {
   type SpaceSummary,
 } from './port'
 import { readableContent } from './readable-content'
+import {
+  adoptRecovery,
+  joinAccountInbox,
+  makeAccountInbox,
+  replaceRecovery,
+  revokeOthers,
+  type InboxKeys,
+  type OpenClient,
+  sameIdentity,
+  startLink,
+  type TemporaryInstallations,
+} from './recovery-inbox'
 
 export type {
   ChatConsent,
@@ -66,6 +78,8 @@ const IDENTITY_KEY = 'messaging.identity-key'
 const DATABASE_KEY = 'messaging.database-key'
 /** The inbox this phone has opened with the network: later starts open it from the phone at once. */
 const OPENED_KEY = 'messaging.opened-inbox'
+/** The temporary installations of a recovery key a break left in the inbox (ids, JSON): the next try revokes them. */
+const TEMPORARY_KEY = 'messaging.temporary-installations'
 /** The SDK's folder of databases on the phone (`<files>/xmtp_db/<deployment>/<inbox>/xmtp.db3`). */
 const DATABASE_ROOT = 'xmtp_db'
 
@@ -141,6 +155,7 @@ export async function forgetMessagingKeys(): Promise<void> {
   await SecureStore.deleteItemAsync(IDENTITY_KEY)
   await SecureStore.deleteItemAsync(DATABASE_KEY)
   await SecureStore.deleteItemAsync(OPENED_KEY)
+  await SecureStore.deleteItemAsync(TEMPORARY_KEY)
 }
 
 /**
@@ -161,8 +176,6 @@ async function loadOrCreateDatabaseKey(): Promise<Uint8Array> {
   return key
 }
 
-type Identity = Awaited<ReturnType<LocalSigningKey['identity']>>
-
 function backendOf(options: Pick<MessagingOptions, 'serverUrl' | 'getToken'>): BackendSource {
   return {
     url: options.serverUrl,
@@ -182,9 +195,6 @@ function clientOptionsOf(
   return { backend: backendOf(options), storage: { location: 'default', encryptionKey } }
 }
 
-const sameIdentity = (one: Identity, other: Identity) =>
-  one.kind === other.kind && one.identifier.toLowerCase() === other.identifier.toLowerCase()
-
 /**
  * The library's own signer over the recovery identity's private key. It must read the address the app
  * derived (util/recovery-keys.ts), or nothing is signed: a mismatch would put another key in charge.
@@ -198,13 +208,6 @@ async function recoverySignerOf(recovery: RecoveryIdentity): Promise<LocalSignin
   return signer
 }
 
-/** Adds `signer`'s identity to the client's inbox, unless it is there already. */
-async function addIdentityOnce(client: Client, signer: LocalSigningKey): Promise<void> {
-  const identity = await signer.identity()
-  const state = await client.inboxState(true)
-  if (!state.identities.some((known) => sameIdentity(known, identity))) await client.unsafeAddAccount(signer, false)
-}
-
 /** Signs `text` with the recovery identity (EIP-191): the inbox binding on Lunko Edge, where it is the first identity. */
 export async function signWithRecoveryIdentity(recovery: RecoveryIdentity, text: string): Promise<Uint8Array> {
   const signature = await (await recoverySignerOf(recovery)).sign({ text })
@@ -212,34 +215,75 @@ export async function signWithRecoveryIdentity(recovery: RecoveryIdentity, text:
   return signature.value
 }
 
+/** The ids `joinAccountInbox` writes down; an unreadable note counts as empty. */
+const temporaryInstallations: TemporaryInstallations = {
+  async read() {
+    try {
+      const ids: unknown = JSON.parse((await SecureStore.getItemAsync(TEMPORARY_KEY)) ?? '[]')
+      return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === 'string') : []
+    } catch {
+      return []
+    }
+  },
+  async write(ids) {
+    if (ids.length === 0) await SecureStore.deleteItemAsync(TEMPORARY_KEY)
+    else await SecureStore.setItemAsync(TEMPORARY_KEY, JSON.stringify(ids))
+  },
+}
+
 /**
- * Opens the inbox of a recovery key on this phone, before any session: for a new account the recovery key's
- * identity makes the inbox, so it is its first identity and its recovery identity; on a new phone the same
- * identity opens the inbox it already guards, and this phone gets an installation of its own there. Either
- * way this phone's identity then joins the inbox, and later starts open it with that identity. On a new
- * phone the inbox must be the one the account binds (`expectedInboxId`), or nothing joins. Returns its id.
+ * Runs an inbox step of the recovery key (recovery-inbox.ts) on this phone, before any session, then notes the inbox
+ * as opened: later starts open it with this phone's identity. Either step leaves this phone's installation its own
+ * identity's, so «Replace the key» never takes it away. Returns the inbox's id.
  */
-export async function openInboxWithRecovery(
+async function withRecoveryKeys(
   recovery: RecoveryIdentity,
-  expectedInboxId: string | null,
   options: Pick<MessagingOptions, 'serverUrl' | 'getToken'>,
+  step: (open: OpenClient<LocalSigningKey, Client>, keys: InboxKeys<LocalSigningKey>) => Promise<Client>,
 ): Promise<string> {
   const [signer, encryptionKey, keyOfRecovery] = await Promise.all([
     loadOrCreateSigner(),
     loadOrCreateDatabaseKey(),
     recoverySignerOf(recovery),
   ])
-  const client = await Client.create(keyOfRecovery, clientOptionsOf(options, encryptionKey))
+  const open: OpenClient<LocalSigningKey, Client> = (who, where) =>
+    Client.create(
+      who,
+      where === 'phone'
+        ? clientOptionsOf(options, encryptionKey)
+        : { backend: backendOf(options), storage: { location: 'inMemory' } },
+    )
+  const client = await step(open, { phone: signer, recovery: keyOfRecovery })
   try {
-    if (expectedInboxId !== null && client.inboxId !== expectedInboxId) {
-      throw new Error('the recovery key opens another inbox than the account binds')
-    }
-    await addIdentityOnce(client, signer)
     await SecureStore.setItemAsync(OPENED_KEY, client.inboxId)
     return client.inboxId
   } finally {
     await quietly(() => client.end())
   }
+}
+
+/** A new account's inbox: this phone's identity makes it, the recovery key's identity becomes its recovery identity. */
+export function makeInboxWithRecovery(
+  recovery: RecoveryIdentity,
+  options: Pick<MessagingOptions, 'serverUrl' | 'getToken'>,
+): Promise<string> {
+  return withRecoveryKeys(recovery, options, (open, keys) => makeAccountInbox(open, keys))
+}
+
+/**
+ * The account's inbox on a new phone, by the recovery key: the inbox the account binds (`expectedInboxId`), or nothing
+ * joins; null when Edge knows none (an account back from a deletion), then the inbox the key guards. A client of the
+ * key's identity, kept in memory, adds this phone's identity; the phone opens the inbox with its own identity and the
+ * key revokes the temporary installation.
+ */
+export function openInboxWithRecovery(
+  recovery: RecoveryIdentity,
+  expectedInboxId: string | null,
+  options: Pick<MessagingOptions, 'serverUrl' | 'getToken'>,
+): Promise<string> {
+  return withRecoveryKeys(recovery, options, (open, keys) =>
+    joinAccountInbox(open, keys, expectedInboxId, temporaryInstallations),
+  )
 }
 
 /** The appData of the hidden group of the account's own devices; no space reads it (it has no title). */
@@ -758,38 +802,14 @@ export async function connectMessaging(options: MessagingOptions): Promise<Messa
       }
     },
     async adoptRecoveryIdentity(recovery) {
-      const keyOfRecovery = await recoverySignerOf(recovery)
-      const target = await keyOfRecovery.identity()
-      const state = await client.inboxState(true)
-      if (sameIdentity(state.recoveryIdentity, target)) return
-      if (!state.identities.some((known) => sameIdentity(known, target))) {
-        await client.unsafeAddAccount(keyOfRecovery, false)
-      }
-      // This phone's identity is the recovery identity until now, so it signs the change.
-      await client.changeRecoveryIdentifier(signer, target)
+      await adoptRecovery(client, { phone: signer, recovery: await recoverySignerOf(recovery) })
     },
     async revokeOtherDevices(recovery) {
-      const keyOfRecovery = await recoverySignerOf(recovery)
-      const [target, own, state] = await Promise.all([
-        keyOfRecovery.identity(),
-        signer.identity(),
-        client.inboxState(true),
-      ])
-      const others = state.installations.map((item) => item.id).filter((id) => id !== client.installationId)
-      if (others.length > 0) await client.revokeInstallations(keyOfRecovery, others)
-      for (const identity of state.identities) {
-        if (sameIdentity(identity, own) || sameIdentity(identity, target)) continue
-        await client.removeAccount(keyOfRecovery, identity)
-      }
+      await revokeOthers(client, { phone: signer, recovery: await recoverySignerOf(recovery) })
     },
     async replaceRecoveryIdentity(from, to) {
       const [oldKey, newKey] = await Promise.all([recoverySignerOf(from), recoverySignerOf(to)])
-      const [previous, target] = await Promise.all([oldKey.identity(), newKey.identity()])
-      const state = await client.inboxState(true)
-      if (!state.identities.some((known) => sameIdentity(known, target))) await client.unsafeAddAccount(newKey, false)
-      if (!sameIdentity(state.recoveryIdentity, target)) await client.changeRecoveryIdentifier(oldKey, target)
-      const after = await client.inboxState(true)
-      if (after.identities.some((known) => sameIdentity(known, previous))) await client.removeAccount(newKey, previous)
+      await replaceRecovery(client, oldKey, newKey)
     },
     async ownDevices() {
       const group = await devicesGroup(false)
@@ -828,15 +848,8 @@ export async function connectMessaging(options: MessagingOptions): Promise<Messa
       )
     },
     async linkDevice(address) {
-      const request = await client.unsafeAddAccountSignatureRequest({ identifier: address, kind: 'ethereum' }, false)
-      const text = await request.signatureText()
-      return {
-        text,
-        async finish(signatureHex) {
-          await request.addSignature({ kind: 'ecdsa', value: fromHex(signatureHex) })
-          await client.unsafeApplySignatureRequest(request)
-        },
-      }
+      const link = await startLink(client, address)
+      return { text: link.text, finish: (signatureHex) => link.finish(fromHex(signatureHex)) }
     },
     async revokeDevice(recovery, device) {
       const keyOfRecovery = await recoverySignerOf(recovery)

@@ -1,0 +1,10 @@
+{
+  // The e2e checks import the app's own file (src/adapters/messaging/recovery-inbox.ts). The app's package is not
+  // an ES module package, so NodeNext would read that file as CommonJS: here it resolves as the bundler does.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "module": "ESNext",
+    "moduleResolution": "Bundler"
+  },
+  "include": ["e2e/*.ts"]
+}

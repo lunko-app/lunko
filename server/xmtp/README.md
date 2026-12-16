@@ -3,6 +3,11 @@
 `compose.yaml` runs the XMTP backend and PostgreSQL for local development, and `npm run smoke`
 checks a DM both ways. `mia.ts` is Mia, the demo bot: a conversation with her is read by our server.
 
+`npm run e2e` runs the phone's recovery key steps (`src/adapters/messaging/recovery-inbox.ts`, the same file the
+app runs) against this stack: after «Replace the key» a phone keeps its installation and links a new device, on a
+new account and on a phone that came back by the key. It needs the stack and Lunko Edge for tokens
+(`EDGE_URL`, default `http://127.0.0.1:8787`), so it stays out of `npm test`.
+
 ## Mia's money (`money.ts`, `refund.ts`)
 
 - With `MIA_REFUNDS=on` she asks for 0.1 USDC on mainnet and sends a confirmed payment straight

@@ -128,6 +128,14 @@ export async function signWithRecoveryIdentity(_recovery: RecoveryIdentity, _tex
   throw new MessagingDatabaseNotEncryptedError()
 }
 
+/** Refuses on a computer for the same reason: a recovery key makes the inbox on a phone (xmtp.ts). */
+export async function makeInboxWithRecovery(
+  _recovery: RecoveryIdentity,
+  _options: Pick<MessagingOptions, 'serverUrl' | 'getToken'>,
+): Promise<string> {
+  throw new MessagingDatabaseNotEncryptedError()
+}
+
 /** Refuses on a computer for the same reason: a recovery key opens the inbox on a phone (xmtp.ts). */
 export async function openInboxWithRecovery(
   _recovery: RecoveryIdentity,

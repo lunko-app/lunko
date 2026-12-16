@@ -66,10 +66,12 @@ const mockNetwork = {
   /** The inbox the shared session opens (this phone's). */
   inboxId: '',
   /** This phone's messaging identity: it signs for the session. */
-  phone: null as null | { sign(text: string): Promise<Uint8Array> },
+  phone: null as null | { inboxId: string; sign(text: string): Promise<Uint8Array> },
   calls: [] as string[],
-  /** The recovery identities the network took, by address. */
+  /** The inbox's recovery identity, by address. */
   recovery: '' as string,
+  /** The inbox each recovery identity guards: the one a client of that key opens. */
+  guards: {} as Record<string, string>,
   /** The inbox's installations and the notes in the hidden group of own devices, as the list reads them. */
   installations: [] as InboxDevices['installations'][number][],
   notes: [] as OwnDeviceNote[],
@@ -78,23 +80,38 @@ const mockNetwork = {
   linked: null as string | null,
 }
 jest.mock('@/features/messaging/data-access/shared-messaging', () => ({
+  makeInboxWithRecoveryKey: async (recovery: RecoveryIdentity) => {
+    mockNetwork.calls.push(`make ${recovery.address}`)
+    // This phone's identity makes a new account's inbox; the key's identity becomes its recovery identity.
+    const phone =
+      mockNetwork.phone ??
+      (jest.requireActual('./edge-contract-helpers') as typeof import('./edge-contract-helpers')).identity()
+    mockNetwork.phone = phone
+    mockNetwork.inboxId = phone.inboxId
+    mockNetwork.recovery = recovery.address
+    mockNetwork.guards[recovery.address] = mockNetwork.inboxId
+    return mockNetwork.inboxId
+  },
   openInboxWithRecoveryKey: async (recovery: RecoveryIdentity, expected: string | null) => {
-    mockNetwork.calls.push(`open ${recovery.address} ${expected ?? 'new'}`)
-    // A new account's inbox is the recovery identity's own; on a new phone, the inbox the account binds.
+    mockNetwork.calls.push(`open ${recovery.address} ${expected ?? 'guarded'}`)
+    // On a new phone: the inbox the account binds, or with null the inbox the key guards (a key that guards none
+    // makes one of its own, as a client of it does).
     const inboxId =
       expected ??
+      mockNetwork.guards[recovery.address] ??
       (jest.requireActual('./edge-contract-helpers') as typeof import('./edge-contract-helpers')).inboxIdOf(
         recovery.address,
       )
     mockNetwork.inboxId = inboxId
-    // The key's identity is the inbox's recovery identity: it made a new account's inbox, or the account has it.
     mockNetwork.recovery = recovery.address
+    mockNetwork.guards[recovery.address] = inboxId
     return inboxId
   },
   openSharedMessaging: async () => ({
     adoptRecoveryIdentity: async (recovery: RecoveryIdentity) => {
       mockNetwork.calls.push(`adopt ${recovery.address}`)
       mockNetwork.recovery = recovery.address
+      mockNetwork.guards[recovery.address] = mockNetwork.inboxId
     },
     get inboxId() {
       return mockNetwork.inboxId
@@ -102,6 +119,8 @@ jest.mock('@/features/messaging/data-access/shared-messaging', () => ({
     replaceRecoveryIdentity: async (from: RecoveryIdentity, to: RecoveryIdentity) => {
       mockNetwork.calls.push(`replace ${from.address} ${to.address}`)
       mockNetwork.recovery = to.address
+      delete mockNetwork.guards[from.address]
+      mockNetwork.guards[to.address] = mockNetwork.inboxId
     },
     revokeOtherDevices: async (recovery: RecoveryIdentity) => void mockNetwork.calls.push(`revoke ${recovery.address}`),
     inboxDevices: async (): Promise<InboxDevices> => ({
@@ -174,16 +193,18 @@ beforeEach(async () => {
   mockNetwork.inboxId = ''
   mockNetwork.phone = null
   mockNetwork.recovery = ''
+  mockNetwork.guards = {}
   mockNetwork.installations = []
   mockNetwork.notes = []
   mockNetwork.joining = null
   mockNetwork.linked = null
 })
 
-/** Another phone: nothing in its secure store, no device key yet. */
+/** Another phone: nothing in its secure store, no device key yet, a messaging identity of its own. */
 async function newPhone() {
   await forgetDeviceKey()
   mockSecure.clear()
+  mockNetwork.phone = null
 }
 
 let counter = 0
@@ -220,7 +241,7 @@ async function codeOf(work: Promise<unknown>): Promise<string> {
 }
 
 describe('the recovery key of a new account', () => {
-  it('makes the inbox with the key, sets it on Edge, links the inbox with it and forgets the open key', async () => {
+  it('makes the inbox with this phone’s identity, the key guards it, Edge links it and the open key goes', async () => {
     const { handle } = await signUp()
     expect(await recoveryKeyState()).toBe('none')
     const key = await recoveryKeyInProgress()
@@ -229,9 +250,13 @@ describe('the recovery key of a new account', () => {
     await setUpNewAccountKey(handle)
 
     const keys = deriveRecoveryKeys(key)
-    expect(mockNetwork.calls).toEqual([`open ${keys.identity.address} new`])
-    expect(await checkInboxOf(handle, inboxIdOf(keys.identity.address))).toBe('bound')
-    expect(await isInboxLinked(handle, inboxIdOf(keys.identity.address))).toBe(true)
+    expect(mockNetwork.calls).toEqual([`make ${keys.identity.address}`])
+    // The inbox is this phone's identity's, never the key's own: «Replace the key» would take the phone with it.
+    const inbox = mockNetwork.phone!.inboxId
+    expect(inbox).not.toBe(inboxIdOf(keys.identity.address))
+    expect(mockNetwork.guards[keys.identity.address]).toBe(inbox)
+    expect(await checkInboxOf(handle, inbox)).toBe('bound')
+    expect(await isInboxLinked(handle, inbox)).toBe(true)
     expect(await readOpenRecoveryKey()).toBeNull()
     expect(await readRecoveryRecord()).toMatchObject({ address: keys.identity.address, edge: keys.edge.publicKeyHex })
     expect(await recoveryKeyState()).toBe('set')
@@ -403,14 +428,18 @@ describe('a new phone by the key', () => {
     const { handle } = await signUp()
     const key = await recoveryKeyInProgress()
     await setUpNewAccountKey(handle)
+    const made = mockNetwork.inboxId
     await deleteAccountOnEdge(handle)
 
     await newPhone()
     expect(await restoreWithRecoveryKey(key, null)).toEqual({ status: 'handle_needed' })
     expect(await restoreWithRecoveryKey(key, 'someone_else')).toEqual({ status: 'not_held' })
+    mockNetwork.calls = []
     expect(await restoreWithRecoveryKey(key, handle)).toMatchObject({ handle, status: 'restored' })
-    const inbox = inboxIdOf(deriveRecoveryKeys(key).identity.address)
-    expect(await checkInboxOf(handle, inbox)).toBe('bound')
+    // Edge knows no inbox after a deletion: the key opens the one it guards — the same inbox, not a new one.
+    expect(mockNetwork.calls).toEqual([`open ${deriveRecoveryKeys(key).identity.address} guarded`])
+    expect(mockNetwork.inboxId).toBe(made)
+    expect(await checkInboxOf(handle, made)).toBe('bound')
   })
 
   it('says when no account holds the key, and never writes over a phone that has a name of its own', async () => {

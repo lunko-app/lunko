@@ -41,6 +41,7 @@ import { appLock } from '@/features/lock/data-access/lock-store'
 import { requireUnlock } from '@/features/lock/data-access/lock-gate'
 import { isInboxLinked, markInboxLinked } from '@/features/messaging/data-access/inbox-binding'
 import {
+  makeInboxWithRecoveryKey,
   openInboxWithRecoveryKey,
   openSharedMessaging,
   signWithRecoveryKey,
@@ -106,18 +107,20 @@ async function finish(keys: RecoveryKeys, saved: boolean): Promise<void> {
 }
 
 /**
- * A new account's recovery key (sign-up, after the @name): the key's identity makes the inbox — it is its first
- * identity and its recovery identity — and this phone's identity joins it; Edge takes the key, and the key and the
- * device key link the inbox to the @name. Edge without recovery keys throws `DevicesUnsupportedError`.
+ * A new account's recovery key (sign-up, after the @name): this phone's identity makes the inbox and the key's
+ * identity becomes its recovery identity — never the other way round, or «Replace the key» would take this phone's
+ * installation with the old key (recovery-inbox.ts). Edge takes the key; this phone's identity, the inbox's first,
+ * and the key link the inbox to the @name. Edge without recovery keys throws `DevicesUnsupportedError`.
  */
 export async function setUpNewAccountKey(handle: string): Promise<void> {
   const open = await readOpenRecoveryKey()
   if (!open) throw new Error('no recovery key is being set up on this phone')
   const keys = deriveRecoveryKeys(open.key)
   const device = await loadDeviceKey()
-  const inboxId = await openInboxWithRecoveryKey(keys.identity, null)
+  const inboxId = await makeInboxWithRecoveryKey(keys.identity)
   await setRecoveryOnEdge(keys.edge, { device })
-  await linkInbox(handle, inboxId, keys, (text) => signWithRecoveryKey(keys.identity, text))
+  const session = await openSharedMessaging()
+  await linkInbox(handle, inboxId, keys, (text) => session.signWithIdentity(text))
   await finish(keys, open.saved)
 }
 
