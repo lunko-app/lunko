@@ -1,7 +1,7 @@
 -- Devices and the recovery key (src/devices.ts). Edge with `DEVICES=on` reads and writes these on every
 -- route that takes a device key, on `POST /account/recovery`, `/account/restore`, `/devices/*` and
 -- `/account/delete`: it goes in before that switch is turned on, after 2026-12-15-name-findable.sql. It only
--- adds: three tables, one column of edge.name_holds, their grants and policies. Its undo is
+-- adds: three tables, two columns of edge.name_holds, their grants and policies. Its undo is
 -- rollback/2026-12-16-devices.sql.
 --
 -- edge.recovery_keys: one row per account that set a recovery key. `account` is the account's subject, the
@@ -15,11 +15,16 @@
 -- device's identity signature. The text and the signature are public in the inbox's identity log anyway.
 -- edge.name_holds.recovery: the recovery key's subject of a deleted account, kept with its hold, so that
 -- this key alone takes the name back.
+-- edge.name_holds.inbox_mark and edge.recovery_keys.inbox_mark: the mark of a deleted account's inbox, SHA-256
+-- of the line "LUNKO held inbox v1", a new line and the inbox id (src/inboxes.ts, `inboxMark`); not the id
+-- itself. A hold keeps it beside its recovery key; the return takes it to the account's recovery key, where it
+-- stays until the inbox is bound again. While it stands, the recovery key binds that inbox and nobody else does.
 --
 -- Retention: a recovery key and its devices until the account is deleted (`on delete cascade` from
 -- edge.recovery_keys, whose row goes with the account); an offer until it runs out (two minutes; the next
--- offer deletes the ones that ran out); a hold's recovery subject until the hold ends (180 days) or the name
--- goes back.
+-- offer deletes the ones that ran out); a hold's recovery subject and inbox mark until the hold ends (180 days)
+-- or the name goes back; the inbox mark the return took back until the inbox is bound again or the account is
+-- deleted (then it goes to the new hold).
 --
 -- One script, one transaction: it stops at the first error or failed check below, and then nothing of it
 -- stays.
@@ -61,8 +66,10 @@ create table edge.recovery_keys (
   account text primary key check (account ~ '^k1_[A-Za-z0-9_-]{32}$'),
   recovery text not null check (recovery ~ '^r1_[A-Za-z0-9_-]{32}$'),
   set_at timestamptz not null default now(),
+  inbox_mark text check (inbox_mark ~ '^[0-9a-f]{64}$'),
   constraint recovery_keys_recovery_key unique (recovery)
 );
+create index recovery_keys_inbox_mark on edge.recovery_keys (inbox_mark) where inbox_mark is not null;
 
 -- 2. Devices of those accounts.
 create table edge.devices (
@@ -87,9 +94,13 @@ create table edge.device_offers (
 create index device_offers_account on edge.device_offers (account);
 create index device_offers_expires_at on edge.device_offers (expires_at);
 
--- 4. The recovery key a held name waits for.
+-- 4. The recovery key a held name waits for, and the mark of the inbox it binds again; a mark only with a key.
 alter table edge.name_holds add column recovery text check (recovery ~ '^r1_[A-Za-z0-9_-]{32}$');
+alter table edge.name_holds add column inbox_mark text check (inbox_mark ~ '^[0-9a-f]{64}$');
+alter table edge.name_holds add constraint name_holds_inbox_mark_recovery
+  check (inbox_mark is null or recovery is not null);
 create index name_holds_recovery on edge.name_holds (recovery) where recovery is not null;
+create index name_holds_inbox_mark on edge.name_holds (inbox_mark) where inbox_mark is not null;
 
 alter table edge.recovery_keys enable row level security;
 alter table edge.devices enable row level security;

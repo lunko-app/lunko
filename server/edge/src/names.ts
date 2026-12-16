@@ -121,10 +121,10 @@ export class MemoryNameStore implements NameStore {
   private readonly members = new Map<string, number>()
   private readonly created = new Map<string, number>()
   /**
-   * Held folded forms of deleted accounts' names: the time each hold ends (ms), and the recovery key the
-   * account had, if any.
+   * Held folded forms of deleted accounts' names: the time each hold ends (ms), the recovery key the account
+   * had, if any, and with it the mark of the account's inbox (src/inboxes.ts, `inboxMark`), if any.
    */
-  private readonly holds = new Map<string, { until: number; recovery: string | null }>()
+  private readonly holds = new Map<string, { until: number; recovery: string | null; inbox: string | null }>()
 
   constructor(now: () => number = Date.now) {
     this.now = now
@@ -196,6 +196,18 @@ export class MemoryNameStore implements NameStore {
     return false
   }
 
+  /** The inbox mark of the hold that keeps `handle` for `recovery`, or null (account return in memory). */
+  holdMark(handle: string, recovery: string): string | null {
+    const hold = this.holds.get(skeleton(handle))
+    return hold && hold.recovery === recovery && hold.until > this.now() ? hold.inbox : null
+  }
+
+  /** Whether a hold that has not ended keeps the inbox mark `mark` (inbox binding in memory). */
+  marksInbox(mark: string): boolean {
+    for (const hold of this.holds.values()) if (hold.inbox === mark && hold.until > this.now()) return true
+    return false
+  }
+
   async claimHeld(handle: string, subject: string, recovery: string): Promise<'claimed' | 'not_held'> {
     const hold = this.holds.get(skeleton(handle))
     if (!hold || hold.recovery !== recovery || hold.until <= this.now() || this.bySubject.has(subject)) {
@@ -210,10 +222,16 @@ export class MemoryNameStore implements NameStore {
 
   /**
    * Deletes the app name `signed` of `subject` (a device key) and holds its folded form until `until`
-   * (ms), for the account's recovery key `recovery` if it had one; the name, or null when the key does not
-   * hold it. For account deletion in memory (src/accounts.ts).
+   * (ms), for the account's recovery key `recovery` if it had one, with the mark `inbox` of its inbox; the name,
+   * or null when the key does not hold it. For account deletion in memory (src/accounts.ts).
    */
-  deleteAndHold(subject: string, signed: string, until: number, recovery: string | null = null): string | null {
+  deleteAndHold(
+    subject: string,
+    signed: string,
+    until: number,
+    recovery: string | null = null,
+    inbox: string | null = null,
+  ): string | null {
     const handle = this.bySubject.get(subject)
     if (handle === undefined || handle !== signed || !subject.startsWith('k1_')) return null
     this.owners.delete(handle)
@@ -221,7 +239,7 @@ export class MemoryNameStore implements NameStore {
     this.skeletons.delete(skeleton(handle))
     this.members.delete(handle)
     this.created.delete(handle)
-    this.holds.set(skeleton(handle), { until, recovery })
+    this.holds.set(skeleton(handle), { until, recovery, inbox: recovery === null ? null : inbox })
     return handle
   }
 

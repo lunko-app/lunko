@@ -93,6 +93,11 @@ export interface DeviceStore {
     device: string
     next: string | null
   }): Promise<SetRecoveryResult>
+  /**
+   * The mark of the inbox the account's recovery key took back from a hold and has not bound again yet
+   * (src/accounts.ts, `restore`), or null: SHA-256 of a fixed line and the inbox id (src/inboxes.ts, `inboxMark`).
+   */
+  inboxMarkOf(account: string): Promise<string | null>
   /** Replaces the account's recovery key `from` with `to`; `replaced` again once `to` is the account's. */
   replaceRecovery(account: string, from: string, to: string): Promise<ReplaceRecoveryResult>
   /** Adds `device` to `account` by the recovery key, past the limits a QR keeps (MAX_ACTIVE_DEVICES). */
@@ -119,6 +124,8 @@ export interface DeviceStore {
 interface MemoryAccount {
   recovery: string
   devices: Device[]
+  /** The mark of the inbox this recovery key took back from a hold, until the inbox is bound again. */
+  inbox: string | null
 }
 
 /** For tests and local development: everything lives as long as the process. */
@@ -154,6 +161,22 @@ export class MemoryDeviceStore implements DeviceStore {
     return null
   }
 
+  async inboxMarkOf(account: string): Promise<string | null> {
+    return this.accounts.get(account)?.inbox ?? null
+  }
+
+  /** Keeps the mark of the inbox a hold gave back with the account (account deletion and return in memory). */
+  markInbox(account: string, mark: string | null): void {
+    const entry = this.accounts.get(account)
+    if (entry) entry.inbox = mark
+  }
+
+  /** The account whose recovery key keeps the inbox mark `mark`, or null. */
+  markHolder(mark: string): string | null {
+    for (const [account, entry] of this.accounts) if (entry.inbox === mark) return account
+    return null
+  }
+
   async setRecovery(input: {
     account: string
     recovery: string
@@ -167,7 +190,7 @@ export class MemoryDeviceStore implements DeviceStore {
     const at = this.stamp()
     const devices: Device[] = [{ subject: input.device, addedAt: at, via: 'first', revokedAt: input.next ? at : null }]
     if (input.next !== null) devices.push({ subject: input.next, addedAt: at, via: 'move', revokedAt: null })
-    this.accounts.set(input.account, { recovery: input.recovery, devices })
+    this.accounts.set(input.account, { recovery: input.recovery, devices, inbox: null })
     for (const device of devices) this.owners.set(device.subject, input.account)
     return 'set'
   }
@@ -376,6 +399,13 @@ export function createPostgresDeviceStore(databaseUrl: Database | string, now: (
     async accountByRecovery(recovery) {
       const rows = await sql<{ account: string }[]>`select account from edge.recovery_keys where recovery = ${recovery}`
       return rows[0]?.account ?? null
+    },
+    async inboxMarkOf(account) {
+      return read<string | null>(null, async () => {
+        const rows = await sql<{ inbox_mark: string | null }[]>`
+          select inbox_mark from edge.recovery_keys where account = ${account}`
+        return rows[0]?.inbox_mark ?? null
+      })
     },
     async setRecovery({ account, recovery, device, next }) {
       if (next === device) return 'next_taken'

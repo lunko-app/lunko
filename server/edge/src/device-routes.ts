@@ -17,6 +17,7 @@
 
 import { createHash } from 'node:crypto'
 
+import type { AccountStore } from './accounts.ts'
 import { checkSignature, keySubject, recoverySubject, SIGNED_MESSAGE } from './auth.ts'
 import { MAX_ACTIVE_DEVICES, type AddDeviceResult, type DeviceStore } from './devices.ts'
 import { HttpError, readJsonBody, sendJson } from './http.ts'
@@ -33,6 +34,8 @@ interface SignedBody {
 }
 
 export interface DeviceRouteDeps {
+  /** The return from a hold: the name, the recovery key and the inbox mark in one step (src/accounts.ts). */
+  accounts: Pick<AccountStore, 'restore'>
   devices: DeviceStore
   names: NameStore
   inboxes: InboxStore
@@ -106,7 +109,7 @@ function addRefused(result: Exclude<AddDeviceResult, 'added' | 'already'>): neve
 }
 
 export function deviceRoutes(deps: DeviceRouteDeps): Route[] {
-  const { devices, names, inboxes, signedKey, spendChallenge, deviceAccount } = deps
+  const { accounts, devices, names, inboxes, signedKey, spendChallenge, deviceAccount } = deps
 
   /** The account of the signing key, which must hold a @name. */
   async function namedAccount(publicKey: Buffer): Promise<string> {
@@ -256,12 +259,11 @@ export function deviceRoutes(deps: DeviceRouteDeps): Route[] {
             throw new HttpError(409, 'handle_needed', 'this recovery key keeps a @name in a hold; send the @name')
           }
           await spendChallenge(nonce)
-          if ((await names.claimHeld(handle, device, recovery)) === 'not_held') {
+          // The device starts the account again, with the same recovery key and the mark of the inbox the hold
+          // kept, all in one step; the phone binds that inbox anew with the recovery key (src/app.ts, /inbox/bind).
+          if ((await accounts.restore(handle, device, recovery)) === 'not_held') {
             throw new HttpError(409, 'not_held', 'this recovery key keeps another @name')
           }
-          // The device starts the account again, with the same recovery key; the phone binds the inbox anew.
-          const again = await devices.setRecovery({ account: device, recovery, device, next: null })
-          if (again !== 'set') throw new Error(`the recovery key of a held name could not be set again: ${again}`)
           return sendJson(res, 200, { handle, inboxId: null })
         }
         await spendChallenge(nonce)

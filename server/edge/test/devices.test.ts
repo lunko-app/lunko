@@ -199,6 +199,72 @@ async function errorOf(response: Response): Promise<string> {
   return ((await json(response)) as { error: string }).error
 }
 
+/** A new key that claims `handle`, with no inbox and no recovery key. */
+async function claimName(edge: Edge, handle: string): Promise<Keys> {
+  const device = newKeys()
+  const claimed = await edge.post(
+    '/names',
+    await signed(edge, device, (nonce) => SIGNED_MESSAGE.nameClaim(handle, nonce), { handle }),
+  )
+  assert.equal(claimed.status, 201, `claim ${handle}`)
+  return device
+}
+
+async function deleteAccount(edge: Edge, device: Keys, handle: string) {
+  return edge.post(
+    '/account/delete',
+    await signed(edge, device, (nonce) => SIGNED_MESSAGE.accountDelete(handle, nonce), { handle }),
+  )
+}
+
+/** A return by the recovery key on the new device `device`, naming the @name of the hold or not. */
+async function restoreNamed(edge: Edge, device: Keys, recovery: Keys, handle: string | null) {
+  const nonce = await nonceOf(edge)
+  const text = SIGNED_MESSAGE.accountRestore(recovery.hex, handle, nonce)
+  return edge.post('/account/restore', {
+    ...(handle === null ? {} : { handle }),
+    nonce,
+    publicKey: device.hex,
+    recoveryKey: recovery.hex,
+    recoverySignature: sign(recovery, text),
+    signature: sign(device, text),
+  })
+}
+
+async function replaceRecovery(edge: Edge, device: Keys, from: Keys, to: Keys) {
+  const nonce = await nonceOf(edge)
+  const text = SIGNED_MESSAGE.recoveryReplace(to.hex, from.hex, nonce)
+  return edge.post('/account/recovery', {
+    nonce,
+    publicKey: device.hex,
+    recoveryKey: to.hex,
+    recoverySignature: sign(to, text),
+    replaces: { publicKey: from.hex, signature: sign(from, text) },
+    signature: sign(device, text),
+  })
+}
+
+/** `device` binds `handle` to `inboxId`; `identity` signs for the inbox, and `recovery`, if given, beside them. */
+async function bindAs(
+  edge: Edge,
+  device: Keys,
+  handle: string,
+  inboxId: string,
+  identity: Identity,
+  recovery: Keys | null,
+) {
+  const nonce = await nonceOf(edge)
+  const text = SIGNED_MESSAGE.inboxBind(handle, inboxId, nonce)
+  return edge.post('/inbox/bind', {
+    identitySignature: signAsIdentity(identity, text),
+    inboxId,
+    nonce,
+    publicKey: device.hex,
+    signature: sign(device, text),
+    ...(recovery ? { recoveryKey: recovery.hex, recoverySignature: sign(recovery, text) } : {}),
+  })
+}
+
 describe('devices and the recovery key', () => {
   it('sets the recovery key of a new account: its device stays, and the list shows it', async () => {
     const edge = await startEdge()
@@ -685,6 +751,100 @@ describe('devices and the recovery key', () => {
       const moved = await bind(owner.device, recovery)
       assert.equal(moved.status, 200)
       assert.equal((await json(moved)).inboxId, inbox.inboxId)
+    } finally {
+      edge.close()
+    }
+  })
+
+  for (const setup of ['moved from an old code', 'whose recovery key was replaced'] as const) {
+    it(`returns a deleted account ${setup} to the same inbox, and nobody else binds it meanwhile`, async () => {
+      const edge = await startEdge()
+      try {
+        // The old phone's identity made the inbox, not the recovery key that brings the account back.
+        const owner = await person(edge, 'olena_k')
+        const inbox = owner.identity.inboxId
+        let recovery = newKeys()
+        let stolen = owner.device
+        if (setup === 'moved from an old code') {
+          stolen = newKeys()
+          assert.equal((await setRecovery(edge, owner.device, recovery, stolen)).status, 200)
+        } else {
+          assert.equal((await setRecovery(edge, owner.device, recovery)).status, 200)
+          const second = newKeys()
+          assert.equal((await replaceRecovery(edge, owner.device, recovery, second)).status, 200)
+          recovery = second
+        }
+        // A thief has the phone: its device key and the inbox's first identity. It deletes the account, takes a
+        // new @name and binds the old inbox by that identity: refused while the hold keeps the inbox's mark.
+        assert.equal((await deleteAccount(edge, stolen, 'olena_k')).status, 200)
+        const thief = await claimName(edge, 'vlad_t')
+        assert.equal(await errorOf(await bindAs(edge, thief, 'vlad_t', inbox, owner.identity, null)), 'inbox_taken')
+        // The owner comes back on a new phone by the recovery key, and asks again after a break.
+        const phone = newKeys()
+        assert.equal(await errorOf(await restoreNamed(edge, phone, recovery, null)), 'handle_needed')
+        const back = { handle: 'olena_k', inboxId: null }
+        assert.deepEqual(await json(await restoreNamed(edge, phone, recovery, 'olena_k')), back)
+        assert.deepEqual(await json(await restoreNamed(edge, phone, recovery, null)), back)
+        // The mark came back with the name: the thief still cannot bind the inbox.
+        assert.equal(await errorOf(await bindAs(edge, thief, 'vlad_t', inbox, owner.identity, null)), 'inbox_taken')
+        // The recovery key's identity did not make the inbox: the mark vouches for this inbox and no other, and
+        // only beside the recovery key's own signature.
+        const keyIdentity = newIdentity()
+        const elsewhere = newIdentity().inboxId
+        assert.equal(
+          await errorOf(await bindAs(edge, phone, 'olena_k', elsewhere, keyIdentity, recovery)),
+          'inbox_not_yours',
+        )
+        assert.equal(
+          await errorOf(await bindAs(edge, phone, 'olena_k', inbox, keyIdentity, null)),
+          'recovery_key_needed',
+        )
+        assert.equal(
+          await errorOf(await bindAs(edge, phone, 'olena_k', inbox, keyIdentity, newKeys())),
+          'not_your_recovery_key',
+        )
+        const bound = await bindAs(edge, phone, 'olena_k', inbox, keyIdentity, recovery)
+        assert.equal(bound.status, 200)
+        assert.equal((await json(bound)).inboxId, inbox)
+        // Asked again after a lost answer: the inbox is bound to this account already.
+        assert.equal((await bindAs(edge, phone, 'olena_k', inbox, keyIdentity, recovery)).status, 200)
+        assert.equal(await errorOf(await bindAs(edge, thief, 'vlad_t', inbox, owner.identity, null)), 'inbox_taken')
+      } finally {
+        edge.close()
+      }
+    })
+  }
+
+  it('moves the inbox mark to a new hold when the account goes again before its inbox is bound', async () => {
+    const edge = await startEdge()
+    try {
+      // An account of 1.3.0: the recovery key's identity made the inbox.
+      const keyIdentity = newIdentity()
+      const inbox = keyIdentity.inboxId
+      const recovery = newKeys()
+      const first = await claimName(edge, 'olena_k')
+      assert.equal((await setRecovery(edge, first, recovery)).status, 200)
+      assert.equal((await bindAs(edge, first, 'olena_k', inbox, keyIdentity, recovery)).status, 200)
+      assert.equal((await deleteAccount(edge, first, 'olena_k')).status, 200)
+      const phone = newKeys()
+      assert.equal((await restoreNamed(edge, phone, recovery, 'olena_k')).status, 200)
+      // Deleted again before the bind: the new hold keeps the mark, and the inbox stays the account's.
+      assert.equal((await deleteAccount(edge, phone, 'olena_k')).status, 200)
+      const other = await claimName(edge, 'vlad_t')
+      assert.equal(await errorOf(await bindAs(edge, other, 'vlad_t', inbox, keyIdentity, null)), 'inbox_taken')
+      const again = newKeys()
+      assert.equal((await restoreNamed(edge, again, recovery, 'olena_k')).status, 200)
+      // The recovery key's identity binds by its own address, as before; the mark goes with the binding.
+      assert.equal((await bindAs(edge, again, 'olena_k', inbox, keyIdentity, recovery)).status, 200)
+      // An account without a recovery key leaves no mark: its inbox is free once it is gone.
+      const plain = await person(edge, 'ivan_p')
+      assert.equal((await deleteAccount(edge, plain.device, 'ivan_p')).status, 200)
+      const next = await claimName(edge, 'petro_m')
+      assert.equal(
+        (await bindAs(edge, next, 'petro_m', plain.identity.inboxId, plain.identity, null)).status,
+        200,
+        'no recovery key, no mark',
+      )
     } finally {
       edge.close()
     }

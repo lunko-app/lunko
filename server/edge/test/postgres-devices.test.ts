@@ -18,7 +18,7 @@ import {
   OFFER_TTL_MS,
   type DeviceStore,
 } from '../src/devices.ts'
-import { createPostgresInboxStore, type InboxStore } from '../src/inboxes.ts'
+import { createPostgresInboxStore, inboxMark, type BindInboxResult, type InboxStore } from '../src/inboxes.ts'
 import { createPostgresNameStore, type NameStore, skeleton } from '../src/names.ts'
 
 const url = process.env.EDGE_TEST_DATABASE_URL ?? ''
@@ -43,6 +43,7 @@ const recoverySubject = () => `r1_${randomBytes(24).toString('base64url')}`
 const handle = () => `q${randomBytes(5).toString('hex')}`
 const mac = () => randomBytes(32).toString('hex')
 const identitySignature = () => randomBytes(65).toString('hex')
+const inboxId = () => randomBytes(32).toString('hex')
 
 describe('Postgres: devices and the recovery key', { skip }, () => {
   let names: NameStore
@@ -287,6 +288,85 @@ describe('Postgres: devices and the recovery key', { skip }, () => {
     assert.equal(await names.claimHeld(olena.name, deviceSubject(), olena.recovery), 'not_held', 'only once')
   })
 
+  it('keeps the inbox mark with the hold, takes it back with the name in one step, and drops it at the bind', async () => {
+    const olena = await account()
+    const inbox = inboxId()
+    assert.equal((await accounts.bindInbox(olena.subject, inbox)).status, 'bound')
+    assert.equal(await accounts.delete(olena.subject, olena.name), olena.name)
+    const markOfHold = async () =>
+      (
+        await raw<{ inbox_mark: string | null }[]>`
+          select inbox_mark from edge.name_holds where skeleton = ${skeleton(olena.name)}`
+      )[0]?.inbox_mark
+    assert.equal(await markOfHold(), inboxMark(inbox))
+    // Nobody else binds the inbox while the hold keeps its mark.
+    const other = deviceSubject()
+    assert.equal((await names.claim(handle(), other)).status, 'claimed')
+    assert.deepEqual(await accounts.bindInbox(other, inbox), { status: 'taken' })
+
+    assert.equal(await accounts.restore(olena.name, deviceSubject(), recoverySubject()), 'not_held', 'another key')
+    const phone = deviceSubject()
+    assert.equal(await accounts.restore(olena.name, phone, olena.recovery), 'restored')
+    assert.equal(await names.nameOf(phone), olena.name)
+    assert.equal(await devices.accountByRecovery(olena.recovery), phone)
+    assert.deepEqual(await devices.accountOf(phone), { status: 'active', account: phone })
+    assert.equal(await devices.inboxMarkOf(phone), inboxMark(inbox))
+    assert.equal(await accounts.restore(olena.name, deviceSubject(), olena.recovery), 'not_held', 'only once')
+    assert.deepEqual(await accounts.bindInbox(other, inbox), { status: 'taken' }, 'the mark came back with the name')
+
+    // Deleted again before the bind: the mark goes to the new hold.
+    assert.equal(await accounts.delete(phone, olena.name), olena.name)
+    assert.equal(await markOfHold(), inboxMark(inbox))
+    const back = deviceSubject()
+    assert.equal(await accounts.restore(olena.name, back, olena.recovery), 'restored')
+    assert.equal((await accounts.bindInbox(back, inbox)).status, 'bound')
+    assert.equal(await devices.inboxMarkOf(back), null, 'the binding drops the mark')
+    assert.deepEqual(await accounts.bindInbox(other, inbox), { status: 'taken' })
+    // A mark only beside a recovery key.
+    await assert.rejects(
+      raw`insert into edge.name_holds (skeleton, held_until, inbox_mark)
+          values (${skeleton(handle())}, ${new Date(Date.now() + 60_000)}, ${inboxMark(inboxId())})`,
+      /name_holds_inbox_mark_recovery/,
+    )
+  })
+
+  it('keeps the inbox from a binding that waited for the deletion holding its row', async () => {
+    const olena = await account()
+    const inbox = inboxId()
+    assert.equal((await accounts.bindInbox(olena.subject, inbox)).status, 'bound')
+    const thief = deviceSubject()
+    assert.equal((await names.claim(handle(), thief)).status, 'claimed')
+    const watch = postgres(url, { max: 1, prepare: false, ssl: 'require' })
+    let binding: Promise<BindInboxResult> | undefined
+    const form = skeleton(olena.name)
+    try {
+      await raw.begin(async (tx) => {
+        // The deletion's own steps, held open: the hold with the mark, then the name, and the binding with it.
+        await tx`
+          insert into edge.name_holds (skeleton, held_until, recovery, inbox_mark)
+          values (${form}, ${new Date(Date.now() + 86_400_000)}, ${olena.recovery}, ${inboxMark(inbox)})`
+        await tx`delete from edge.recovery_keys where account = ${olena.subject}`
+        await tx`delete from edge.names where owner_subject = ${olena.subject}`
+        binding = accounts.bindInbox(thief, inbox)
+        // The binding waits on the inbox's row, which the deletion holds, before the deletion ends.
+        const until = Date.now() + 5_000
+        for (;;) {
+          const [waiting] = await watch<{ n: number }[]>`select count(*)::int as n from pg_locks where not granted`
+          if ((waiting?.n ?? 0) > 0) break
+          if (Date.now() > until) throw new Error('the binding never waited for the deletion')
+          await new Promise((resolve) => setTimeout(resolve, 20))
+        }
+      })
+      assert.deepEqual(await binding, { status: 'taken' })
+      assert.equal(await inboxes.get(thief), null)
+    } finally {
+      await binding?.catch(() => undefined)
+      await watch.end({ timeout: 5 })
+      // A running hold left behind would count in the other files' checks of the holds Edge may end.
+      await raw`delete from edge.name_holds where skeleton = ${form}`
+    }
+  })
+
   it('ends a hold before its time only for its recovery key', async () => {
     const plain = deviceSubject()
     const name = handle()
@@ -324,6 +404,7 @@ describe('Postgres: devices and the recovery key', { skip }, () => {
         'recovery_keys.account',
         'recovery_keys.recovery',
         'recovery_keys.set_at',
+        'recovery_keys.inbox_mark',
       ],
     )
   })

@@ -147,8 +147,10 @@ describe('Postgres: account deletion and reports', { skip }, () => {
     assert.equal(await inboxes.get(ivan.subject).then((binding) => binding?.inboxId), ivan.inbox)
 
     assert.equal(await accounts.delete(ivan.subject, ivan.name), ivan.name)
+    // Its own hold only: one that waits for a recovery key (sql/pending/2026-12-16-devices.sql) ends when that
+    // key takes the name back, and another file's test may hold one at this moment.
     assert.equal(
-      (await raw`delete from edge.name_holds where held_until > now() returning 1`).length,
+      (await raw`delete from edge.name_holds where skeleton = ${skeleton(ivan.name)} returning 1`).length,
       0,
       'a running hold is never deleted',
     )

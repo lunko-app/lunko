@@ -8,8 +8,19 @@
 // never "whose is this inbox?", never a list. In Postgres a binding goes with its name. Spent binding
 // challenges are kept until they expire, plus a few minutes, as wallet sign-ins are.
 
+import { createHash } from 'node:crypto'
+
 import { connect, type Database } from './postgres.ts'
 import { SPENT_GRACE_MS } from './reservations.ts'
+
+/**
+ * The mark Edge keeps of a deleted account's inbox, in place of the inbox id itself: SHA-256 of a fixed line, a
+ * new line and the id. The hold keeps it with the recovery key, so that this key alone binds the same inbox again
+ * and nobody else binds it meanwhile (src/accounts.ts).
+ */
+export function inboxMark(inboxId: string): string {
+  return createHash('sha256').update(`LUNKO held inbox v1\n${inboxId}`, 'utf8').digest('hex')
+}
 
 export interface InboxBinding {
   inboxId: string

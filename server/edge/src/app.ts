@@ -39,7 +39,7 @@ import {
 import type { StockMatch } from './dflow.ts'
 import { TtlCache } from './cache.ts'
 import { fetchLogo, logoSource } from './logos.ts'
-import { createPostgresInboxStore, MemoryInboxStore, type InboxStore } from './inboxes.ts'
+import { createPostgresInboxStore, inboxMark, MemoryInboxStore, type InboxStore } from './inboxes.ts'
 import {
   MarketScreen,
   parseCoinChartDays,
@@ -1085,7 +1085,8 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
     {
       // The device key and the messaging identity key sign one text naming the account's own @name, the
       // inbox and a fresh challenge. Edge links the name only to the inbox it derives itself from the
-      // identity key's address; the challenge works once.
+      // identity key's address, or, for an account with a recovery key that signs too, to the inbox Edge
+      // knows as this account's (below); the challenge works once.
       method: 'POST',
       name: '/inbox/bind',
       pattern: /^\/inbox\/bind$/,
@@ -1105,13 +1106,20 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
         if (handle === null) throw new HttpError(403, 'no_name', 'claim a @name first')
         const text = SIGNED_MESSAGE.inboxBind(handle, claimed, nonce)
         checkSignature(publicKey, text, body.signature)
-        const inboxId = inboxIdOf(signerAddress(text, body.identitySignature))
-        if (inboxId !== claimed) {
-          throw new HttpError(400, 'inbox_not_yours', "the identity signature is not by this inbox's key")
+        const recovery = await devices.recoveryOf(subject)
+        if (inboxIdOf(signerAddress(text, body.identitySignature)) !== claimed) {
+          // The inbox's first identity is not the key that signed: an inbox of 1.1.1–1.2.0 moved to a recovery
+          // key, or one whose recovery key was replaced. The account's recovery key, checked below, binds it only
+          // where Edge knows it as this account's: the inbox a hold kept when the account was deleted, which the
+          // return took back with the name (src/accounts.ts), or the one bound to the account already.
+          const known =
+            recovery !== null &&
+            ((await devices.inboxMarkOf(subject)) === inboxMark(claimed) ||
+              (await inboxes.get(subject))?.inboxId === claimed)
+          if (!known) throw new HttpError(400, 'inbox_not_yours', "the identity signature is not by this inbox's key")
         }
         // Once an account has a recovery key, only that key binds its @name to an inbox, beside the device
         // key: a stolen unlocked device cannot move the name to an inbox of its own. DEVICES=off keeps this.
-        const recovery = await devices.recoveryOf(subject)
         if (recovery !== null) {
           const proof = recoveryProof(body, text)
           if (proof === null) {
@@ -1124,7 +1132,8 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
         if (!(await inboxes.spendNonce(nonce, challengeExpiresAt(nonce)))) {
           throw new HttpError(409, 'nonce_used', 'this challenge was used already; ask for a new one')
         }
-        const result = await inboxes.bind(subject, inboxId)
+        // While a hold or another account keeps this inbox's mark, nobody else binds it (src/accounts.ts).
+        const result = await accounts.bindInbox(subject, claimed)
         if (result.status === 'taken') throw new HttpError(409, 'inbox_taken', 'this inbox is bound to another @name')
         sendJson(res, 200, { handle, inboxId: result.binding.inboxId, boundAt: result.binding.boundAt })
       },
@@ -1191,7 +1200,7 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
       takeSolana,
     }),
     ...(config.devices.enabled
-      ? deviceRoutes({ devices, names, inboxes, signedKey, spendChallenge, deviceAccount })
+      ? deviceRoutes({ accounts, devices, names, inboxes, signedKey, spendChallenge, deviceAccount })
       : []),
     ...telegramRoutes({ config, reservations, log }),
     {
