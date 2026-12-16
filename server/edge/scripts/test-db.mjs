@@ -6,6 +6,9 @@
 // ended (its exit code: src/silent-exits.ts), since the usual report says only "test failed". It also
 // keeps the runner's events (scripts/run-events.mjs) and fails the run when a test file did not run to
 // its end: one that exits with code 0 before its tests are done passes the runner itself.
+//
+// The test files run one at a time here: they share one database, and some tests read figures of the
+// whole database (the operator's counts, the hold policy), which a file writing beside them would move.
 import { spawnSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -34,6 +37,7 @@ const run = spawnSync(
   process.execPath,
   [
     '--test',
+    '--test-concurrency=1',
     '--test-reporter=spec',
     '--test-reporter-destination=stdout',
     '--test-reporter=tap',
