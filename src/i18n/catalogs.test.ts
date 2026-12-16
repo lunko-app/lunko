@@ -1,7 +1,10 @@
 import { describe, expect, it, jest } from '@jest/globals'
 
 import { DESKTOP_COPY } from '@/desktop/desktop-copy'
+import { DEVICES_COPY } from '@/features/account/devices-copy'
+import { LINK_COPY } from '@/features/account/link-copy'
 import { RECOVERY_COPY } from '@/features/account/recovery-copy'
+import { RECOVERY_KEY_COPY } from '@/features/account/recovery-key-copy'
 import { CHATS_COPY } from '@/features/chats/chats-copy'
 import { FIND_COPY } from '@/features/chats/find-copy'
 import { INVITE_COPY } from '@/features/chats/invite-copy'
@@ -35,12 +38,14 @@ jest.mock('@/features/account/data-access/account-store', () => ({ useReaderLang
 const SOURCES: Record<Exclude<keyof Catalog, 'languageNames' | 'format'>, { en: unknown; uk: unknown }> = {
   chats: CHATS_COPY,
   desktop: DESKTOP_COPY,
+  devices: DEVICES_COPY,
   duress: DURESS_COPY,
   feedback: FEEDBACK_COPY,
   find: FIND_COPY,
   invite: INVITE_COPY,
   kit: KIT_COPY,
   lens: LENS_COPY,
+  link: LINK_COPY,
   lock: LOCK_COPY,
   market: MARKET_COPY,
   marketScreen: MARKET_SCREEN_COPY,
@@ -48,6 +53,7 @@ const SOURCES: Record<Exclude<keyof Catalog, 'languageNames' | 'format'>, { en: 
   myLunko: MY_LUNKO_COPY,
   onboarding: ONBOARDING_COPY,
   recovery: RECOVERY_COPY,
+  recoveryKey: RECOVERY_KEY_COPY,
   pay: PAY_COPY,
   risk: RISK_COPY,
   safety: SAFETY_COPY,

@@ -398,6 +398,51 @@ export interface MessagingOptions {
   getToken(): Promise<MessagingToken>
   onText(message: MessagingText): void
   onError(error: unknown): void
+  /**
+   * Another device of the account left a note in the hidden group while the session was open. A device sees only
+   * the notes sent after it joined the group, so this phone answers with its own note: that is how the other device
+   * learns this one is there (the note marks what it has read), and both turn «Active».
+   */
+  onDeviceNote?(): void
+}
+
+/** The inbox's recovery identity: the key a recovery key gives the messaging network (util/recovery-keys.ts). */
+export interface RecoveryIdentity {
+  /** Its Ethereum address, lower case with 0x, as the app derived it: the library must read the same. */
+  readonly address: string
+  /** Its secp256k1 private key, handed only to the library's own signer, never kept. */
+  readonly privateKey: Uint8Array
+}
+
+/** What the messaging network knows of the devices of this inbox. */
+export interface InboxDevices {
+  /** Its installations, one per device that opened it; this phone's is `own`. */
+  readonly installations: readonly { id: string; createdAt: number | null; own: boolean }[]
+  /** The recovery identity's address, lower case with 0x. */
+  readonly recoveryAddress: string
+  /** This phone's identity is still the recovery identity: an account of 1.1.1–1.2.0 that has not moved. */
+  readonly recoveryIsThisPhone: boolean
+}
+
+/**
+ * A device's note in the hidden group of the account's own devices: who it is in the messaging network and on Lunko
+ * Edge, and which other devices' notes it has read. Edge knows no names; each device names itself here. A message
+ * does not say which installation sent it, so the first note for an installation is what binds it to its key and
+ * name; a later note only says what it has read.
+ */
+export interface OwnDeviceNote {
+  /** Its installation in the inbox. */
+  readonly installation: string
+  /** Its messaging identity's address, lower case with 0x. */
+  readonly address: string
+  /** Its device key's name on Edge (`k1_…`). */
+  readonly subject: string
+  /** The name it gives itself (the phone's model), at most 40 characters. */
+  readonly name: string
+  /** The installations whose notes it had read when it last wrote one. */
+  readonly seen: readonly string[]
+  /** When its first note was sent, ms. */
+  readonly at: number
 }
 
 export interface MessagingSession {
@@ -480,4 +525,39 @@ export interface MessagingSession {
    */
   pause?(): void
   resume?(): void
+  /** The inbox's installations and its recovery identity, read from the network. */
+  inboxDevices?(): Promise<InboxDevices>
+  /**
+   * The move from a code of 1.1.1–1.2.0: the recovery key's identity joins the inbox, then becomes its
+   * recovery identity, signed by this phone's identity, the recovery identity until then (in the other order
+   * the network refuses). Done again after a break, it does only what is left.
+   */
+  adoptRecoveryIdentity?(recovery: RecoveryIdentity): Promise<void>
+  /**
+   * With the recovery key: every other installation of the inbox is revoked, and every identity but this
+   * phone's and the recovery key's leaves it. A revoked device still reads for a few seconds (the window W).
+   */
+  revokeOtherDevices?(recovery: RecoveryIdentity): Promise<void>
+  /** Replaces the recovery identity: the new one joins and becomes the recovery identity, the old one leaves. */
+  replaceRecoveryIdentity?(from: RecoveryIdentity, to: RecoveryIdentity): Promise<void>
+  /** The latest note of each of the account's devices, from the hidden group of own devices; this phone's included. */
+  ownDevices?(): Promise<OwnDeviceNote[]>
+  /**
+   * Leaves this phone's note in the hidden group (made when the account has none), marking the other devices' notes
+   * it has read; nothing is sent when the note would say what the last one said.
+   */
+  announceDevice?(note: { subject: string; name: string }): Promise<void>
+  /**
+   * Starts adding a new device's messaging identity (`address`, from its QR) to this inbox: the text the new device
+   * signs, and `finish`, which applies its signature (hex).
+   */
+  linkDevice?(address: string): Promise<{ text: string; finish(signatureHex: string): Promise<void> }>
+  /**
+   * With the recovery key: one device's installation (when it has one) leaves the inbox, and its identity. A device
+   * whose identity no note names takes every identity no other open device's note names with it.
+   */
+  revokeDevice?(
+    recovery: RecoveryIdentity,
+    device: { installation: string | null; address: string | null },
+  ): Promise<void>
 }

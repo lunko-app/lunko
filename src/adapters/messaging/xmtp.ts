@@ -11,6 +11,7 @@
 
 import {
   Client,
+  type BackendSource,
   type ClientOptions,
   type Credential,
   encodeText,
@@ -33,10 +34,13 @@ import {
   type GroupSpaceMetadata,
   type MessagingOptions,
   type MessagingSession,
+  type InboxDevices,
   type MessagingText,
+  type OwnDeviceNote,
   type MessagingToken,
   type OlderMark,
   parseGroupSpaceMetadata,
+  type RecoveryIdentity,
   serializeGroupSpaceMetadata,
   type SpaceSummary,
 } from './port'
@@ -47,12 +51,15 @@ export type {
   ChatSummary,
   ConversationKind,
   GroupSpaceMetadata,
+  InboxDevices,
   MessagingOptions,
   MessagingSession,
   MessagingText,
   MessagingToken,
   OlderMark,
   SpaceSummary,
+  RecoveryIdentity,
+  OwnDeviceNote,
 }
 
 const IDENTITY_KEY = 'messaging.identity-key'
@@ -93,6 +100,42 @@ async function loadOrCreateSigner(): Promise<LocalSigningKey> {
   return signer
 }
 
+/** A new phone joining an account by QR: its messaging address (made now and kept for its session), lower case. */
+export async function linkIdentityAddress(): Promise<string> {
+  const signer = await loadOrCreateSigner()
+  return (await signer.identity()).identifier.toLowerCase()
+}
+
+/** The new phone signs the text an account's device left for it — its own addition to the inbox; the signature, hex. */
+export async function signLinkText(text: string): Promise<string> {
+  const signer = await loadOrCreateSigner()
+  const signature = await signer.sign({ text })
+  if (signature.kind !== 'ecdsa') throw new Error('the messaging library signed in another way')
+  return toHex(signature.value)
+}
+
+/**
+ * Until `until`, asks the network whether this phone's identity is in `inboxId` yet (the account's device applies the
+ * signature a moment after it reads it). Once it is: the inbox's recovery address; null when time ran out.
+ */
+export async function waitForLinkedInbox(
+  inboxId: string,
+  options: Pick<MessagingOptions, 'serverUrl' | 'getToken'>,
+  until: number,
+): Promise<string | null> {
+  const signer = await loadOrCreateSigner()
+  const address = (await signer.identity()).identifier
+  const backend = backendOf(options)
+  while (Date.now() < until) {
+    if (await Client.isAddressAuthorized(inboxId, address, backend).catch(() => false)) {
+      const [state] = await Client.inboxStates([inboxId], backend)
+      return state ? state.recoveryIdentity.identifier.toLowerCase() : null
+    }
+    await new Promise((resolve) => setTimeout(resolve, LINK_POLL_MS))
+  }
+  return null
+}
+
 /** Wipes the identity key and the database key from the secure store (account deletion). */
 export async function forgetMessagingKeys(): Promise<void> {
   await SecureStore.deleteItemAsync(IDENTITY_KEY)
@@ -118,7 +161,131 @@ async function loadOrCreateDatabaseKey(): Promise<Uint8Array> {
   return key
 }
 
+type Identity = Awaited<ReturnType<LocalSigningKey['identity']>>
+
+function backendOf(options: Pick<MessagingOptions, 'serverUrl' | 'getToken'>): BackendSource {
+  return {
+    url: options.serverUrl,
+    credentials: {
+      async credential(): Promise<Credential> {
+        const { token, expiresAt } = await options.getToken()
+        return { value: `Bearer ${token}`, expiresAtSeconds: BigInt(Math.floor(Date.parse(expiresAt) / 1000)) }
+      },
+    },
+  }
+}
+
+function clientOptionsOf(
+  options: Pick<MessagingOptions, 'serverUrl' | 'getToken'>,
+  encryptionKey: Uint8Array,
+): ClientOptions {
+  return { backend: backendOf(options), storage: { location: 'default', encryptionKey } }
+}
+
+const sameIdentity = (one: Identity, other: Identity) =>
+  one.kind === other.kind && one.identifier.toLowerCase() === other.identifier.toLowerCase()
+
+/**
+ * The library's own signer over the recovery identity's private key. It must read the address the app
+ * derived (util/recovery-keys.ts), or nothing is signed: a mismatch would put another key in charge.
+ */
+async function recoverySignerOf(recovery: RecoveryIdentity): Promise<LocalSigningKey> {
+  const signer = await LocalSigningKey.fromBytes(recovery.privateKey)
+  const identity = await signer.identity()
+  if (identity.kind !== 'ethereum' || identity.identifier.toLowerCase() !== recovery.address) {
+    throw new Error('the messaging library reads another address from the recovery key')
+  }
+  return signer
+}
+
+/** Adds `signer`'s identity to the client's inbox, unless it is there already. */
+async function addIdentityOnce(client: Client, signer: LocalSigningKey): Promise<void> {
+  const identity = await signer.identity()
+  const state = await client.inboxState(true)
+  if (!state.identities.some((known) => sameIdentity(known, identity))) await client.unsafeAddAccount(signer, false)
+}
+
+/** Signs `text` with the recovery identity (EIP-191): the inbox binding on Lunko Edge, where it is the first identity. */
+export async function signWithRecoveryIdentity(recovery: RecoveryIdentity, text: string): Promise<Uint8Array> {
+  const signature = await (await recoverySignerOf(recovery)).sign({ text })
+  if (signature.kind !== 'ecdsa') throw new Error('the recovery key gave an unexpected signature')
+  return signature.value
+}
+
+/**
+ * Opens the inbox of a recovery key on this phone, before any session: for a new account the recovery key's
+ * identity makes the inbox, so it is its first identity and its recovery identity; on a new phone the same
+ * identity opens the inbox it already guards, and this phone gets an installation of its own there. Either
+ * way this phone's identity then joins the inbox, and later starts open it with that identity. On a new
+ * phone the inbox must be the one the account binds (`expectedInboxId`), or nothing joins. Returns its id.
+ */
+export async function openInboxWithRecovery(
+  recovery: RecoveryIdentity,
+  expectedInboxId: string | null,
+  options: Pick<MessagingOptions, 'serverUrl' | 'getToken'>,
+): Promise<string> {
+  const [signer, encryptionKey, keyOfRecovery] = await Promise.all([
+    loadOrCreateSigner(),
+    loadOrCreateDatabaseKey(),
+    recoverySignerOf(recovery),
+  ])
+  const client = await Client.create(keyOfRecovery, clientOptionsOf(options, encryptionKey))
+  try {
+    if (expectedInboxId !== null && client.inboxId !== expectedInboxId) {
+      throw new Error('the recovery key opens another inbox than the account binds')
+    }
+    await addIdentityOnce(client, signer)
+    await SecureStore.setItemAsync(OPENED_KEY, client.inboxId)
+    return client.inboxId
+  } finally {
+    await quietly(() => client.end())
+  }
+}
+
+/** The appData of the hidden group of the account's own devices; no space reads it (it has no title). */
+const DEVICES_GROUP = '{"lunko":"devices","v":1}'
+const NOTE_KIND = 'lunko-device'
+/** How many messages of the group of own devices one read takes. */
+const NOTES_PAGE = 100
+
+/** A device's name as shown: no control or direction marks, at most 40 characters. */
+function cleanDeviceName(name: string): string {
+  let out = ''
+  for (const char of name) {
+    const code = char.codePointAt(0) ?? 0
+    const control = code < 0x20 || (code >= 0x7f && code <= 0x9f)
+    const direction =
+      code === 0x200e || code === 0x200f || (code >= 0x202a && code <= 0x202e) || (code >= 0x2066 && code <= 0x2069)
+    if (!control && !direction) out += char
+  }
+  return out.trim().slice(0, 40)
+}
+
+/** A device's note as a text in the hidden group, or null for anything else. */
+function readNote(text: string, sentAt: number): OwnDeviceNote | null {
+  try {
+    const value = JSON.parse(text) as Record<string, unknown>
+    if (value.kind !== NOTE_KIND || value.v !== 1) return null
+    const { installation, address, subject, name, seen } = value
+    if (typeof installation !== 'string' || typeof address !== 'string' || typeof subject !== 'string') return null
+    if (!/^[0-9A-Za-z+/=_-]{16,200}$/.test(installation) || !/^0x[0-9a-f]{40}$/.test(address)) return null
+    if (!/^k1_[A-Za-z0-9_-]{32}$/.test(subject)) return null
+    return {
+      address,
+      at: sentAt,
+      installation,
+      name: typeof name === 'string' ? cleanDeviceName(name) : '',
+      seen: Array.isArray(seen) ? seen.filter((item): item is string => typeof item === 'string').slice(0, 100) : [],
+      subject,
+    }
+  } catch {
+    return null
+  }
+}
+
 const READER_RETRY_MS = 5_000
+/** How often a phone joining by QR asks whether it is in the inbox yet. */
+const LINK_POLL_MS = 2_000
 /** After the message reader gives up (no network, for example), it starts again this much later. */
 const STREAM_RETRY_MS = 15_000
 /** Texts the server does not have are read this many at a time, at most this many pages per chat. */
@@ -213,18 +380,7 @@ export async function connectMessaging(options: MessagingOptions): Promise<Messa
   ])
   if (encryptionKey.length !== 32) throw new Error('the messaging database key must be 32 bytes')
 
-  const clientOptions: ClientOptions = {
-    backend: {
-      url: options.serverUrl,
-      credentials: {
-        async credential(): Promise<Credential> {
-          const { token, expiresAt } = await options.getToken()
-          return { value: `Bearer ${token}`, expiresAtSeconds: BigInt(Math.floor(Date.parse(expiresAt) / 1000)) }
-        },
-      },
-    },
-    storage: { location: 'default', encryptionKey },
-  }
+  const clientOptions = clientOptionsOf(options, encryptionKey)
   const { client, online } = await openClient(signer, clientOptions, opened)
   const inboxId = client.inboxId
   // Only an inbox the server opened counts as opened: one from the phone's database alone goes the
@@ -244,6 +400,70 @@ export async function connectMessaging(options: MessagingOptions): Promise<Messa
     const peer = conversation && 'peerInboxId' in conversation ? await conversation.peerInboxId() : null
     peers.set(conversationId, peer)
     return peer
+  }
+
+  // The hidden group of the account's own devices: a group of this inbox alone, marked by its appData. A stranger's
+  // group with the same mark has the stranger as a member, or had: only this inbox's own messages count as notes.
+  const devicesGroups = new Map<string, boolean>()
+  async function isDevicesGroup(conversationId: string): Promise<boolean> {
+    if (devicesGroups.has(conversationId)) return devicesGroups.get(conversationId) ?? false
+    const conversation = await client.conversations.getById(conversationId).catch(() => null)
+    const marked =
+      conversation && !('peerInboxId' in conversation) ? (await conversation.state()).appData === DEVICES_GROUP : false
+    devicesGroups.set(conversationId, marked)
+    return marked
+  }
+  /** `strict`: a sync that fails throws, for a step that must not act on what this phone has not seen yet. */
+  async function devicesGroup(create: boolean, strict = false) {
+    const syncing = () => client.conversations.syncAll(['allowed', 'unknown'])
+    await (strict ? syncing() : quietly(syncing))
+    const groups = await client.conversations.listGroups({ consentStates: ['allowed', 'unknown'] })
+    const own = []
+    for (const group of groups) {
+      const [state, members] = await Promise.all([group.state(), group.members().catch(() => null)])
+      if (state.appData !== DEVICES_GROUP || !members || members.some((member) => member.inboxId !== inboxId)) continue
+      devicesGroups.set(group.id, true)
+      own.push(group)
+    }
+    own.sort((a, b) => (a.createdAt.ns < b.createdAt.ns ? -1 : a.createdAt.ns > b.createdAt.ns ? 1 : 0))
+    if (own[0]) return own[0]
+    if (!create) return null
+    const made = await client.conversations.createGroup([], { appData: DEVICES_GROUP, description: '', name: '' })
+    devicesGroups.set(made.id, true)
+    return made
+  }
+  /** Every note of the group, page by page from the first: a long history never hides a later device. */
+  async function notesOf(
+    group: NonNullable<Awaited<ReturnType<typeof devicesGroup>>>,
+    strict = false,
+  ): Promise<OwnDeviceNote[]> {
+    await (strict ? group.sync() : quietly(() => group.sync()))
+    // The first note binds an installation to its key, address and name; a later one only updates what it read.
+    const notes = new Map<string, OwnDeviceNote>()
+    const read = new Set<string>()
+    let after: bigint | null = null
+    for (;;) {
+      const page = await group.messages({
+        direction: 'ascending',
+        limit: NOTES_PAGE,
+        // One nanosecond back, so a message sent in the same instant as the last one read is not skipped.
+        ...(after === null ? {} : { sentAfter: new Timestamp(after - 1n) }),
+      })
+      let fresh = 0
+      for (const message of page) {
+        if (read.has(message.id)) continue
+        read.add(message.id)
+        fresh += 1
+        after = message.sentAt.ns
+        if (message.senderInboxId !== inboxId || message.content.kind !== 'text') continue
+        const note = readNote(message.content.value, Number(message.sentAt.ns / 1_000_000n))
+        if (!note) continue
+        const first = notes.get(note.installation)
+        notes.set(note.installation, first ? { ...first, seen: note.seen } : note)
+      }
+      if (page.length < NOTES_PAGE || fresh === 0) break
+    }
+    return [...notes.values()]
   }
 
   // One default message reader per database. A run of the app that was closed a moment ago can
@@ -267,7 +487,15 @@ export async function connectMessaging(options: MessagingOptions): Promise<Messa
         if (!readableContent(message.content)) return
         // A blocked person's texts never show, not even in a new chat they open.
         if (message.senderInboxId !== inboxId && (await isDenied(message.senderInboxId))) return
-        const text = toText(message, inboxId, await peerOf(message.conversationId).catch(() => null))
+        const peer = await peerOf(message.conversationId).catch(() => null)
+        // The notes of the account's own devices are for this module only; another device's note is answered.
+        if (peer === null && (await isDevicesGroup(message.conversationId).catch(() => false))) {
+          const { content } = message
+          const note = message.senderInboxId === inboxId && content.kind === 'text' ? readNote(content.value, 0) : null
+          if (note && note.installation !== client.installationId) options.onDeviceNote?.()
+          return
+        }
+        const text = toText(message, inboxId, peer)
         if (text) options.onText(text)
       })
       .catch((error: unknown) => {
@@ -517,6 +745,128 @@ export async function connectMessaging(options: MessagingOptions): Promise<Messa
       const peers = await Promise.all(dms.map((dm) => dm.peerInboxId().catch(() => undefined)))
       return [...new Set(peers.filter((peer): peer is string => Boolean(peer)))]
     },
+    async inboxDevices(): Promise<InboxDevices> {
+      const [state, own] = await Promise.all([client.inboxState(true), signer.identity()])
+      return {
+        installations: state.installations.map((item) => ({
+          createdAt: item.createdAt ? item.createdAt.date.getTime() : null,
+          id: item.id,
+          own: item.id === client.installationId,
+        })),
+        recoveryAddress: state.recoveryIdentity.identifier.toLowerCase(),
+        recoveryIsThisPhone: sameIdentity(state.recoveryIdentity, own),
+      }
+    },
+    async adoptRecoveryIdentity(recovery) {
+      const keyOfRecovery = await recoverySignerOf(recovery)
+      const target = await keyOfRecovery.identity()
+      const state = await client.inboxState(true)
+      if (sameIdentity(state.recoveryIdentity, target)) return
+      if (!state.identities.some((known) => sameIdentity(known, target))) {
+        await client.unsafeAddAccount(keyOfRecovery, false)
+      }
+      // This phone's identity is the recovery identity until now, so it signs the change.
+      await client.changeRecoveryIdentifier(signer, target)
+    },
+    async revokeOtherDevices(recovery) {
+      const keyOfRecovery = await recoverySignerOf(recovery)
+      const [target, own, state] = await Promise.all([
+        keyOfRecovery.identity(),
+        signer.identity(),
+        client.inboxState(true),
+      ])
+      const others = state.installations.map((item) => item.id).filter((id) => id !== client.installationId)
+      if (others.length > 0) await client.revokeInstallations(keyOfRecovery, others)
+      for (const identity of state.identities) {
+        if (sameIdentity(identity, own) || sameIdentity(identity, target)) continue
+        await client.removeAccount(keyOfRecovery, identity)
+      }
+    },
+    async replaceRecoveryIdentity(from, to) {
+      const [oldKey, newKey] = await Promise.all([recoverySignerOf(from), recoverySignerOf(to)])
+      const [previous, target] = await Promise.all([oldKey.identity(), newKey.identity()])
+      const state = await client.inboxState(true)
+      if (!state.identities.some((known) => sameIdentity(known, target))) await client.unsafeAddAccount(newKey, false)
+      if (!sameIdentity(state.recoveryIdentity, target)) await client.changeRecoveryIdentifier(oldKey, target)
+      const after = await client.inboxState(true)
+      if (after.identities.some((known) => sameIdentity(known, previous))) await client.removeAccount(newKey, previous)
+    },
+    async ownDevices() {
+      const group = await devicesGroup(false)
+      return group ? notesOf(group) : []
+    },
+    async announceDevice({ subject, name }) {
+      const group = await devicesGroup(true)
+      if (!group) throw new Error('the group of own devices could not be made')
+      const [notes, own] = await Promise.all([notesOf(group), signer.identity()])
+      const mine = notes.find((note) => note.installation === client.installationId)
+      // Only the notes of installations still in the inbox count as read: a revoked device is not confirmed.
+      const state = await client.inboxState(false)
+      const present = new Set(state.installations.map((item) => item.id))
+      const seen = notes
+        .filter((note) => note.installation !== client.installationId && present.has(note.installation))
+        .map((note) => note.installation)
+        .sort()
+      const cleanName = cleanDeviceName(name)
+      const same =
+        mine &&
+        mine.subject === subject &&
+        mine.name === cleanName &&
+        mine.seen.length === seen.length &&
+        [...mine.seen].sort().every((item, index) => item === seen[index])
+      if (same) return
+      await group.sendText(
+        JSON.stringify({
+          address: own.identifier.toLowerCase(),
+          installation: client.installationId,
+          kind: NOTE_KIND,
+          name: cleanName,
+          seen,
+          subject,
+          v: 1,
+        }),
+      )
+    },
+    async linkDevice(address) {
+      const request = await client.unsafeAddAccountSignatureRequest({ identifier: address, kind: 'ethereum' }, false)
+      const text = await request.signatureText()
+      return {
+        text,
+        async finish(signatureHex) {
+          await request.addSignature({ kind: 'ecdsa', value: fromHex(signatureHex) })
+          await client.unsafeApplySignatureRequest(request)
+        },
+      }
+    },
+    async revokeDevice(recovery, device) {
+      const keyOfRecovery = await recoverySignerOf(recovery)
+      const [target, own, state] = await Promise.all([
+        keyOfRecovery.identity(),
+        signer.identity(),
+        client.inboxState(true),
+      ])
+      if (device.installation === client.installationId) throw new Error('a phone does not revoke itself')
+      const { installation, address } = device
+      if (installation !== null && state.installations.some((item) => item.id === installation)) {
+        await client.revokeInstallations(keyOfRecovery, [installation])
+      }
+      // Its identity leaves too, or it could open a new installation with it. A device that never wrote its note
+      // has no known identity: then every identity no note of another open device names leaves, all but this
+      // phone's and the recovery identity. A device still joining at that moment loses its identity with it and
+      // joins again by QR. Only what this phone has synced just now counts: a failed sync stops the step.
+      let leaves = (identifier: string) => identifier === address
+      if (address === null) {
+        const group = await devicesGroup(false, true)
+        const notes = group ? await notesOf(group, true) : []
+        const open = new Set(state.installations.map((item) => item.id).filter((id) => id !== installation))
+        const named = new Set(notes.filter((note) => open.has(note.installation)).map((note) => note.address))
+        leaves = (identifier) => !named.has(identifier)
+      }
+      for (const identity of state.identities) {
+        if (sameIdentity(identity, own) || sameIdentity(identity, target)) continue
+        if (leaves(identity.identifier.toLowerCase())) await client.removeAccount(keyOfRecovery, identity)
+      }
+    },
     async erase() {
       closed = true
       if (retry) clearTimeout(retry)
@@ -524,9 +874,14 @@ export async function connectMessaging(options: MessagingOptions): Promise<Messa
         await stream?.end()
         await receiving
       })
-      // The inbox's other phones and the people in its chats stop sending to this phone. Without a
+      // The inbox's other phones and the people in its chats stop sending to this phone. Only the inbox's
+      // recovery identity can revoke: this phone's identity until the move to a recovery key, which is not on the
+      // phone after it, so then the installation stays without keys until the recovery key closes it. Without a
       // network this step is skipped: the keys and the database below go all the same.
-      await quietly(() => client.revokeInstallations(signer, [client.installationId]))
+      await quietly(async () => {
+        const [state, own] = await Promise.all([client.inboxState(false), signer.identity()])
+        if (sameIdentity(state.recoveryIdentity, own)) await client.revokeInstallations(signer, [client.installationId])
+      })
       const databasePath = await client.storage.path().catch(() => undefined)
       try {
         await client.storage.delete_()

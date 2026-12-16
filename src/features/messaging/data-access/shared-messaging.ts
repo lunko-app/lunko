@@ -1,7 +1,9 @@
-import type { MessagingSession, MessagingText } from '@/adapters/messaging/xmtp'
+import type { MessagingSession, MessagingText, RecoveryIdentity } from '@/adapters/messaging/xmtp'
 import { XMTP_URL } from '@/core/config'
+import { announceThisDevice } from '@/features/account/data-access/device-note'
 import { linkInboxToName } from '@/features/messaging/data-access/inbox-binding'
 import { fetchMessagingToken } from '@/features/messaging/data-access/messaging-token'
+import { formatError } from '@/features/wallet/util/format-error'
 
 // One messaging session for the whole app. The SDK allows one message reader per database, so
 // every screen shares this session instead of opening its own; it stays open while the app runs.
@@ -22,6 +24,9 @@ type ErrorListener = (error: unknown) => void
 const textListeners = new Set<TextListener>()
 const errorListeners = new Set<ErrorListener>()
 let opening: Promise<MessagingSession> | null = null
+/** Another device's note came in: this phone answers once the burst is over (device-note.ts). */
+let answering: ReturnType<typeof setTimeout> | null = null
+const ANSWER_AFTER_MS = 2_000
 /** Set while an account deletion wipes the phone: no screen may open a session (and make new keys) then. */
 let erasing = false
 
@@ -37,13 +42,29 @@ export function openSharedMessaging(): Promise<MessagingSession> {
         // session stays open, so screens keep showing the chats kept on the phone.
         for (const listener of errorListeners) listener(error)
       },
+      onDeviceNote: () => {
+        if (answering) clearTimeout(answering)
+        answering = setTimeout(() => {
+          answering = null
+          opening?.then((session) => announceThisDevice(session)).catch(() => undefined)
+        }, ANSWER_AFTER_MS)
+      },
       onText: (text) => {
         for (const listener of textListeners) listener(text)
       },
       serverUrl: XMTP_URL,
     }))()
   next.then(
-    (session) => void linkInboxToName(session),
+    (session) => {
+      void linkInboxToName(session)
+      // An account with a recovery key: this phone tells its other devices who it is (device-note.ts).
+      void announceThisDevice(session)
+      // A replace of the recovery key a break stopped between its two steps goes on (account-recovery.ts).
+      // Loaded lazily: that module opens this session itself.
+      void import('@/features/account/data-access/account-recovery')
+        .then((recovery) => recovery.resumeUnfinishedReplace())
+        .catch((error: unknown) => console.warn('[recovery] replace not resumed:', formatError(error)))
+    },
     () => {
       if (opening === next) opening = null
     },
@@ -89,6 +110,37 @@ export function dropSharedMessaging(): void {
   const open = opening
   opening = null
   void open?.then((session) => session.pause?.()).catch(() => undefined)
+}
+
+/**
+ * Opens the inbox of a recovery key on this phone, before the shared session: a new account's inbox, or on
+ * a new phone the inbox the account binds (`expectedInboxId`). The shared session then opens it as usual.
+ */
+export function openInboxWithRecoveryKey(recovery: RecoveryIdentity, expectedInboxId: string | null): Promise<string> {
+  return messagingAdapter().openInboxWithRecovery(recovery, expectedInboxId, {
+    getToken: fetchMessagingToken,
+    serverUrl: XMTP_URL,
+  })
+}
+
+/** Signs `text` with the recovery key's identity, for the inbox binding on Lunko Edge. */
+export function signWithRecoveryKey(recovery: RecoveryIdentity, text: string): Promise<Uint8Array> {
+  return messagingAdapter().signWithRecoveryIdentity(recovery, text)
+}
+
+/** A phone joining an account by QR: its messaging address (device-link.ts). */
+export function linkIdentityAddress(): Promise<string> {
+  return messagingAdapter().linkIdentityAddress()
+}
+
+/** The joining phone signs its own addition to the account's inbox. */
+export function signLinkText(text: string): Promise<string> {
+  return messagingAdapter().signLinkText(text)
+}
+
+/** Until `until`: the inbox's recovery address once the joining phone's identity is in it, else null. */
+export function waitForLinkedInbox(inboxId: string, until: number): Promise<string | null> {
+  return messagingAdapter().waitForLinkedInbox(inboxId, { getToken: fetchMessagingToken, serverUrl: XMTP_URL }, until)
 }
 
 /** After the deletion: the next account opens its own session. */

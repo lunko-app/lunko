@@ -5,6 +5,7 @@ import { useState } from 'react'
 import { Linking, Pressable, StyleSheet, View } from 'react-native'
 
 import { useAccount } from '@/features/account/data-access/account-store'
+import { DEVICES_COPY } from '@/features/account/devices-copy'
 import { RECOVERY_COPY } from '@/features/account/recovery-copy'
 import { CHATS_COPY } from '@/features/chats/chats-copy'
 import { openInviteSheet } from '@/features/chats/chats-feature-invite-sheet'
@@ -57,6 +58,7 @@ export function SettingsFeatureEntry() {
   const feedbackCopy = useCopy(FEEDBACK_COPY)
   const myCopy = useCopy(MY_LUNKO_COPY)
   const recoveryCopy = useCopy(RECOVERY_COPY)
+  const devicesCopy = useCopy(DEVICES_COPY)
   const lockCopy = useCopy(LOCK_COPY)
   const lockState = useStore($lockState)
   const palette = usePalette()
@@ -168,6 +170,20 @@ export function SettingsFeatureEntry() {
             subtitle={recoveryCopy.menuHint}
             subtitleLines={0}
             title={recoveryCopy.title}
+            titleLines={2}
+          />
+          {/* The account's devices, beside the key that revokes them. */}
+          <Row
+            chevron
+            leading={
+              <View style={[styles.rowIcon, { backgroundColor: palette.accentTint }]}>
+                <Icon color={palette.accentText} name="devices" size={20} />
+              </View>
+            }
+            onPress={() => router.push('/settings/devices')}
+            subtitle={devicesCopy.menuHint}
+            subtitleLines={0}
+            title={devicesCopy.title}
             titleLines={2}
           />
           {/* The app lock sits beside the recovery key: the duress PIN inside it leans on the key. */}

@@ -4,6 +4,7 @@ import type { MessagingToken } from '@/adapters/messaging/xmtp'
 import { EDGE_URL } from '@/core/config'
 import { type DeviceKey, loadDeviceKey, rememberDeviceKeyName } from '@/features/account/data-access/device-key'
 import { type HandleProblem, normalizeHandle, problemOfRule } from '@/features/account/util/handle'
+import type { RecoveryEdgeKey } from '@/features/account/util/recovery-keys'
 import { SIGNED_MESSAGE } from '@/features/account/util/signed-messages'
 
 // Account calls to Lunko Edge. A request that acts for the account carries the device key's
@@ -46,7 +47,7 @@ export class EdgeBusyError extends EdgeError {
   }
 }
 
-interface EdgeAnswer {
+export interface EdgeAnswer {
   status: number
   body: Record<string, unknown>
   /** Seconds from the `retry-after` header, when Edge sends one. */
@@ -58,7 +59,8 @@ function retryAfterOf(value: string | null): number | null {
   return value !== null && Number.isFinite(seconds) && seconds > 0 ? seconds : null
 }
 
-async function callEdge(
+/** One call to Lunko Edge; shared with data-access/edge-devices.ts. */
+export async function callEdge(
   path: string,
   init: { method: 'GET' | 'POST'; body?: unknown; signal?: AbortSignal; timeoutMs?: number },
 ) {
@@ -89,7 +91,7 @@ async function callEdge(
   }
 }
 
-function refused(answer: EdgeAnswer): EdgeError {
+export function refused(answer: EdgeAnswer): EdgeError {
   const code = typeof answer.body.error === 'string' ? answer.body.error : 'unknown'
   // "Try again later" is an answer about now, not a refusal: the screen says so in plain words.
   if (answer.status === 503 || answer.status === 429) return new EdgeBusyError(answer.status, code, answer.retryAfter)
@@ -319,7 +321,7 @@ export async function setSeekerBadge(show: boolean): Promise<SeekerBadgeResult> 
 const toHex = (bytes: Uint8Array) => Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
 
 /** An Edge without the route answers 404 for an unknown path, or 405 where a shorter path exists. */
-function routeMissing(answer: EdgeAnswer): boolean {
+export function routeMissing(answer: EdgeAnswer): boolean {
   return (
     (answer.status === 404 && answer.body.error === 'not_found') ||
     (answer.status === 405 && answer.body.error === 'method_not_allowed')
@@ -331,14 +333,18 @@ export type InboxBinding = { status: 'bound'; boundAt: string } | { status: 'uns
 /**
  * Links this account's @name to its messaging inbox on Lunko Edge. The device key and the messaging identity key sign
  * the same text, so Edge links a name
- * only to an inbox whose key this phone holds. `unsupported`: this Edge has no such route yet.
+ * only to an inbox whose key this phone holds. Once the account has a recovery key, that key signs too
+ * (`recovery`): a phone alone never moves the name to another inbox. `unsupported`: this Edge has no such
+ * route yet.
  */
 export async function bindInbox(
   handle: string,
   inboxId: string,
   signWithIdentity: (text: string) => Promise<Uint8Array>,
+  recovery?: RecoveryEdgeKey,
+  device?: DeviceKey,
 ): Promise<InboxBinding> {
-  const key = await loadDeviceKey()
+  const key = device ?? (await loadDeviceKey())
   const challenge = await callEdge('/auth/challenge', { method: 'POST' })
   const nonce = challenge.body.nonce
   if (challenge.status !== 200 || typeof nonce !== 'string') throw refused(challenge)
@@ -349,6 +355,7 @@ export async function bindInbox(
       inboxId,
       nonce,
       publicKey: key.publicKeyHex,
+      ...(recovery ? { recoveryKey: recovery.publicKeyHex, recoverySignature: recovery.sign(text) } : {}),
       signature: await key.sign(text),
     },
     method: 'POST',

@@ -36,7 +36,17 @@ jest.mock('@/adapters/cache/app-cache', () => ({ clearAppCache: jest.fn(() => un
 jest.mock('@/adapters/rings/private-rings', () => ({ privateRings: { forget: async () => undefined } }))
 jest.mock('@/adapters/wallpaper/local-wallpaper', () => ({ forgetLocalWallpaper: async () => undefined }))
 jest.mock('@/features/account/data-access/account-store', () => ({ forgetAccount: jest.fn(async () => undefined) }))
-jest.mock('@/features/account/data-access/device-key', () => ({ forgetDeviceKey: async () => undefined }))
+jest.mock('@/features/account/data-access/device-key', () => ({
+  forgetDeviceKey: async () => undefined,
+  loadDeviceKey: async () => ({ publicKeyHex: 'ab'.repeat(32), sign: async () => 'cd'.repeat(64) }),
+}))
+const mockLeave = jest.fn(async (_key: unknown) => undefined)
+jest.mock('@/features/account/data-access/edge-devices', () => ({ leaveOnEdge: (key: unknown) => mockLeave(key) }))
+const mockHasRecoveryKey = jest.fn(async () => false)
+jest.mock('@/features/account/data-access/recovery-store', () => ({
+  forgetRecovery: async () => undefined,
+  hasRecoveryKey: () => mockHasRecoveryKey(),
+}))
 jest.mock('@/features/chats/data-access/chat-directory', () => ({ forgetChatsOnDevice: async () => undefined }))
 jest.mock('@/features/chats/data-access/cleared-chats', () => ({ forgetClearedChats: async () => undefined }))
 jest.mock('@/features/lock/data-access/lock-store', () => ({ forgetAppLock: () => undefined }))
@@ -73,6 +83,26 @@ describe('wiping this phone', () => {
     expect(keys).toBeLessThan(profile.mock.invocationCallOrder[0])
     expect(profile.mock.invocationCallOrder[0]).toBeLessThan(cache.mock.invocationCallOrder[0])
     expect(mockForgetTranslatorFiles).toHaveBeenCalledTimes(1)
+  })
+
+  it('with a recovery key and the account staying, tells Edge the phone left before the keys go', async () => {
+    mockHasRecoveryKey.mockResolvedValue(true)
+    await expect(wipeThisPhone(hooks(), { leave: true })).resolves.toEqual({ wiped: true })
+    expect(mockLeave).toHaveBeenCalledTimes(1)
+    expect(mockLeave.mock.invocationCallOrder[0]).toBeLessThan(mockWipeKeys.mock.invocationCallOrder[0] ?? 0)
+    // An account deletion (Edge already said yes) and an account without a recovery key send nothing.
+    mockLeave.mockClear()
+    await wipeThisPhone(hooks())
+    mockHasRecoveryKey.mockResolvedValue(false)
+    await wipeThisPhone(hooks(), { leave: true })
+    expect(mockLeave).not.toHaveBeenCalled()
+  })
+
+  it('wipes even when Edge cannot hear the phone leave', async () => {
+    mockHasRecoveryKey.mockResolvedValue(true)
+    mockLeave.mockRejectedValueOnce(new Error('offline'))
+    await expect(wipeThisPhone(hooks(), { leave: true })).resolves.toEqual({ wiped: true })
+    mockHasRecoveryKey.mockResolvedValue(false)
   })
 
   it('raises the guard for the whole wipe and lifts it at the end', async () => {

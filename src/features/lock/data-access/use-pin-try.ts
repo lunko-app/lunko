@@ -28,7 +28,11 @@ export function useWipePhone(): () => Promise<void> {
   const wallet = useMobileWallet()
   return useCallback(async () => {
     try {
-      await wipeThisPhone({ forgetLoaded: () => queryClient.clear(), forgetWallet: () => wallet.disconnect() })
+      // The account stays: with a recovery key, Edge closes this phone's key beside the wipe.
+      await wipeThisPhone(
+        { forgetLoaded: () => queryClient.clear(), forgetWallet: () => wallet.disconnect() },
+        { leave: true },
+      )
     } finally {
       refreshLockState()
       settleWiped()

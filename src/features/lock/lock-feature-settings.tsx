@@ -4,7 +4,14 @@ import { useEffect, useState } from 'react'
 import { Platform, StyleSheet, TextInput, View } from 'react-native'
 
 import { useShieldedFocus } from '@/adapters/screen-shield'
+import {
+  checkTypedKey,
+  recoveryKeyState,
+  type RecoveryKeyState,
+  type TypedKeyCheck,
+} from '@/features/account/data-access/account-recovery'
 import { readRecoveryCode } from '@/features/account/data-access/recovery-key'
+import { RECOVERY_KEY_COPY } from '@/features/account/recovery-key-copy'
 import { normalizeRecoveryCode } from '@/features/account/util/recovery-code'
 import { CHATS_COPY } from '@/features/chats/chats-copy'
 import { bioAvailable, dropBio, enrollBio } from '@/features/lock/data-access/bio-unlock'
@@ -488,8 +495,107 @@ function DuressIntro({
   )
 }
 
-/** Two random groups of the person's own copy of the recovery key, before the duress PIN can wipe. */
+/**
+ * Before the duress PIN can wipe, the person shows they hold the recovery key: the whole key of 1.3.0, checked
+ * against the account's key on the phone (the key itself is not on the phone), or two groups of the code of
+ * 1.1.1–1.2.0, which is.
+ */
 function DuressKeyCheck({ onChecked }: { onChecked: () => void }) {
+  const [state, setState] = useState<RecoveryKeyState | null>(null)
+  useEffect(() => {
+    let gone = false
+    void recoveryKeyState()
+      .catch(() => 'none' as const)
+      .then((value) => !gone && setState(value))
+    return () => {
+      gone = true
+    }
+  }, [])
+  if (state === null) return null
+  return state === 'set' ? <DuressWholeKeyCheck onChecked={onChecked} /> : <DuressGroupsCheck onChecked={onChecked} />
+}
+
+/** The whole recovery key of 1.3.0, typed and checked on the phone. */
+function DuressWholeKeyCheck({ onChecked }: { onChecked: () => void }) {
+  const copy = useCopy(DURESS_COPY)
+  const keyCopy = useCopy(RECOVERY_KEY_COPY)
+  const palette = usePalette()
+  const [code, setCode] = useState('')
+  const [result, setResult] = useState<TypedKeyCheck | null>(null)
+  const [working, setWorking] = useState(false)
+
+  async function check() {
+    setWorking(true)
+    try {
+      const answer = await checkTypedKey(code)
+      if (answer !== 'match') {
+        setResult(answer)
+        return
+      }
+      await appLock().markKeyChecked()
+      refreshLockState()
+      onChecked()
+    } finally {
+      setWorking(false)
+    }
+  }
+
+  const lines: Record<Exclude<TypedKeyCheck, 'match'>, string> = {
+    bad: keyCopy.checkBad,
+    old_code: keyCopy.checkOld,
+    other: keyCopy.checkOther,
+  }
+  return (
+    <Card style={styles.block}>
+      <Txt variant="title3">{copy.checkTitle}</Txt>
+      <Txt tone="secondary">{keyCopy.checkKeyLead}</Txt>
+      <TextInput
+        accessibilityHint={keyCopy.codeHint}
+        accessibilityLabel={keyCopy.codeLabel}
+        autoCapitalize="characters"
+        autoComplete="off"
+        autoCorrect={false}
+        editable={!working}
+        importantForAutofill="no"
+        keyboardType={Platform.OS === 'ios' ? 'ascii-capable' : 'visible-password'}
+        maxLength={60}
+        multiline
+        onChangeText={(text) => {
+          setResult(null)
+          setCode(text)
+        }}
+        placeholder="XXXX XXXX XXXX XXXX"
+        placeholderTextColor={palette.text3}
+        selectionColor={palette.accent}
+        spellCheck={false}
+        style={[
+          styles.field,
+          textStyle('body', 600),
+          {
+            backgroundColor: palette.sunken,
+            borderColor: result && result !== 'match' ? palette.danger : palette.border,
+            color: palette.text,
+          },
+        ]}
+        value={code}
+      />
+      <Txt tone="tertiary" variant="footnote">
+        {keyCopy.codeHint}
+      </Txt>
+      {result && result !== 'match' ? (
+        <Txt accessibilityLiveRegion="assertive" color={palette.danger} variant="subhead">
+          {lines[result]}
+        </Txt>
+      ) : null}
+      <Button disabled={working || code.trim().length === 0} loading={working} onPress={() => void check()}>
+        {copy.check}
+      </Button>
+    </Card>
+  )
+}
+
+/** Two random groups of the person's own copy of the code of 1.1.1–1.2.0, before the duress PIN can wipe. */
+function DuressGroupsCheck({ onChecked }: { onChecked: () => void }) {
   const copy = useCopy(DURESS_COPY)
   const palette = usePalette()
   const router = useRouter()

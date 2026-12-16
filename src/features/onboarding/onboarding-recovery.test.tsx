@@ -5,9 +5,12 @@ import type { StyleProp, ViewStyle } from 'react-native'
 import { RECOVERY_COPY } from '@/features/account/recovery-copy'
 import { onboardingCopy } from '@/features/onboarding/onboarding-copy'
 import { OnboardingFeature, stopOf } from '@/features/onboarding/onboarding-feature'
+import { RECOVERY_KEY_COPY } from '@/features/account/recovery-key-copy'
 import {
+  DeviceKeyStep,
   RecoveryKeyStep,
   recoveryCopy,
+  recoveryKeyCopy,
   restoreLine,
   type RestoreSubmit,
   RestoreStep,
@@ -124,13 +127,18 @@ const FAILURES: RestoreSubmit[] = [
   { status: 'offline' },
   { status: 'later' },
   { status: 'failed' },
+  { status: 'moved' },
+  { status: 'handle_for_old' },
+  { status: 'handle_needed' },
+  { status: 'not_held' },
+  { status: 'key_no_account' },
 ]
 
 describe('what a restore that did not go through says', () => {
   for (const language of UI_LANGUAGES) {
     it(`${language}: a plain line for every answer, the name where it matters`, () => {
       const copy = recoveryCopy(language)
-      const lines = FAILURES.map((submit) => restoreLine(copy, submit, 'olena'))
+      const lines = FAILURES.map((submit) => restoreLine(copy, submit, 'olena', recoveryKeyCopy(language)))
       for (const line of lines) {
         expect(line).toBeTruthy()
         expect(line).not.toMatch(TECHNICAL)
@@ -155,8 +163,15 @@ describe('what a restore that did not go through says', () => {
 })
 
 describe('the recovery screens before the first touch', () => {
-  it('the recovery key step waits for the key, and Continue waits for «I’ve saved the key»', () => {
+  it('the recovery key step first asks Lunko Edge which key the account gets, showing no code meanwhile', () => {
     const { markup, words } = drawn(<RecoveryKeyStep account={{ displayName: '', handle: 'olena' }} language="en" />)
+    expect(markup).toContain('<ActivityIndicator')
+    expect(words).not.toContain(RECOVERY_KEY_COPY.en.written)
+    expect(words).not.toContain(RECOVERY_COPY.en.saved)
+  })
+
+  it('the code of the device key (Edge without recovery keys) waits for the key, and Continue for «I’ve saved the key»', () => {
+    const { markup, words } = drawn(<DeviceKeyStep account={{ displayName: '', handle: 'olena' }} language="en" />)
     const copy = RECOVERY_COPY.en
     expect(words).toEqual(expect.arrayContaining([copy.keyTitle, copy.keyLead('olena'), copy.saved, copy.continue]))
     expect(markup).toContain('<ActivityIndicator')
@@ -166,23 +181,25 @@ describe('the recovery screens before the first touch', () => {
     for (const word of words) expect(word).not.toMatch(NOT_A_WALLET_PHRASE)
   })
 
-  it('the restore screen asks for the @name and the key, with Restore off until both are typed', () => {
+  it('the restore screen asks for the key first, the @name only once a key needs it, with Restore off until then', () => {
     const { markup, words } = drawn(
       <RestoreStep copy={onboardingCopy('uk')} language="uk" onBack={() => undefined} stopOf={stopOf} />,
     )
     const copy = RECOVERY_COPY.uk
+    const keyCopy = RECOVERY_KEY_COPY.uk
     expect(words).toEqual(
       expect.arrayContaining([
         copy.restoreTitle,
-        copy.restoreLead,
+        keyCopy.restoreLead,
         copy.restoreInfo,
-        copy.title,
-        copy.keyHint,
+        keyCopy.codeLabel,
+        keyCopy.codeHint,
         copy.restore,
       ]),
     )
-    expect(markup.match(/<TextInput/g)).toHaveLength(2)
+    expect(markup.match(/<TextInput/g)).toHaveLength(1)
     expect(markup).toContain('autoComplete="password"')
+    expect(markup).not.toContain('autoComplete="username"')
     expect(markup).toMatch(/accessibilityState="\{&quot;busy&quot;:false,&quot;disabled&quot;:true\}"/)
     for (const word of words) {
       expect(word).not.toMatch(TECHNICAL)

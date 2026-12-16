@@ -14,8 +14,9 @@
 // 7. The guard lifts after step 6; the mark goes only when every step went through. A failed step runs again
 //    at the next start, before any screen, and only while no new account was made since.
 //
-// Not touched: the wallet and its money, the account on Edge, the old inbox on the messaging server, copies
-// with the people one wrote to, and what the person saved outside LUNKO.
+// Not touched: the wallet and its money, the account on Edge (with a recovery key and `leave`, Edge only closes this
+// phone's key), the old inbox on the messaging server, copies with the people one wrote to, and what the person
+// saved outside LUNKO.
 
 import { createMMKV } from 'react-native-mmkv'
 
@@ -27,7 +28,9 @@ import { onDeviceTranslation } from '@/adapters/translate/on-device'
 import { forgetWalletOnDevice } from '@/adapters/wallet/forget-wallet'
 import { forgetLocalWallpaper } from '@/adapters/wallpaper/local-wallpaper'
 import { forgetAccount } from '@/features/account/data-access/account-store'
-import { forgetDeviceKey } from '@/features/account/data-access/device-key'
+import { forgetDeviceKey, loadDeviceKey } from '@/features/account/data-access/device-key'
+import { leaveOnEdge } from '@/features/account/data-access/edge-devices'
+import { forgetRecovery, hasRecoveryKey } from '@/features/account/data-access/recovery-store'
 import {
   dropWipeMark,
   readWipeMark,
@@ -129,6 +132,7 @@ function runStep(step: WipeStep, hooks: WipeHooks): Promise<boolean> {
         // The hook above forgets the session in memory too; this also covers a wipe finished at start.
         ['wallet connection', forgetWalletOnDevice],
         ['device key', forgetDeviceKey],
+        ['recovery key', forgetRecovery],
         ['cache', clearAppCache],
       ])
     case 'stores':
@@ -168,8 +172,30 @@ async function runSteps(steps: readonly WipeStep[], hooks: WipeHooks): Promise<W
   return failed
 }
 
+export interface WipeOptions {
+  /**
+   * The account outlives this phone (the duress PIN, «Forgot PIN», wiping without a network): with a recovery key,
+   * Lunko Edge closes this phone's key too, and the account's other devices see it wiped. The call starts before the
+   * keys go and never holds the wipe up; without a network the key is simply gone and the recovery key closes the rest.
+   */
+  readonly leave?: boolean
+}
+
+async function leaveBeside(): Promise<void> {
+  try {
+    if (!(await hasRecoveryKey())) return
+    const key = await loadDeviceKey()
+    void leaveOnEdge(key).catch((error: unknown) => {
+      console.warn('[wipe] Lunko Edge did not hear this phone leave:', formatError(error))
+    })
+  } catch {
+    // No record or no key on the phone: nothing for Edge to close.
+  }
+}
+
 /** Wipes LUNKO's data on this phone. The answer says whether every step went through. */
-export async function wipeThisPhone(hooks: WipeHooks): Promise<{ wiped: boolean }> {
+export async function wipeThisPhone(hooks: WipeHooks, options: WipeOptions = {}): Promise<{ wiped: boolean }> {
+  if (options.leave) await leaveBeside()
   const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
   const mark: WipeMark = { accountAfter: false, id, steps: [...WIPE_STEPS] }
   writeWipeMark(mark)

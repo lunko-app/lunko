@@ -331,7 +331,7 @@ describe('the Menu rows wrap instead of cutting', () => {
     ['features/my-lunko/ui/rearrange-chrome.tsx', 1],
     ['features/my-lunko/my-lunko-screen.tsx', 5],
     ['features/cluster/ui/cluster-ui-practice-switch.tsx', 1],
-    ['features/settings/settings-feature-entry.tsx', 14],
+    ['features/settings/settings-feature-entry.tsx', 15],
   ])('%s gives each row title two lines and the line under it whole', (path, rows) => {
     const text = source(path)
     expect(count(text, /<Row\b/g)).toBe(rows)

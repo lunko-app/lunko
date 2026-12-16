@@ -5,7 +5,7 @@ import {
   peekDeviceKey,
   rememberDeviceKeyName,
 } from '@/features/account/data-access/device-key'
-import { checkHandle, claimHandle } from '@/features/account/data-access/edge-account'
+import { checkHandle, claimHandle, EdgeError } from '@/features/account/data-access/edge-account'
 import { decodeRecoveryCode, encodeRecoveryCode } from '@/features/account/util/recovery-code'
 
 // The recovery key: shown after sign-up and in Menu, typed back after a reinstall or on a new phone.
@@ -38,6 +38,8 @@ export type RestoreResult =
   | { status: 'wrong_key' }
   /** This phone already holds another account's key; it is never written over. */
   | { status: 'phone_has_name'; handle: string }
+  /** The account moved to a recovery key of 1.3.0: this code stopped working then. */
+  | { status: 'moved' }
 
 export async function restoreAccount(handle: string, code: string): Promise<RestoreResult> {
   const decoded = await decodeRecoveryCode(code)
@@ -54,7 +56,15 @@ export async function restoreAccount(handle: string, code: string): Promise<Rest
   }
 
   const candidate = await deviceKeyFromSeed(decoded.seed)
-  const claim = await claimHandle(handle, undefined, candidate)
+  let claim: Awaited<ReturnType<typeof claimHandle>>
+  try {
+    claim = await claimHandle(handle, undefined, candidate)
+  } catch (error) {
+    // Edge revoked this key when the account moved to its recovery key: the new key brings it back now.
+    if (error instanceof EdgeError && error.status === 401 && error.code === 'device_revoked')
+      return { status: 'moved' }
+    throw error
+  }
   if (claim.status !== 'already_yours' && claim.status !== 'key_has_name') return { status: 'wrong_key' }
 
   await adoptDeviceKey(decoded.seed, claim.handle)

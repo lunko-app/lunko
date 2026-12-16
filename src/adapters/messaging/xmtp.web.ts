@@ -26,6 +26,7 @@ import {
   type MessagingText,
   type MessagingToken,
   parseGroupSpaceMetadata,
+  type RecoveryIdentity,
   serializeGroupSpaceMetadata,
   type SpaceSummary,
 } from './port'
@@ -119,6 +120,39 @@ function plainGroup(name: string): GroupSpaceMetadata {
  * is made or written first: no identity key, no database, no request to the server.
  */
 export async function connectMessaging(_options: MessagingOptions): Promise<MessagingSession> {
+  throw new MessagingDatabaseNotEncryptedError()
+}
+
+/** Refuses on a computer: the recovery key signs on a phone (xmtp.ts). */
+export async function signWithRecoveryIdentity(_recovery: RecoveryIdentity, _text: string): Promise<Uint8Array> {
+  throw new MessagingDatabaseNotEncryptedError()
+}
+
+/** Refuses on a computer for the same reason: a recovery key opens the inbox on a phone (xmtp.ts). */
+export async function openInboxWithRecovery(
+  _recovery: RecoveryIdentity,
+  _expectedInboxId: string | null,
+  _options: Pick<MessagingOptions, 'serverUrl' | 'getToken'>,
+): Promise<string> {
+  throw new MessagingDatabaseNotEncryptedError()
+}
+
+/** Refuses on a computer: joining an account by QR keeps its messaging key on a phone for now (xmtp.ts). */
+export async function linkIdentityAddress(): Promise<string> {
+  throw new MessagingDatabaseNotEncryptedError()
+}
+
+/** Refuses on a computer, as above. */
+export async function signLinkText(_text: string): Promise<string> {
+  throw new MessagingDatabaseNotEncryptedError()
+}
+
+/** Refuses on a computer, as above. */
+export async function waitForLinkedInbox(
+  _inboxId: string,
+  _options: Pick<MessagingOptions, 'serverUrl' | 'getToken'>,
+  _until: number,
+): Promise<string | null> {
   throw new MessagingDatabaseNotEncryptedError()
 }
 
