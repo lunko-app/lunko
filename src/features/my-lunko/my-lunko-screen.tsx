@@ -286,8 +286,11 @@ export function MyLunkoScreen() {
                   />
                   <Txt
                     adjustsFontSizeToFit
+                    align="center"
                     color={active ? palette.text : palette.text2}
                     numberOfLines={1}
+                    style={styles.tileLabel}
+                    textBreakStrategy="simple"
                     variant="caption"
                     weight={active ? 700 : 500}
                   >
@@ -334,8 +337,11 @@ export function MyLunkoScreen() {
                     </View>
                     <Txt
                       adjustsFontSizeToFit
+                      align="center"
                       color={selected ? swatch.accentText : palette.text}
                       numberOfLines={1}
+                      style={styles.tileLabel}
+                      textBreakStrategy="simple"
                       variant="caption"
                       weight={selected ? 700 : 500}
                     >
@@ -1699,6 +1705,11 @@ const styles = StyleSheet.create({
     position: 'absolute',
     right: 6,
     width: '55%',
+  },
+  // A one-line label under an icon takes the tile's whole width: measured to its own width, Android
+  // dropped the last letter of a bold label ("Yellow" read "Yello").
+  tileLabel: {
+    alignSelf: 'stretch',
   },
   titleWithCheck: {
     alignItems: 'center',

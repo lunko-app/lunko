@@ -348,6 +348,19 @@ export interface MessagingText {
    * on every text from someone else.
    */
   delivery?: 'sending' | 'failed'
+  /**
+   * A message of a kind LUNKO cannot show yet, sent from another app (a photo, a file, a payment action):
+   * the chat shows one quiet line for it, and `text` is empty.
+   */
+  unsupported?: true
+}
+
+/** Where the next read of a chat's older texts starts. */
+export interface OlderMark {
+  /** Every text of the next read was sent at or before this moment (nanoseconds). */
+  readonly beforeNs: bigint
+  /** The messaging library's own mark of the last message it read; kept as it came. */
+  readonly position?: unknown
 }
 
 /** XMTP consent: a chat the person accepted, one nobody decided on yet (a request), or one they hid. */
@@ -416,6 +429,17 @@ export interface MessagingSession {
    * with `local`, at once from the phone's copy (without a network a sync waits a long time).
    */
   history(peerInboxId: string, limit?: number, local?: boolean): Promise<MessagingText[]>
+  /**
+   * Older texts of the direct conversation with `peerInboxId`, from the phone's copy, oldest first, `limit`
+   * messages at a time (receipts and reactions count). The first read takes what was sent before
+   * `from.beforeNs`; each next one goes on from the mark the last read gave, as the messaging library pages
+   * its history, so nothing is skipped. `next` is null when nothing is older. Not on the computer yet.
+   */
+  olderHistory?(
+    peerInboxId: string,
+    from: OlderMark,
+    limit?: number,
+  ): Promise<{ texts: MessagingText[]; next: OlderMark | null }>
   /** One-to-one chats with their newest text, newest first, after a sync; with `local`, from the phone's copy. */
   chats(local?: boolean): Promise<ChatSummary[]>
   /**

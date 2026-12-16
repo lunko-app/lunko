@@ -1,6 +1,12 @@
 import { describe, expect, it } from '@jest/globals'
 
-import { formatAssetAmount, formatAssetChange, type RawTransaction, summarizeOperation } from './operation-summary'
+import {
+  activityAssetText,
+  formatAssetAmount,
+  formatAssetChange,
+  type RawTransaction,
+  summarizeOperation,
+} from './operation-summary'
 
 const ME = 'MeMeMeMeMeMeMeMeMeMeMeMeMeMeMeMeMeMeMeMeMe11'
 const MIA = 'MiaMiaMiaMiaMiaMiaMiaMiaMiaMiaMiaMiaMiaMia11'
@@ -114,5 +120,25 @@ describe('formatAssetChange', () => {
     const unknown = { change: 2_500_000n, decimals: 6, mint: 'Unknown111' }
     expect(formatAssetChange(unknown, 'mainnet-beta', 'uk')).toBeNull()
     expect(formatAssetAmount(unknown, 'uk')).toBe('2,5')
+  })
+})
+
+describe('activityAssetText', () => {
+  const NVDAX = 'Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh'
+  const bought = { change: 5_000_000n, decimals: 8, mint: NVDAX }
+
+  it('keeps a payment currency as LUNKO names it', () => {
+    const paid = { change: -5_000_000n, decimals: 6, mint: USDC }
+    const known = formatAssetChange(paid, 'mainnet-beta', 'uk')
+    expect(activityAssetText(paid, known, null, 'uk', 'інший токен')).toBe('5 USDC')
+  })
+
+  it('names a bought stock the way "My money" does, and shows the amount alone while Edge is asked', () => {
+    expect(activityAssetText(bought, null, 'NVDAx', 'uk', 'інший токен')).toBe('0,05 NVDAx')
+    expect(activityAssetText(bought, null, undefined, 'en', 'another token')).toBe('0.05')
+  })
+
+  it('says "another token" when the token is not to be named', () => {
+    expect(activityAssetText(bought, null, null, 'en', 'another token')).toBe('0.05 (another token)')
   })
 })

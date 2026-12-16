@@ -1,5 +1,5 @@
 import { useStore } from '@nanostores/react'
-import { useRouter } from 'expo-router'
+import { useNavigation, useRouter } from 'expo-router'
 import { useEffect, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 
@@ -37,12 +37,15 @@ export function ChatsFeaturePerson({ inboxId }: { inboxId: string }) {
   const copy = useCopy(CHATS_COPY)
   const safety = useCopy(SAFETY_COPY)
   const router = useRouter()
+  const navigation = useNavigation()
   const contacts = useStore($contacts)
   const list = useStore($chatList)
   const contact = contacts[inboxId]
   const handle = contact?.handle
   const valid = INBOX_ID.test(inboxId)
-  const isRequest = list.status === 'ready' && list.requests.some((chat) => chat.peerInboxId === inboxId)
+  // A deleted request keeps its look while the screen closes, even when the list drops it first.
+  const [deleted, setDeleted] = useState(false)
+  const isRequest = deleted || (list.status === 'ready' && list.requests.some((chat) => chat.peerInboxId === inboxId))
   const view = peerView(inboxId, contact, copy.newContact, MIA_CHATS, isRequest)
 
   useEffect(() => {
@@ -84,10 +87,13 @@ export function ChatsFeaturePerson({ inboxId }: { inboxId: string }) {
       request={
         isRequest
           ? {
-              onAccept: () => void decideRequest(inboxId, true),
-              onDelete: () => {
-                void decideRequest(inboxId, false)
-                router.back()
+              onAccept: () => decideRequest(inboxId, true),
+              // The chat closes once the server took the choice; until then the request stays open. A
+              // person who went back meanwhile is already elsewhere, and stays there.
+              onDelete: async () => {
+                await decideRequest(inboxId, false)
+                setDeleted(true)
+                if (navigation.isFocused()) router.back()
               },
               onReport: {
                 label: safety.blockAndReport,

@@ -2,7 +2,7 @@ import { useStore } from '@nanostores/react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AppState } from 'react-native'
 
-import type { MessagingSession, MessagingText } from '@/adapters/messaging/xmtp'
+import type { MessagingSession, MessagingText, OlderMark } from '@/adapters/messaging/xmtp'
 import { noteName } from '@/features/chats/data-access/chat-directory'
 import { clearedUntilKnown, markChatCleared, readClearedUntil } from '@/features/chats/data-access/cleared-chats'
 import {
@@ -18,7 +18,7 @@ import {
 } from '@/features/chats/data-access/outbox'
 import { keepShownTexts, shownTexts } from '@/features/chats/data-access/shown-chats'
 import { readName, visibleTexts } from '@/features/chats/util/display-name'
-import { withText } from '@/features/chats/util/with-text'
+import { shownCap, withTextUpTo } from '@/features/chats/util/with-text'
 import { forgetTranslations } from '@/features/chats/util/translation-cache'
 import { openSharedMessaging, subscribeMessaging } from '@/features/messaging/data-access/shared-messaging'
 import { formatError } from '@/features/wallet/util/format-error'
@@ -30,6 +30,8 @@ export type ConversationState =
 const CATCH_UP_EVERY_MS = 15_000
 /** …for this long after the last stop, so texts sent meanwhile appear once the network is back. */
 const CATCH_UP_FOR_MS = 120_000
+/** How many messages one scroll to the oldest shown text reads further back, from the phone's copy. */
+const OLDER_PAGE = 50
 
 /**
  * Delivery timings for the device log of a development build: a message's short id and clock times,
@@ -56,6 +58,16 @@ export function useConversation(peerInboxId: string) {
   const [attempt, setAttempt] = useState(0)
   // Messages up to this time are cleared on this phone only; null while it is being read.
   const [clearedUntil, setClearedUntil] = useState<number | null>(() => clearedUntilKnown(peerInboxId))
+  // Older texts, read as the person scrolls up: where the next read starts (undefined before the first,
+  // null once nothing is older) and whether one is on its way. The chat keeps every text it opened with.
+  const olderFrom = useRef<OlderMark | null | undefined>(undefined)
+  const readingOlder = useRef(false)
+  const [loadingOlder, setLoadingOlder] = useState(false)
+  const openedWith = useRef(texts.length)
+  const textsNow = useRef(texts)
+  useEffect(() => {
+    textsNow.current = texts
+  }, [texts])
 
   useEffect(() => {
     let cancelled = false
@@ -87,10 +99,42 @@ export function useConversation(peerInboxId: string) {
       // A name message is kept as the person's name and never shown.
       const name = text.fromMe ? null : readName(text.text)
       if (name !== null) void noteName(peerInboxId, name, text.sentAt.getTime())
-      setTexts((current) => withText(current, text))
+      setTexts((current) => withTextUpTo(shownCap(olderFrom.current !== undefined, openedWith.current))(current, text))
     },
     [peerInboxId],
   )
+
+  /**
+   * The person scrolled to the oldest text shown: the messages before it come from the phone's copy, a
+   * page at a time, until nothing is older or the chat was cleared up to there.
+   */
+  const loadOlder = useCallback(async () => {
+    const opened = session.current
+    const oldest = textsNow.current[0]
+    if (!opened?.olderHistory || !oldest || readingOlder.current || olderFrom.current === null) return
+    // The first read keeps the oldest text's whole millisecond: a message that shares it is not missed.
+    const from = olderFrom.current ?? { beforeNs: BigInt(oldest.sentAt.getTime() + 1) * 1_000_000n }
+    if (clearedUntil !== null && clearedUntil > 0 && from.beforeNs <= BigInt(clearedUntil) * 1_000_000n) {
+      olderFrom.current = null
+      return
+    }
+    readingOlder.current = true
+    setLoadingOlder(true)
+    try {
+      const page = await opened.olderHistory(peerInboxId, from, OLDER_PAGE)
+      if (session.current !== opened) return
+      olderFrom.current = page.next
+      // Texts of mine the server does not have show from the outbox, as everywhere in the chat.
+      const older = page.texts.filter((text) => !(text.fromMe && text.delivery))
+      const add = withTextUpTo(shownCap(true, 0))
+      setTexts((current) => older.reduce(add, current))
+    } catch (error) {
+      console.warn('[chat] older texts not read:', formatError(error))
+    } finally {
+      readingOlder.current = false
+      setLoadingOlder(false)
+    }
+  }, [clearedUntil, peerInboxId])
 
   // A text that went out while the chat was open joins it at once, before the server's copy comes back.
   useEffect(() => onSentFromOutbox(add), [add])
@@ -197,5 +241,17 @@ export function useConversation(peerInboxId: string) {
       ? []
       : [...visibleTexts(texts).filter((text) => text.sentAt.getTime() > clearedUntil), ...outgoing]
 
-  return { clear, deletable, deleteSend, retry, retrySend, send, sendOnce, state, texts: shown }
+  return {
+    clear,
+    deletable,
+    deleteSend,
+    loadingOlder,
+    loadOlder,
+    retry,
+    retrySend,
+    send,
+    sendOnce,
+    state,
+    texts: shown,
+  }
 }

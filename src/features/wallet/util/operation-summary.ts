@@ -148,3 +148,21 @@ export function formatAssetChange(item: AssetChange, cluster: PayCluster, lang: 
   const symbol = currencyOfMint(cluster, item.mint)
   return symbol ? `${formatAssetAmount(item, lang)} ${symbol}` : null
 }
+
+/**
+ * One side of an operation as Activity shows it: a payment currency (`known`), a token named the way
+ * "My money" names it ("0,05 NVDAx"), or the amount with "another token". `symbol` is undefined while
+ * Lunko Edge is asked: the amount stands alone until then.
+ */
+export function activityAssetText(
+  item: AssetChange,
+  known: string | null,
+  symbol: string | null | undefined,
+  lang: UiLanguage,
+  otherToken: string,
+): string {
+  if (known !== null) return known
+  const amount = formatAssetAmount(item, lang)
+  if (symbol === undefined) return amount
+  return symbol === null ? `${amount} (${otherToken})` : `${amount} ${symbol}`
+}

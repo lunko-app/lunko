@@ -6,6 +6,8 @@ import { Modal, Pressable, StyleSheet, Text, View } from 'react-native'
 
 import { openExternal } from '@/core/open-external'
 import { useTheme } from '@/features/shell/data-access/use-theme'
+import { useCopy } from '@/i18n/language'
+import { KIT_COPY } from '@/ui/kit-copy'
 import { $screenLocked } from '@/ui/screen-locked'
 
 export interface ShellUiInfoRow {
@@ -38,6 +40,7 @@ export function ShellUiInfo({
   const [open, setOpen] = useState(false)
   const { mutedColor } = useTheme()
   const screenLocked = useStore($screenLocked)
+  const kit = useCopy(KIT_COPY)
   const close = () => setOpen(false)
 
   return (
@@ -59,7 +62,7 @@ export function ShellUiInfo({
       >
         <View className="flex-1 items-center justify-center px-6">
           <Pressable
-            accessibilityLabel="Close"
+            accessibilityLabel={kit.close}
             className="bg-black/50"
             onPress={close}
             style={StyleSheet.absoluteFill}
@@ -81,7 +84,7 @@ export function ShellUiInfo({
               </Pressable>
             ) : null}
             <Button onPress={close} variant="secondary">
-              OK
+              {kit.ok}
             </Button>
           </View>
         </View>

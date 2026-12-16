@@ -430,7 +430,7 @@ function HandleStep({
               keyboardType={Platform.OS === 'ios' ? 'ascii-capable' : 'default'}
               maxLength={32}
               onChangeText={changeHandle}
-              placeholder="handle"
+              placeholder={copy.handlePlaceholder}
               placeholderTextColor={palette.text3}
               returnKeyType="next"
               selectionColor={palette.accent}

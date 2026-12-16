@@ -53,6 +53,11 @@ export interface ChatsCopy {
   requestBody: string
   accept: string
   delete: string
+  /** Under the request buttons when accepting or deleting did not reach the server. */
+  acceptFailed: string
+  deleteFailed: string
+  /** A message from another app of a kind LUNKO cannot show yet (a photo, a file, a payment action). */
+  unsupportedMessage: string
   hiddenUntilAccepted: string
   viaInvite: string
   encrypted: string
@@ -161,13 +166,16 @@ const EN: ChatsCopy = {
   turnOn: (feature) => `Switch on ${feature} to see this`,
   unavailableBody: 'Please try again later.',
   unavailableTitle: 'Mia is not available',
+  unsupportedMessage: 'LUNKO cannot show this kind of message yet',
   accept: 'Accept',
+  acceptFailed: 'Could not accept. Check your internet connection and try again.',
   allowCamera: 'Allow camera',
   cameraNeeded: 'LUNKO needs the camera to read a QR code.',
   checkingInvite: 'Checking the invite…',
   close: 'Close',
   closeCamera: 'Close the camera',
   delete: 'Delete',
+  deleteFailed: 'Could not delete. Check your internet connection and try again.',
   encrypted: 'Messages are encrypted on your device using the open MLS standard',
   hiddenUntilAccepted: 'Shown after you accept',
   inviteRefusedBody: 'The LUNKO server says this chat belongs to someone else. No chat was opened.',
@@ -277,13 +285,16 @@ const UK: ChatsCopy = {
   turnOn: (feature) => `Увімкни ${feature}, щоб побачити це`,
   unavailableBody: 'Спробуй трохи пізніше.',
   unavailableTitle: 'Mia зараз недоступна',
+  unsupportedMessage: 'LUNKO поки не показує такі повідомлення',
   accept: 'Прийняти',
+  acceptFailed: 'Не вдалося прийняти. Перевір інтернет і спробуй ще раз.',
   allowCamera: 'Дозволити камеру',
   cameraNeeded: 'Щоб прочитати QR, LUNKO потрібна камера.',
   checkingInvite: 'Перевіряю запрошення…',
   close: 'Закрити',
   closeCamera: 'Закрити камеру',
   delete: 'Видалити',
+  deleteFailed: 'Не вдалося видалити. Перевір інтернет і спробуй ще раз.',
   encrypted: 'Повідомлення шифруються на твоєму пристрої за відкритим стандартом MLS',
   hiddenUntilAccepted: 'Видно після прийняття',
   inviteRefusedBody: 'Сервер LUNKO каже, що цей чат належить комусь іншому. Чат не відкрито.',

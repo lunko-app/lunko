@@ -15,7 +15,8 @@ export default function SettingsLayout() {
   return (
     <Stack screenOptions={{ gestureEnabled: true, ...stackOptions(palette) }}>
       <Stack.Screen name="index" options={{ headerShown: false, title: copy.title }} />
-      <Stack.Screen name="about" options={{ title: copy.about }} />
+      {/* About LUNKO draws its own top, as the other screens of the menu do. */}
+      <Stack.Screen name="about" options={{ headerShown: false, title: copy.about }} />
       {/* My QR code draws its own top, the same as from Chats. */}
       <Stack.Screen name="qr" options={{ headerShown: false }} />
       {/* Blocked people and account deletion draw their own tops too. */}

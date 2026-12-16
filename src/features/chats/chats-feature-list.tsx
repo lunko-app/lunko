@@ -199,7 +199,6 @@ export function ChatsFeatureList() {
           subtitle={
             savedVault.items.length > 0 ? savedCopy.pinnedCount(savedVault.items.length) : savedCopy.pinnedSubtitle
           }
-          subtitleLines={1}
           title={savedCopy.title}
         />
       </Card>
@@ -490,6 +489,7 @@ function PersonRow({
 
 /** The newest message in one line, without the link a card or a payment carries. */
 function preview(chat: ChatSummary, copy: ChatsCopy, request: boolean): string {
+  if (chat.last?.unsupported) return copy.unsupportedMessage
   const text = chat.last?.text
   if (!text) return ''
   if (readHello(text)) return isFoundHello(text) ? '' : copy.viaInvite

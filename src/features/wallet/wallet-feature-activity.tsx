@@ -6,12 +6,13 @@ import { StyleSheet, View } from 'react-native'
 import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
 import { ClusterUiPracticeTag } from '@/features/cluster/ui/cluster-ui-practice-tag'
 import { PayUiLine, useWalletConnect } from '@/features/pay/ui/pay-ui-parts'
+import { useActivitySymbol } from '@/features/wallet/data-access/use-activity-token'
 import { useGetTransactionSignatures } from '@/features/wallet/data-access/use-get-transaction-signatures'
 import { useOperationSummary } from '@/features/wallet/data-access/use-operation-summary'
 import { MONEY_COPY, type MoneyCopy } from '@/features/wallet/money-copy'
 import {
+  activityAssetText,
   type AssetChange,
-  formatAssetAmount,
   formatAssetChange,
   type OperationSummary,
 } from '@/features/wallet/util/operation-summary'
@@ -167,10 +168,18 @@ function OperationRow({ address, operation }: { address: Account['address']; ope
   const summary = useOperationSummary(address, operation.signature, state !== 'failed').data
   const kind = summary?.kind ?? 'other'
   const payCluster = cluster.id === 'solana:mainnet' ? 'mainnet-beta' : 'devnet'
-  const assetText = (item: AssetChange | null) =>
-    item ? (formatAssetChange(item, payCluster, lang) ?? `${formatAssetAmount(item, lang)} (${copy.otherToken})`) : null
-  const outText = assetText(summary?.out ?? null)
-  const inText = assetText(summary?.in ?? null)
+  const outItem = summary?.out ?? null
+  const inItem = summary?.in ?? null
+  const outKnown = outItem ? formatAssetChange(outItem, payCluster, lang) : null
+  const inKnown = inItem ? formatAssetChange(inItem, payCluster, lang) : null
+  // A bought stock or another token outside the payment currencies: named the way "My money" names it.
+  const mainnet = payCluster === 'mainnet-beta'
+  const outSymbol = useActivitySymbol(outItem?.mint ?? null, mainnet && outItem !== null && outKnown === null)
+  const inSymbol = useActivitySymbol(inItem?.mint ?? null, mainnet && inItem !== null && inKnown === null)
+  const assetText = (item: AssetChange | null, known: string | null, symbol: string | null | undefined) =>
+    item ? activityAssetText(item, known, symbol, lang, copy.otherToken) : null
+  const outText = assetText(outItem, outKnown, outSymbol)
+  const inText = assetText(inItem, inKnown, inSymbol)
   const title =
     kind === 'sent'
       ? copy.opSent

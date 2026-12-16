@@ -1,6 +1,7 @@
 // Parts of a message the translator never changes (a translation once turned «1 SOL» into «1 соль»):
-// token names and tickers, amounts and numbers, @names and .skr names, links and emoji. No placeholder
-// ever goes through the translator: a model bends a placeholder as easily as a ticker. Instead:
+// token names and tickers, amounts and numbers, @names and .skr names, links (with or without a scheme),
+// e-mail addresses and emoji. No placeholder ever goes through the translator: a model bends a placeholder
+// as easily as a ticker. Instead:
 // - a text goes whole, as before, and its translation counts only when every protected part comes back
 //   exactly as it was, so the reader gets a natural sentence;
 // - otherwise each sentence goes the same way;
@@ -16,6 +17,11 @@ const KEPT = new RegExp(
   [
     // A link with a scheme (lunko://, https://), without the sentence's closing punctuation.
     String.raw`[a-z][a-z0-9+.-]*:\/\/\S*[^\s.,;:!?)\]}»"'。、！？]`,
+    // An e-mail address.
+    String.raw`(?<![A-Za-z0-9._%+@-])[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,24}(?![A-Za-z0-9-])`,
+    // A link without a scheme: www.…, a host with a path (lunko.app/invite, t.me/name), or a bare host on a
+    // common domain (solana.com). Other words joined by a dot, such as Node.js, stay words.
+    String.raw`(?<![A-Za-z0-9_.@/-])(?:www\.[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+|(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,24}(?=\/)|(?:[A-Za-z0-9-]+\.)+(?:com|org|net|io|app|dev|ai|xyz|gg|me|ua|info))(?:\/\S*[^\s.,;:!?)\]}»"'。、！？])?(?![A-Za-z0-9-])`,
     // An @name, and a .skr name.
     String.raw`(?<![A-Za-z0-9_.])@[A-Za-z0-9_]+(?:\.skr)?`,
     String.raw`(?<![A-Za-z0-9_.@-])[a-z0-9][a-z0-9-]*\.skr(?![A-Za-z0-9])`,

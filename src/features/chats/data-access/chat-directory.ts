@@ -340,11 +340,15 @@ export function refreshChats(): Promise<void> {
   return refreshing
 }
 
-/** After "Accept" or "Delete" of a request. */
+/**
+ * After "Accept" or "Delete" of a request: resolves once the choice is taken. An accepted chat also waits
+ * for the list, so it opens as an accepted chat; a deleted one closes at once, and the list follows.
+ */
 export async function decideRequest(peerInboxId: string, accept: boolean): Promise<void> {
   const session = await openSharedMessaging()
   await session.setConsent(peerInboxId, accept ? 'allowed' : 'denied')
-  await refreshChats()
+  const listed = refreshChats()
+  if (accept) await listed
 }
 
 // ---------------------------------------------------------------- blocked people

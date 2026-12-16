@@ -9,6 +9,24 @@ export const MAX_SHOWN = 100
  * does not have the text yet never replaces one that says it does.
  */
 export function withText(current: MessagingText[], text: MessagingText): MessagingText[] {
+  return merged(current, text, MAX_SHOWN)
+}
+
+/** `withText` for a chat that shows more after the person scrolled up and read older texts. */
+export function withTextUpTo(max: number): (current: MessagingText[], text: MessagingText) => MessagingText[] {
+  return (current, text) => merged(current, text, Math.max(max, MAX_SHOWN))
+}
+
+/**
+ * How many texts an open chat keeps: the newest `MAX_SHOWN`, or all it opened with from memory. Once the
+ * person has read older texts, every one: the next older read starts below them, so a text dropped from the
+ * top would never come back.
+ */
+export function shownCap(readOlder: boolean, openedWith: number): number {
+  return readOlder ? Infinity : Math.max(MAX_SHOWN, openedWith)
+}
+
+function merged(current: MessagingText[], text: MessagingText, max: number): MessagingText[] {
   const at = current.findIndex((shown) => shown.id === text.id)
   if (at !== -1) {
     const shown = current[at]
@@ -22,5 +40,5 @@ export function withText(current: MessagingText[], text: MessagingText): Messagi
     }
   }
   const others = at === -1 ? current : current.filter((_, index) => index !== at)
-  return [...others, text].sort((a, b) => a.sentAt.getTime() - b.sentAt.getTime()).slice(-MAX_SHOWN)
+  return [...others, text].sort((a, b) => a.sentAt.getTime() - b.sentAt.getTime()).slice(-max)
 }

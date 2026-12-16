@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, jest } from '@jest/globals'
 
 import type { ChatSummary, MessagingSession, MessagingText } from '@/adapters/messaging/xmtp'
 
-import { $chatList, applyNewText, forgetChatsOnDevice, refreshChats } from './chat-directory'
+import { $chatList, applyNewText, decideRequest, forgetChatsOnDevice, refreshChats } from './chat-directory'
 import { $outbox, sendFromOutbox } from './outbox'
 import { keepShownTexts, shownTexts } from './shown-chats'
 
@@ -14,6 +14,7 @@ const mockReads = {
   gate: null as Promise<void> | null,
   last: 'old',
   failDelete: false,
+  consents: [] as string[],
 }
 
 const text = (words: string, at: number): MessagingText => ({
@@ -36,6 +37,9 @@ function mockSession(): MessagingSession {
     },
     history: async () => [],
     inboxId: 'me',
+    async setConsent(_peer: string, state: string) {
+      mockReads.consents.push(state)
+    },
   } as unknown as MessagingSession
 }
 
@@ -75,6 +79,32 @@ describe('the list of chats', () => {
     mockReads.gate = null
     mockReads.last = 'old'
     mockReads.failDelete = false
+    mockReads.consents = []
+  })
+
+  it('closes a deleted request once the choice is taken, while an accepted one waits for the list', async () => {
+    let open = () => undefined as void
+    mockReads.gate = new Promise<void>((resolve) => {
+      open = resolve
+    })
+    let deleted = false
+    void decideRequest(PEER, false).then(() => {
+      deleted = true
+    })
+    await settle()
+    expect(mockReads.consents).toEqual(['denied'])
+    expect(deleted).toBe(true)
+    let accepted = false
+    void decideRequest(PEER, true).then(() => {
+      accepted = true
+    })
+    await settle()
+    expect(mockReads.consents).toEqual(['denied', 'allowed'])
+    expect(accepted).toBe(false)
+    mockReads.gate = null
+    open()
+    await settle()
+    expect(accepted).toBe(true)
   })
 
   it('reads once more when a new text came while a full read ran, so the row never goes back', async () => {

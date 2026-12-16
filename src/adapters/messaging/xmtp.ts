@@ -17,7 +17,9 @@ import {
   generateInboxId,
   LocalSigningKey,
   type Message,
+  type MessageHistoryPosition,
   type MessageRecoveryPosition,
+  Timestamp,
 } from '@xmtp/react-native-sdk'
 import { Directory, Paths } from 'expo-file-system'
 import * as SecureStore from 'expo-secure-store'
@@ -33,10 +35,12 @@ import {
   type MessagingSession,
   type MessagingText,
   type MessagingToken,
+  type OlderMark,
   parseGroupSpaceMetadata,
   serializeGroupSpaceMetadata,
   type SpaceSummary,
 } from './port'
+import { readableContent } from './readable-content'
 
 export type {
   ChatConsent,
@@ -47,6 +51,7 @@ export type {
   MessagingSession,
   MessagingText,
   MessagingToken,
+  OlderMark,
   SpaceSummary,
 }
 
@@ -132,7 +137,8 @@ function isReaderHeldElsewhere(error: unknown): boolean {
 }
 
 function toText(message: Message, ownInboxId: string, peerInboxId: string | null): MessagingText | undefined {
-  if (message.content.kind !== 'text') return undefined
+  const content = readableContent(message.content)
+  if (!content) return undefined
   const fromMe = message.senderInboxId === ownInboxId
   // A text of mine the server does not have yet: kept on the phone, or given up on by the library.
   const delivery = !fromMe
@@ -145,12 +151,13 @@ function toText(message: Message, ownInboxId: string, peerInboxId: string | null
   return {
     conversationId: message.conversationId,
     id: message.id,
-    text: message.content.value,
+    text: 'text' in content ? content.text : '',
     senderInboxId: message.senderInboxId,
     peerInboxId,
     fromMe,
     sentAt: new Date(Number(message.sentAt.ns / 1_000_000n)),
     ...(delivery ? { delivery } : {}),
+    ...('unsupported' in content ? { unsupported: true as const } : {}),
   }
 }
 
@@ -257,7 +264,7 @@ export async function connectMessaging(options: MessagingOptions): Promise<Messa
     stream = current
     receiving = current
       .onValue(async (message) => {
-        if (message.content.kind !== 'text') return
+        if (!readableContent(message.content)) return
         // A blocked person's texts never show, not even in a new chat they open.
         if (message.senderInboxId !== inboxId && (await isDenied(message.senderInboxId))) return
         const text = toText(message, inboxId, await peerOf(message.conversationId).catch(() => null))
@@ -316,7 +323,7 @@ export async function connectMessaging(options: MessagingOptions): Promise<Messa
             const read = await dm.messageRecoveryPage({ limit: UNSENT_PAGE_SIZE }, undefined, after)
             for (const message of read.messages) {
               const text = toText(message, inboxId, peerInboxId)
-              if (text?.fromMe && text.delivery) found.push(text)
+              if (text?.fromMe && text.delivery && !text.unsupported) found.push(text)
             }
             if (!read.hasMore || !read.lastPosition) break
             after = read.lastPosition
@@ -333,6 +340,24 @@ export async function connectMessaging(options: MessagingOptions): Promise<Messa
       if (!local) await quietly(() => dm.sync())
       const messages = await dm.messages({ limit, direction: 'descending' })
       return messages.flatMap((message) => toText(message, inboxId, peerInboxId) ?? []).reverse()
+    },
+    async olderHistory(peerInboxId, from, limit = 50) {
+      const dm = await client.conversations.getDmByInboxId(peerInboxId)
+      if (!dm) return { next: null, texts: [] }
+      // The phone's own copy: a sync has brought every message there, so scrolling up never waits for the
+      // network. Paged the library's way: the first read filters by time, each next one goes on from the
+      // last row the previous read took — receipts, reactions and rows it could not read included — so no
+      // message is skipped, and two messages of one moment are both read.
+      const page = from.position
+        ? await dm.messageHistoryPage({ direction: 'descending', limit }, from.position as MessageHistoryPosition)
+        : await dm.messageHistoryPage({ direction: 'descending', limit, sentBefore: new Timestamp(from.beforeNs) })
+      const last = page.lastPosition
+      return {
+        next: page.hasMore && last ? { beforeNs: last.sentAt.ns, position: last } : null,
+        texts: page.messages
+          .flatMap((message) => toText(message, inboxId, peerInboxId) ?? [])
+          .sort((a, b) => a.sentAt.getTime() - b.sentAt.getTime()),
+      }
     },
     async chats(local = false) {
       // New chats and their texts from the time the app was closed; requests included.

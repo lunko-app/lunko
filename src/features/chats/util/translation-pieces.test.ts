@@ -78,6 +78,14 @@ describe('translateKeeping', () => {
     expect(done.text).toBe('Я LUNKO — бот.')
   })
 
+  it('keeps a link without a scheme while the words around it are translated', async () => {
+    const { translate } = engine()
+    const bendsLinks = (text: string) =>
+      translate(text).then((done) => ({ ...done, text: done.text.replace(/lunko\.app\S*/g, 'лунко.додаток') }))
+    const done = await translateKeeping('look at this lunko.app/invite/abc thanks', 'uk', bendsLinks)
+    expect(done.text).toBe('подивись на це lunko.app/invite/abc дякую')
+  })
+
   it('asks nothing of the translator when there are no words to translate', async () => {
     const { calls, translate } = engine()
     const done = await translateKeeping('5 USDC 🚀', 'uk', translate)
@@ -101,6 +109,30 @@ describe('splitPieces', () => {
     expect(pieces.map((piece) => piece.text).join('')).toBe(
       'send @mia_demo 0.5 SKR and $12.50 USDT ✅ at https://lunko.app now',
     )
+  })
+
+  it('keeps links written without a scheme and e-mail addresses', () => {
+    const text =
+      'Open lunko.app/invite/abc, or www.lunko.app. Ask t.me/lunko_help or solana.com, write to hello@lunko.app.'
+    const kept = splitPieces(text).filter((piece) => piece.kind === 'keep')
+    expect(kept.map((piece) => piece.text)).toEqual([
+      'lunko.app/invite/abc',
+      'www.lunko.app',
+      't.me/lunko_help',
+      'solana.com',
+      'hello@lunko.app',
+    ])
+    expect(
+      splitPieces(text)
+        .map((piece) => piece.text)
+        .join(''),
+    ).toBe(text)
+  })
+
+  it('leaves words joined by a dot to the translator when they are no link', () => {
+    for (const text of ['I use Node.js daily', 'e.g. tomorrow', 'see you.Then', 'the application.']) {
+      expect(splitPieces(text).filter((piece) => piece.kind === 'keep')).toEqual([])
+    }
   })
 
   it('leaves ordinary capitalised words and a one-letter capital to the translator', () => {

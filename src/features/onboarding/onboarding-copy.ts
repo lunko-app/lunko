@@ -16,6 +16,8 @@ export interface OnboardingCopy {
   handleTitle: string
   handleHint: string
   handleLabel: string
+  /** An example handle in the empty field: Latin letters, as every handle, and a name familiar in this language. */
+  handlePlaceholder: string
   checking: string
   free: (handle: string) => string
   /** Why a handle is not free, in plain words: never Edge's code. */
@@ -62,6 +64,7 @@ const EN: OnboardingCopy = {
   greeting: 'Hi! I’m Lunko.',
   handleHint: 'Latin a–z, digits and _, 4–20 characters',
   handleLabel: 'Handle',
+  handlePlaceholder: 'alex_m',
   handleTitle: 'Choose your handle',
   invalid: 'This handle can’t be used',
   languageHint: 'Messages in other languages are translated into it.',
@@ -112,6 +115,7 @@ const UK: OnboardingCopy = {
   greeting: 'Привіт! Я Lunko.',
   handleHint: 'Латиниця a–z, цифри, _, 4–20 символів',
   handleLabel: '@ім’я',
+  handlePlaceholder: 'olena_k',
   handleTitle: 'Обери @ім’я',
   invalid: 'Таке ім’я не підходить',
   languageHint: 'Повідомлення іншими мовами перекладаємо цією мовою.',

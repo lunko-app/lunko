@@ -1,7 +1,7 @@
 import { useRouter } from 'expo-router'
 import type { WritableAtom } from 'nanostores'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
-import { FlatList, Keyboard, Pressable, StyleSheet, TextInput, View } from 'react-native'
+import { ActivityIndicator, FlatList, Keyboard, Pressable, StyleSheet, TextInput, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import type { MessagingText } from '@/adapters/messaging/xmtp'
@@ -26,6 +26,7 @@ import { isBotHello } from '@/features/chats/util/bot-hello'
 import { moneyName, readName } from '@/features/chats/util/display-name'
 import { isFoundHello, readHello } from '@/features/chats/util/invite'
 import { parseMoneyCommand } from '@/features/chats/util/money-command'
+import { decisionRunner, type DecisionState, NO_DECISION } from '@/features/chats/util/request-decision'
 import { setFeature, useFeatures, useLunkoPosition } from '@/features/my-lunko/data-access/features-store'
 import { markFirstChatReplySeen } from '@/features/my-lunko/data-access/layout-store'
 import { sendDrafts } from '@/features/pay/data-access/pending-payments'
@@ -66,8 +67,9 @@ const FOLLOW_NEW_MESSAGE_MS = 4000
 const MESSAGES_FIRST_DRAWN = 6
 
 export interface ChatRequest {
-  onAccept: () => void
-  onDelete: () => void
+  /** Resolves once the choice reached the server; a failure keeps the request open and says so. */
+  onAccept: () => Promise<void>
+  onDelete: () => Promise<void>
   /** "Block and report": a stranger's request is where spam comes from. */
   onReport?: { label: string; onPress: () => void }
 }
@@ -102,11 +104,16 @@ export function ChatUiConversation({
   const palette = usePalette()
   const router = useRouter()
   const insets = useSafeAreaInsets()
-  const { clear, deletable, deleteSend, retry, retrySend, send, sendOnce, state, texts } = useConversation(peer)
+  const { clear, deletable, deleteSend, loadingOlder, loadOlder, retry, retrySend, send, sendOnce, state, texts } =
+    useConversation(peer)
   const [draft, setDraft] = useState('')
   const [dismissedDraft, setDismissedDraft] = useState<string | null>(null)
   const [sending, setSending] = useState(false)
   const [askClear, setAskClear] = useState(false)
+  // A request's "Accept" or "Delete" on its way, and the one that last failed: the button shows it is
+  // working, and a choice that did not get through leaves the request open with a line that says so.
+  const [decision, setDecision] = useState<DecisionState>(NO_DECISION)
+  const [decide] = useState(() => decisionRunner(setDecision))
   // A transfer that was in the wallet when the app closed comes back first.
   const [sendOpen, setSendOpen] = useState(() => sendDrafts.waiting(peer) !== undefined)
   const [preferredSendMint, setPreferredSendMint] = useState<string | null>(null)
@@ -124,12 +131,15 @@ export function ChatUiConversation({
   }, [keyboardOverlap])
 
   // A new message scrolls the chat to the end, and so does a card of it that finishes loading
-  // right after. A card the person opens later ("Details") stays where it is.
+  // right after. A card the person opens later ("Details") stays where it is, older messages read
+  // while the person scrolls up leave them where they are, and a drag stops the following at once.
+  // A text of mine still on its way stays last, so the newest message that came counts on its own.
   const followUntil = useRef(0)
+  const newest = `${texts.findLast((text) => !text.delivery)?.id}|${texts.at(-1)?.id}`
   useEffect(() => {
     followUntil.current = Date.now() + FOLLOW_NEW_MESSAGE_MS
     if (state.status === 'ready') markChatSeen(peer)
-  }, [peer, state.status, texts.length])
+  }, [peer, state.status, newest])
 
   // A waiting card goes out once, as soon as the chat is open. The message carries
   // only the asset's address. One that does not go out says so under itself, with "Try again".
@@ -299,8 +309,10 @@ export function ChatUiConversation({
         keyboardShouldPersistTaps="handled"
         keyExtractor={(text) => text.id}
         ListFooterComponent={
-          request || state.status !== 'ready' || texts.length === 0 ? (
+          request || state.status !== 'ready' || texts.length === 0 || loadingOlder ? (
             <>
+              {/* Older messages on their way, above the oldest one shown. */}
+              {loadingOlder ? <ActivityIndicator color={palette.text3} /> : null}
               {request ? <RequestNotice /> : null}
               {state.status === 'connecting' ? (
                 <Txt align="center" tone="tertiary" variant="footnote">
@@ -332,6 +344,12 @@ export function ChatUiConversation({
         onContentSizeChange={() => {
           if (Date.now() < followUntil.current) scroll.current?.scrollToOffset({ animated: true, offset: 0 })
         }}
+        onScrollBeginDrag={() => {
+          followUntil.current = 0
+        }}
+        // The list runs from the newest message up: its end is the oldest message shown.
+        onEndReached={() => void loadOlder()}
+        onEndReachedThreshold={0.5}
         ref={scroll}
         renderItem={({ item: text }) => (
           <ChatMessage
@@ -372,11 +390,27 @@ export function ChatUiConversation({
 
       {request ? (
         <View style={[styles.decideArea, { paddingBottom: Math.max(insets.bottom, space[3]) }]}>
+          {decision.failed ? (
+            <Txt accessibilityLiveRegion="polite" align="center" color={palette.mood.danger.text} variant="subhead">
+              {decision.failed === 'accept' ? copy.acceptFailed : copy.deleteFailed}
+            </Txt>
+          ) : null}
           <View style={styles.decide}>
-            <Button kind="secondary" onPress={request.onDelete} style={styles.flex}>
+            <Button
+              disabled={decision.deciding === 'accept'}
+              kind="secondary"
+              loading={decision.deciding === 'delete'}
+              onPress={() => void decide('delete', request.onDelete)}
+              style={styles.flex}
+            >
               {copy.delete}
             </Button>
-            <Button onPress={request.onAccept} style={styles.flex}>
+            <Button
+              disabled={decision.deciding === 'delete'}
+              loading={decision.deciding === 'accept'}
+              onPress={() => void decide('accept', request.onAccept)}
+              style={styles.flex}
+            >
               {copy.accept}
             </Button>
           </View>
@@ -638,6 +672,8 @@ function MessageBody({
   text,
 }: ChatMessageProps) {
   const features = useFeatures()
+  // A message from another app of a kind LUNKO cannot show yet still says that something came.
+  if (text.unsupported) return <UnsupportedLine />
   // A name message says nothing to a person: the chat keeps it as the name.
   if (readName(text.text) !== null) return null
   // A search's hello says nothing: the chat was not started by an invite.
@@ -756,6 +792,19 @@ function HiddenLine() {
       <Icon color={palette.text2} name="eye-slash" size={18} />
       <Txt style={styles.flex} tone="secondary" variant="subhead">
         {copy.hiddenUntilAccepted}
+      </Txt>
+    </View>
+  )
+}
+
+function UnsupportedLine() {
+  const copy = useCopy(CHATS_COPY)
+  const palette = usePalette()
+  return (
+    <View style={[styles.turnOn, { backgroundColor: palette.sunken }]}>
+      <Icon color={palette.text2} name="chat-text" size={18} />
+      <Txt style={styles.flex} tone="secondary" variant="subhead">
+        {copy.unsupportedMessage}
       </Txt>
     </View>
   )

@@ -243,7 +243,7 @@ export function RestoreStep({
               keyboardType="default"
               maxLength={32}
               onChangeText={edit(setInput)}
-              placeholder="handle"
+              placeholder={onboarding.handlePlaceholder}
               placeholderTextColor={palette.text3}
               returnKeyType="next"
               selectionColor={palette.accent}
