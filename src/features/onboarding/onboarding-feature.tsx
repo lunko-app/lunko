@@ -12,6 +12,7 @@ import {
   requestSkrChallenge,
 } from '@/features/account/data-access/edge-account'
 import { peekDeviceKey } from '@/features/account/data-access/device-key'
+import { keepSignInLanguage, signInLanguage } from '@/features/account/data-access/sign-in-language'
 import { useLeftoverWipe } from '@/features/account/data-access/use-leftover-wipe'
 import { useWiping } from '@/features/account/data-access/use-wiping'
 import { type HandleProblem, handleProblem, handleVariants, normalizeHandle } from '@/features/account/util/handle'
@@ -59,13 +60,18 @@ function okIn(language: string): string {
   return copyIn(KIT_COPY, toUiLanguage(language)).ok
 }
 
-/** Sign-in. `initialLanguage` only for the developer-mode preview (app/tools/welcome.tsx); people start in the phone's. */
+/** Sign-in. `initialLanguage` only for the developer-mode preview (app/tools/welcome.tsx); people start in the language they picked earlier in this sign-in, else in the phone's. */
 /** The language rows a phone screen shows before any scroll; the phone's own language is the first. */
 const LANGUAGES_FIRST_DRAWN = 10
 
 export function OnboardingFeature({ initialLanguage }: { initialLanguage?: string } = {}) {
   const [step, setStep] = useState<Step>({ name: 'language' })
-  const [language, setLanguage] = useState(initialLanguage ?? PHONE_READER_LANGUAGE)
+  // The pick is kept at once: an app closed later in sign-in opens the account in it (sign-in-language.ts).
+  const [language, setLanguage] = useState(() => initialLanguage ?? signInLanguage() ?? PHONE_READER_LANGUAGE)
+  const pickLanguage = (code: string) => {
+    if (!initialLanguage) keepSignInLanguage(code)
+    setLanguage(code)
+  }
   const copy = onboardingCopy(language)
   // Sign-in has no header and no tab bar: the screen keeps clear of the status bar (Screen) and of the
   // navigation bar itself.
@@ -104,7 +110,7 @@ export function OnboardingFeature({ initialLanguage }: { initialLanguage?: strin
           <LanguageStep
             copy={copy}
             language={language}
-            onChange={setLanguage}
+            onChange={pickLanguage}
             onNext={() => setStep({ name: 'handle' })}
             onRestore={() => setStep({ from: 'language', name: 'restore' })}
             waiting={wiping}
