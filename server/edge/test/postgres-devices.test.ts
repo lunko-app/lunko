@@ -330,6 +330,24 @@ describe('Postgres: devices and the recovery key', { skip }, () => {
     )
   })
 
+  it('returns a hold without an inbox mark as before, and a return asked twice adds nothing twice', async () => {
+    // A hold left before the mark existed, or by an account whose inbox was never bound: a recovery key, no mark.
+    const name = handle()
+    const recovery = recoverySubject()
+    await raw`
+      insert into edge.name_holds (skeleton, held_until, recovery)
+      values (${skeleton(name)}, ${new Date(Date.now() + 86_400_000)}, ${recovery})`
+    const phone = deviceSubject()
+    assert.equal(await accounts.restore(name, phone, recovery), 'restored')
+    assert.equal(await accounts.restore(name, phone, recovery), 'not_held', 'asked twice')
+    assert.equal(await names.nameOf(phone), name)
+    assert.equal(await devices.inboxMarkOf(phone), null)
+    assert.equal((await raw`select 1 from edge.recovery_keys where recovery = ${recovery}`).length, 1)
+    assert.equal((await raw`select 1 from edge.devices where account = ${phone}`).length, 1)
+    // No mark keeps any inbox from anyone: the phone binds whatever inbox the route lets it bind.
+    assert.equal((await accounts.bindInbox(phone, inboxId())).status, 'bound')
+  })
+
   it('keeps the inbox from a binding that waited for the deletion holding its row', async () => {
     const olena = await account()
     const inbox = inboxId()

@@ -836,6 +836,20 @@ describe('devices and the recovery key', () => {
       assert.equal((await restoreNamed(edge, again, recovery, 'olena_k')).status, 200)
       // The recovery key's identity binds by its own address, as before; the mark goes with the binding.
       assert.equal((await bindAs(edge, again, 'olena_k', inbox, keyIdentity, recovery)).status, 200)
+      // A hold without a mark (an account whose inbox was never bound): the recovery key binds only an inbox its own
+      // identity made, as before.
+      const bare = newKeys()
+      const unbound = await claimName(edge, 'marta_s')
+      assert.equal((await setRecovery(edge, unbound, bare)).status, 200)
+      assert.equal((await deleteAccount(edge, unbound, 'marta_s')).status, 200)
+      const marta = newKeys()
+      assert.equal((await restoreNamed(edge, marta, bare, 'marta_s')).status, 200)
+      const martaKey = newIdentity()
+      assert.equal(
+        await errorOf(await bindAs(edge, marta, 'marta_s', newIdentity().inboxId, martaKey, bare)),
+        'inbox_not_yours',
+      )
+      assert.equal((await bindAs(edge, marta, 'marta_s', martaKey.inboxId, martaKey, bare)).status, 200)
       // An account without a recovery key leaves no mark: its inbox is free once it is gone.
       const plain = await person(edge, 'ivan_p')
       assert.equal((await deleteAccount(edge, plain.device, 'ivan_p')).status, 200)
