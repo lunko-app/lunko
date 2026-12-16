@@ -52,6 +52,43 @@ export type OpenClient<S extends InboxSigner, C extends InboxClient<S>> = (
   where: 'phone' | 'memory',
 ) => Promise<C>
 
+/** The inbox an identity belongs to, by asking the network without making a client; null when none. */
+export type FindInbox<S extends InboxSigner> = (signer: S) => Promise<string | null>
+
+/**
+ * `FindInbox` over the library's two network lookups. The first gives the inbox an identity is associated with, or,
+ * for an identity no inbox holds, the inbox it would make; so the answer counts only when that inbox exists and holds
+ * the identity. The network says «missing identity update» for an inbox nobody made: that is no inbox. Any other
+ * failure is passed on, so a lost network never reads as «this key opens no account».
+ */
+export function lookupInbox<S extends InboxSigner>(
+  inboxIdFor: (identity: InboxIdentity) => Promise<string>,
+  statesOf: (inboxIds: string[]) => Promise<readonly { readonly identities: readonly InboxIdentity[] }[]>,
+): FindInbox<S> {
+  return async (signer) => {
+    const identity = await signer.identity()
+    const inboxId = await inboxIdFor(identity)
+    let states: readonly { readonly identities: readonly InboxIdentity[] }[]
+    try {
+      states = await statesOf([inboxId])
+    } catch (error) {
+      const text = error instanceof Error ? `${error.message} ${JSON.stringify(error)}` : String(error)
+      if (/missing identity update/i.test(text)) return null
+      throw error
+    }
+    return states[0]?.identities.some((known) => sameIdentity(known, identity)) ? inboxId : null
+  }
+}
+
+/** The recovery key belongs to no account's inbox: nothing joins, and the person hears that the key opens no account. */
+export class KeyOpensNoInboxError extends Error {
+  readonly code = 'key_opens_no_inbox'
+  constructor() {
+    super('the recovery key opens no inbox')
+    this.name = 'KeyOpensNoInboxError'
+  }
+}
+
 export type InboxKeys<S extends InboxSigner> = {
   /** This phone's messaging identity. */
   phone: S
@@ -103,11 +140,26 @@ export async function joinAccountInbox<S extends InboxSigner, C extends InboxCli
   keys: InboxKeys<S>,
   expectedInboxId: string | null,
   temporaries: TemporaryInstallations,
+  findInbox: FindInbox<S>,
 ): Promise<C> {
+  // A client of a key no inbox knows would make a new, empty inbox for it, and the phone would join that one. So the
+  // inbox is looked up first, without a client.
+  const guarded = await findInbox(keys.recovery)
+  if (guarded === null) throw new KeyOpensNoInboxError()
+  if (expectedInboxId !== null && guarded !== expectedInboxId) {
+    throw new Error('the recovery key opens another inbox than the account binds')
+  }
   const temporary = await open(keys.recovery, 'memory')
   try {
-    if (expectedInboxId !== null && temporary.inboxId !== expectedInboxId) {
-      throw new Error('the recovery key opens another inbox than the account binds')
+    if (temporary.inboxId !== guarded) throw new Error('the recovery key opened another inbox than it guards')
+    // Never an account's inbox: one that holds the key's identity alone. An account's inbox always holds the identity
+    // of a phone of it; one with the key alone was made by a client of the key (a moment ago, or by a step that broke
+    // off), so every installation there is a temporary one of the key. They go, nothing joins.
+    const [state, key] = await Promise.all([temporary.inboxState(true), keys.recovery.identity()])
+    if (state.identities.every((identity) => sameIdentity(identity, key))) {
+      const ids = [...new Set([temporary.installationId, ...state.installations.map((item) => item.id)])]
+      await temporary.revokeInstallations(keys.recovery, ids).catch(() => undefined)
+      throw new KeyOpensNoInboxError()
     }
     const pending = [...new Set([...(await temporaries.read()), temporary.installationId])]
     await temporaries.write(pending)

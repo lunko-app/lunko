@@ -9,6 +9,7 @@ import {
   type InboxIdentity,
   type InboxSigner,
   joinAccountInbox,
+  KeyOpensNoInboxError,
   makeAccountInbox,
   type TemporaryInstallations,
 } from './recovery-inbox'
@@ -21,12 +22,21 @@ const signer = (name: string): Signer => ({
 
 type Fake = InboxClient<Signer> & { opener: string; where: 'phone' | 'memory' }
 
-/** One inbox all clients open; what each did goes to `log`. */
-function network(options: { failPhoneOnce?: boolean } = {}) {
+/**
+ * One inbox all clients open; what each did goes to `log`. `account`: the account's inbox is there already, made by
+ * an old phone that adopted the key. `find`: what the network lookup says, by default whether the inbox holds the
+ * identity.
+ */
+function network(options: { failPhoneOnce?: boolean; account?: boolean; find?: 'inbox' | null } = {}) {
   const log: string[] = []
-  const identities: InboxIdentity[] = []
-  const installations: string[] = []
-  let recovery: InboxIdentity | null = null
+  const identities: InboxIdentity[] = options.account
+    ? [
+        { identifier: '0xold', kind: 'ethereum' },
+        { identifier: '0xrecovery', kind: 'ethereum' },
+      ]
+    : []
+  const installations: string[] = options.account ? ['old'] : []
+  let recovery: InboxIdentity | null = options.account ? { identifier: '0xrecovery', kind: 'ethereum' } : null
   let count = 0
   let failPhone = options.failPhoneOnce ?? false
   const open = async (who: Signer, where: 'phone' | 'memory'): Promise<Fake> => {
@@ -71,7 +81,12 @@ function network(options: { failPhoneOnce?: boolean } = {}) {
     }
     return client
   }
-  return { installations, log, open }
+  const find = async (who: Signer): Promise<string | null> => {
+    if (options.find !== undefined) return options.find
+    const identity = await who.identity()
+    return identities.some((known) => known.identifier === identity.identifier) ? 'inbox' : null
+  }
+  return { find, installations, log, open }
 }
 
 function note(): TemporaryInstallations & { ids: string[]; writes: string[][] } {
@@ -100,9 +115,9 @@ describe('the recovery key’s inbox steps', () => {
   })
 
   it('a new phone: the key opens in memory only, writes its installation down first, and is revoked at the end', async () => {
-    const net = network()
+    const net = network({ account: true })
     const temporaries = note()
-    const client = await joinAccountInbox(net.open, keys, 'inbox', temporaries)
+    const client = await joinAccountInbox(net.open, keys, 'inbox', temporaries, net.find)
     expect(client.opener).toBe('phone')
     expect(client.where).toBe('phone')
     expect(net.log).toEqual([
@@ -113,29 +128,47 @@ describe('the recovery key’s inbox steps', () => {
     ])
     // Written before the phone joined, cleared after the revocation.
     expect(temporaries.writes).toEqual([['i1'], []])
-    expect(net.installations).toEqual(['i2'])
+    expect(net.installations).toEqual(['old', 'i2'])
   })
 
   it('never opens this phone’s database with the recovery key', async () => {
     const net = network()
     await makeAccountInbox(net.open, keys)
-    await joinAccountInbox(net.open, { phone: signer('second'), recovery: keys.recovery }, 'inbox', note())
+    await joinAccountInbox(net.open, { phone: signer('second'), recovery: keys.recovery }, 'inbox', note(), net.find)
     expect(net.log.filter((line) => line.startsWith('open recovery phone'))).toEqual([])
   })
 
   it('after a break the next try revokes the temporary installation the break left', async () => {
-    const net = network({ failPhoneOnce: true })
+    const net = network({ account: true, failPhoneOnce: true })
     const temporaries = note()
-    await expect(joinAccountInbox(net.open, keys, 'inbox', temporaries)).rejects.toThrow('the network went away')
+    await expect(joinAccountInbox(net.open, keys, 'inbox', temporaries, net.find)).rejects.toThrow(
+      'the network went away',
+    )
     expect(temporaries.ids).toEqual(['i1'])
-    await joinAccountInbox(net.open, keys, 'inbox', temporaries)
+    await joinAccountInbox(net.open, keys, 'inbox', temporaries, net.find)
     expect(net.log.at(-1)).toBe('revoke i1,i2 by recovery')
     expect(temporaries.ids).toEqual([])
   })
 
-  it('refuses an inbox the account does not bind, before this phone joins', async () => {
+  it('refuses an inbox the account does not bind, before any client opens', async () => {
+    const net = network({ account: true })
+    await expect(joinAccountInbox(net.open, keys, 'another', note(), net.find)).rejects.toThrow('another inbox')
+    expect(net.log).toEqual([])
+  })
+
+  it('a key no inbox holds (back from a deletion): no client opens, so no new inbox is made, and nothing joins', async () => {
     const net = network()
-    await expect(joinAccountInbox(net.open, keys, 'another', note())).rejects.toThrow('another inbox')
-    expect(net.log).toEqual(['open recovery memory i1'])
+    await expect(joinAccountInbox(net.open, keys, null, note(), net.find)).rejects.toBeInstanceOf(KeyOpensNoInboxError)
+    expect(net.log).toEqual([])
+  })
+
+  it('an inbox with the key’s identity alone is no account: its temporary installation goes, nothing joins', async () => {
+    const net = network({ find: 'inbox' })
+    const temporaries = note()
+    await expect(joinAccountInbox(net.open, keys, null, temporaries, net.find)).rejects.toBeInstanceOf(
+      KeyOpensNoInboxError,
+    )
+    expect(net.log).toEqual(['open recovery memory i1', 'revoke i1 by recovery'])
+    expect(temporaries.writes).toEqual([])
   })
 })

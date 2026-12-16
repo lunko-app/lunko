@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto'
+
 import { beforeEach, describe, expect, it, jest } from '@jest/globals'
 
 import type { MessagingText } from './port'
@@ -25,6 +27,8 @@ interface FakeMessage {
 
 interface FakeGroup {
   id: string
+  /** Who made the group; this inbox when left out. */
+  creator?: string
   createdAt: { ns: bigint }
   appData: string
   members: string[]
@@ -54,9 +58,15 @@ function mockMessage(conversationId: string, sender: string, value: string): Fak
   }
 }
 
+/** A stand-in for an installation key's signature: the digest of the installation and the text. */
+function mockSign(installation: string, text: string): Uint8Array {
+  return new Uint8Array(createHash('sha256').update(`${installation}\n${text}`).digest())
+}
+
 function mockGroupApi(group: FakeGroup) {
   return {
     createdAt: group.createdAt,
+    creatorInboxId: group.creator ?? mockMe,
     id: group.id,
     members: async () => group.members.map((inboxId) => ({ inboxId })),
     // As the library pages: the messages sent after `sentAfter`, in the asked order, at most `limit`.
@@ -123,6 +133,7 @@ jest.mock('@xmtp/react-native-sdk', () => ({
         recoveryIdentity: mockIdentityOf(mockRecoveryAddress),
       }),
       installationId: mockMine,
+      signWithInstallationKey: async (text: string) => mockSign(mockMine, text),
       preferences: { consentState: async () => 'allowed' },
       removeAccount: async (_signer: unknown, identity: { identifier: string }) => {
         mockNet.calls.push(`remove ${identity.identifier}`)
@@ -134,6 +145,8 @@ jest.mock('@xmtp/react-native-sdk', () => ({
     }),
   },
   generateInboxId: () => mockMe,
+  verifySignedWithPublicKey: async (text: string, signature: Uint8Array, key: Uint8Array) =>
+    Buffer.from(mockSign(Buffer.from(key).toString('hex'), text)).equals(Buffer.from(signature)),
   Timestamp: function Timestamp(this: { ns: bigint }, mockNs: bigint) {
     this.ns = mockNs
   },
@@ -159,17 +172,31 @@ async function open(onText: (text: MessagingText) => void = () => undefined, onD
   })
 }
 
-const note = (installation: string, extra: Record<string, unknown> = {}) =>
+/** What a note signs: its fields in their fixed order. */
+const signed = (fields: Record<string, unknown>) =>
   JSON.stringify({
+    address: fields.address,
+    installation: fields.installation,
+    kind: 'lunko-device',
+    name: fields.name,
+    seen: fields.seen,
+    subject: fields.subject,
+    v: 2,
+  })
+
+/** A note of `installation`, signed by it, or by `signedBy` when another installation forges it. */
+function note(installation: string, extra: Record<string, unknown> = {}, signedBy = installation): string {
+  const fields = {
     address: '0x' + '44'.repeat(20),
     installation,
-    kind: 'lunko-device',
     name: 'Pixel 8',
     seen: [],
     subject: 'k1_' + 'T'.repeat(32),
-    v: 1,
     ...extra,
-  })
+  }
+  const text = signed(fields)
+  return JSON.stringify({ ...JSON.parse(text), sig: Buffer.from(mockSign(signedBy, text)).toString('hex') })
+}
 
 function devicesGroup(members = [mockMe]): FakeGroup {
   const group: FakeGroup = { appData: MARK, createdAt: { ns: 1n }, id: 'g-devices', members, messages: [] }
@@ -192,14 +219,13 @@ describe('the hidden group of own devices', () => {
     await session.announceDevice?.({ name: 'Seeker', subject: SUBJECT })
     expect(mockNet.calls).toEqual(['create g1', 'send g1'])
     const sent = JSON.parse(mockNet.groups[0]!.messages[0]!.content.value!) as Record<string, unknown>
+    const fields = { address: mockPhoneAddress, installation: mockMine, name: 'Seeker', seen: [], subject: SUBJECT }
+    // Signed with this phone's installation key over the fields in their fixed order.
     expect(sent).toEqual({
-      address: mockPhoneAddress,
-      installation: mockMine,
+      ...fields,
       kind: 'lunko-device',
-      name: 'Seeker',
-      seen: [],
-      subject: SUBJECT,
-      v: 1,
+      sig: Buffer.from(mockSign(mockMine, signed(fields))).toString('hex'),
+      v: 2,
     })
     await session.announceDevice?.({ name: 'Seeker', subject: SUBJECT })
     expect(mockNet.calls).toEqual(['create g1', 'send g1'])
@@ -207,7 +233,11 @@ describe('the hidden group of own devices', () => {
 
   it('marks the notes it read of devices still in the inbox, and never a stranger’s group with the same mark', async () => {
     const stranger = devicesGroup([mockMe, 'inbox-stranger'])
-    stranger.id = 'g-stranger'
+    stranger.id = 'g-a-stranger'
+    // A stranger made it, handed it over and left: this inbox alone is in it, but it is still the stranger's.
+    const handedOver = devicesGroup()
+    handedOver.id = 'g-a-handed'
+    handedOver.creator = 'inbox-stranger'
     const own = devicesGroup()
     own.messages.push(mockMessage(own.id, mockMe, note(OTHER)), mockMessage(own.id, mockMe, note('cc'.repeat(32))))
     const session = await open()
@@ -217,9 +247,11 @@ describe('the hidden group of own devices', () => {
     expect(sent.seen).toEqual([OTHER])
   })
 
-  it('binds an installation by its first note, takes only this inbox’s messages, and cleans names', async () => {
+  it('binds an installation by the first note it signed itself, takes only this inbox’s messages, and cleans names', async () => {
     const own = devicesGroup()
     own.messages.push(
+      // This phone writes a note for OTHER first: it binds nothing.
+      mockMessage(own.id, mockMe, note(OTHER, { name: 'Forged', subject: 'k1_' + 'F'.repeat(32) }, mockMine)),
       mockMessage(own.id, mockMe, note(OTHER, { name: 'Pixel‮ 8\u0007' })),
       mockMessage(own.id, mockMe, note(OTHER, { seen: [mockMine], subject: 'k1_' + 'X'.repeat(32) })),
       mockMessage(own.id, 'inbox-stranger', note('dd'.repeat(32))),
@@ -256,9 +288,20 @@ describe('the hidden group of own devices', () => {
       messages: [],
     }
     mockNet.groups.push(space)
+    const handedOver: FakeGroup = {
+      appData: MARK,
+      createdAt: { ns: 3n },
+      creator: 'inbox-stranger',
+      id: 'g-handed',
+      members: [mockMe],
+      messages: [],
+    }
+    mockNet.groups.push(handedOver)
     mockNet.live = [
       mockMessage(own.id, mockMe, note(OTHER)),
       mockMessage(own.id, mockMe, note(mockMine)),
+      // A stranger's group with the mark: kept out of the chats, its notes never answered.
+      mockMessage(handedOver.id, mockMe, note(OTHER)),
       mockMessage(space.id, 'inbox-friend', 'hi all'),
     ]
     const seen: string[] = []

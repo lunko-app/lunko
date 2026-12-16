@@ -7,11 +7,23 @@ import assert from 'node:assert/strict'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { after, describe, it } from 'node:test'
 
-import { Client, LocalSigningKey, type ClientOptions, type Credential, type CredentialSource } from '@xmtp/node-sdk'
+import {
+  Client,
+  generateInboxId,
+  inboxIdForWithBackend,
+  inboxStatesWithBackend,
+  LocalSigningKey,
+  type ClientOptions,
+  type Credential,
+  type CredentialSource,
+  type PublicIdentity,
+} from '@xmtp/node-sdk'
 
 import {
   adoptRecovery,
   joinAccountInbox,
+  KeyOpensNoInboxError,
+  lookupInbox,
   makeAccountInbox,
   replaceRecovery,
   revokeOthers,
@@ -41,10 +53,9 @@ function credentials(): CredentialSource {
   }
 }
 
-const options = (): ClientOptions => ({
-  backend: { credentials: credentials(), url: BACKEND_URL },
-  storage: { location: 'inMemory' },
-})
+const backend = () => ({ credentials: credentials(), url: BACKEND_URL })
+
+const options = (): ClientOptions => ({ backend: backend(), storage: { location: 'inMemory' } })
 
 const opened: Client[] = []
 after(async () => {
@@ -59,6 +70,22 @@ async function open(signer: LocalSigningKey, _where: 'phone' | 'memory'): Promis
 }
 
 const newKey = () => LocalSigningKey.fromBytes(new Uint8Array(randomBytes(32)))
+
+/** The network lookup the phone makes before any client of the key (xmtp.ts passes the same two calls). */
+const findInbox = lookupInbox<LocalSigningKey>(
+  (identity) => inboxIdForWithBackend(backend(), identity as PublicIdentity),
+  (inboxIds) => inboxStatesWithBackend(backend(), inboxIds),
+)
+
+/** Whether any inbox exists for `inboxId` on the server (one nobody made has no identity update). */
+async function inboxExists(inboxId: string): Promise<boolean> {
+  try {
+    return (await inboxStatesWithBackend(backend(), [inboxId])).length > 0
+  } catch (error) {
+    if (/missing identity update/i.test(`${String(error)} ${JSON.stringify(error)}`)) return false
+    throw error
+  }
+}
 
 async function keysOf(): Promise<InboxKeys<LocalSigningKey>> {
   const [phone, recovery] = await Promise.all([newKey(), newKey()])
@@ -162,7 +189,7 @@ describe('the recovery key against a messaging server', () => {
 
     const newKeys = { phone: await newKey(), recovery: keys.recovery }
     const note = temporaries()
-    const phone = await joinAccountInbox(open, newKeys, oldPhone.inboxId, note)
+    const phone = await joinAccountInbox(open, newKeys, oldPhone.inboxId, note, findInbox)
     assert.equal(phone.inboxId, oldPhone.inboxId, 'the new phone is in the same inbox')
     const afterReturn = await installationsOf(phone)
     await holdsThePhone(phone, newKeys.phone, 'after the return')
@@ -195,7 +222,10 @@ describe('the recovery key against a messaging server', () => {
     await assert.rejects(phone.removeAccount(keys.recovery, phoneIdentity), 'it sends no identity away')
     // A thief with the old key and a phone of their own: the app's path back refuses, nothing joins the inbox.
     const thief = { phone: await newKey(), recovery: keys.recovery }
-    await assert.rejects(joinAccountInbox(open, thief, phone.inboxId, temporaries()), 'it opens another inbox')
+    await assert.rejects(
+      joinAccountInbox(open, thief, phone.inboxId, temporaries(), findInbox),
+      'it opens another inbox',
+    )
     const elsewhere = await open(keys.recovery, 'memory')
     assert.notEqual(elsewhere.inboxId, phone.inboxId, 'a client of the old key is not in this inbox')
 
@@ -215,7 +245,7 @@ describe('the recovery key against a messaging server', () => {
     const partner = await open(await newKey(), 'memory')
 
     const back = { phone: await newKey(), recovery: keys.recovery }
-    const phone = await joinAccountInbox(open, back, stolen.inboxId, temporaries())
+    const phone = await joinAccountInbox(open, back, stolen.inboxId, temporaries(), findInbox)
     await revokeOthers(phone, back)
 
     const state = await phone.inboxState(true)
@@ -249,12 +279,12 @@ describe('the recovery key against a messaging server', () => {
       }
       return open(signer, where)
     }
-    await assert.rejects(joinAccountInbox(breaking, newKeys, oldPhone.inboxId, note))
+    await assert.rejects(joinAccountInbox(breaking, newKeys, oldPhone.inboxId, note, findInbox))
     assert.equal(note.ids.length, 1, 'the temporary installation is written down before the phone joins')
     const left = note.ids[0]!
     assert.ok((await installationsOf(oldPhone)).has(left), 'the break left it in the inbox')
 
-    const phone = await joinAccountInbox(breaking, newKeys, oldPhone.inboxId, note)
+    const phone = await joinAccountInbox(breaking, newKeys, oldPhone.inboxId, note, findInbox)
     assert.deepEqual(
       await installationsOf(phone),
       new Set([oldPhone.installationId, phone.installationId]),
@@ -280,16 +310,67 @@ describe('the recovery key against a messaging server', () => {
   it('a new phone by the key when Edge knows no inbox (back from a deletion): the key opens the inbox it guards', async () => {
     const keys = await keysOf()
     const oldPhone = await makeAccountInbox(open, keys)
-    const phone = await joinAccountInbox(open, { phone: await newKey(), recovery: keys.recovery }, null, temporaries())
+    const phone = await joinAccountInbox(
+      open,
+      { phone: await newKey(), recovery: keys.recovery },
+      null,
+      temporaries(),
+      findInbox,
+    )
     assert.equal(phone.inboxId, oldPhone.inboxId, 'the same inbox, not a new one')
     assert.ok((await installationsOf(phone)).has(phone.installationId))
+  })
+
+  it('a key no inbox holds: the phone joins nothing and no inbox is made for the key', async () => {
+    const lone = await newKey()
+    const derived = generateInboxId(await lone.identity())
+    await assert.rejects(
+      joinAccountInbox(open, { phone: await newKey(), recovery: lone }, null, temporaries(), findInbox),
+      KeyOpensNoInboxError,
+    )
+    assert.equal(await inboxExists(derived), false, 'no new inbox')
+  })
+
+  it('a key the account no longer holds (back from a deletion): the phone joins nothing, no inbox is made', async () => {
+    const keys = await keysOf()
+    const oldPhone = await makeAccountInbox(open, keys)
+    // The key leaves the account's inbox: «Replace the key» gives its role to a new key and removes it.
+    await replaceRecovery(oldPhone, keys.recovery, await newKey())
+    const derived = generateInboxId(await keys.recovery.identity())
+    const before = await installationsOf(oldPhone)
+    await assert.rejects(
+      joinAccountInbox(open, { phone: await newKey(), recovery: keys.recovery }, null, temporaries(), findInbox),
+      KeyOpensNoInboxError,
+    )
+    assert.equal(await inboxExists(derived), false, 'no new inbox')
+    assert.deepEqual(await installationsOf(oldPhone), before, 'the account gained no installation')
+  })
+
+  it('an inbox of the key alone (left by a step that broke off) is no account: its installations go, nothing joins', async () => {
+    const lone = await newKey()
+    const leftover = await open(lone, 'memory')
+    const phoneKey = await newKey()
+    await assert.rejects(
+      joinAccountInbox(open, { phone: phoneKey, recovery: lone }, null, temporaries(), findInbox),
+      KeyOpensNoInboxError,
+    )
+    const state = await leftover.inboxState(true)
+    assert.equal(state.installations.length, 0, 'every installation of the key is revoked')
+    const phoneIdentity = await phoneKey.identity()
+    assert.ok(!state.identities.some((known) => sameIdentity(known, phoneIdentity)), 'the phone never joined')
   })
 
   it('a new phone by the key refuses an inbox the account does not bind', async () => {
     const keys = await keysOf()
     await makeAccountInbox(open, keys)
     await assert.rejects(
-      joinAccountInbox(open, { phone: await newKey(), recovery: keys.recovery }, 'another-inbox', temporaries()),
+      joinAccountInbox(
+        open,
+        { phone: await newKey(), recovery: keys.recovery },
+        'another-inbox',
+        temporaries(),
+        findInbox,
+      ),
     )
   })
 })

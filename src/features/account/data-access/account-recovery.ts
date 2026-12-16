@@ -191,10 +191,16 @@ export type KeyRestoreResult =
   /** Lunko Edge has no recovery keys yet. */
   | { status: 'unsupported' }
 
+/** The messaging step's «the recovery key opens no inbox» (recovery-inbox.ts), told by its code across the adapter. */
+function isKeyOpensNoInbox(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && (error as { code?: unknown }).code === 'key_opens_no_inbox'
+}
+
 /**
  * «I already have an account» with a code of 1.3.0: the key brings this phone into the account it holds on Edge,
  * then opens the same inbox in XMTP and adds this phone's identity there. An account that starts again after a
- * deletion (its @name came back from the hold) gets the key's inbox, linked to the @name by the key.
+ * deletion (its @name came back from the hold) gets the key's inbox, linked to the @name by the key. A key that
+ * opens no inbox brings nothing in: «no account».
  */
 export async function restoreWithRecoveryKey(key: Uint8Array, handle: string | null): Promise<KeyRestoreResult> {
   const keys = deriveRecoveryKeys(key)
@@ -215,7 +221,14 @@ export async function restoreWithRecoveryKey(key: Uint8Array, handle: string | n
   }
   if (answer.status !== 'restored') return answer
   await rememberDeviceKeyName(device.publicKeyHex, answer.handle)
-  const inboxId = await openInboxWithRecoveryKey(keys.identity, answer.inboxId)
+  let inboxId: string
+  try {
+    inboxId = await openInboxWithRecoveryKey(keys.identity, answer.inboxId)
+  } catch (error) {
+    // The key's identity is in no inbox (its adoption broke off, for example): this phone joins nothing.
+    if (isKeyOpensNoInbox(error)) return { status: 'no_account' }
+    throw error
+  }
   if (answer.inboxId === null)
     await linkInbox(answer.handle, inboxId, keys, (text) => signWithRecoveryKey(keys.identity, text))
   else await markInboxLinked(answer.handle, inboxId)

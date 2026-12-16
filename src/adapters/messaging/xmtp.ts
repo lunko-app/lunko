@@ -20,7 +20,11 @@ import {
   type Message,
   type MessageHistoryPosition,
   type MessageRecoveryPosition,
+  inboxIdForWithBackend,
+  inboxStatesWithBackend,
+  type PublicIdentity,
   Timestamp,
+  verifySignedWithPublicKey,
 } from '@xmtp/react-native-sdk'
 import { Directory, Paths } from 'expo-file-system'
 import * as SecureStore from 'expo-secure-store'
@@ -46,8 +50,18 @@ import {
 } from './port'
 import { readableContent } from './readable-content'
 import {
+  announceDevice as announceOwnDevice,
+  DEVICES_GROUP,
+  type DevicesTools,
+  isOwnDevicesGroup,
+  notesOfGroups,
+  ownDevicesGroups,
+  parseNote,
+} from './devices-group'
+import {
   adoptRecovery,
   joinAccountInbox,
+  lookupInbox,
   makeAccountInbox,
   replaceRecovery,
   revokeOthers,
@@ -282,49 +296,17 @@ export function openInboxWithRecovery(
   options: Pick<MessagingOptions, 'serverUrl' | 'getToken'>,
 ): Promise<string> {
   return withRecoveryKeys(recovery, options, (open, keys) =>
-    joinAccountInbox(open, keys, expectedInboxId, temporaryInstallations),
+    joinAccountInbox(
+      open,
+      keys,
+      expectedInboxId,
+      temporaryInstallations,
+      lookupInbox(
+        (identity) => inboxIdForWithBackend(backendOf(options), identity as PublicIdentity),
+        (inboxIds) => inboxStatesWithBackend(backendOf(options), inboxIds),
+      ),
+    ),
   )
-}
-
-/** The appData of the hidden group of the account's own devices; no space reads it (it has no title). */
-const DEVICES_GROUP = '{"lunko":"devices","v":1}'
-const NOTE_KIND = 'lunko-device'
-/** How many messages of the group of own devices one read takes. */
-const NOTES_PAGE = 100
-
-/** A device's name as shown: no control or direction marks, at most 40 characters. */
-function cleanDeviceName(name: string): string {
-  let out = ''
-  for (const char of name) {
-    const code = char.codePointAt(0) ?? 0
-    const control = code < 0x20 || (code >= 0x7f && code <= 0x9f)
-    const direction =
-      code === 0x200e || code === 0x200f || (code >= 0x202a && code <= 0x202e) || (code >= 0x2066 && code <= 0x2069)
-    if (!control && !direction) out += char
-  }
-  return out.trim().slice(0, 40)
-}
-
-/** A device's note as a text in the hidden group, or null for anything else. */
-function readNote(text: string, sentAt: number): OwnDeviceNote | null {
-  try {
-    const value = JSON.parse(text) as Record<string, unknown>
-    if (value.kind !== NOTE_KIND || value.v !== 1) return null
-    const { installation, address, subject, name, seen } = value
-    if (typeof installation !== 'string' || typeof address !== 'string' || typeof subject !== 'string') return null
-    if (!/^[0-9A-Za-z+/=_-]{16,200}$/.test(installation) || !/^0x[0-9a-f]{40}$/.test(address)) return null
-    if (!/^k1_[A-Za-z0-9_-]{32}$/.test(subject)) return null
-    return {
-      address,
-      at: sentAt,
-      installation,
-      name: typeof name === 'string' ? cleanDeviceName(name) : '',
-      seen: Array.isArray(seen) ? seen.filter((item): item is string => typeof item === 'string').slice(0, 100) : [],
-      subject,
-    }
-  } catch {
-    return null
-  }
 }
 
 const READER_RETRY_MS = 5_000
@@ -446,68 +428,38 @@ export async function connectMessaging(options: MessagingOptions): Promise<Messa
     return peer
   }
 
-  // The hidden group of the account's own devices: a group of this inbox alone, marked by its appData. A stranger's
-  // group with the same mark has the stranger as a member, or had: only this inbox's own messages count as notes.
-  const devicesGroups = new Map<string, boolean>()
-  async function isDevicesGroup(conversationId: string): Promise<boolean> {
-    if (devicesGroups.has(conversationId)) return devicesGroups.get(conversationId) ?? false
-    const conversation = await client.conversations.getById(conversationId).catch(() => null)
-    const marked =
-      conversation && !('peerInboxId' in conversation) ? (await conversation.state()).appData === DEVICES_GROUP : false
-    devicesGroups.set(conversationId, marked)
-    return marked
-  }
-  /** `strict`: a sync that fails throws, for a step that must not act on what this phone has not seen yet. */
-  async function devicesGroup(create: boolean, strict = false) {
-    const syncing = () => client.conversations.syncAll(['allowed', 'unknown'])
-    await (strict ? syncing() : quietly(syncing))
-    const groups = await client.conversations.listGroups({ consentStates: ['allowed', 'unknown'] })
-    const own = []
-    for (const group of groups) {
-      const [state, members] = await Promise.all([group.state(), group.members().catch(() => null)])
-      if (state.appData !== DEVICES_GROUP || !members || members.some((member) => member.inboxId !== inboxId)) continue
-      devicesGroups.set(group.id, true)
-      own.push(group)
-    }
-    own.sort((a, b) => (a.createdAt.ns < b.createdAt.ns ? -1 : a.createdAt.ns > b.createdAt.ns ? 1 : 0))
-    if (own[0]) return own[0]
-    if (!create) return null
-    const made = await client.conversations.createGroup([], { appData: DEVICES_GROUP, description: '', name: '' })
-    devicesGroups.set(made.id, true)
-    return made
-  }
-  /** Every note of the group, page by page from the first: a long history never hides a later device. */
-  async function notesOf(
-    group: NonNullable<Awaited<ReturnType<typeof devicesGroup>>>,
-    strict = false,
-  ): Promise<OwnDeviceNote[]> {
-    await (strict ? group.sync() : quietly(() => group.sync()))
-    // The first note binds an installation to its key, address and name; a later one only updates what it read.
-    const notes = new Map<string, OwnDeviceNote>()
-    const read = new Set<string>()
-    let after: bigint | null = null
-    for (;;) {
-      const page = await group.messages({
+  // The hidden group of the account's own devices (devices-group.ts): the library's calls for this client.
+  type Group = Awaited<ReturnType<typeof client.conversations.listGroups>>[number]
+  const devices: DevicesTools<Group> = {
+    inboxId,
+    installationId: client.installationId,
+    async listGroups(strict) {
+      const syncing = () => client.conversations.syncAll(['allowed', 'unknown'])
+      await (strict ? syncing() : quietly(syncing))
+      return client.conversations.listGroups({ consentStates: ['allowed', 'unknown'] })
+    },
+    createGroup: () => client.conversations.createGroup([], { appData: DEVICES_GROUP, description: '', name: '' }),
+    readPage: (group, afterNs, limit) =>
+      group.messages({
         direction: 'ascending',
-        limit: NOTES_PAGE,
-        // One nanosecond back, so a message sent in the same instant as the last one read is not skipped.
-        ...(after === null ? {} : { sentAfter: new Timestamp(after - 1n) }),
-      })
-      let fresh = 0
-      for (const message of page) {
-        if (read.has(message.id)) continue
-        read.add(message.id)
-        fresh += 1
-        after = message.sentAt.ns
-        if (message.senderInboxId !== inboxId || message.content.kind !== 'text') continue
-        const note = readNote(message.content.value, Number(message.sentAt.ns / 1_000_000n))
-        if (!note) continue
-        const first = notes.get(note.installation)
-        notes.set(note.installation, first ? { ...first, seen: note.seen } : note)
-      }
-      if (page.length < NOTES_PAGE || fresh === 0) break
+        limit,
+        ...(afterNs === null ? {} : { sentAfter: new Timestamp(afterNs) }),
+      }),
+    sign: (text) => client.signWithInstallationKey(text),
+    verify: (text, signature, installation) => verifySignedWithPublicKey(text, signature, fromHex(installation)),
+  }
+  // A group with the devices mark is never a space. Only the account's own one carries notes another device answers;
+  // whether it is own is asked each time (a member can join or leave), the mark alone is kept.
+  const markedGroups = new Map<string, boolean>()
+  async function markOf(conversationId: string): Promise<'own' | 'other' | null> {
+    if (markedGroups.get(conversationId) === false) return null
+    const conversation = await client.conversations.getById(conversationId).catch(() => null)
+    if (!conversation || 'peerInboxId' in conversation) return null
+    if (!markedGroups.has(conversationId)) {
+      markedGroups.set(conversationId, (await conversation.state()).appData === DEVICES_GROUP)
     }
-    return [...notes.values()]
+    if (!markedGroups.get(conversationId)) return null
+    return (await isOwnDevicesGroup(conversation, inboxId)) ? 'own' : 'other'
   }
 
   // One default message reader per database. A run of the app that was closed a moment ago can
@@ -533,10 +485,12 @@ export async function connectMessaging(options: MessagingOptions): Promise<Messa
         if (message.senderInboxId !== inboxId && (await isDenied(message.senderInboxId))) return
         const peer = await peerOf(message.conversationId).catch(() => null)
         // The notes of the account's own devices are for this module only; another device's note is answered.
-        if (peer === null && (await isDevicesGroup(message.conversationId).catch(() => false))) {
+        const mark = peer === null ? await markOf(message.conversationId).catch(() => null) : null
+        if (mark !== null) {
           const { content } = message
-          const note = message.senderInboxId === inboxId && content.kind === 'text' ? readNote(content.value, 0) : null
-          if (note && note.installation !== client.installationId) options.onDeviceNote?.()
+          const own = mark === 'own' && message.senderInboxId === inboxId && content.kind === 'text'
+          const note = own ? parseNote(content.value) : null
+          if (note && note.fields.installation !== client.installationId) options.onDeviceNote?.()
           return
         }
         const text = toText(message, inboxId, peer)
@@ -812,40 +766,13 @@ export async function connectMessaging(options: MessagingOptions): Promise<Messa
       await replaceRecovery(client, oldKey, newKey)
     },
     async ownDevices() {
-      const group = await devicesGroup(false)
-      return group ? notesOf(group) : []
+      return notesOfGroups(devices, await ownDevicesGroups(devices, false), false)
     },
     async announceDevice({ subject, name }) {
-      const group = await devicesGroup(true)
-      if (!group) throw new Error('the group of own devices could not be made')
-      const [notes, own] = await Promise.all([notesOf(group), signer.identity()])
-      const mine = notes.find((note) => note.installation === client.installationId)
+      const [own, state] = await Promise.all([signer.identity(), client.inboxState(false)])
       // Only the notes of installations still in the inbox count as read: a revoked device is not confirmed.
-      const state = await client.inboxState(false)
       const present = new Set(state.installations.map((item) => item.id))
-      const seen = notes
-        .filter((note) => note.installation !== client.installationId && present.has(note.installation))
-        .map((note) => note.installation)
-        .sort()
-      const cleanName = cleanDeviceName(name)
-      const same =
-        mine &&
-        mine.subject === subject &&
-        mine.name === cleanName &&
-        mine.seen.length === seen.length &&
-        [...mine.seen].sort().every((item, index) => item === seen[index])
-      if (same) return
-      await group.sendText(
-        JSON.stringify({
-          address: own.identifier.toLowerCase(),
-          installation: client.installationId,
-          kind: NOTE_KIND,
-          name: cleanName,
-          seen,
-          subject,
-          v: 1,
-        }),
-      )
+      await announceOwnDevice(devices, { address: own.identifier.toLowerCase(), name, subject }, present)
     },
     async linkDevice(address) {
       const link = await startLink(client, address)
@@ -869,8 +796,7 @@ export async function connectMessaging(options: MessagingOptions): Promise<Messa
       // joins again by QR. Only what this phone has synced just now counts: a failed sync stops the step.
       let leaves = (identifier: string) => identifier === address
       if (address === null) {
-        const group = await devicesGroup(false, true)
-        const notes = group ? await notesOf(group, true) : []
+        const notes = await notesOfGroups(devices, await ownDevicesGroups(devices, true), true)
         const open = new Set(state.installations.map((item) => item.id).filter((id) => id !== installation))
         const named = new Set(notes.filter((note) => open.has(note.installation)).map((note) => note.address))
         leaves = (identifier) => !named.has(identifier)

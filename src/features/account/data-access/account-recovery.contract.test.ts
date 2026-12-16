@@ -94,14 +94,12 @@ jest.mock('@/features/messaging/data-access/shared-messaging', () => ({
   },
   openInboxWithRecoveryKey: async (recovery: RecoveryIdentity, expected: string | null) => {
     mockNetwork.calls.push(`open ${recovery.address} ${expected ?? 'guarded'}`)
-    // On a new phone: the inbox the account binds, or with null the inbox the key guards (a key that guards none
-    // makes one of its own, as a client of it does).
-    const inboxId =
-      expected ??
-      mockNetwork.guards[recovery.address] ??
-      (jest.requireActual('./edge-contract-helpers') as typeof import('./edge-contract-helpers')).inboxIdOf(
-        recovery.address,
-      )
+    // On a new phone: the inbox the account binds, or with null the inbox the key guards. A key that guards none
+    // opens nothing (recovery-inbox.ts: no client of it is made, so no new inbox either).
+    const inboxId = expected ?? mockNetwork.guards[recovery.address]
+    if (inboxId === undefined) {
+      throw Object.assign(new Error('the recovery key opens no inbox'), { code: 'key_opens_no_inbox' })
+    }
     mockNetwork.inboxId = inboxId
     mockNetwork.recovery = recovery.address
     mockNetwork.guards[recovery.address] = inboxId
@@ -440,6 +438,20 @@ describe('a new phone by the key', () => {
     expect(mockNetwork.calls).toEqual([`open ${deriveRecoveryKeys(key).identity.address} guarded`])
     expect(mockNetwork.inboxId).toBe(made)
     expect(await checkInboxOf(handle, made)).toBe('bound')
+  })
+
+  it('back after a deletion with a key no inbox holds: «no account», and no inbox is linked to the @name', async () => {
+    const { handle } = await signUp()
+    const key = await recoveryKeyInProgress()
+    await setUpNewAccountKey(handle)
+    const made = mockNetwork.inboxId
+    await deleteAccountOnEdge(handle)
+    // The key's identity left the inbox (as if its adoption had never gone through).
+    delete mockNetwork.guards[deriveRecoveryKeys(key).identity.address]
+
+    await newPhone()
+    expect(await restoreWithRecoveryKey(key, handle)).toEqual({ status: 'no_account' })
+    expect(await checkInboxOf(handle, made)).toBe('not_bound')
   })
 
   it('says when no account holds the key, and never writes over a phone that has a name of its own', async () => {

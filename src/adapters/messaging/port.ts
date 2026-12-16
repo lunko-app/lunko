@@ -427,8 +427,9 @@ export interface InboxDevices {
 /**
  * A device's note in the hidden group of the account's own devices: who it is in the messaging network and on Lunko
  * Edge, and which other devices' notes it has read. Edge knows no names; each device names itself here. A message
- * does not say which installation sent it, so the first note for an installation is what binds it to its key and
- * name; a later note only says what it has read.
+ * does not say which installation sent it, so each note is signed with the key of the installation it is about and
+ * counts only when that key verifies it; the first such note binds the installation to its key and name, a later
+ * one only says what it has read (devices-group.ts).
  */
 export interface OwnDeviceNote {
   /** Its installation in the inbox. */
