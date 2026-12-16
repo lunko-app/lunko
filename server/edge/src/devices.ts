@@ -208,7 +208,11 @@ export class MemoryDeviceStore implements DeviceStore {
   async putOffer(account: string, device: string, offer: { text: string; mac: string }): Promise<PutOfferResult> {
     this.dropExpired()
     if (!this.accounts.has(account)) return 'no_recovery'
-    if (this.owners.has(device)) return 'listed'
+    // A key that is still an active device of this account may take a new offer: its earlier join stopped after
+    // Edge took it and before the inbox did. A key of another account, or a revoked one, never does.
+    const owner = this.owners.get(device)
+    const revoked = this.accounts.get(account)?.devices.find((item) => item.subject === device)?.revokedAt
+    if (owner !== undefined && (owner !== account || revoked)) return 'listed'
     const standing = this.offers.get(device)
     if (standing && standing.account !== account) return 'busy'
     const live = [...this.offers.entries()].filter(([key, item]) => item.account === account && key !== device)
@@ -228,10 +232,12 @@ export class MemoryDeviceStore implements DeviceStore {
     if (offer.identitySignature !== null) {
       return offer.identitySignature === identitySignature ? { status: 'already' } : { status: 'expired' }
     }
+    // `already`: the key joined this account in an earlier offer that the inbox never finished; the answer is
+    // kept all the same, so the device of the account can finish it now.
     const added = this.add(offer.account, device, 'qr')
-    if (added !== 'added') return { status: added }
+    if (added !== 'added' && added !== 'already') return { status: added }
     offer.identitySignature = identitySignature
-    return { status: 'added' }
+    return { status: added }
   }
 
   async sweepOffers(): Promise<number> {
@@ -451,7 +457,11 @@ export function createPostgresDeviceStore(databaseUrl: Database | string, now: (
         await tx`delete from edge.device_offers where expires_at <= ${at}`
         const locked = await tx`select 1 from edge.recovery_keys where account = ${account} for update`
         if (locked.length === 0) return 'no_recovery'
-        if ((await tx`select 1 from edge.devices where subject = ${device}`).length > 0) return 'listed'
+        // An active device of this account may take a new offer (its earlier join stopped before the inbox took
+        // it); a key of another account, or a revoked one, never does.
+        const listed = await tx<{ account: string; revoked_at: Date | null }[]>`
+          select account, revoked_at from edge.devices where subject = ${device}`
+        if (listed[0] && (listed[0].account !== account || listed[0].revoked_at !== null)) return 'listed'
         const standing = await tx<{ account: string }[]>`
           select account from edge.device_offers where device = ${device}`
         if (standing[0] && standing[0].account !== account) return 'busy'
@@ -484,9 +494,9 @@ export function createPostgresDeviceStore(databaseUrl: Database | string, now: (
             return { status: offer.identity_signature === identitySignature ? 'already' : 'expired' }
           }
           const added = await add(tx, offer.account, device, 'qr')
-          if (added !== 'added') return { status: added }
+          if (added !== 'added' && added !== 'already') return { status: added }
           await tx`update edge.device_offers set identity_signature = ${identitySignature} where device = ${device}`
-          return { status: 'added' }
+          return { status: added }
         })) as AnswerOfferResult
       } catch (error) {
         if ((error as { code?: string }).code === UNIQUE_VIOLATION) return { status: 'elsewhere' }

@@ -428,6 +428,31 @@ describe('devices and the recovery key', () => {
     }
   })
 
+  it('lets a join the inbox never finished be tried again: the same key takes a new offer, never a revoked one', async () => {
+    const devices = new MemoryDeviceStore(() => START)
+    const account = `k1_${'a'.repeat(32)}`
+    const other = `k1_${'b'.repeat(32)}`
+    for (const item of [account, other]) {
+      assert.equal(
+        await devices.setRecovery({ account: item, recovery: `r1_${item.slice(3)}`, device: item, next: null }),
+        'set',
+      )
+    }
+    const laptop = `k1_${'c'.repeat(32)}`
+    const offer = { text: 'inbox text', mac: 'd'.repeat(64) }
+    assert.equal(await devices.putOffer(account, laptop, offer), 'stored')
+    assert.deepEqual(await devices.answerOffer(laptop, 'e'.repeat(130)), { status: 'added' })
+    // The account's device never applied the answer: a new QR, a new offer to the same key.
+    assert.equal(await devices.putOffer(account, laptop, { ...offer, text: 'inbox text 2' }), 'stored')
+    assert.equal((await devices.offerFor(laptop))?.identitySignature, null)
+    assert.deepEqual(await devices.answerOffer(laptop, 'f'.repeat(130)), { status: 'already' })
+    assert.equal((await devices.offerFor(laptop))?.identitySignature, 'f'.repeat(130))
+    assert.equal((await devices.list(account)).filter((device) => device.subject === laptop).length, 1)
+    assert.equal(await devices.putOffer(other, laptop, offer), 'listed')
+    await devices.revoke(account, [laptop])
+    assert.equal(await devices.putOffer(account, laptop, offer), 'listed')
+  })
+
   it('lets an offer run out after two minutes, and offers nothing before the recovery key', async () => {
     const edge = await startEdge()
     try {
@@ -611,6 +636,12 @@ describe('devices and the recovery key', () => {
       assert.equal(back.status, 200)
       assert.deepEqual(await json(back), { handle: 'olena_k', inboxId: null })
       assert.equal((await readFindable(edge, phone)).status, 200)
+      // A break before the inbox was bound: the same phone asks again and gets the same answer, with or without
+      // the @name, never «this phone has a name of its own».
+      const again = await restoreAs(null)
+      assert.equal(again.status, 200)
+      assert.deepEqual(await json(again), { handle: 'olena_k', inboxId: null })
+      assert.equal((await restoreAs('olena_k')).status, 200)
       // The same recovery key holds the account again.
       assert.equal((await restore(edge, newKeys(), recovery)).status, 200)
       // A name deleted without a recovery key stays held from everyone.

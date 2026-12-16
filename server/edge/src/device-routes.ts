@@ -242,7 +242,9 @@ export function deviceRoutes(deps: DeviceRouteDeps): Route[] {
         if (own !== device && own !== account) {
           throw new HttpError(409, 'key_listed', 'this device key belongs to another account')
         }
-        if (own === device && (await names.nameOf(device)) !== null) {
+        // A device that holds the account this key restores asks again after a break (its name came back from the
+        // hold on the first call, the inbox binding did not): the same answer, not a name of its own.
+        if (own === device && own !== account && (await names.nameOf(device)) !== null) {
           throw new HttpError(409, 'key_has_name', 'this device key holds a @name of its own')
         }
         if (account === null) {

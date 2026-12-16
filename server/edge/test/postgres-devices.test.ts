@@ -207,6 +207,19 @@ describe('Postgres: devices and the recovery key', { skip }, () => {
     assert.deepEqual(await devices.answerOffer(laptop, identitySignature()), { status: 'expired' })
     assert.equal((await devices.offerFor(laptop))?.identitySignature, signature)
     assert.deepEqual(await devices.accountOf(laptop), { status: 'active', account: olena.subject })
+
+    // A join that the inbox never finished is tried again: a new offer to the same key, its answer kept as well.
+    const again = `inbox text ${randomBytes(8).toString('hex')}`
+    assert.equal(await devices.putOffer(olena.subject, laptop, { text: again, mac: tag }), 'stored')
+    assert.equal((await devices.offerFor(laptop))?.identitySignature, null)
+    const second = identitySignature()
+    assert.deepEqual(await devices.answerOffer(laptop, second), { status: 'already' })
+    assert.equal((await devices.offerFor(laptop))?.identitySignature, second)
+    assert.equal((await devices.list(olena.subject)).filter((device) => device.subject === laptop).length, 1)
+    // Another account's key, or a revoked one, never takes an offer.
+    const other = await account()
+    assert.equal(await devices.putOffer(other.subject, laptop, { text, mac: tag }), 'listed')
+    await devices.revoke(olena.subject, [laptop])
     assert.equal(await devices.putOffer(olena.subject, laptop, { text, mac: tag }), 'listed')
 
     // An account without a recovery key offers nothing; a device another account offered is busy.
