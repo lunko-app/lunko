@@ -115,6 +115,16 @@ export function deviceRoutes(deps: DeviceRouteDeps): Route[] {
     return account
   }
 
+  /**
+   * Whether the account of the key `device` has the recovery key `recovery` already: with `next` active in
+   * it, for a move; with `device` itself still active, for a plain set.
+   */
+  async function alreadySet(device: string, recovery: string, next: string | null): Promise<boolean> {
+    if ((await devices.recoveryOf(device)) !== recovery) return false
+    const found = await devices.accountOf(next ?? device)
+    return found.status === 'active' && found.account === device
+  }
+
   /** The account's recovery key must be `recoveryKey`. */
   async function requireRecovery(account: string, recoveryKey: Buffer): Promise<void> {
     const recovery = await devices.recoveryOf(account)
@@ -171,12 +181,18 @@ export function deviceRoutes(deps: DeviceRouteDeps): Route[] {
         })
         signedBy(recoveryKey, text, fields.recoverySignature, 'recoverySignature')
         if (next) signedBy(next.key, text, next.signature, 'next.signature')
-        const account = await namedAccount(publicKey)
         const device = keySubject(publicKey)
+        const nextSubject = next ? keySubject(next.key) : null
+        // Asked again after a lost answer, with every key signing again: the state asked for is there
+        // already. A move revoked the key that asks, so this comes before the step to its account.
+        if (await alreadySet(device, recoverySubject(recoveryKey), nextSubject)) {
+          await spendChallenge(nonce)
+          return sendJson(res, 200, { set: true, moved: nextSubject !== null })
+        }
+        const account = await namedAccount(publicKey)
         // A device listed in an account already acts for one that has its recovery key.
         if (account !== device)
           throw new HttpError(409, 'recovery_exists', 'this account has a recovery key; replace it')
-        const nextSubject = next ? keySubject(next.key) : null
         if (nextSubject !== null && (await names.nameOf(nextSubject)) !== null) {
           throw new HttpError(409, 'key_has_name', 'the next device key holds a @name of its own')
         }

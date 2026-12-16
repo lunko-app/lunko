@@ -232,13 +232,15 @@ describe('Postgres: devices and the recovery key', { skip }, () => {
     }
   })
 
-  it('replaces a recovery key only from the one it replaces', async () => {
+  it('replaces a recovery key only from the one it replaces, and says so again when asked again', async () => {
     const olena = await account()
     const marta = await account()
     const fresh = recoverySubject()
     assert.equal(await devices.replaceRecovery(olena.subject, recoverySubject(), fresh), 'not_yours')
     assert.equal(await devices.replaceRecovery(olena.subject, olena.recovery, marta.recovery), 'taken')
     assert.equal(await devices.replaceRecovery(olena.subject, olena.recovery, fresh), 'replaced')
+    assert.equal(await devices.replaceRecovery(olena.subject, olena.recovery, fresh), 'replaced', 'asked again')
+    assert.equal(await devices.replaceRecovery(olena.subject, olena.recovery, recoverySubject()), 'not_yours')
     assert.equal(await devices.accountByRecovery(olena.recovery), null)
     assert.equal(await devices.accountByRecovery(fresh), olena.subject)
   })

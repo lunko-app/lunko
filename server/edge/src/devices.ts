@@ -93,7 +93,7 @@ export interface DeviceStore {
     device: string
     next: string | null
   }): Promise<SetRecoveryResult>
-  /** Replaces the account's recovery key `from` with `to`. */
+  /** Replaces the account's recovery key `from` with `to`; `replaced` again once `to` is the account's. */
   replaceRecovery(account: string, from: string, to: string): Promise<ReplaceRecoveryResult>
   /** Adds `device` to `account` by the recovery key, past the limits a QR keeps (MAX_ACTIVE_DEVICES). */
   addDevice(account: string, device: string): Promise<AddDeviceResult>
@@ -174,6 +174,8 @@ export class MemoryDeviceStore implements DeviceStore {
 
   async replaceRecovery(account: string, from: string, to: string): Promise<ReplaceRecoveryResult> {
     const entry = this.accounts.get(account)
+    // Asked again after a lost answer: the new key is the account's already.
+    if (entry?.recovery === to) return 'replaced'
     if (!entry || entry.recovery !== from) return 'not_yours'
     const holder = await this.accountByRecovery(to)
     if (holder !== null && holder !== account) return 'taken'
@@ -407,7 +409,10 @@ export function createPostgresDeviceStore(databaseUrl: Database | string, now: (
         const rows = await sql`
           update edge.recovery_keys set recovery = ${to}, set_at = ${new Date(now())}
           where account = ${account} and recovery = ${from} returning account`
-        return rows.length > 0 ? 'replaced' : 'not_yours'
+        if (rows.length > 0) return 'replaced'
+        // Asked again after a lost answer: the new key is the account's already.
+        const held = await sql`select 1 from edge.recovery_keys where account = ${account} and recovery = ${to}`
+        return held.length > 0 ? 'replaced' : 'not_yours'
       } catch (error) {
         if ((error as { code?: string }).code === UNIQUE_VIOLATION) return 'taken'
         throw error

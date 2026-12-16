@@ -529,6 +529,54 @@ describe('devices and the recovery key', () => {
     }
   })
 
+  it('answers a set, a move and a replace asked again after a lost answer the same way, changing nothing', async () => {
+    const edge = await startEdge()
+    try {
+      // A move: the phone asks again with the old key, which the first answer revoked.
+      const mover = await person(edge, 'olena_k')
+      const recovery = newKeys()
+      const next = newKeys()
+      assert.equal((await setRecovery(edge, mover.device, recovery, next)).status, 200)
+      const again = await setRecovery(edge, mover.device, recovery, next)
+      assert.equal(again.status, 200)
+      assert.deepEqual(await json(again), { set: true, moved: true })
+      assert.equal(await errorOf(await readFindable(edge, mover.device)), 'device_revoked', 'the old key stays revoked')
+      assert.equal((await readFindable(edge, next)).status, 200)
+      assert.equal(await errorOf(await setRecovery(edge, mover.device, recovery, newKeys())), 'device_revoked')
+      assert.equal(await errorOf(await setRecovery(edge, mover.device, newKeys(), next)), 'device_revoked')
+
+      // A plain set, and a replace.
+      const owner = await person(edge, 'marta_s')
+      const first = newKeys()
+      assert.equal((await setRecovery(edge, owner.device, first)).status, 200)
+      const twice = await setRecovery(edge, owner.device, first)
+      assert.equal(twice.status, 200)
+      assert.deepEqual(await json(twice), { set: true, moved: false })
+      assert.equal(await errorOf(await setRecovery(edge, owner.device, newKeys())), 'recovery_exists')
+      const second = newKeys()
+      const replace = async () => {
+        const nonce = await nonceOf(edge)
+        const text = SIGNED_MESSAGE.recoveryReplace(second.hex, first.hex, nonce)
+        return edge.post('/account/recovery', {
+          nonce,
+          publicKey: owner.device.hex,
+          recoveryKey: second.hex,
+          recoverySignature: sign(second, text),
+          replaces: { publicKey: first.hex, signature: sign(first, text) },
+          signature: sign(owner.device, text),
+        })
+      }
+      assert.equal((await replace()).status, 200)
+      const replacedAgain = await replace()
+      assert.equal(replacedAgain.status, 200)
+      assert.deepEqual(await json(replacedAgain), { replaced: true })
+      assert.equal(await errorOf(await restore(edge, newKeys(), first)), 'no_account')
+      assert.equal((await restore(edge, newKeys(), second)).status, 200)
+    } finally {
+      edge.close()
+    }
+  })
+
   it('takes the @name back from its hold by the recovery key when someone else deleted the account', async () => {
     const edge = await startEdge()
     try {

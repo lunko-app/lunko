@@ -1536,7 +1536,10 @@ did. With `DEVICES=off` none of the routes below exist, and what they wrote keep
 tables are there, every route still takes a key to its account, so a revoked key never comes back, and the
 recovery key still guards the inbox binding. Only a registry without the tables (the migration not applied,
 or undone) reads nothing from them: Edge asks once per instance. The undo (sql/rollback/2026-12-16-devices.sql)
-refuses once any account has a recovery key or a hold waits for one: then go forward, never back.
+refuses once any account has a recovery key or a hold waits for one: then go forward, never back. A rollback
+on Vercel brings an older deployment back with its own settings, and code older than this reads nothing from
+the device tables: before the app that moves accounts reaches people, production runs at least one deployment
+with this code (`DEVICES=off` will do), and after the first move no rollback goes below it.
 
 Each route takes the usual device proof (`publicKey`, `nonce`, `signature` over the text below); a second
 key signs the same text where the route names one. Every key is 64 hex, every signature 128 hex (Ed25519);
@@ -1551,7 +1554,9 @@ is revoked at once and the next key acts for the account (`moved: true`). `200 {
 `403 no_name`; `409 recovery_exists`, `recovery_key_taken`, `key_listed`, `key_has_name` (a next key with a
 @name of its own). Replacing it: `replaces: { "publicKey", "signature" }` of the old recovery key, text
 `LUNKO recovery replace v1` / `recovery: <new>` / `replaces: <old>` / `nonce`; `200 { "replaced": true }`;
-`403 not_your_recovery_key`.
+`403 not_your_recovery_key`. Asked again after a lost answer, every key signing again over a new challenge,
+a set, a move and a replace answer `200` the same way and change nothing: the move's old key, which the
+first answer revoked, gets `200` here and `401 device_revoked` everywhere else.
 
 #### `POST /account/restore`
 
