@@ -55,5 +55,7 @@ export const SIGNED_MESSAGE = {
   /** The signing device leaves its account (sign-out, the panic PIN, deletion on the phone). */
   deviceLeave: (nonce: string) => `LUNKO device leave v1\nnonce: ${nonce}`,
   /** Lists the devices of the signing device's account. */
+  notifications: (action: 'enable' | 'disable' | 'config', payload: string, nonce: string) =>
+    `LUNKO notifications v1\naction: ${action}\npayload: ${payload}\nnonce: ${nonce}`,
   devicesList: (nonce: string) => `LUNKO devices v1\nnonce: ${nonce}`,
 } as const

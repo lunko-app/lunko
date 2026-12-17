@@ -59,7 +59,15 @@ import {
   ownDevicesGroups,
   parseNote,
 } from './devices-group'
-import { cancelKept, type ChatWithKeptText, heldByDm, keepHeldAgain, newDeviceCheck, publishKept } from './new-devices'
+import {
+  cancelKept,
+  chatWriteQueue,
+  type ChatWithKeptText,
+  heldByDm,
+  keepHeldAgain,
+  newDeviceCheck,
+  publishKept,
+} from './new-devices'
 import {
   adoptRecovery,
   joinAccountInbox,
@@ -424,6 +432,7 @@ export async function connectMessaging(options: MessagingOptions): Promise<Messa
   const peers = new Map<string, string | null>()
 
   // A kept text goes after the devices the chat may not hold yet (new-devices.ts), checked as it is about to go.
+  const writeForPeer = chatWriteQueue()
   const newDevices = newDeviceCheck(async (ids) => client.inboxStates([...ids], true), client.installationId)
   const isSent = async (id: string) => (await client.conversations.getMessageById(id))?.deliveryStatus === 'published'
   const memory = options.memoryOf?.(inboxId)
@@ -538,36 +547,57 @@ export async function connectMessaging(options: MessagingOptions): Promise<Messa
 
   return {
     inboxId,
+    async enableWake(url, signingKey) {
+      const state = await client.enableNotifications({
+        channel: { kind: 'http', url, signingKey },
+        consentStates: ['allowed'],
+        includeWelcomes: true,
+        includeSyncGroups: false,
+        includeCommits: false,
+      })
+      if (state.kind !== 'enabled') throw new Error('Registration unavailable')
+    },
+    async disableWake() {
+      await client.disableNotifications()
+    },
     async sendText(peerInboxId, text) {
-      const dm = await client.conversations.createDm(peerInboxId)
-      peers.set(dm.id, peerInboxId)
-      return dm.sendText(text)
+      return writeForPeer(peerInboxId, async () => {
+        const dm = await client.conversations.createDm(peerInboxId)
+        peers.set(dm.id, peerInboxId)
+        return dm.sendText(text)
+      })
     },
     async prepareText(peerInboxId, text) {
-      const dm = await client.conversations.createDm(peerInboxId)
-      peers.set(dm.id, peerInboxId)
-      return dm.prepareMessage(encodeText(text))
+      return writeForPeer(peerInboxId, async () => {
+        const dm = await client.conversations.createDm(peerInboxId)
+        peers.set(dm.id, peerInboxId)
+        return dm.prepareMessage(encodeText(text))
+      })
     },
     async publishText(peerInboxId, id, keptAgain) {
-      const dm = await client.conversations.createDm(peerInboxId)
-      const before = await client.conversations.getMessageById(id)
-      let sentId = id
-      // A text a sync already sent is not sent again.
-      if (before?.deliveryStatus !== 'published') {
-        const text = before ? toText(before, inboxId, peerInboxId)?.text : undefined
-        if (text === undefined) await dm.publishMessage(id)
-        else sentId = await publishKept(withKeptText(dm, peerInboxId), newDevices, id, text, keptAgain)
-      }
-      const kept = await client.conversations.getMessageById(sentId)
-      const text = kept ? toText(kept, inboxId, peerInboxId) : undefined
-      if (!text) return null
-      // The server has it: the phone's copy may say so only after the next sync.
-      const { delivery: _delivery, ...sent } = text
-      return sent
+      return writeForPeer(peerInboxId, async () => {
+        const dm = await client.conversations.createDm(peerInboxId)
+        const before = await client.conversations.getMessageById(id)
+        let sentId = id
+        // A text a sync already sent is not sent again.
+        if (before?.deliveryStatus !== 'published') {
+          const text = before ? toText(before, inboxId, peerInboxId)?.text : undefined
+          if (text === undefined) await dm.publishMessage(id)
+          else sentId = await publishKept(withKeptText(dm, peerInboxId), newDevices, id, text, keptAgain)
+        }
+        const kept = await client.conversations.getMessageById(sentId)
+        const text = kept ? toText(kept, inboxId, peerInboxId) : undefined
+        if (!text) return null
+        // The server has it: the phone's copy may say so only after the next sync.
+        const { delivery: _delivery, ...sent } = text
+        return sent
+      })
     },
     async deleteText(peerInboxId, id) {
-      const dm = await client.conversations.getDmByInboxId(peerInboxId)
-      if (dm) await dm.deleteMessage(id)
+      return writeForPeer(peerInboxId, async () => {
+        const dm = await client.conversations.getDmByInboxId(peerInboxId)
+        if (dm) await dm.deleteMessage(id)
+      })
     },
     async unsentTexts() {
       // A text the app held when it was stopped is kept again first, so it is among them (new-devices.ts).

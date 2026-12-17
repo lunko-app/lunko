@@ -201,6 +201,37 @@ if (signedBy === null) {
 const asked = [
   ...new Set([...badging.matchAll(/^uses-permission(?:-sdk-23)?: name='([^']+)'/gm)].map((m) => m[1])),
 ].sort()
+const wakeBuild = Number(packageLine?.[2]) >= 10 && Number(config.android?.versionCode) >= 10
+if (wakeBuild) {
+  PERMISSIONS.push(
+    'android.permission.POST_NOTIFICATIONS',
+    'android.permission.WAKE_LOCK',
+    'com.google.android.c2dm.permission.RECEIVE',
+  )
+  const tags = manifest
+    .split('E: meta-data')
+    .slice(1)
+    .map((block) => block.split('E: ')[0])
+  const flag = (name, value) =>
+    tags.some((tag) => tag.includes('"' + name + '"') && tag.includes('android:value') && tag.includes('=' + value))
+  check(
+    'registration requires consent and analytics are disabled',
+    flag('firebase_messaging_auto_init_enabled', false) &&
+      flag('firebase_analytics_collection_deactivated', true) &&
+      flag('firebase_analytics_collection_enabled', false) &&
+      !manifest.includes('com.google.firebase.provider.FirebaseInitProvider') &&
+      !manifest.includes('CctBackendFactory'),
+    'manual initialization, no telemetry backend',
+  )
+  for (const service of ['SignalService', 'SyncService']) {
+    const entry = manifest
+      .split('E: service')
+      .slice(1)
+      .map((block) => block.split('E: ')[0])
+      .find((tag) => tag.includes('app.lunko.wake.' + service))
+    check(service + ' is private', Boolean(entry && /android:exported.*=false/.test(entry)), 'internal service')
+  }
+}
 const extra = asked.filter((name) => !PERMISSIONS.includes(name))
 const missing = PERMISSIONS.filter((name) => !asked.includes(name))
 check(
@@ -284,13 +315,18 @@ check(
   servers.map(([key, url]) => `${key}=${url}`).join(' '),
 )
 
-// No Firebase services, no provider keys.
+// No embedded service configuration. Only the notification build contains the messaging transport.
 const resourcesText = printable(readEntry(buf, byName.get('resources.arsc')))
 const firebase = [
-  ...(`${dexText}\n${bundleText}`.match(/firebaseio\.com|fcm\.googleapis\.com/g) ?? []),
+  ...(dexText.match(wakeBuild ? /firebaseio\.com/g : /firebaseio\.com|fcm\.googleapis\.com/g) ?? []),
+  ...(bundleText.match(/firebaseio\.com|fcm\.googleapis\.com/g) ?? []),
   ...(resourcesText.match(/google_app_id|gcm_defaultSenderId/g) ?? []),
 ]
-check('no Firebase services or FCM', firebase.length === 0, firebase.length ? [...new Set(firebase)].join(', ') : '0')
+check(
+  wakeBuild ? 'no bundled Firebase configuration or direct JS push endpoint' : 'no Firebase services or FCM',
+  firebase.length === 0,
+  firebase.length ? [...new Set(firebase)].join(', ') : '0',
+)
 const keys = `${dexText}\n${bundleText}\n${resourcesText}`.match(KEY_PATTERNS) ?? []
 check('no provider keys or keyed addresses', keys.length === 0, keys.length ? `${keys.length} hits` : '0')
 

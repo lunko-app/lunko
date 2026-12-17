@@ -152,7 +152,7 @@ export async function readJsonBodyExact(req: IncomingMessage, maxBytes = 64 * 10
   }
 }
 
-async function readBodyBytes(req: IncomingMessage, maxBytes: number): Promise<Buffer> {
+export async function readBodyBytes(req: IncomingMessage, maxBytes: number): Promise<Buffer> {
   const type = req.headers['content-type'] ?? ''
   if (!type.toLowerCase().startsWith('application/json')) {
     throw new HttpError(415, 'unsupported_media_type', 'expected application/json')

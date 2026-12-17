@@ -30,7 +30,7 @@ async function freshNonce(): Promise<string> {
 const sha256Hex = (text: string) => toHex(sha256(new TextEncoder().encode(text)))
 
 /** A signed call: the device's proof over `message(nonce)`, the fields, and a 404 read as "no devices yet". */
-async function signedCall(
+export async function signedCall(
   path: string,
   device: DeviceKey,
   message: (nonce: string) => string,

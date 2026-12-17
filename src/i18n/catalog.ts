@@ -1,4 +1,5 @@
 import type { DesktopCopy } from '@/desktop/desktop-copy'
+import type { NotificationCopy } from '@/features/notifications/notification-copy'
 import type { DevicesCopy } from '@/features/account/devices-copy'
 import type { LinkCopy } from '@/features/account/link-copy'
 import type { RecoveryCopy } from '@/features/account/recovery-copy'
@@ -98,6 +99,7 @@ export interface Catalog {
   /** The recovery key of 1.3.0: the key on view, the check of two groups, the fingerprint, the move, a new phone. */
   recoveryKey: RecoveryKeyCopy
   /** Menu → Devices: where the account is open, and revoking a device with the recovery key. */
+  notifications: NotificationCopy
   devices: DevicesCopy
   /** Joining an account by QR: on the new device and on the device that scans. */
   link: LinkCopy

@@ -6,7 +6,8 @@ import { openPhoneStore, type PhoneStore } from '@/adapters/storage/phone-store'
 // `lunko-chats`, which a wipe of the phone empties with the account's other data.
 
 const STORE_ID = 'lunko-chats'
-const devicesKey = (inboxId: string, chatId: string) => `devices.${inboxId}.${chatId}`
+// Older lists inferred membership from the device clock. Recheck them once.
+const devicesKey = (inboxId: string, chatId: string) => `devices.verified.${inboxId}.${chatId}`
 const heldKey = (inboxId: string) => `held.${inboxId}`
 
 function readJson(storage: PhoneStore, key: string): unknown {

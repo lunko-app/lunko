@@ -1,7 +1,7 @@
 import { describe, expect, it } from '@jest/globals'
 
 import type { OwnDeviceNote } from '@/adapters/messaging/port'
-import { type DeviceSources, ownDeviceList } from '@/features/account/util/own-device-list'
+import { deviceLabel, type DeviceSources, ownDeviceList } from '@/features/account/util/own-device-list'
 
 const W = 15_000
 const NOW = Date.parse('2026-12-16T12:00:00Z')
@@ -122,4 +122,11 @@ describe('the list of own devices', () => {
     })
     expect(ownDeviceList(source)).toHaveLength(1)
   })
+})
+
+it('hides technical device names and preserves recognisable models', () => {
+  expect(deviceLabel('Google sdk_gphone64_x86_64')).toBe('')
+  expect(deviceLabel('Android SDK built for arm64')).toBe('')
+  expect(deviceLabel('Solana Seeker')).toBe('Solana Seeker')
+  expect(deviceLabel('Google Pixel 9')).toBe('Google Pixel 9')
 })

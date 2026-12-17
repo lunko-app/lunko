@@ -22,7 +22,7 @@ describe('pinned stack', () => {
 })
 
 describe('no client-side keys', () => {
-  it('ships no push or Firebase dependency', () => {
+  it('keeps notification delivery native and free of JavaScript Firebase clients', () => {
     const offending = Object.keys(allDependencies).filter((name) => /firebase|expo-notifications/i.test(name))
 
     expect(offending).toEqual([])

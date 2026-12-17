@@ -18,6 +18,7 @@ const ARGUMENTS: Record<keyof typeof SIGNED_MESSAGE, unknown[]> = {
   deviceOffer: ['cd'.repeat(32), 'ef'.repeat(32), '01'.repeat(32), 'n1'],
   deviceOfferRead: ['cd'.repeat(32), 'n1'],
   devicesList: ['n1'],
+  notifications: ['enable', 'ef'.repeat(32), 'n1'],
   devicesRevoke: [['k1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'k1_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'], 'n1'],
   feedback: ['ab'.repeat(32), 'n1'],
   findable: ['read', 'n1'],

@@ -2,6 +2,7 @@ import type { MessagingSession } from '@/adapters/messaging/xmtp'
 import { loadDeviceKey } from '@/features/account/data-access/device-key'
 import { hasRecoveryKey } from '@/features/account/data-access/recovery-store'
 import { deviceSubject } from '@/features/account/util/device-subject'
+import { deviceLabel } from '@/features/account/util/own-device-list'
 import { readDeviceFacts } from '@/features/feedback/data-access/device-facts'
 import { formatError } from '@/features/wallet/util/format-error'
 
@@ -18,7 +19,7 @@ let running: Promise<void> | null = null
 
 /** This phone's name in the list of the account's devices: its model. */
 export function thisDeviceName(): string {
-  return readDeviceFacts('en').model.slice(0, 40).trim()
+  return deviceLabel(readDeviceFacts('en').model.slice(0, 40)) || 'Android'
 }
 
 /**

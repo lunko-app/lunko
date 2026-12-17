@@ -19,6 +19,8 @@ export function exitMeaning(exitCode: number | null, signal: string | null): str
       return 'with an error text above, that error; with none, it exited quietly or was ended from outside (on Windows a killed process ends with 1 too)'
     case 3221225477:
       return 'it crashed (access violation, 0xC0000005)'
+    case 3221226505:
+      return 'Windows fail-fast (0xC0000409): the process stopped outside the test report. Check the native stack and run the file separately.'
     case 3221225794:
       return 'it could not start (0xC0000142: Windows ran out of desktop heap for new processes)'
     case 3221225725:

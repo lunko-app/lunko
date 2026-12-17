@@ -199,6 +199,7 @@ export function ChatsFeatureList() {
           subtitle={
             savedVault.items.length > 0 ? savedCopy.pinnedCount(savedVault.items.length) : savedCopy.pinnedSubtitle
           }
+          subtitleLines={0}
           title={savedCopy.title}
         />
       </Card>

@@ -11,7 +11,7 @@ import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { describe, it } from 'node:test'
 
-import { createEdgeApp } from '../src/app.ts'
+import { createEdgeApp, type EdgeDeps } from '../src/app.ts'
 import { keySubject, SIGNED_MESSAGE } from '../src/auth.ts'
 import { loadConfig } from '../src/config.ts'
 import { MAX_ACTIVE_DEVICES, MAX_DEVICE_ROWS, MemoryDeviceStore, OFFER_TTL_MS } from '../src/devices.ts'
@@ -43,7 +43,14 @@ function newStores() {
   }
 }
 
-async function startEdge(options: { devices?: boolean; stores?: ReturnType<typeof newStores> } = {}) {
+async function startEdge(
+  options: {
+    notifications?: EdgeDeps['notifications']
+    logger?: (line: string) => void
+    devices?: boolean
+    stores?: ReturnType<typeof newStores>
+  } = {},
+) {
   const stores = options.stores ?? newStores()
   const { clock, devices, inboxes, names, now, wallets } = stores
   const config = loadConfig({
@@ -59,12 +66,13 @@ async function startEdge(options: { devices?: boolean; stores?: ReturnType<typeo
     TELEGRAM_FEEDBACK_CHAT_ID: '12345',
   })
   const app = createEdgeApp(config, {
+    notifications: options.notifications,
     devices,
     fetchImpl: async () => {
       throw new Error('these routes call no provider')
     },
     inboxes,
-    log: () => undefined,
+    log: options.logger ?? (() => undefined),
     names,
     now,
     reservations: new MemoryReservationStore(names, now),
@@ -80,7 +88,7 @@ async function startEdge(options: { devices?: boolean; stores?: ReturnType<typeo
       method: 'POST',
     })
   const cron = () => fetch(`${base}/cron/sweep`, { headers: { authorization: `Bearer ${CRON_SECRET}` } })
-  return { app, clock, cron, post, stores, close: () => server.close() }
+  return { base, app, clock, cron, post, stores, close: () => server.close() }
 }
 
 type Edge = Awaited<ReturnType<typeof startEdge>>
@@ -954,8 +962,9 @@ describe('every route takes a device key to its account first', () => {
         .filter(([, count]) => count > 0),
     )
     // auth.ts defines it; app.ts calls it once, in `deviceAccount`; device-routes.ts names devices with it.
-    assert.deepEqual(Object.keys(counts).sort(), ['app.ts', 'auth.ts', 'device-routes.ts'])
+    assert.deepEqual(Object.keys(counts).sort(), ['app.ts', 'auth.ts', 'device-routes.ts', 'notification-routes.ts'])
     assert.equal(counts['app.ts'], 1)
+    assert.equal(counts['notification-routes.ts'], 1)
   })
 
   /** Routes whose handlers read a key that is not a device key. */
@@ -966,7 +975,7 @@ describe('every route takes a device key to its account first', () => {
   }
 
   it('answers 401 device_revoked to a revoked key on every route that reads a device key', async () => {
-    const edge = await startEdge()
+    const edge = await startEdge({ notifications: testRelay() })
     try {
       const owner = await person(edge, 'olena_k')
       const peer = await person(edge, 'marta_s')
@@ -1077,6 +1086,8 @@ describe('every route takes a device key to its account first', () => {
         },
         '/devices/leave': () => signed(edge, key, SIGNED_MESSAGE.deviceLeave),
         '/devices': () => signed(edge, key, SIGNED_MESSAGE.devicesList),
+        '/devices/notifications': () =>
+          signed(edge, key, (n) => SIGNED_MESSAGE.notifications('config', '', n), { action: 'config' }),
       }
       const readsKey = /\b(signedKey|deviceAccount|parsePublicKey|seekerBinding)\(/
       const live = edge.app.routes.filter((route) => readsKey.test(route.handler.toString()))
@@ -1093,6 +1104,101 @@ describe('every route takes a device key to its account first', () => {
       }
       // The account itself is untouched: the next key still acts for it.
       assert.equal((await readFindable(edge, gone)).status, 200)
+    } finally {
+      edge.close()
+    }
+  })
+})
+
+function testRelay(sent: unknown[] = []): NonNullable<EdgeDeps['notifications']> {
+  let record: { owner: string; route: string; key: Buffer; token: string } | null = null
+  const seen = new Set<string>()
+  return {
+    client: { project: 'test', appId: 'android', sender: 'device', key: 'test-client' },
+    send: async (value) => {
+      sent.push(value)
+    },
+    store: {
+      put: async (owner, route, key, token) => {
+        record = { owner, route, key, token }
+        return true
+      },
+      drop: async (owner) => {
+        if (record?.owner === owner) record = null
+      },
+      sweep: async () => 0,
+      verificationKey: async (route) => (record?.route === route ? record.key : null),
+      claim: async (route, key, digest) => {
+        if (seen.has(digest) || !record || record.route !== route || !record.key.equals(key)) return null
+        seen.add(digest)
+        return record.token
+      },
+    },
+  }
+}
+
+describe('device registration and signed wake deliveries over HTTP', () => {
+  it('signs the exact installation and route, sends no chat data and forgets a disabled phone', async () => {
+    const sent: unknown[] = [],
+      logs: string[] = []
+    const edge = await startEdge({ notifications: testRelay(sent), logger: (line) => logs.push(line) })
+    try {
+      const { device } = await person(edge, 'marta_k')
+      await setRecovery(edge, device, newKeys())
+      const path = '/devices/notifications'
+      const config = await edge.post(
+        path,
+        await signed(edge, device, (n) => SIGNED_MESSAGE.notifications('config', '', n), { action: 'config' }),
+      )
+      assert.equal(config.status, 200)
+      assert.match(config.headers.get('cache-control') ?? '', /no-store/)
+      assert.deepEqual(Object.keys(await json(config)), ['client'])
+      const key = randomBytes(32),
+        route = randomBytes(32).toString('hex'),
+        token = randomBytes(48).toString('hex')
+      const fields = { action: 'enable', key: key.toString('hex'), route, token }
+      const digest = sha256([route, fields.key, token].join('\n'))
+      const body = await signed(edge, device, (n) => SIGNED_MESSAGE.notifications('enable', digest, n), fields)
+      assert.notEqual((await edge.post(path, { ...body, token: token + 'x' })).status, 200)
+      assert.equal((await edge.post(path, body)).status, 200)
+      assert.equal((await edge.post(path, body)).status, 409)
+      const raw = '{ "topic": "synthetic-inbox", "sequence_id": 11 }'
+      const call = (id: string, data = raw) => {
+        const time = String(Math.floor(edge.clock.now / 1000))
+        const mac = createHmac('sha256', key).update([id, time, raw].join('.')).digest('base64')
+        return fetch(edge.base + '/notifications/wake/' + route, {
+          method: 'POST',
+          body: data,
+          headers: {
+            'content-type': 'application/json',
+            'webhook-id': id,
+            'webhook-timestamp': time,
+            'webhook-signature': 'v1,' + mac,
+          },
+        })
+      }
+      await call('bad', raw + ' ')
+      assert.equal(sent.length, 0)
+      await Promise.all([call('first'), call('first')])
+      assert.deepEqual(sent, [
+        { message: { token, data: {}, android: { priority: 'HIGH', collapse_key: 'inbox', ttl: '60s' } } },
+      ])
+      const off = await signed(edge, device, (n) => SIGNED_MESSAGE.notifications('disable', '', n), {
+        action: 'disable',
+      })
+      assert.equal((await edge.post(path, off)).status, 200)
+      await call('again')
+      assert.equal(sent.length, 1)
+      for (const forbidden of [token, route, fields.key, 'synthetic-inbox', 'sequence_id'])
+        assert.equal(logs.join(' ').includes(forbidden), false)
+    } finally {
+      edge.close()
+    }
+  })
+  it('publishes no route at all until enabled', async () => {
+    const edge = await startEdge()
+    try {
+      assert.equal((await edge.post('/devices/notifications', {})).status, 404)
     } finally {
       edge.close()
     }

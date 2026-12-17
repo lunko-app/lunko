@@ -460,6 +460,9 @@ export interface OwnDeviceNote {
 }
 
 export interface MessagingSession {
+  /** Register a signed wake route with the message server, never the phone token. */
+  enableWake?(url: string, signingKey: Uint8Array): Promise<void>
+  disableWake?(): Promise<void>
   readonly inboxId: string
   /** Opens (or reuses) the direct conversation with `peerInboxId`, sends `text` and returns its id. */
   sendText(peerInboxId: string, text: string): Promise<string>

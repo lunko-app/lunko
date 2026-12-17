@@ -165,7 +165,9 @@ describe('a kept text and a new device in the chat', () => {
 
   it('sends the kept text as it is when the chat holds every device', async () => {
     mockNetwork.createdNs = [OLD]
-    const session = await openSession(() => 'hello')
+    const { memory } = phoneMemory()
+    memory.devices.add('dm-1', ['marta-0'])
+    const session = await openSession(() => 'hello', memory)
     const id = (await session.prepareText?.('inbox-marta', 'hi')) ?? ''
     const heard: string[] = []
 

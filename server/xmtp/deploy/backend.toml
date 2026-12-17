@@ -9,6 +9,14 @@ identifier = "app.lunko.xmtp"
 [database]
 url = "env:XMTP_DATABASE_URL"
 
+# Only the signed HTTP channel. The sender never sees a Google token.
+[push]
+recipient_ttl_seconds = 7776000
+
+[push.http]
+allowed_domains = ["lunko-edge.vercel.app"]
+allow_private_addresses = false
+
 [telemetry]
 # Metrics stay inside the machine: no Fly service exposes this port.
 metrics_listen = "127.0.0.1:9464"

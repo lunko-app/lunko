@@ -230,7 +230,7 @@ export function SettingsFeatureDevices() {
   const { list } = view
   const subtitleOf = (device: OwnDevice) => {
     const state = copy.states[device.state]
-    if (device.self) return `${copy.thisPhone} · ${state}`
+    if (device.self) return device.name ? `${copy.thisPhone} · ${state}` : state
     return device.addedAt ? `${state} · ${copy.added(dayAndMonth(language, device.addedAt))}` : state
   }
   const withKey = list.status === 'ready' && list.recovery
@@ -252,7 +252,7 @@ export function SettingsFeatureDevices() {
               onPress={opens ? () => setChosen(device) : undefined}
               subtitle={subtitleOf(device)}
               subtitleLines={0}
-              title={device.name || copy.unnamed}
+              title={device.name || (device.self ? copy.thisPhone : copy.unnamed)}
               titleLines={2}
             />
           )

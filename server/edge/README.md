@@ -1908,3 +1908,12 @@ the shell with `TELEGRAM_API_URL` pointing at a fake, as the tests do. Names and
 does not watch files, so a change to the code needs a restart. Another port: `PORT=8788` in the shell.
 The smoke run refuses any address but this computer's and prints no key or code;
 `scripts/reservation-smoke.ts` is also the shortest example of every request body.
+
+## Opt-in Android message alerts
+
+Off by default. Apply the device migration and then the notifications migration in `sql/pending`. The first registration requires an active signed device with recovery set up. Set `DEVICES=on` first. Provision the service identity only in the deployment secret store and restrict it to sending messages for this project. Configure `FCM_PROJECT_ID`, `FCM_SENDER_ID`, `FCM_ANDROID_APP_ID`, `FCM_ANDROID_CLIENT_KEY`, `FCM_SERVICE_EMAIL` and `FCM_SERVICE_PRIVATE_KEY`. The client key must be restricted to the publishing certificate and package, Firebase Installations and FCM Registration. Enable `NOTIFICATIONS=on` only after the signed HTTPS channel is configured. Leave it off for builds without the channel.
+
+- `POST /devices/notifications` takes a device challenge and a signature. The three actions are config, enable and disable. The enable signature covers a digest of the registration fields. Return client configuration only to an active signed account, with no shared caching.
+- `POST /notifications/wake/:route` requires Standard Webhooks verification. Accept the original bytes, do not record the body or actual route in logs, and use a database claim before forwarding. The original topic and sequence never go to Google. Disable request-body logging and URL-level diagnostics at the hosting layer.
+- Expire inactive registrations in the scheduled sweep. Device removal invalidates the registration in the same transaction. To stop the relay, turn the switch off. To undo the schema, remove the notification tables before the device tables only after explicit confirmation.
+- Before release, verify the path with a signed phone and a second sender, including opt-out, expired login and a revoked device. Test with `npm run test:db` against a new local database only.

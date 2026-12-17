@@ -30,6 +30,7 @@ import { MY_LUNKO_COPY } from '@/features/my-lunko/my-lunko-copy'
 import { MyLunkoCard } from '@/features/my-lunko/ui/my-lunko-card'
 import { HiddenItemsSheet, RearrangeTopBar } from '@/features/my-lunko/ui/rearrange-chrome'
 import type { SecondarySection } from '@/features/my-lunko/util/layout'
+import { NotificationRow } from '@/features/notifications/notification-row'
 import { SAFETY_COPY } from '@/features/safety/safety-copy'
 import { SETTINGS_COPY } from '@/features/settings/settings-copy'
 import { SettingsUiFriendsName } from '@/features/settings/ui/settings-ui-friends-name'
@@ -377,6 +378,7 @@ export function SettingsFeatureEntry() {
       {profile ? (
         <Card padded={false} style={styles.links}>
           {/* Who can reach me: found by exact @name only when I turn it on, and the people I blocked. */}
+          <NotificationRow />
           <ChatsUiFindableRow />
           <Row
             chevron

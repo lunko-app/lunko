@@ -9,6 +9,7 @@ import { after, before, describe, it } from 'node:test'
 
 import postgres from 'postgres'
 
+import { postgresWakes } from '../src/notification-store.ts'
 import { createPostgresAccountStore, type AccountStore } from '../src/accounts.ts'
 import {
   createPostgresDeviceStore,
@@ -75,6 +76,41 @@ describe('Postgres: devices and the recovery key', { skip }, () => {
   after(async () => {
     for (const store of [names, inboxes, devices, accounts]) await store?.close?.()
     await raw?.end({ timeout: 5 })
+  })
+
+  it('claims one signed wakeup across instances and invalidates the route when a device is revoked', async () => {
+    const one = postgresWakes(url),
+      two = postgresWakes(url)
+    try {
+      const { subject } = await account()
+      const route = mac(),
+        key = randomBytes(32),
+        token = mac(),
+        digest = mac()
+      assert.equal(await one.put(subject, route, key, token), true)
+      assert.deepEqual(await two.verificationKey(route), key)
+      const until = new Date(Date.now() + 60000)
+      assert.equal(await one.claim(route, randomBytes(32), digest, until), null)
+      assert.equal(await one.claim(route, key, digest, new Date(0)), null)
+      const taken = await Promise.all([one.claim(route, key, digest, until), two.claim(route, key, digest, until)])
+      assert.equal(taken.filter((t) => t === token).length, 1)
+      assert.equal(taken.filter((t) => t === null).length, 1)
+      await one.drop(subject)
+      assert.equal(await two.verificationKey(route), null)
+      await one.put(subject, route, key, token)
+      await raw`update edge.wake_devices set renewed_at=now()-interval '91 days' where subject=${subject}`
+      assert.equal(await two.verificationKey(route), null)
+      assert.ok((await one.sweep()) >= 1)
+      await one.put(subject, route, key, token)
+      assert.deepEqual(await devices.revoke(subject, [subject]), [subject])
+      assert.equal(await two.verificationKey(route), null)
+      assert.equal(await one.claim(route, key, mac(), until), null)
+      assert.equal(await two.put(subject, route, key, token), false)
+      assert.equal((await raw`select 1 from edge.wake_devices where subject=${subject}`).length, 0)
+    } finally {
+      await one.close()
+      await two.close()
+    }
   })
 
   it('sets a recovery key once per account, and one recovery key holds one account', async () => {

@@ -56,7 +56,7 @@ LUNKO `1.1.1` is available first on **Solana Seeker** through the Solana dApp St
 
 ## System architecture & privacy boundaries
 
-The Android APK ships with **zero provider API keys, zero keyed RPC URLs, and zero Firebase/analytics SDKs**. All third-party credentials stay inside **Lunko Edge** (`server/edge/`), while private message content and translation stay strictly on the user's phone:
+The Android build contains no provider credentials, embedded Google configuration, keyed RPC URLs or analytics SDK. In the notification build, choosing message alerts in Menu requests Android permission. Only then does the phone obtain a restricted client setting from Lunko Edge and register with Google. The messaging server sends a signed HTTPS callback to Edge. Google delivers an empty wake signal and can see the installation identifier, IP address and delivery time. The phone syncs the encrypted inbox and creates a generic notification locally. Turning alerts off stops local display immediately. Remote removal needs a connection.
 
 ```mermaid
 flowchart LR
@@ -316,7 +316,7 @@ bash scripts/build-store-apk.sh --max-workers=3   # Gradle arguments are passed 
 node scripts/check-store-apk.mjs android/app/build/outputs/apk/release/app-release-unsigned.apk
 ```
 
-`check-store-apk.mjs` checks the package and version against `package.json` and `app.config.ts`, that the APK carries no signature (or, with `--signed-by <SHA-256>`, exactly the publisher's certificate), the permissions against a fixed list, no debuggable flag, plain-text traffic or backups, no development client or speech recognition classes, no Firebase services or provider keys, https servers only, `arm64-v8a` libraries on 16 KB pages, `zipalign -c -P 16`, and the download size. CI runs the same build and check on every change.
+`check-store-apk.mjs` checks the package and version against `package.json` and `app.config.ts`, that the APK carries no signature (or, with `--signed-by <SHA-256>`, exactly the publisher's certificate), the permissions against a fixed list, no debuggable flag, plain-text traffic or backups, no development client or speech recognition classes, manual messaging initialization with automatic registration and analytics disabled, no bundled Google configuration or provider keys, https servers only, `arm64-v8a` libraries on 16 KB pages, `zipalign -c -P 16`, and the download size. CI runs the same build and check on every change.
 
 ---
 

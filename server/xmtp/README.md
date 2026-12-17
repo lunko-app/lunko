@@ -110,3 +110,7 @@ there is no separate marker of a greeting to outlive the message.
 npm run typecheck
 npm test
 ```
+
+## Android alerts
+
+The hosted configuration allows signed HTTPS notifications only to Lunko Edge. Keep the destination allowlist to one exact host and private destinations disabled. This server never receives a Google installation token or an FCM sending credential. The phone registers an HTTP route only on opt-in. Direct delivery through Google from this server would expose the conversation topic. Test the hosted channel using an isolated environment before deploying any configuration change.

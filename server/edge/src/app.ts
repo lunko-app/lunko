@@ -74,6 +74,9 @@ import {
 import { admitCount, giveBack, networkCounters, secondsToMidnight } from './network-limits.ts'
 import { limitKeys } from './network.ts'
 import { createOperatorStore, operatorRoutes, TrafficClient, type OperatorStore } from './operator.ts'
+import { wakeSender } from './notification-provider.ts'
+import { notificationRoutes } from './notification-routes.ts'
+import { postgresWakes } from './notification-store.ts'
 import type { Database } from './postgres.ts'
 import {
   createPostgresProbeMarks,
@@ -125,6 +128,7 @@ export interface EdgeDeps {
   inboxes?: InboxStore
   /** The devices of accounts and their recovery keys (src/devices.ts); read only with `DEVICES=on`. */
   devices?: DeviceStore
+  notifications?: Pick<Parameters<typeof notificationRoutes>[0], 'store' | 'send' | 'client'>
   /** The switch «Findable by handle»; by default over the stores above. */
   findable?: FindableStore
   /** The operator panel's figures; by default read from the stores above. */
@@ -262,7 +266,7 @@ function bearerMatches(req: IncomingMessage, secret: string | null): boolean {
 }
 
 /** The parts of the sweep, in the order they run. */
-type SweepPart = 'reports' | 'feedback' | 'holds' | 'reservations' | 'offers'
+type SweepPart = 'notifications' | 'reports' | 'feedback' | 'holds' | 'reservations' | 'offers'
 
 /** What the reservation part counts when it failed: nothing. */
 const NOTHING_SWEPT: SweepReport = {
@@ -312,6 +316,17 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
   const reservations = deps.reservations ?? createReservationStore(database, names, now)
   const wallets = deps.wallets ?? (database ? createPostgresWalletStore(database, now) : new MemoryWalletStore(now))
   const inboxes = deps.inboxes ?? (database ? createPostgresInboxStore(database, now) : new MemoryInboxStore(now))
+  if (config.notifications && (!database || !config.devices.enabled))
+    throw new Error('Notifications require the device registry')
+  const wakes =
+    deps.notifications ??
+    (database && config.notifications
+      ? {
+          store: postgresWakes(database),
+          client: config.notifications.client,
+          send: wakeSender(config.notifications),
+        }
+      : null)
   const devices = deps.devices ?? (database ? createPostgresDeviceStore(database, now) : new MemoryDeviceStore(now))
   const findable = deps.findable ?? createFindableStore(database, { inboxes, names, wallets }, now)
   const accounts = deps.accounts ?? createAccountStore(database, { devices, findable, inboxes, names, wallets }, now)
@@ -1202,6 +1217,16 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
     ...(config.devices.enabled
       ? deviceRoutes({ accounts, devices, names, inboxes, signedKey, spendChallenge, deviceAccount })
       : []),
+    ...(wakes && config.devices.enabled
+      ? notificationRoutes({
+          ...wakes,
+          now,
+          names,
+          signedKey,
+          spendChallenge,
+          deviceAccount,
+        })
+      : []),
     ...telegramRoutes({ config, reservations, log }),
     {
       // The person deletes their own account from the app: the device key signs a text with the @name the person typed
@@ -1420,6 +1445,7 @@ export function createEdgeApp(config: EdgeConfig, deps: EdgeDeps = {}) {
     const ended = await part('holds', () => accounts.endHolds(), 0)
     const report = await part('reservations', () => runSweep({ config, reservations, now, log }), NOTHING_SWEPT)
     // Offers for a device by QR live two minutes (src/devices.ts).
+    if (wakes) await part('notifications', () => wakes.store.sweep(), 0)
     const offers = config.devices.enabled ? await part('offers', () => devices.sweepOffers(), 0) : null
     log(`sweep reports=${removed} feedback=${counters} holds=${ended}${offers === null ? '' : ` offers=${offers}`}`)
     return {

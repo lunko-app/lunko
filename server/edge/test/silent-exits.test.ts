@@ -58,6 +58,7 @@ describe('Lunko Edge · test files that fail as a whole', () => {
     assert.match(exitMeaning(1, null), /exited quietly or was ended from outside/)
     assert.equal(exitMeaning(null, 'SIGKILL'), 'stopped by SIGKILL')
     assert.match(exitMeaning(3221225477, null), /crashed/)
+    assert.match(exitMeaning(3221226505, null), /Windows fail-fast .*0xC0000409/)
   })
 })
 

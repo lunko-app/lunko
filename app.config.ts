@@ -174,7 +174,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     name: 'LUNKO',
     slug: 'lunko',
     scheme: 'lunko',
-    // Release 1.3.0, versionCode 9 (9 is an internal build; the store gets 10 after the notifications): the recovery
+    // Release 1.3.0, versionCode 10 (opt-in notifications, no embedded credentials): the recovery
     // key as a secret of its own that brings the same chats back on a new phone and signs a stolen one out, the list
     // of devices, and the first message after a return reaching the phone.
     // 1.2.0 (8) brought a faster start, the app lock, the hiding bar and a chat by exact @name; 1.1.1 (6) the first
@@ -209,7 +209,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
         },
       ],
       package: androidPackage,
-      versionCode: 9,
+      versionCode: 10,
     },
     extra: {
       ...config.extra,

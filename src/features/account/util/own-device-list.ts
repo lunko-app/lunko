@@ -56,6 +56,14 @@ export interface DeviceSources {
   readonly window: number
 }
 
+// Never expose build fingerprints or emulator identifiers, including older notes.
+export function deviceLabel(name: string): string {
+  const clean = name.trim()
+  if (/(?:^|[ _-])(?:sdk|generic|emulator|gphone\d*|x86|arm64|aosp)(?:[ _-]|$)/i.test(clean) || clean.includes('_'))
+    return ''
+  return clean
+}
+
 const ORDER: Record<DeviceState, number> = { active: 1, connecting: 1, revoked: 4, revoking: 3, wiped: 2 }
 
 function dateOf(value: string | number | null | undefined): Date | null {
@@ -91,7 +99,7 @@ export function ownDeviceList(sources: DeviceSources): OwnDevice[] {
       addedAt: dateOf(key?.addedAt ?? installed.get(note.installation)?.createdAt ?? note.at),
       closable: inInbox || keyOpen,
       id: note.installation,
-      name: note.name,
+      name: deviceLabel(note.name),
       self: false,
       state,
       target: { address: note.address, installation: note.installation, subject: note.subject },
@@ -146,7 +154,7 @@ export function ownDeviceList(sources: DeviceSources): OwnDevice[] {
     addedAt: dateOf(selfKey?.addedAt ?? (selfInstallation ? installed.get(selfInstallation)?.createdAt : null)),
     closable: false,
     id: selfInstallation ?? sources.selfSubject,
-    name: sources.selfName,
+    name: deviceLabel(sources.selfName),
     self: true,
     state: selfState,
     target: { address: null, installation: selfInstallation, subject: sources.selfSubject },

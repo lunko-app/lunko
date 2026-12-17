@@ -1,3 +1,4 @@
+import { wakeConfig } from './notification-provider.ts'
 // Edge configuration comes only from the environment. Secrets (provider keys, keyed RPC
 // URLs, the token signing key) are read here and never logged or returned by any route.
 
@@ -21,6 +22,7 @@ export interface NameFindLimits {
 }
 
 export interface EdgeConfig {
+  notifications?: import('./notification-provider.ts').WakeConfig | null
   host: string
   port: number
   production: boolean
@@ -590,6 +592,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): EdgeConfig {
     },
     cors: { origins: readOrigins(env.CORS_ORIGINS, production) },
     passkey: { rpId: readRpId(env.PASSKEY_RP_ID), origins: readPasskeyOrigins(env.PASSKEY_ORIGINS) },
+    notifications: wakeConfig(env),
     devices: { enabled: readSwitch('DEVICES', env.DEVICES, false) },
     reservations: {
       // Fail closed: a deploy that forgets these, or a host that leaves NODE_ENV unset, opens nothing.

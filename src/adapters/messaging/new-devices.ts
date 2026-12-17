@@ -9,26 +9,17 @@
 // one, the kept text is cancelled, one message goes the plain way and brings the devices in, and the text is kept
 // again and goes after it. That message is the hidden hello with this account's @name (MessagingOptions.
 // newDeviceHello), so a phone that came back and knows nobody learns who writes; a bot, or a phone with no account
-// yet, sends a read receipt. Neither shows anything in a chat. Without a network, or without an answer in time, the
-// text goes as before.
-//
-// A group says which devices it holds, so its devices are compared with the network's. A one-to-one chat does not, so
-// the phone remembers them (`ChatDevicesMemory`): the devices a check found held, and the ones a plain send brought
-// in. A device the memory does not hold is brought in once, and then it does. Only the first check of a chat with
-// nothing remembered goes by time: a device made after the chat's last sent message, less a day for a clock that is
-// behind, may be missing. Each device is brought into a chat once in a run of the app at most, so a device that cannot
-// join costs nothing more.
+// yet, sends a read receipt. Neither shows anything in a chat.
+// A failed or incomplete check leaves the text queued for retry. For a direct chat, the first check treats every
+// other installation as new: neither a device clock nor the last activity of the chat proves membership.
 //
 // Between the cancel and the keep the library has no copy of the text: the app holds it (`HeldTexts`), and the next
 // start keeps it again if the app was stopped in between (`keepHeldAgain`), so it goes out with the other unsent texts.
 //
 // This file imports nothing: the messaging server's tests run it against a real node.
 
-/** How long the check may hold a kept text back before it goes as it is. */
+/** Time allowed to verify membership before leaving a text queued. */
 export const NEW_DEVICE_CHECK_MS = 3_000
-
-/** How far a new device's clock may be behind the server's and its device still count as new. */
-export const CLOCK_MARGIN_NS = 24n * 60n * 60n * 1_000_000_000n
 
 /** A moment as the library gives it, in nanoseconds. */
 export interface NanoMoment {
@@ -41,11 +32,7 @@ export interface InboxDevices {
   readonly installations: readonly { readonly id: string; readonly createdAt?: NanoMoment }[]
 }
 
-/**
- * What a chat says about the devices it holds: a group names them; a one-to-one chat only says when it last sent a
- * message, so a device made after that may be missing.
- */
-export type HeldDevices = { readonly ids: ReadonlySet<string> } | { readonly lastSentNs: bigint }
+export type HeldDevices = { readonly ids: ReadonlySet<string> }
 
 /** A chat as the check sees it. */
 export interface WatchedChat {
@@ -76,13 +63,7 @@ export function devicesNotHeld(
   held: HeldDevices,
   ownDevice: string,
 ): string[] {
-  const devices = network.flatMap((inbox) => inbox?.installations ?? [])
-  const missing = devices.filter((device) => {
-    if (device.id === ownDevice) return false
-    if ('ids' in held) return !held.ids.has(device.id)
-    return device.createdAt !== undefined && device.createdAt.ns > held.lastSentNs - CLOCK_MARGIN_NS
-  })
-  return [...new Set(missing.map((device) => device.id))]
+  return devicesOfMembers(network, ownDevice).filter((id) => !held.ids.has(id))
 }
 
 /** A group's devices, as the library's group gives them. */
@@ -95,26 +76,30 @@ export async function heldByGroup(group: {
   return { ids: new Set(members.flatMap((member) => member.installations.map((device) => device.installationId))) }
 }
 
-/**
- * A one-to-one chat's devices as the phone remembers them; with nothing remembered, its last sent message, or its
- * start: the library names no devices for it.
- */
-export async function heldByDm(
-  dm: {
-    readonly id: string
-    readonly createdAt: NanoMoment
-    messages(options: {
-      limit: number
-      direction: 'descending'
-      deliveryStatus: 'published'
-    }): Promise<readonly { readonly sentAt: NanoMoment }[]>
-  },
-  memory?: ChatDevicesMemory,
-): Promise<HeldDevices> {
-  const remembered = memory?.read(dm.id)
-  if (remembered) return { ids: remembered }
-  const [last] = await dm.messages({ deliveryStatus: 'published', direction: 'descending', limit: 1 })
-  return { lastSentNs: last?.sentAt.ns ?? dm.createdAt.ns }
+// A chat without a trusted record gets one introduction, even with clock skew.
+export async function heldByDm(dm: { readonly id: string }, memory?: ChatDevicesMemory): Promise<HeldDevices> {
+  return { ids: memory?.read(dm.id) ?? new Set<string>() }
+}
+
+/** Serialize the native writes of each peer. A direct send may flush pending
+ * texts, so it must not enter while their device check is in progress. */
+export function chatWriteQueue() {
+  const tails = new Map<string, Promise<void>>()
+  return async function run<T>(peer: string, write: () => Promise<T>): Promise<T> {
+    const before = tails.get(peer)
+    let release!: () => void
+    const tail = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    tails.set(peer, tail)
+    try {
+      if (before) await before
+      return await write()
+    } finally {
+      if (tails.get(peer) === tail) tails.delete(peer)
+      release()
+    }
+  }
 }
 
 /**
@@ -134,7 +119,7 @@ export async function cancelKept(
 
 /** Looks for the devices a chat may not hold yet, and remembers the ones brought in during this run. */
 export interface NewDeviceCheck {
-  /** The devices to bring in before a kept text goes; none: it goes as it is. Never throws, never waits past the limit. */
+  /** The devices to bring in before a kept text goes; none: it goes as it is. Rejects on timeout, missing inbox or network failure. */
   find(chat: WatchedChat): Promise<string[]>
   /** A plain send went out after these were found: the chat holds them now, and they are not looked for again. */
   broughtIn(chat: WatchedChat, devices: readonly string[]): void
@@ -150,17 +135,28 @@ export function newDeviceCheck(
   return {
     async find(chat) {
       let timer: ReturnType<typeof setTimeout> | undefined
-      const late = new Promise<string[]>((resolve) => {
-        timer = setTimeout(() => resolve([]), limitMs)
+      const late = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error('Device check timed out')), limitMs)
       })
-      const look = (async () => {
-        const [network, held] = await Promise.all([chat.memberInboxIds().then(devicesOf), chat.heldDevices()])
-        const missing = devicesNotHeld(network, held, ownDevice)
-        chat.remember?.(devicesOfMembers(network, ownDevice).filter((device) => !missing.includes(device)))
-        return missing.filter((device) => !brought.has(key(chat, device)))
-      })().catch(() => [])
       try {
-        return await Promise.race([look, late])
+        const [ids, network, held] = await Promise.race([
+          late,
+          (async () => {
+            const ids = await chat.memberInboxIds()
+            const [network, held] = await Promise.all([devicesOf(ids), chat.heldDevices()])
+            return [ids, network, held] as const
+          })(),
+        ])
+        if (
+          !ids.length ||
+          ids.some((id) => !network.some((info) => info?.inboxId === id && info.installations.length > 0))
+        ) {
+          throw new Error('Device check incomplete')
+        }
+        const missing = devicesNotHeld(network, held, ownDevice)
+        const known = devicesOfMembers(network, ownDevice).filter((device) => !missing.includes(device))
+        if (known.length) chat.remember?.(known)
+        return missing.filter((device) => !brought.has(key(chat, device)))
       } finally {
         clearTimeout(timer)
       }

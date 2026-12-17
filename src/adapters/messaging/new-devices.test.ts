@@ -3,7 +3,7 @@ import { describe, expect, it } from '@jest/globals'
 import {
   cancelKept,
   type ChatWithKeptText,
-  CLOCK_MARGIN_NS,
+  chatWriteQueue,
   devicesNotHeld,
   type ChatDevicesMemory,
   type ChatOfHeldText,
@@ -38,24 +38,14 @@ describe('the devices a chat may not hold yet', () => {
     expect(devicesNotHeld(network, { ids: new Set() }, 'this-phone')).toEqual(['m1'])
   })
 
-  it('in a one-to-one chat: a device made after the last sent message, less a day for a clock that is behind', () => {
-    const last = 1_000n * HOUR_NS
-    const network = [
-      inbox(
-        'marta',
-        ['after', last + 1n],
-        ['an hour before', last - HOUR_NS],
-        ['two days before', last - 48n * HOUR_NS],
-      ),
-      inbox('me', ['this-phone', last + 5n]),
-    ]
-
-    expect(devicesNotHeld(network, { lastSentNs: last }, 'this-phone')).toEqual(['after', 'an hour before'])
-    expect(devicesNotHeld([inbox('marta', ['edge', last - CLOCK_MARGIN_NS])], { lastSentNs: last }, 'x')).toEqual([])
-  })
-
-  it('in a one-to-one chat, a device the network gives no time for is not taken for new', () => {
-    expect(devicesNotHeld([inbox('marta', ['no time'])], { lastSentNs: 0n }, 'x')).toEqual([])
+  it('requires a first introduction even without a clock or when the clock is days behind', async () => {
+    const old = inbox('marta', ['slow', 1n], ['unknown'])
+    const dm = {
+      id: 'chat',
+      createdAt: { ns: 100n * HOUR_NS },
+      messages: async () => [{ sentAt: { ns: 100n * HOUR_NS } }],
+    }
+    expect(devicesNotHeld([old], await heldByDm(dm), 'this-phone')).toEqual(['slow', 'unknown'])
   })
 
   it('names each device once', () => {
@@ -73,22 +63,6 @@ describe('what a chat says about its devices', () => {
     expect(await heldByGroup(group)).toEqual({ ids: new Set(['a', 'b']) })
   })
 
-  it('a one-to-one chat gives the time of its last sent message, or of its start', async () => {
-    const asked: unknown[] = []
-    const dm = (sent: bigint[]) => ({
-      createdAt: { ns: 7n },
-      id: 'chat-1',
-      messages: async (options: unknown) => {
-        asked.push(options)
-        return sent.map((ns) => ({ sentAt: { ns } }))
-      },
-    })
-
-    expect(await heldByDm(dm([42n]))).toEqual({ lastSentNs: 42n })
-    expect(await heldByDm(dm([]))).toEqual({ lastSentNs: 7n })
-    expect(asked[0]).toEqual({ deliveryStatus: 'published', direction: 'descending', limit: 1 })
-  })
-
   it('a one-to-one chat the phone remembers gives the devices remembered for it, and no time', async () => {
     const asked: unknown[] = []
     const dm = {
@@ -100,7 +74,7 @@ describe('what a chat says about its devices', () => {
 
     expect(await heldByDm(dm, memory)).toEqual({ ids: new Set(['m1']) })
     expect(asked).toEqual([])
-    expect(await heldByDm({ ...dm, id: 'chat-2' }, memory)).toEqual({ lastSentNs: 42n })
+    expect(await heldByDm({ ...dm, id: 'chat-2' }, memory)).toEqual({ ids: new Set() })
   })
 })
 
@@ -191,21 +165,23 @@ describe('looking for the devices before a kept text goes', () => {
 
   it('asks the network about every inbox of the chat', async () => {
     const asked: string[][] = []
-    const check = newDeviceCheck(async (ids) => (asked.push([...ids]), []), 'this-phone')
+    const check = newDeviceCheck(async (ids) => (asked.push([...ids]), network()), 'this-phone')
     await check.find(fakeChat({ held: [] }).chat)
     expect(asked).toEqual([['me', 'marta']])
   })
 
-  it('finds nothing without a network: the text goes as it is', async () => {
+  it('keeps a text on the phone if device discovery fails', async () => {
     const check = newDeviceCheck(async () => Promise.reject(new Error('offline')), 'this-phone')
-    expect(await check.find(fakeChat({ held: [] }).chat)).toEqual([])
+    const { chat, calls } = fakeChat({ held: [] })
+    await expect(publishKept(chat, check, 'held', 'hi')).rejects.toThrow()
+    expect(calls).toEqual([])
   })
 
-  it('finds nothing when the network does not answer in time', async () => {
+  it('does not publish when the network does not answer in time', async () => {
     const check = newDeviceCheck(() => new Promise(() => undefined), 'this-phone', 30)
     const started = Date.now()
     const { chat, remembered } = fakeChat({ held: [] })
-    expect(await check.find(chat)).toEqual([])
+    await expect(check.find(chat)).rejects.toThrow()
     expect(Date.now() - started).toBeLessThan(1_000)
     expect(remembered).toEqual([])
   })
@@ -223,11 +199,11 @@ describe('looking for the devices before a kept text goes', () => {
   it('remembers nothing without a network', async () => {
     const check = newDeviceCheck(async () => Promise.reject(new Error('offline')), 'this-phone')
     const { chat, remembered } = fakeChat({ held: [] })
-    await check.find(chat)
+    await expect(check.find(chat)).rejects.toThrow()
     expect(remembered).toEqual([])
   })
 
-  it('a one-to-one chat goes by time once, then by what the phone remembers', async () => {
+  it('a one-to-one chat trusts only devices it has introduced', async () => {
     const last = 1_000n * HOUR_NS
     let devices = [inbox('me', ['this-phone']), inbox('marta', ['old', last - 48n * HOUR_NS])]
     const check = newDeviceCheck(async () => devices, 'this-phone')
@@ -244,11 +220,12 @@ describe('looking for the devices before a kept text goes', () => {
       remember: (ids: readonly string[]) => memory.add('chat-1', ids),
     }
 
-    // The first check: a device two days older than the last message counts as held, and is remembered.
-    expect(await check.find(chat)).toEqual([])
+    expect(await check.find(chat)).toEqual(['old'])
+    expect(memory.added).toEqual([])
+    check.broughtIn(chat, ['old'])
     expect(memory.added).toEqual(['chat-1: old'])
     // A device the network shows later is missing whatever its time says: the memory does not hold it.
-    devices = [...devices, inbox('marta', ['older still', last - 96n * HOUR_NS])]
+    devices = [inbox('me', ['this-phone']), inbox('marta', ['old'], ['older still', last - 96n * HOUR_NS])]
     expect(await check.find(chat)).toEqual(['older still'])
   })
 })
@@ -375,4 +352,36 @@ describe('after a start, a text the app held when it was stopped', () => {
     expect(texts.left()).toEqual(['a'])
     expect(fine.kept).toEqual(['two'])
   })
+})
+
+it('never treats a missing inbox as proof that the devices are current', async () => {
+  const { chat, calls } = fakeChat({ held: [] })
+  const check = newDeviceCheck(async () => [inbox('me', ['this-phone']), undefined], 'this-phone')
+  await expect(publishKept(chat, check, 'held', 'hi')).rejects.toThrow()
+  expect(calls).toEqual([])
+})
+
+it('orders writes per peer, even after an error, without holding back other chats', async () => {
+  const run = chatWriteQueue()
+  const calls: string[] = []
+  let resume!: () => void
+  const barrier = new Promise<void>((resolve) => {
+    resume = resolve
+  })
+  const first = run('one', async () => {
+    calls.push('checking')
+    await barrier
+    throw new Error('offline')
+  })
+  const next = run('one', async () => {
+    calls.push('publish')
+  })
+  await run('other', async () => {
+    calls.push('other')
+  })
+  expect(calls).toEqual(['checking', 'other'])
+  resume()
+  await expect(first).rejects.toThrow('offline')
+  await next
+  expect(calls).toEqual(['checking', 'other', 'publish'])
 })

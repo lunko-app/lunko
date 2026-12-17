@@ -1,4 +1,5 @@
 import { DESKTOP_COPY } from '@/desktop/desktop-copy'
+import { NOTIFICATION_COPY } from '@/features/notifications/notification-copy'
 import { DEVICES_COPY } from '@/features/account/devices-copy'
 import { LINK_COPY } from '@/features/account/link-copy'
 import { RECOVERY_COPY } from '@/features/account/recovery-copy'
@@ -44,6 +45,7 @@ const PARTS = new Map<object, Part>([
   [ONBOARDING_COPY, 'onboarding'],
   [RECOVERY_COPY, 'recovery'],
   [RECOVERY_KEY_COPY, 'recoveryKey'],
+  [NOTIFICATION_COPY, 'notifications'],
   [DEVICES_COPY, 'devices'],
   [LINK_COPY, 'link'],
   [PAY_COPY, 'pay'],
