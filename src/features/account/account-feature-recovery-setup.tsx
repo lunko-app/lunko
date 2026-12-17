@@ -18,7 +18,6 @@ import { copyIn, toUiLanguage } from '@/i18n/language'
 import { Button, LinkText } from '@/ui/button'
 import { Toggle } from '@/ui/controls'
 import { Icon, type IconName } from '@/ui/icon'
-import { KIT_COPY } from '@/ui/kit-copy'
 import { radius, space, usePalette } from '@/ui/look'
 import { InfoButton } from '@/ui/sheet'
 import { Card } from '@/ui/surface'
@@ -64,7 +63,6 @@ export function AccountFeatureRecoverySetup({
   useShieldedScreen('recovery-key-setup')
   const ui = toUiLanguage(language)
   const copy = copyIn(RECOVERY_KEY_COPY, ui)
-  const ok = copyIn(KIT_COPY, ui).ok
   const palette = usePalette()
   const field = { backgroundColor: palette.sunken, borderColor: palette.border, color: palette.text }
   const [phase, setPhase] = useState<Phase>({ name: 'loading' })
@@ -207,7 +205,7 @@ export function AccountFeatureRecoverySetup({
               <Txt accessibilityRole="header" style={styles.fill} variant="title1">
                 {copy.keyTitle}
               </Txt>
-              <InfoButton body={copy.keyInfo} closeLabel={ok} title={copy.keyTitle} />
+              <InfoButton body={copy.keyInfo} language={language} title={copy.keyTitle} />
             </View>
             <Txt tone="secondary" variant="subhead">
               {copy.keyLead(handle)}
@@ -275,7 +273,7 @@ export function AccountFeatureRecoverySetup({
             <Txt style={styles.fill} variant="bodyStrong">
               {copy.fingerprint}
             </Txt>
-            <InfoButton body={copy.fingerprintInfo} closeLabel={ok} title={copy.fingerprint} />
+            <InfoButton body={copy.fingerprintInfo} language={language} title={copy.fingerprint} />
             <Toggle accessibilityLabel={copy.fingerprint} onChange={setSave} value={save} />
           </View>
         ) : null}

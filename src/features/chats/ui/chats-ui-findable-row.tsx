@@ -5,7 +5,6 @@ import { ActivityIndicator, StyleSheet, View } from 'react-native'
 import { $findable, readFindable, setFindable } from '@/features/chats/data-access/findable'
 import { FIND_COPY } from '@/features/chats/find-copy'
 import { copyIn, toUiLanguage, useCopy } from '@/i18n/language'
-import { KIT_COPY } from '@/ui/kit-copy'
 import { Toggle } from '@/ui/controls'
 import { Icon } from '@/ui/icon'
 import { radius, usePalette } from '@/ui/look'
@@ -20,7 +19,6 @@ import { InfoButton } from '@/ui/sheet'
 export function ChatsUiFindableRow({ language }: { language?: string } = {}) {
   const shown = useCopy(FIND_COPY)
   const copy = language === undefined ? shown : copyIn(FIND_COPY, toUiLanguage(language))
-  const closeLabel = language === undefined ? undefined : copyIn(KIT_COPY, toUiLanguage(language)).ok
   const palette = usePalette()
   const state = useStore($findable)
 
@@ -41,7 +39,7 @@ export function ChatsUiFindableRow({ language }: { language?: string } = {}) {
       subtitleColor={state.failed ? palette.semantic.warning.fg : undefined}
       subtitleLines={0}
       title={copy.menuRow}
-      titleAccessory={<InfoButton body={copy.menuInfo} closeLabel={closeLabel} size={16} title={copy.menuRow} />}
+      titleAccessory={<InfoButton body={copy.menuInfo} language={language} size={16} title={copy.menuRow} />}
       titleLines={2}
       trailing={
         waiting ? (

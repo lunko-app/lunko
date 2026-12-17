@@ -1,10 +1,13 @@
 import { afterAll, beforeAll, describe, expect, it, jest } from '@jest/globals'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import type { ReactElement, ReactNode } from 'react'
 import type { StyleProp, ViewStyle } from 'react-native'
 
 import { RECOVERY_COPY } from '@/features/account/recovery-copy'
 import { onboardingCopy } from '@/features/onboarding/onboarding-copy'
 import { OnboardingFeature, stopOf } from '@/features/onboarding/onboarding-feature'
+import { LinkStep } from '@/features/onboarding/onboarding-link'
 import { RECOVERY_KEY_COPY } from '@/features/account/recovery-key-copy'
 import {
   DeviceKeyStep,
@@ -57,7 +60,14 @@ jest.mock('react-native-safe-area-context', () => ({
 jest.mock('nanostores', () => ({ atom: (value: unknown) => ({ get: () => value, set: () => undefined }) }))
 jest.mock('react-native-mmkv', () => ({ createMMKV: () => ({ getString: () => undefined, set: () => undefined }) }))
 jest.mock('uniwind', () => ({ Uniwind: { setTheme: () => undefined } }))
-jest.mock('@/ui/sheet', () => ({ InfoButton: ({ body }: { body?: string }) => body ?? null }))
+/** The language each drawn (i) was given: its sheet's own words speak it (sheet-language.test.tsx). */
+const mockInfoLanguages: (string | undefined)[] = []
+jest.mock('@/ui/sheet', () => ({
+  InfoButton: ({ body, language }: { body?: string; language?: string }) => {
+    mockInfoLanguages.push(language)
+    return body ?? null
+  },
+}))
 jest.mock('react-native-reanimated', () => ({
   __esModule: true,
   default: { createAnimatedComponent: (component: unknown) => component, View: mockHost('View') },
@@ -95,7 +105,8 @@ jest.mock('@/features/wallet/data-access/use-wallet-challenge-signer', () => ({
 const { renderToStaticMarkup } = jest.requireActual<{ renderToStaticMarkup: (element: ReactElement) => string }>(
   'react-dom/server',
 )
-const DOM_ONLY = /React does not recognize the|for a non-boolean attribute|is using incorrect casing|is unrecognized/
+const DOM_ONLY =
+  /React does not recognize the|for a non-boolean attribute|for the boolean attribute|is using incorrect casing|is unrecognized/
 const logError = console.error
 beforeAll(() => {
   jest.spyOn(console, 'error').mockImplementation((message?: unknown, ...rest: unknown[]) => {
@@ -230,5 +241,48 @@ describe('the recovery screens before the first touch', () => {
       expect(clean).not.toContain(copy.leftoverWipe)
       expect(clean).not.toContain(copy.wipeAgain)
     }
+  })
+})
+
+describe('every (i) on sign-in speaks the language picked there, not the phone’s', () => {
+  it('German picked: each (i) the first screens draw is given «de»', () => {
+    const screens: ReactElement[] = [
+      <OnboardingFeature initialLanguage="de" key="first" />,
+      <DeviceKeyStep account={{ displayName: '', handle: 'olena' }} key="device" language="de" />,
+      <RestoreStep copy={onboardingCopy('de')} key="restore" language="de" onBack={() => undefined} stopOf={stopOf} />,
+      <LinkStep
+        backLabel="Zurück"
+        key="link"
+        language="de"
+        onBack={() => undefined}
+        onLinked={async () => undefined}
+        stopOf={stopOf}
+      />,
+    ]
+    for (const screen of screens) {
+      mockInfoLanguages.length = 0
+      drawn(screen)
+      expect(mockInfoLanguages.length).toBeGreaterThan(0)
+      expect(mockInfoLanguages).toEqual(mockInfoLanguages.map(() => 'de'))
+    }
+  })
+
+  it('the (i) of the later steps, which a first drawing does not reach, are given the screen’s language too', () => {
+    const files = [
+      'onboarding-feature.tsx',
+      'onboarding-recovery.tsx',
+      'onboarding-link.tsx',
+      '../chats/ui/chats-ui-findable-row.tsx',
+      '../account/account-feature-recovery-setup.tsx',
+    ]
+    let seen = 0
+    for (const file of files) {
+      const source = readFileSync(join(__dirname, file), 'utf8')
+      for (const [info] of source.matchAll(/<InfoButton\b[\s\S]*?\/>/g)) {
+        seen += 1
+        expect(`${file}: ${info}`).toContain('language={language}')
+      }
+    }
+    expect(seen).toBe(11)
   })
 })

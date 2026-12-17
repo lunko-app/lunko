@@ -25,7 +25,6 @@ import { handleProblem, normalizeHandle } from '@/features/account/util/handle'
 import { ChatsUiFindableRow } from '@/features/chats/ui/chats-ui-findable-row'
 import type { OnboardingCopy } from '@/features/onboarding/onboarding-copy'
 import { copyIn, toUiLanguage } from '@/i18n/language'
-import { KIT_COPY } from '@/ui/kit-copy'
 import { Button, IconButton } from '@/ui/button'
 import { Toggle } from '@/ui/controls'
 import { Icon, type IconName } from '@/ui/icon'
@@ -42,10 +41,6 @@ import { LinkStep, linkCopy } from '@/features/onboarding/onboarding-link'
 
 export function recoveryCopy(language: string): RecoveryCopy {
   return copyIn(RECOVERY_COPY, toUiLanguage(language))
-}
-
-function okIn(language: string): string {
-  return copyIn(KIT_COPY, toUiLanguage(language)).ok
 }
 
 /** The account to open once the person has saved its recovery key. */
@@ -162,7 +157,7 @@ export function DeviceKeyStep({ account, language }: { account: NewAccount; lang
             <Txt accessibilityRole="header" style={styles.fill} variant="title1">
               {copy.keyTitle}
             </Txt>
-            <InfoButton body={copy.info} closeLabel={okIn(language)} title={copy.title} />
+            <InfoButton body={copy.info} language={language} title={copy.title} />
           </View>
           <Txt tone="secondary" variant="subhead">
             {copy.keyLead(account.handle)}
@@ -427,7 +422,7 @@ export function RestoreStep({
             <Txt accessibilityRole="header" align="center" style={styles.fill} variant="title2">
               {keyCopy.moveTitle}
             </Txt>
-            <InfoButton body={keyCopy.moveInfo} closeLabel={okIn(language)} title={keyCopy.moveTitle} />
+            <InfoButton body={keyCopy.moveInfo} language={language} title={keyCopy.moveTitle} />
           </View>
           <Txt align="center" tone="secondary" variant="subhead">
             {keyCopy.moveLead}
@@ -462,7 +457,7 @@ export function RestoreStep({
             <Txt accessibilityRole="header" style={styles.fill} variant="title1">
               {copy.restoreTitle}
             </Txt>
-            <InfoButton body={copy.restoreInfo} closeLabel={okIn(language)} title={copy.restoreTitle} />
+            <InfoButton body={copy.restoreInfo} language={language} title={copy.restoreTitle} />
           </View>
           <Txt tone="secondary" variant="subhead">
             {keyCopy.restoreLead}
@@ -608,7 +603,7 @@ function RestoredStep({
             <Txt style={styles.fill} variant="bodyStrong">
               {keyCopy.revokeOthers(others)}
             </Txt>
-            <InfoButton body={keyCopy.revokeInfo} closeLabel={okIn(language)} title={keyCopy.revokeOthers(others)} />
+            <InfoButton body={keyCopy.revokeInfo} language={language} title={keyCopy.revokeOthers(others)} />
             <Toggle
               accessibilityLabel={keyCopy.revokeOthers(others)}
               disabled={working}
@@ -622,7 +617,7 @@ function RestoredStep({
             <Txt style={styles.fill} variant="bodyStrong">
               {keyCopy.fingerprint}
             </Txt>
-            <InfoButton body={keyCopy.fingerprintInfo} closeLabel={okIn(language)} title={keyCopy.fingerprint} />
+            <InfoButton body={keyCopy.fingerprintInfo} language={language} title={keyCopy.fingerprint} />
             <Toggle accessibilityLabel={keyCopy.fingerprint} disabled={working} onChange={setSave} value={save} />
           </View>
         ) : null}

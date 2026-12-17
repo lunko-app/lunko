@@ -105,7 +105,7 @@ export function LinkStep({
             <Txt accessibilityRole="header" style={styles.fill} variant="title1">
               {copy.linkTitle}
             </Txt>
-            <InfoButton body={copy.linkInfo} title={copy.linkTitle} />
+            <InfoButton body={copy.linkInfo} language={language} title={copy.linkTitle} />
           </View>
           <Txt tone="secondary" variant="subhead">
             {copy.linkLead}

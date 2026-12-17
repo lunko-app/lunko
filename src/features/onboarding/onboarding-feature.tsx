@@ -30,7 +30,6 @@ import { legalUrl } from '@/i18n/legal-urls'
 import { Button, IconButton, LinkText } from '@/ui/button'
 import { Chip } from '@/ui/controls'
 import { Icon, type IconName } from '@/ui/icon'
-import { KIT_COPY } from '@/ui/kit-copy'
 import { radius, space, usePalette } from '@/ui/look'
 import { InfoButton } from '@/ui/sheet'
 import { Card, Screen } from '@/ui/surface'
@@ -53,11 +52,6 @@ type Step =
 function useStatusColors() {
   const { semantic } = usePalette()
   return { calm: semantic.success.fg, caution: semantic.warning.fg }
-}
-
-/** The (i)'s button in the language the person picked here, before the account keeps one. */
-function okIn(language: string): string {
-  return copyIn(KIT_COPY, toUiLanguage(language)).ok
 }
 
 /** Sign-in. `initialLanguage` only for the developer-mode preview (app/tools/welcome.tsx); people start in the language they picked earlier in this sign-in, else in the phone's. */
@@ -172,7 +166,7 @@ function LanguageStep({
           <Txt style={styles.fill} variant="title3">
             {copy.languageTitle}
           </Txt>
-          <InfoButton body={copy.languageHint} closeLabel={okIn(language)} title={copy.languageTitle} />
+          <InfoButton body={copy.languageHint} language={language} title={copy.languageTitle} />
         </View>
 
         <AccountUiLanguageList firstDrawn={LANGUAGES_FIRST_DRAWN} onSelect={onChange} selected={language} />
@@ -460,7 +454,7 @@ function HandleStep({
             <Txt style={styles.fill} variant="bodyStrong">
               {copy.displayNameTitle}
             </Txt>
-            <InfoButton body={copy.displayNameHint} closeLabel={okIn(language)} title={copy.displayNameTitle} />
+            <InfoButton body={copy.displayNameHint} language={language} title={copy.displayNameTitle} />
           </View>
           <TextInput
             accessibilityHint={copy.displayNameHint}

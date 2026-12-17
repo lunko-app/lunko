@@ -5,7 +5,7 @@ import Animated, { Easing, useAnimatedStyle, useSharedValue, withSpring, withTim
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { openExternal } from '@/core/open-external'
-import { useCopy } from '@/i18n/language'
+import { copyIn, toUiLanguage, useCopy } from '@/i18n/language'
 import { Button } from '@/ui/button'
 import { Icon } from '@/ui/icon'
 import { KIT_COPY } from '@/ui/kit-copy'
@@ -20,6 +20,12 @@ import { useWideWindow } from '@/ui/wide'
 
 const SheetPalette = createContext<Palette | null>(null)
 
+/** The kit's words in a screen's own language (sign-in, before the account keeps one), else in the app's. */
+function useKitCopy(language: string | undefined) {
+  const shown = useCopy(KIT_COPY)
+  return language === undefined ? shown : copyIn(KIT_COPY, toUiLanguage(language))
+}
+
 /** Inside a dark sheet, content reads the dark room's palette; elsewhere, the screen's. */
 export function useSheetPalette(): Palette {
   const screen = usePalette()
@@ -29,6 +35,7 @@ export function useSheetPalette(): Palette {
 export function Sheet({
   children,
   dark = false,
+  language,
   onClose,
   open,
   overLock = false,
@@ -37,6 +44,8 @@ export function Sheet({
   children: ReactNode
   /** The dark room of Twilight, whatever the base: the check before signing. */
   dark?: boolean
+  /** A screen that speaks a language of its own: sign-in, where the app still speaks the phone's. */
+  language?: string
   onClose: () => void
   open: boolean
   /** The lock's own sheet («Forgot your PIN?»): it stays visible above the lock. */
@@ -44,7 +53,7 @@ export function Sheet({
   title?: string
 }) {
   const screen = usePalette()
-  const copy = useCopy(KIT_COPY)
+  const copy = useKitCopy(language)
   // The dark room keeps the theme's accent but sits on Twilight.
   const palette = dark ? paletteFor('twilight', screen.themeName) : screen
   const insets = useSafeAreaInsets()
@@ -180,6 +189,7 @@ export function InfoButton({
   body,
   children,
   closeLabel,
+  language,
   link,
   rows,
   size = 20,
@@ -190,13 +200,15 @@ export function InfoButton({
   /** What the person taps instead of the (i) icon, such as an attribution mark. */
   children?: ReactNode
   closeLabel?: string
+  /** A screen that speaks a language of its own (sign-in): the sheet's shade and button speak it too. */
+  language?: string
   link?: { label: string; url: string }
   rows?: InfoRow[]
   size?: number
   title: string
 }) {
   const palette = usePalette()
-  const copy = useCopy(KIT_COPY)
+  const copy = useKitCopy(language)
   const [open, setOpen] = useState(false)
   return (
     <>
@@ -209,7 +221,7 @@ export function InfoButton({
       >
         {children ?? <Icon color={palette.text3} name="info" size={size} />}
       </Pressable>
-      <Sheet onClose={() => setOpen(false)} open={open} title={title}>
+      <Sheet language={language} onClose={() => setOpen(false)} open={open} title={title}>
         <InfoBody body={body} link={link} rows={rows} />
         <Button kind="secondary" onPress={() => setOpen(false)}>
           {closeLabel ?? copy.ok}

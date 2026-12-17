@@ -5,7 +5,6 @@ import type { StyleProp, ViewStyle } from 'react-native'
 import { FIND_COPY } from '@/features/chats/find-copy'
 import { ChatsUiFindableRow } from '@/features/chats/ui/chats-ui-findable-row'
 import { copyIn } from '@/i18n/language'
-import { KIT_COPY } from '@/ui/kit-copy'
 
 // Menu's «Findable by handle» also stands on the screen of a return by the recovery key, before the account is
 // saved: there Menu's language is not set yet, so the row speaks the language the sign-in speaks.
@@ -48,9 +47,10 @@ jest.mock('@/ui/row', () => ({
   },
 }))
 jest.mock('@/ui/sheet', () => ({
-  InfoButton: ({ closeLabel }: { closeLabel?: string }) => {
+  // The (i)'s sheet speaks the language it is given, else Menu's (sheet-language.test.tsx).
+  InfoButton: ({ language }: { language?: string }) => {
     const { createElement } = jest.requireActual<typeof import('react')>('react')
-    return createElement('info', { 'data-close': closeLabel ?? 'the label of the language in Menu' })
+    return createElement('info', { 'data-language': language ?? 'the language of Menu' })
   },
 }))
 jest.mock('react-native-mmkv', () => ({ createMMKV: () => ({ getString: () => undefined, set: () => undefined }) }))
@@ -86,14 +86,14 @@ describe('the findable switch speaks the language of its screen', () => {
   it('in Menu: the language set there', () => {
     const markup = drawn(<ChatsUiFindableRow />)
     expect(markup).toContain(FIND_COPY.en.menuRow)
-    expect(markup).toContain('data-close="the label of the language in Menu"')
+    expect(markup).toContain('data-language="the language of Menu"')
   })
 
   it('on the return screen in Ukrainian: Ukrainian, though Menu’s language is not set yet', () => {
     const markup = drawn(<ChatsUiFindableRow language="uk" />)
     expect(markup).toContain(FIND_COPY.uk.menuRow)
     expect(markup).not.toContain(FIND_COPY.en.menuRow)
-    expect(markup).toContain(`data-close="${KIT_COPY.uk.ok}"`)
+    expect(markup).toContain('data-language="uk"')
   })
 
   it('in a language of the catalog: its words, not English', () => {
