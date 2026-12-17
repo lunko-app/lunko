@@ -10,6 +10,11 @@ This file is the contract. A route is described here before it is built, and the
 
 One line per change, newest first.
 
+- 2026-12-17 · v0.3.18 · Devices and the recovery key behind `DEVICES` (off unless `DEVICES=on`, which needs
+  `sql/pending/2026-12-16-devices.sql` applied first): `POST /account/recovery`, `/account/restore` and `/devices/*`;
+  every route that takes a device key turns it into its account through `edge.devices`, and a revoked key gets
+  `401 device_revoked`. An account of 1.1.1–1.2.0 keeps working as before; its old code moves to a recovery key once.
+  A deleted account comes back to the same inbox with its recovery key alone.
 - 2026-12-15 · v0.3.17 · Token logos through Edge: `GET /logo?u=<https address>` fetches a logo only from the market's
   image hosts (`coin-images.coingecko.com`, `assets.coingecko.com`, `assets.geckoterminal.com`), never by a
   redirect and never above 256 KiB, and answers with the type its first bytes show (PNG, JPEG, GIF or WebP; an SVG

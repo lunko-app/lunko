@@ -174,12 +174,12 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     name: 'LUNKO',
     slug: 'lunko',
     scheme: 'lunko',
-    // Release 1.2.0, versionCode 8 (7 was an internal build): a faster start, the app lock with a
-    // PIN or fingerprint at entry and before money and a duress PIN that wipes the phone, the hiding bar, a chat by
-    // exact @name with people who let themselves be found, a short swap review with slippage and price impact one
-    // tap away, and a checked receipt. 1.1.1 (6) brought the recovery key; 1.1.0 (5) My LUNKO, Saved, a stock as
-    // money and money commands in chats.
-    version: '1.2.0',
+    // Release 1.3.0, versionCode 9 (9 is an internal build; the store gets 10 after the notifications): the recovery
+    // key as a secret of its own that brings the same chats back on a new phone and signs a stolen one out, the list
+    // of devices, and the first message after a return reaching the phone.
+    // 1.2.0 (8) brought a faster start, the app lock, the hiding bar and a chat by exact @name; 1.1.1 (6) the first
+    // recovery key; 1.1.0 (5) My LUNKO, Saved, a stock as money and money commands in chats.
+    version: '1.3.0',
     android: {
       ...config.android,
       // No backups or device transfers of app data: see plugins/with-no-backup.js.
@@ -209,7 +209,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
         },
       ],
       package: androidPackage,
-      versionCode: 8,
+      versionCode: 9,
     },
     extra: {
       ...config.extra,
