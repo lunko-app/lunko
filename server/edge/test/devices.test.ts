@@ -1183,7 +1183,10 @@ describe('device registration and signed wake deliveries over HTTP', () => {
       }
       await call('bad', raw + ' ')
       assert.equal(sent.length, 0)
-      await Promise.all([call('first'), call('first')])
+      assert.deepEqual(
+        (await Promise.all([call('first'), call('first')])).map((answer) => answer.status),
+        [200, 200],
+      )
       assert.deepEqual(sent, [
         { message: { token, data: {}, android: { priority: 'HIGH', collapse_key: 'inbox', ttl: '60s' } } },
       ])
@@ -1191,7 +1194,8 @@ describe('device registration and signed wake deliveries over HTTP', () => {
         action: 'disable',
       })
       assert.equal((await edge.post(path, off)).status, 200)
-      await call('again')
+      // The messaging server deletes the registration of a route Edge no longer keeps.
+      assert.equal((await call('again')).status, 410)
       assert.equal(sent.length, 1)
       for (const forbidden of [token, route, fields.key, 'synthetic-inbox', 'sequence_id'])
         assert.equal(logs.join(' ').includes(forbidden), false)

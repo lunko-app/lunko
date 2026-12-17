@@ -59,7 +59,7 @@ test('missing, rotated or revoked registration and an invalid signature never wa
   const store: WakeStore = { ...none, verificationKey: async () => key, claim: async () => null }
   assert.equal(await relaySignal(store, route, headers, raw, now, send), 'ignored')
   const absent: WakeStore = { ...none, verificationKey: async () => null, claim: async () => assert.fail('No claim') }
-  assert.equal(await relaySignal(absent, route, headers, raw, now, send), 'ignored')
+  assert.equal(await relaySignal(absent, route, headers, raw, now, send), 'gone')
   assert.equal(
     await relaySignal(
       { ...absent, verificationKey: async () => key },

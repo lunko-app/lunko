@@ -68,7 +68,9 @@ export async function relaySignal(
 ): Promise<'ignored' | 'sent' | 'gone'> {
   if (!/^[a-f0-9]{64}$/.test(route)) return 'ignored'
   const key = await store.verificationKey(route)
-  if (!key || !verifySignal(key, headers, raw, nowMs)) return 'ignored'
+  // Revoked, turned off, expired or forgotten: the sender is to delete its registration (notification-routes.ts).
+  if (!key) return 'gone'
+  if (!verifySignal(key, headers, raw, nowMs)) return 'ignored'
   // Bind the replay record to this installation. Keep no signature, raw id or body.
   const digest = createHash('sha256')
     .update(route + '.' + headers.id)

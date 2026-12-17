@@ -76,7 +76,7 @@ export function notificationRoutes(deps: Dependencies): Route[] {
           return typeof value === 'string' ? value : ''
         }
         const raw = await readBodyBytes(req, 4096)
-        await relaySignal(
+        const outcome = await relaySignal(
           store,
           params[0] ?? '',
           { id: header('webhook-id'), timestamp: header('webhook-timestamp'), signature: header('webhook-signature') },
@@ -84,7 +84,10 @@ export function notificationRoutes(deps: Dependencies): Route[] {
           now(),
           send,
         )
-        // Identical reply for an unknown, revoked, stale or already consumed delivery.
+        // A route Edge no longer keeps: the messaging server deletes the registration, with the conversation topics
+        // it holds for it, once every try of a delivery got 404 or 410. Only someone who holds the route learns this.
+        if (outcome === 'gone') return sendJson(res, 410, { ok: false })
+        // Identical reply for a stale, badly signed or already consumed delivery.
         sendJson(res, 200, { ok: true })
       },
     },
