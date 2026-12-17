@@ -658,6 +658,7 @@ export const lt: Catalog = {
     cancel: 'Atšaukti',
     message: 'Nauja žinutė',
     request: 'Nauja pokalbio užklausa',
+    requestsChannel: 'Pokalbio užklausos',
     permission: 'Leisk pranešimus telefono nustatymuose.',
     unavailable: 'Šiame telefone pranešimai nepasiekiami.',
     failed: 'Nepavyko įjungti pranešimų. Patikrink ryšį ir bandyk dar kartą.',

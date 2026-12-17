@@ -68,14 +68,15 @@ class WakeModule : Module() {
         else promise.reject("UNAVAILABLE", "Removal failed", null)
       }
     }
-    Function("show") { epoch: String, title: String, quiet: Boolean ->
+    Function("show") { epoch: String, title: String, name: String, quiet: Boolean ->
       val c = context
       if (Consent.epoch(c) != epoch || !Consent.permitted(c)) return@Function false
       val manager = c.getSystemService(NotificationManager::class.java)
       val channel = if (quiet) "lunko.requests" else "lunko.inbox"
       val builder = if (Build.VERSION.SDK_INT >= 26) {
         val importance = if (quiet) NotificationManager.IMPORTANCE_LOW else NotificationManager.IMPORTANCE_DEFAULT
-        val slot = NotificationChannel(channel, title, importance)
+        // The name the phone's settings show for the channel, never the text of an alert.
+        val slot = NotificationChannel(channel, name, importance)
         if (quiet) {
           slot.setSound(null, null)
           slot.enableVibration(false)

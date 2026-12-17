@@ -38,6 +38,8 @@ test('concurrent delivery wakes once with no conversation information or message
       claims.add(digest)
       return 'installation'
     },
+    release: async () => assert.fail('No failure'),
+    forget: async () => assert.fail('No failure'),
   }
   const deliver = () =>
     relaySignal(store, route, headers, raw, now, async (payload) => {
@@ -53,9 +55,10 @@ test('missing, rotated or revoked registration and an invalid signature never wa
   const send = async () => {
     assert.fail('No push expected')
   }
-  const store: WakeStore = { verificationKey: async () => key, claim: async () => null }
+  const none = { release: async () => assert.fail('No release'), forget: async () => assert.fail('No forget') }
+  const store: WakeStore = { ...none, verificationKey: async () => key, claim: async () => null }
   assert.equal(await relaySignal(store, route, headers, raw, now, send), 'ignored')
-  const absent: WakeStore = { verificationKey: async () => null, claim: async () => assert.fail('No claim') }
+  const absent: WakeStore = { ...none, verificationKey: async () => null, claim: async () => assert.fail('No claim') }
   assert.equal(await relaySignal(absent, route, headers, raw, now, send), 'ignored')
   assert.equal(
     await relaySignal(
@@ -68,4 +71,29 @@ test('missing, rotated or revoked registration and an invalid signature never wa
     ),
     'ignored',
   )
+})
+
+test('a signal Google did not take can wake on the next try; an installation Google no longer knows is forgotten', async () => {
+  const claims = new Set<string>()
+  const forgotten: string[] = []
+  const store: WakeStore = {
+    verificationKey: async () => key,
+    claim: async (_, __, digest) => {
+      if (claims.has(digest)) return null
+      claims.add(digest)
+      return 'installation'
+    },
+    release: async (digest) => void claims.delete(digest),
+    forget: async (gone, installation) => void forgotten.push(`${gone === route} ${installation}`),
+  }
+  const failing = async () => {
+    throw new Error('Wake delivery failed')
+  }
+  await assert.rejects(relaySignal(store, route, headers, raw, now, failing), /Wake delivery failed/)
+  assert.equal(claims.size, 0)
+  assert.equal(await relaySignal(store, route, headers, raw, now, async () => 'sent'), 'sent')
+  assert.equal(await relaySignal(store, route, headers, raw, now, async () => 'sent'), 'ignored')
+  claims.clear()
+  assert.equal(await relaySignal(store, route, headers, raw, now, async () => 'gone'), 'gone')
+  assert.deepEqual(forgotten, ['true installation'])
 })

@@ -660,6 +660,7 @@ export const de: Catalog = {
     cancel: 'Abbrechen',
     message: 'Neue Nachricht',
     request: 'Neue Chatanfrage',
+    requestsChannel: 'Chatanfragen',
     permission: 'Erlaube Benachrichtigungen in den Einstellungen deines Handys.',
     unavailable: 'Benachrichtigungen sind auf diesem Gerät nicht verfügbar.',
     failed: 'Einschalten fehlgeschlagen. Prüfe deine Verbindung und versuche es erneut.',

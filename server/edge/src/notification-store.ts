@@ -46,6 +46,13 @@ export function postgresWakes(database: Database | string) {
       ) select installation from current_device join taken using(route)`
       return found?.installation ?? null
     },
+    async release(digest) {
+      await sql`delete from edge.wake_seen where digest=${digest}`
+    },
+    async forget(route, installation) {
+      // A phone that renewed with a new installation keeps its registration.
+      await sql`delete from edge.wake_devices where route=${route} and installation=${installation}`
+    },
     async sweep() {
       await sql`delete from edge.wake_seen where expires_at <= now()`
       return (await sql`delete from edge.wake_devices where renewed_at <= now() - interval '90 days'`).count

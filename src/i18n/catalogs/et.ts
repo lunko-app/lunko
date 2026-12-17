@@ -647,6 +647,7 @@ export const et: Catalog = {
     cancel: 'Loobu',
     message: 'Uus sõnum',
     request: 'Uus vestluskutse',
+    requestsChannel: 'Vestluskutsed',
     permission: 'Luba teavitused telefoni seadetes.',
     unavailable: 'Selles telefonis ei saa teavitusi kasutada.',
     failed: 'Teavitusi ei saanud sisse lülitada. Kontrolli ühendust ja proovi uuesti.',

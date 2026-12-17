@@ -5,14 +5,14 @@ import type { DeviceRouteDeps } from './device-routes.ts'
 import { HttpError, readBodyBytes, readJsonBody, sendJson } from './http.ts'
 import { onlyFields } from './name-lookup.ts'
 import type { WakeConfig } from './notification-provider.ts'
-import { relaySignal, type emptyWake } from './notification-signal.ts'
+import { relaySignal, type emptyWake, type WakeAnswer } from './notification-signal.ts'
 import type { WakeRegistry } from './notification-store.ts'
 import type { Route } from './route.ts'
 
 type Dependencies = Pick<DeviceRouteDeps, 'signedKey' | 'spendChallenge' | 'deviceAccount' | 'names'> & {
   store: WakeRegistry
   client: WakeConfig['client']
-  send: (payload: ReturnType<typeof emptyWake>) => Promise<void>
+  send: (payload: ReturnType<typeof emptyWake>) => Promise<WakeAnswer | void>
   now: () => number
 }
 

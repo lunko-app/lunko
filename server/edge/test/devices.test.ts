@@ -1127,6 +1127,10 @@ function testRelay(sent: unknown[] = []): NonNullable<EdgeDeps['notifications']>
         if (record?.owner === owner) record = null
       },
       sweep: async () => 0,
+      release: async (digest) => void seen.delete(digest),
+      forget: async (route, token) => {
+        if (record?.route === route && record.token === token) record = null
+      },
       verificationKey: async (route) => (record?.route === route ? record.key : null),
       claim: async (route, key, digest) => {
         if (seen.has(digest) || !record || record.route !== route || !record.key.equals(key)) return null

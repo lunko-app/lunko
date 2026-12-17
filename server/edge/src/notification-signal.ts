@@ -43,12 +43,19 @@ export function emptyWake(token: string) {
   return { message: { token, android: { priority: 'HIGH', collapse_key: 'inbox', ttl: '60s' }, data: {} } }
 }
 
+/** What Google answered for one installation. A failure that may pass throws instead. */
+export type WakeAnswer = 'sent' | 'gone'
+
 export interface WakeStore {
   /** A registration that still belongs to a signed-in device. */
   verificationKey(route: string): Promise<Uint8Array | null>
   /** A single atomic operation for all instances: validate the current registration
    * and expiry, reject a duplicate, and return the installation token only once. */
   claim(route: string, key: Uint8Array, digest: string, until: Date): Promise<string | null>
+  /** Gives back a delivery whose signal failed on the way, so that the sender's next try still wakes the phone. */
+  release(digest: string): Promise<void>
+  /** Drops a registration whose installation Google no longer knows, unless the phone has renewed it since. */
+  forget(route: string, installation: string): Promise<void>
 }
 
 export async function relaySignal(
@@ -57,8 +64,8 @@ export async function relaySignal(
   headers: SignalHeaders,
   raw: Buffer,
   nowMs: number,
-  send: (payload: ReturnType<typeof emptyWake>) => Promise<void>,
-): Promise<'ignored' | 'sent'> {
+  send: (payload: ReturnType<typeof emptyWake>) => Promise<WakeAnswer | void>,
+): Promise<'ignored' | 'sent' | 'gone'> {
   if (!/^[a-f0-9]{64}$/.test(route)) return 'ignored'
   const key = await store.verificationKey(route)
   if (!key || !verifySignal(key, headers, raw, nowMs)) return 'ignored'
@@ -69,6 +76,16 @@ export async function relaySignal(
   const until = new Date((Number(headers.timestamp) + MAX_DRIFT_SECONDS + 1) * 1000)
   const token = await store.claim(route, key, digest, until)
   if (!token) return 'ignored'
-  await send(emptyWake(token))
-  return 'sent'
+  let answer: WakeAnswer | void
+  try {
+    answer = await send(emptyWake(token))
+  } catch (error) {
+    // Google may not have taken it: the same delivery may wake the phone on the next try.
+    await store.release(digest).catch(() => undefined)
+    throw error
+  }
+  if (answer !== 'gone') return 'sent'
+  // The app was removed or its installation reset: no signal can reach it until the phone registers again.
+  await store.forget(route, token)
+  return 'gone'
 }

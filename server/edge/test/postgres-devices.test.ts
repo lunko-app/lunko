@@ -95,6 +95,17 @@ describe('Postgres: devices and the recovery key', { skip }, () => {
       const taken = await Promise.all([one.claim(route, key, digest, until), two.claim(route, key, digest, until)])
       assert.equal(taken.filter((t) => t === token).length, 1)
       assert.equal(taken.filter((t) => t === null).length, 1)
+      // A signal Google did not take: the same delivery can be claimed again, once.
+      await two.release(digest)
+      assert.equal(await one.claim(route, key, digest, until), token)
+      assert.equal(await two.claim(route, key, digest, until), null)
+      // Google no longer knows the installation: a renewed one stays, the one Google named goes.
+      await one.forget(route, mac())
+      assert.deepEqual(await two.verificationKey(route), key)
+      await one.forget(route, token)
+      assert.equal(await two.verificationKey(route), null)
+      assert.equal((await raw`select 1 from edge.wake_seen where route=${route}`).length, 0)
+      assert.equal(await one.put(subject, route, key, token), true)
       await one.drop(subject)
       assert.equal(await two.verificationKey(route), null)
       await one.put(subject, route, key, token)

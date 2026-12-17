@@ -646,6 +646,7 @@ export const lv: Catalog = {
     cancel: 'Atcelt',
     message: 'Jauna ziņa',
     request: 'Jauns tērzēšanas pieprasījums',
+    requestsChannel: 'Tērzēšanas pieprasījumi',
     permission: 'Atļauj paziņojumus tālruņa iestatījumos.',
     unavailable: 'Šajā tālrunī paziņojumi nav pieejami.',
     failed: 'Neizdevās ieslēgt paziņojumus. Pārbaudi savienojumu un mēģini vēlreiz.',

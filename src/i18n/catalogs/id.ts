@@ -644,6 +644,7 @@ export const id: Catalog = {
     cancel: 'Batal',
     message: 'Pesan baru',
     request: 'Permintaan obrolan baru',
+    requestsChannel: 'Permintaan obrolan',
     permission: 'Izinkan notifikasi di pengaturan ponsel.',
     unavailable: 'Notifikasi tidak tersedia di ponsel ini.',
     failed: 'Notifikasi tidak dapat diaktifkan. Periksa koneksi lalu coba lagi.',

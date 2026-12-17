@@ -258,7 +258,8 @@ export async function syncNotifications(job?: { epoch: string; refresh: boolean 
       if (account.status !== 'ready') return
       if (next.notice && String(AppState.currentState) !== 'active') {
         const copy = copyIn(NOTIFICATION_COPY, toUiLanguage(account.profile.language))
-        native.show(entry.epoch, next.notice === 'request' ? copy.request : copy.message, next.notice === 'request')
+        const quiet = next.notice === 'request'
+        native.show(entry.epoch, quiet ? copy.request : copy.message, quiet ? copy.requestsChannel : copy.title, quiet)
       }
       write({ ...current, seen: next.seen })
     } catch (error) {

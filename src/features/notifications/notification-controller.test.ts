@@ -18,6 +18,7 @@ const mockClient = { project: 'project', sender: 'sender', appId: 'app', key: 't
 const mockMessage = 'text kept on the phone'
 const mockNow = Date.now() + 60_000
 const mockSent: string[] = []
+const mockChannels: string[] = []
 
 jest.mock('react-native', () => ({
   AppState: {
@@ -110,9 +111,10 @@ jest.mock('@/adapters/notifications/native', () => ({
       mockEpoch = null
       mockCalls.push('stop')
     },
-    show: (epoch: string, title: string) => {
+    show: (epoch: string, title: string, channel: string) => {
       if (epoch !== mockEpoch) throw new Error('stale job')
       mockSent.push(title)
+      mockChannels.push(channel)
       return true
     },
   }),
@@ -123,6 +125,7 @@ beforeEach(() => {
   mockEpoch = null
   mockCalls.length = 0
   mockSent.length = 0
+  mockChannels.length = 0
   mockAllowed = true
   mockWiping = false
   mockAccount = true
@@ -158,6 +161,8 @@ describe('opt-in notifications', () => {
     const job = { epoch: mockEpoch!, refresh: false }
     await Promise.all([syncNotifications(job), syncNotifications(job)])
     expect(mockSent).toEqual(['Нове повідомлення'])
+    // The phone's settings name the channel, not the first alert.
+    expect(mockChannels).toEqual(['Сповіщення про повідомлення'])
     expect([...mockDb.values()].join('')).not.toContain(mockMessage)
     await chooseNotifications(false)
     expect(mockCalls).toEqual(expect.arrayContaining(['stop', 'unsubscribe', 'unregister', 'edge disable']))

@@ -642,6 +642,7 @@ export const vi: Catalog = {
     cancel: 'Hủy',
     message: 'Tin nhắn mới',
     request: 'Yêu cầu trò chuyện mới',
+    requestsChannel: 'Yêu cầu trò chuyện',
     permission: 'Cho phép thông báo trong phần cài đặt điện thoại.',
     unavailable: 'Điện thoại này không hỗ trợ thông báo.',
     failed: 'Không thể bật thông báo. Kiểm tra kết nối và thử lại.',

@@ -54,8 +54,12 @@ export const SIGNED_MESSAGE = {
     `LUNKO devices revoke v1\ndevices: ${devices.join(',')}\nnonce: ${nonce}`,
   /** The signing device leaves its account (sign-out, the panic PIN, deletion on the phone). */
   deviceLeave: (nonce: string) => `LUNKO device leave v1\nnonce: ${nonce}`,
-  /** Lists the devices of the signing device's account. */
+  /**
+   * Message alerts of the signing device (`POST /devices/notifications`): `config` reads the client settings,
+   * `enable` registers, `disable` removes. `payload` is the hex SHA-256 of the registration fields, '' otherwise.
+   */
   notifications: (action: 'enable' | 'disable' | 'config', payload: string, nonce: string) =>
     `LUNKO notifications v1\naction: ${action}\npayload: ${payload}\nnonce: ${nonce}`,
+  /** Lists the devices of the signing device's account. */
   devicesList: (nonce: string) => `LUNKO devices v1\nnonce: ${nonce}`,
 } as const

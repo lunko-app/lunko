@@ -638,6 +638,7 @@ export const tr: Catalog = {
     cancel: 'İptal',
     message: 'Yeni mesaj',
     request: 'Yeni sohbet isteği',
+    requestsChannel: 'Sohbet istekleri',
     permission: 'Telefon ayarlarında bildirimlere izin ver.',
     unavailable: 'Bu telefonda bildirimler kullanılamıyor.',
     failed: 'Bildirimler açılamadı. Bağlantını kontrol edip tekrar dene.',

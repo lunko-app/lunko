@@ -650,6 +650,7 @@ export const es: Catalog = {
     cancel: 'Cancelar',
     message: 'Nuevo mensaje',
     request: 'Nueva solicitud de chat',
+    requestsChannel: 'Solicitudes de chat',
     permission: 'Permite las notificaciones en los ajustes del teléfono.',
     unavailable: 'Las notificaciones no están disponibles en este teléfono.',
     failed: 'No se pudieron activar. Comprueba tu conexión e inténtalo de nuevo.',

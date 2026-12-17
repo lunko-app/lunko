@@ -645,6 +645,7 @@ export const pt: Catalog = {
     cancel: 'Cancelar',
     message: 'Nova mensagem',
     request: 'Nova solicitação de conversa',
+    requestsChannel: 'Solicitações de conversa',
     permission: 'Permita notificações nas configurações do celular.',
     unavailable: 'As notificações não estão disponíveis neste celular.',
     failed: 'Não foi possível ativar. Confira a conexão e tente de novo.',

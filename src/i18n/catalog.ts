@@ -98,8 +98,9 @@ export interface Catalog {
   recovery: RecoveryCopy
   /** The recovery key of 1.3.0: the key on view, the check of two groups, the fingerprint, the move, a new phone. */
   recoveryKey: RecoveryKeyCopy
-  /** Menu → Devices: where the account is open, and revoking a device with the recovery key. */
+  /** Menu → Notifications: the opt-in, its explanation, the alerts themselves and their Android channels. */
   notifications: NotificationCopy
+  /** Menu → Devices: where the account is open, and revoking a device with the recovery key. */
   devices: DevicesCopy
   /** Joining an account by QR: on the new device and on the device that scans. */
   link: LinkCopy

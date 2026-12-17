@@ -658,6 +658,7 @@ export const fr: Catalog = {
     cancel: 'Annuler',
     message: 'Nouveau message',
     request: 'Nouvelle demande de discussion',
+    requestsChannel: 'Demandes de discussion',
     permission: 'Autorise les notifications dans les réglages du téléphone.',
     unavailable: 'Les notifications ne sont pas disponibles sur ce téléphone.',
     failed: 'Activation impossible. Vérifie ta connexion et réessaie.',

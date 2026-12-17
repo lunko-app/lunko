@@ -9,7 +9,8 @@ interface NativeWake {
   stop(): void
   register(project: string, id: string, sender: string, key: string): Promise<string>
   unregister(project: string, id: string, sender: string, key: string): Promise<void>
-  show(epoch: string, title: string, quiet: boolean): boolean
+  /** `channel` names the Android channel in the phone's settings; `title` is the alert itself. */
+  show(epoch: string, title: string, channel: string, quiet: boolean): boolean
 }
 
 export function nativeWake(): NativeWake | null {

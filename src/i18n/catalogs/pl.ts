@@ -646,6 +646,7 @@ export const pl: Catalog = {
     cancel: 'Anuluj',
     message: 'Nowa wiadomość',
     request: 'Nowa prośba o rozmowę',
+    requestsChannel: 'Prośby o rozmowę',
     permission: 'Zezwól na powiadomienia w ustawieniach telefonu.',
     unavailable: 'Powiadomienia nie są dostępne na tym telefonie.',
     failed: 'Nie udało się włączyć powiadomień. Sprawdź połączenie i spróbuj ponownie.',

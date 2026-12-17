@@ -1,6 +1,6 @@
 import { importPKCS8, SignJWT } from 'jose'
 
-import type { emptyWake } from './notification-signal.ts'
+import type { emptyWake, WakeAnswer } from './notification-signal.ts'
 
 export interface WakeConfig {
   client: { project: string; appId: string; sender: string; key: string }
@@ -65,7 +65,7 @@ export function wakeSender(config: WakeConfig, request: typeof fetch = fetch) {
     }
     return cached.value
   }
-  return async (payload: ReturnType<typeof emptyWake>) => {
+  return async (payload: ReturnType<typeof emptyWake>): Promise<WakeAnswer> => {
     const token =
       cached && cached.until > Date.now()
         ? cached.value
@@ -79,8 +79,17 @@ export function wakeSender(config: WakeConfig, request: typeof fetch = fetch) {
       redirect: 'error',
       signal: AbortSignal.timeout(5000),
     })
+    if (res.status === 404) {
+      // Only FCM's own error code says the installation is gone; a 404 for a wrong project says nothing about it.
+      const body = (await res.json().catch(() => null)) as {
+        error?: { details?: { errorCode?: unknown }[] }
+      } | null
+      if (body?.error?.details?.some((detail) => detail?.errorCode === 'UNREGISTERED')) return 'gone'
+      throw new Error('Wake delivery failed')
+    }
     await res.body?.cancel()
     if (res.status === 401) cached = undefined
     if (!res.ok) throw new Error('Wake delivery failed')
+    return 'sent'
   }
 }
