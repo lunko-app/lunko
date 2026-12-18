@@ -668,7 +668,7 @@ export const fr: Catalog = {
     added: (date) => `Ajouté le ${date}`,
     cancelled: 'Annulé. Rien n’a changé.',
     close: 'Fermer',
-    closeWithCode: 'Fermer avec le code',
+    closeWithKey: 'Fermer avec la clé',
     enterCodeLead: 'Saisissez votre clé de récupération pour révoquer cet appareil.',
     failed: 'L’appareil n’a pas été révoqué. Réessayez.',
     fingerprintPrompt: 'Confirmez que c’est vous',

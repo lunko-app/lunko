@@ -668,7 +668,7 @@ export const lt: Catalog = {
     added: (date) => `Pridėtas ${date}`,
     cancelled: 'Atšaukta. Niekas nepasikeitė.',
     close: 'Uždaryti',
-    closeWithCode: 'Uždaryti kodu',
+    closeWithKey: 'Uždaryti raktu',
     enterCodeLead: 'Įvesk atkūrimo raktą, kad pašalintum šį įrenginį.',
     failed: 'Įrenginys nepašalintas. Pabandyk dar kartą.',
     fingerprintPrompt: 'Patvirtink, kad tai tu',

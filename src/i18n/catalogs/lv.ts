@@ -656,7 +656,7 @@ export const lv: Catalog = {
     added: (date) => `Pievienota ${date}`,
     cancelled: 'Atcelts. Nekas netika mainīts.',
     close: 'Aizvērt',
-    closeWithCode: 'Aizvērt ar kodu',
+    closeWithKey: 'Aizvērt ar atslēgu',
     enterCodeLead: 'Ievadi atkopšanas atslēgu, lai noņemtu šo ierīci.',
     failed: 'Ierīce netika noņemta. Mēģini vēlreiz.',
     fingerprintPrompt: 'Apstiprini, ka tas esi tu',

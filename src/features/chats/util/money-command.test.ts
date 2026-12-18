@@ -113,7 +113,7 @@ describe('parseMoneyCommand', () => {
       amount: '2',
       assetQuery: 'AAPLx',
       kind: 'buy',
-      mint: 'XsbEhLAtcf6HdfpFZ5XRjfBNDTNs2PadEESRoHkL4qz',
+      mint: 'XsbEhLAtcf6HdfpFZ5xEMdqW8nfAvcsP5bdudRLJzJp',
     })
     expect(parseMoneyCommand('buy 0.1 SKRbvo6Gf7GondiT3BbTfuRDPqLWei4j2Qy2NPGZhW3', 'en')).toMatchObject({
       amount: '0.1',

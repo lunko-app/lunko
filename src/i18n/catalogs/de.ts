@@ -670,7 +670,7 @@ export const de: Catalog = {
     added: (date) => `Hinzugefügt am ${date}`,
     cancelled: 'Abgebrochen. Nichts wurde geändert.',
     close: 'Schließen',
-    closeWithCode: 'Mit dem Code schließen',
+    closeWithKey: 'Mit dem Schlüssel schließen',
     enterCodeLead: 'Gib deinen Schlüssel zur Wiederherstellung ein, um dieses Gerät zu entfernen.',
     failed: 'Das Gerät wurde nicht entfernt. Versuch es noch mal.',
     fingerprintPrompt: 'Bestätige, dass du es bist',

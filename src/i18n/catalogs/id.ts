@@ -654,7 +654,7 @@ export const id: Catalog = {
     added: (date) => `Ditambahkan ${date}`,
     cancelled: 'Dibatalkan. Tidak ada yang berubah.',
     close: 'Tutup',
-    closeWithCode: 'Tutup dengan kode',
+    closeWithKey: 'Tutup dengan kunci',
     enterCodeLead: 'Masukkan kunci pemulihan Anda untuk mencabut akses perangkat ini.',
     failed: 'Akses perangkat tidak dicabut. Coba lagi.',
     fingerprintPrompt: 'Konfirmasi bahwa ini Anda',

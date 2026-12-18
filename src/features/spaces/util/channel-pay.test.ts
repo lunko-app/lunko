@@ -9,6 +9,7 @@ import {
   TOKEN_2022_PROGRAM,
   TOKEN_PROGRAM,
 } from '@/features/pay/util/payment-instructions'
+import { TOKENIZED_STOCKS } from '@/features/market/util/regulated-issuers'
 import {
   assertHardwareWalletSafeChannelPayment,
   buildChannelSubscriptionInstructions,
@@ -23,12 +24,19 @@ import {
   resolveChannelPaymentVerdict,
   SKR_MAINNET_MINT,
   SPACE_PAY_ASSETS,
+  STOCK_SYMBOL_BY_MINT,
 } from '@/features/spaces/util/channel-pay'
 
 // Made-up addresses: no real person, issuer or mint.
 const CREATOR_WALLET = 'GNkvSiDmUbehZ1kF2GNn7PPQgzhRm96mz4oowWpHvnxT'
 const PAYER_WALLET = address('EqUvF5wGCK7x6yBAH4hxQTPUDQtvVu5zE1a4G7zY3QL1')
 const REFERENCE_KEY = address('3D2EqpjseD7chQx5Q7z1Vx4RMgVtPo9mtK22tLCJp8Nx')
+
+describe('the stocks named by address', () => {
+  it('names only addresses the issuers published: the chat command buys by this table', () => {
+    expect(Object.keys(STOCK_SYMBOL_BY_MINT).filter((mint) => !TOKENIZED_STOCKS.has(mint))).toEqual([])
+  })
+})
 
 describe('paid closed channel Solana Pay builder & lifecycle', () => {
   it('builds direct non-custodial TransferChecked + Solana Pay reference for SKR without Memo', async () => {

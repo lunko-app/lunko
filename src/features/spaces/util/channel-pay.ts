@@ -97,7 +97,7 @@ export const STOCK_SYMBOL_BY_MINT: Readonly<Record<string, string>> = Object.fre
   XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB: 'TSLAx',
   XsP7xzNPvEHS1m6qfanPUGjNmdnmsLKEoNAnHjdxxyZ: 'MSTRx',
   Xsa62P5mvPszXL1krVUnU5ar38bBSVcWAB6fmPCo5Zu: 'METAx',
-  XsbEhLAtcf6HdfpFZ5XRjfBNDTNs2PadEESRoHkL4qz: 'AAPLx',
+  XsbEhLAtcf6HdfpFZ5xEMdqW8nfAvcsP5bdudRLJzJp: 'AAPLx',
   Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh: 'NVDAx',
   XshPgPdXFRWB8tP1j82rebb2Q9rPgGX37RuqzohmArM: 'INTCx',
   XsoCS1TfEyfFhfvj8EtZ528L3CaKBDBRqRapnBbDF2W: 'SPYx',

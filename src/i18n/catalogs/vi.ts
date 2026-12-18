@@ -652,7 +652,7 @@ export const vi: Catalog = {
     added: (date) => `Đã thêm vào ${date}`,
     cancelled: 'Đã hủy. Không có gì thay đổi.',
     close: 'Đóng',
-    closeWithCode: 'Đóng bằng mã',
+    closeWithKey: 'Đóng bằng khóa',
     enterCodeLead: 'Nhập khóa khôi phục để thu hồi thiết bị này.',
     failed: 'Chưa thu hồi được thiết bị. Hãy thử lại.',
     fingerprintPrompt: 'Xác nhận đó là bạn',

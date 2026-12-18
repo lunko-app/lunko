@@ -655,7 +655,7 @@ export const pt: Catalog = {
     added: (date) => `Adicionado em ${date}`,
     cancelled: 'Cancelado. Nada mudou.',
     close: 'Fechar',
-    closeWithCode: 'Fechar com o código',
+    closeWithKey: 'Fechar com a chave',
     enterCodeLead: 'Digite sua chave de recuperação para remover este dispositivo.',
     failed: 'O dispositivo não foi removido. Tente de novo.',
     fingerprintPrompt: 'Confirme que é você',

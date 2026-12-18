@@ -13,7 +13,7 @@ export interface DevicesCopy {
   states: Record<DeviceState, string>
   added(date: string): string
   revoke: string
-  closeWithCode: string
+  closeWithKey: string
   revokeLead: string
   wipedLead: string
   enterCodeLead: string
@@ -39,7 +39,7 @@ export const DEVICES_COPY: { en: DevicesCopy; uk: DevicesCopy } = {
     added: (date) => `Added ${date}`,
     cancelled: 'Cancelled. Nothing changed.',
     close: 'Close',
-    closeWithCode: 'Close with the code',
+    closeWithKey: 'Close with the key',
     enterCodeLead: 'Enter your recovery key to revoke this device.',
     failed: 'The device was not revoked. Try again.',
     fingerprintPrompt: 'Confirm it is you',
@@ -74,7 +74,7 @@ export const DEVICES_COPY: { en: DevicesCopy; uk: DevicesCopy } = {
     added: (date) => `Додано ${date}`,
     cancelled: 'Скасовано. Нічого не змінилося.',
     close: 'Закрити',
-    closeWithCode: 'Закрити кодом',
+    closeWithKey: 'Закрити ключем',
     enterCodeLead: 'Введи ключ відновлення, щоб відкликати цей пристрій.',
     failed: 'Пристрій не відкликано. Спробуй ще раз.',
     fingerprintPrompt: 'Підтверди, що це ти',

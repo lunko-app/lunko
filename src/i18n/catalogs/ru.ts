@@ -663,7 +663,7 @@ export const ru: Catalog = {
     added: (date) => `Добавлено ${date}`,
     cancelled: 'Отменено. Ничего не изменилось.',
     close: 'Закрыть',
-    closeWithCode: 'Закрыть кодом',
+    closeWithKey: 'Закрыть ключом',
     enterCodeLead: 'Введи ключ восстановления, чтобы отозвать это устройство.',
     failed: 'Устройство не отозвано. Попробуй ещё раз.',
     fingerprintPrompt: 'Подтверди, что это ты',

@@ -298,7 +298,7 @@ export function SettingsFeatureDevices() {
           <View style={styles.sheet}>
             <Txt tone="secondary">{chosen.state === 'wiped' ? copy.wipedLead : copy.revokeLead}</Txt>
             <Button disabled={working !== null} kind="danger" onPress={() => void startRevoke(chosen, list)}>
-              {chosen.state === 'wiped' ? copy.closeWithCode : copy.revoke}
+              {chosen.state === 'wiped' ? copy.closeWithKey : copy.revoke}
             </Button>
             <Button kind="secondary" onPress={() => setChosen(null)}>
               {copy.close}

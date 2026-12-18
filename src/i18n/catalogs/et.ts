@@ -657,7 +657,7 @@ export const et: Catalog = {
     added: (date) => `Lisatud ${date}`,
     cancelled: 'Tühistatud. Midagi ei muutunud.',
     close: 'Sulge',
-    closeWithCode: 'Sulge koodiga',
+    closeWithKey: 'Sulge võtmega',
     enterCodeLead: 'Selle seadme eemaldamiseks sisesta oma taastevõti.',
     failed: 'Seadet ei eemaldatud. Proovi uuesti.',
     fingerprintPrompt: 'Kinnita, et see oled sina',

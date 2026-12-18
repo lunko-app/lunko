@@ -648,7 +648,7 @@ export const tr: Catalog = {
     added: (date) => `Eklendi: ${date}`,
     cancelled: 'İptal edildi. Hiçbir şey değişmedi.',
     close: 'Kapat',
-    closeWithCode: 'Kodla kapat',
+    closeWithKey: 'Anahtarla kapat',
     enterCodeLead: 'Bu cihazı kaldırmak için kurtarma anahtarınızı girin.',
     failed: 'Cihaz kaldırılmadı. Tekrar deneyin.',
     fingerprintPrompt: 'Siz olduğunuzu onaylayın',

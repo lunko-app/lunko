@@ -656,7 +656,7 @@ export const pl: Catalog = {
     added: (date) => `Dodano ${date}`,
     cancelled: 'Anulowano. Nic się nie zmieniło.',
     close: 'Zamknij',
-    closeWithCode: 'Zamknij kodem',
+    closeWithKey: 'Zamknij kluczem',
     enterCodeLead: 'Wpisz klucz odzyskiwania, żeby cofnąć dostęp temu urządzeniu.',
     failed: 'Nie cofnięto dostępu urządzeniu. Spróbuj ponownie.',
     fingerprintPrompt: 'Potwierdź, że to ty',

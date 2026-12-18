@@ -660,7 +660,7 @@ export const es: Catalog = {
     added: (date) => `Añadido el ${date}`,
     cancelled: 'Cancelado. No cambió nada.',
     close: 'Cerrar',
-    closeWithCode: 'Cerrar con el código',
+    closeWithKey: 'Cerrar con la clave',
     enterCodeLead: 'Escribe tu clave de recuperación para revocar este dispositivo.',
     failed: 'No se revocó el dispositivo. Vuelve a intentarlo.',
     fingerprintPrompt: 'Confirma que eres tú',
