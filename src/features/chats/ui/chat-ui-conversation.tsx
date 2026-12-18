@@ -5,6 +5,8 @@ import { ActivityIndicator, FlatList, Keyboard, Pressable, StyleSheet, TextInput
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import type { MessagingText } from '@/adapters/messaging/xmtp'
+import { useRevokedHere } from '@/features/account/data-access/revoked-here'
+import { AccountUiRevokedHere } from '@/features/account/ui/account-ui-revoked-here'
 import { CHATS_COPY } from '@/features/chats/chats-copy'
 import { $outbox, outboxOf } from '@/features/chats/data-access/outbox'
 import { $pendingChatSend, consumePendingChatSend } from '@/features/chats/data-access/pending-chat-send'
@@ -106,6 +108,7 @@ export function ChatUiConversation({
   const insets = useSafeAreaInsets()
   const { clear, deletable, deleteSend, loadingOlder, loadOlder, retry, retrySend, send, sendOnce, state, texts } =
     useConversation(peer)
+  const revoked = useRevokedHere()
   const [draft, setDraft] = useState('')
   const [dismissedDraft, setDismissedDraft] = useState<string | null>(null)
   const [sending, setSending] = useState(false)
@@ -198,7 +201,8 @@ export function ChatUiConversation({
   })
 
   // Sending money needs a person with a confirmed @name, an accepted chat and Money on.
-  const canSendMoney = features.money && !fromBot && Boolean(peerHandle) && !request && state.status === 'ready'
+  const canSendMoney =
+    !revoked && features.money && !fromBot && Boolean(peerHandle) && !request && state.status === 'ready'
   // A person with a name besides the @name: payments say "To <name>" with the @name beside it.
   const recipientName = peerHandle && peerName !== `@${peerHandle}` ? { handle: peerHandle, name: peerName } : undefined
   const links = texts.map((text) => ({ link: parseChatLink(text.text), text }))
@@ -388,7 +392,12 @@ export function ChatUiConversation({
         windowSize={11}
       />
 
-      {request ? (
+      {revoked ? (
+        // Nothing goes out from a revoked phone: the field gives way to the reason.
+        <View style={[styles.decideArea, { paddingBottom: Math.max(insets.bottom, space[3]) }]}>
+          <AccountUiRevokedHere />
+        </View>
+      ) : request ? (
         <View style={[styles.decideArea, { paddingBottom: Math.max(insets.bottom, space[3]) }]}>
           {decision.failed ? (
             <Txt accessibilityLiveRegion="polite" align="center" color={palette.mood.danger.text} variant="subhead">

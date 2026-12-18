@@ -628,7 +628,8 @@ export const pt: Catalog = {
       'Quem você conhece aparece primeiro em Solicitações. Aceite, e a conversa continua de onde parou.',
     restoredTitle: 'Sua conta voltou',
     retry: 'Tentar de novo',
-    revokeInfo: 'Um dispositivo removido para de receber mensagens novas em segundos. O que já está nele continua lá.',
+    revokeInfo:
+      'Um dispositivo removido para de receber mensagens novas em segundos, no máximo em 10 minutos. O que já está nele continua lá.',
     revokeOthers: (count) => `Remover outros dispositivos (${count})`,
     revoking: 'Removendo…',
     saveUnderFingerprint: 'Guardar sob a digital',
@@ -659,7 +660,7 @@ export const pt: Catalog = {
     enterCodeLead: 'Digite sua chave de recuperação para remover este dispositivo.',
     failed: 'O dispositivo não foi removido. Tente de novo.',
     fingerprintPrompt: 'Confirme que é você',
-    info: 'Sua conta está aberta nestes dispositivos. Só a sua chave de recuperação remove um deles. Nos primeiros segundos depois disso, um dispositivo removido ainda pode receber mensagens novas; o que já está nele continua lá.',
+    info: 'Sua conta está aberta nestes dispositivos. Só a sua chave de recuperação remove um deles. Depois disso, ele para de receber mensagens novas em segundos, no máximo em 10 minutos; o que já está nele continua lá.',
     infoTitle: 'Dispositivos',
     later: 'O LUNKO está ocupado agora. Tente de novo em um minuto.',
     loadFailed: 'A lista não carregou. Tente de novo.',
@@ -670,7 +671,7 @@ export const pt: Catalog = {
     offline: 'Sem conexão. Confira a internet e tente de novo.',
     retry: 'Tentar de novo',
     revoke: 'Remover',
-    revokeLead: 'Ele para de receber mensagens novas em segundos.',
+    revokeLead: 'Ele para de receber mensagens novas em segundos, no máximo em 10 minutos.',
     revokedHere:
       'Este dispositivo foi removido com sua chave de recuperação. Mensagens novas não chegam mais aqui; o que já está aqui continua.',
     revoking: 'Removendo…',

@@ -44,6 +44,15 @@ jest.mock('@/features/account/data-access/device-key', () => ({
   peekDeviceKey: async () => ({ seed: new Uint8Array(32), publicKeyHex: 'ab'.repeat(32) }),
   deviceKeyFromSeed: async () => ({}),
 }))
+let mockRevokedHere = false
+jest.mock('@/features/account/data-access/revoked-here', () => ({
+  isRevokedHere: async () => mockRevokedHere,
+  isRevokedKey: () => mockRevoked,
+  noteRevokedHere: async () => {
+    mockRevokedHere = true
+  },
+  onRevokedHere: jest.fn(),
+}))
 jest.mock('@/features/account/data-access/edge-account', () => {
   class EdgeError extends Error {
     status = 401
@@ -123,6 +132,7 @@ jest.mock('@/adapters/notifications/native', () => ({
 }))
 
 beforeEach(() => {
+  mockRevokedHere = false
   mockDb.clear()
   mockEpoch = null
   mockCalls.length = 0
@@ -193,6 +203,29 @@ describe('opt-in notifications', () => {
     expect(mockSent).toEqual([])
     expect(mockCalls).not.toContain('sync')
     expect(mockEpoch).toBeNull()
+    // The refusal is written down for the rest of the app.
+    expect(mockRevokedHere).toBe(true)
+  })
+  it('forgets its alerts the moment the phone turns out to be revoked elsewhere in the app', async () => {
+    await chooseNotifications(true)
+    expect(mockDb.size).toBe(1)
+    const { onRevokedHere } = jest.requireMock<{ onRevokedHere: jest.Mock<(listener: () => void) => void> }>(
+      '@/features/account/data-access/revoked-here',
+    )
+    for (const [listener] of onRevokedHere.mock.calls) listener()
+    expect(mockDb.size).toBe(0)
+    expect(mockEpoch).toBeNull()
+    expect($notifications.get().on).toBe(false)
+  })
+  it('a phone already known to be revoked asks the relay nothing and forgets its alerts', async () => {
+    await chooseNotifications(true)
+    const job = { epoch: mockEpoch!, refresh: false }
+    mockCalls.length = 0
+    mockRevokedHere = true
+    await syncNotifications(job)
+    expect(mockCalls.filter((call) => call.startsWith('edge') || call === 'sync')).toEqual([])
+    expect(mockEpoch).toBeNull()
+    expect(mockDb.size).toBe(0)
   })
   it('a wipe during the sync prevents a late notification', async () => {
     await chooseNotifications(true)

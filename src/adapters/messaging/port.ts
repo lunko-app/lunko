@@ -3,6 +3,7 @@
 // the strictly scoped `admission_worker` for 24/7 Solana Pay admission), and versioned space metadata.
 
 import type { ChatDevicesMemory, HeldTexts } from './new-devices'
+import type { RevokedCleanupMemory } from './revoked-devices'
 
 export const CONVERSATION_KINDS = ['chat', 'group', 'channel', 'room'] as const
 export type ConversationKind = (typeof CONVERSATION_KINDS)[number]
@@ -414,9 +415,9 @@ export interface MessagingOptions {
   /**
    * What the phone keeps for that check, per account: the devices each one-to-one chat holds, and a text taken off
    * the library for a moment so a stopped app loses none. Without it the check remembers for the run only, and such a
-   * text lives in memory.
+   * text lives in memory. `revoked`: the chats a revoked device still has to leave (revoked-devices.ts).
    */
-  memoryOf?(inboxId: string): { devices: ChatDevicesMemory; held: HeldTexts }
+  memoryOf?(inboxId: string): { devices: ChatDevicesMemory; held: HeldTexts; revoked: RevokedCleanupMemory }
 }
 
 /** The inbox's recovery identity: the key a recovery key gives the messaging network (util/recovery-keys.ts). */
@@ -575,7 +576,8 @@ export interface MessagingSession {
   linkDevice?(address: string): Promise<{ text: string; finish(signatureHex: string): Promise<void> }>
   /**
    * With the recovery key: one device's installation (when it has one) leaves the inbox, and its identity. A device
-   * whose identity no note names takes every identity no other open device's note names with it.
+   * whose identity no note names takes every identity no other open device's note names with it. Within W this phone
+   * also takes it out of every accepted chat, with a message nothing shows (revoked-devices.ts).
    */
   revokeDevice?(
     recovery: RecoveryIdentity,

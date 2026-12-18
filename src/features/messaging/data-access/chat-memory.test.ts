@@ -35,6 +35,16 @@ describe('the devices of a chat', () => {
     expect([...(devices.read('chat-1') ?? [])].sort()).toEqual(['m1', 'm2'])
   })
 
+  it('forgets devices that left a chat, and knows nothing of a chat by forgetting', () => {
+    const store = fakeStore()
+    const { devices } = chatMemoryOf('me', store)
+    devices.add('chat-1', ['m1', 'm2'])
+    devices.remove('chat-1', ['m1'])
+    expect(devices.read('chat-1')).toEqual(new Set(['m2']))
+    devices.remove('chat-2', ['m1'])
+    expect(devices.read('chat-2')).toBeNull()
+  })
+
   it('an empty list still says the chat was checked', () => {
     const { devices } = chatMemoryOf('me', fakeStore())
     devices.add('chat-1', [])
@@ -80,5 +90,27 @@ describe('held texts', () => {
 
     store.values.set('held.me', '[{"id":1}]')
     expect(chatMemoryOf('me', store).held.list()).toEqual([])
+  })
+})
+
+describe('the chats a revoked device still has to leave', () => {
+  const list = { at: 5, chats: ['chat-1'], devices: ['lost'] }
+
+  it('survives a restart, per account, and leaves nothing behind once empty', () => {
+    const store = fakeStore()
+    chatMemoryOf('me', store).revoked.write(list)
+    expect(chatMemoryOf('me', store).revoked.read()).toEqual(list)
+    expect(chatMemoryOf('someone else', store).revoked.read()).toBeNull()
+    // A list that could not be read yet is kept as such, never as an empty one.
+    chatMemoryOf('me', store).revoked.write({ ...list, chats: null })
+    expect(chatMemoryOf('me', store).revoked.read()).toEqual({ ...list, chats: null })
+    chatMemoryOf('me', store).revoked.write(null)
+    expect(store.values.size).toBe(0)
+  })
+
+  it('reads a broken record as nothing to do', () => {
+    const store = fakeStore()
+    store.values.set('revoked.me', JSON.stringify({ at: 5, chats: 'chat-1' }))
+    expect(chatMemoryOf('me', store).revoked.read()).toBeNull()
   })
 })

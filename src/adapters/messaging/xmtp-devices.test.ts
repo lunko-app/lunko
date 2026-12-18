@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto'
 
-import { beforeEach, describe, expect, it, jest } from '@jest/globals'
+import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals'
 
-import type { MessagingText } from './port'
+import type { MessagingOptions, MessagingText } from './port'
+import type { RevokedCleanup } from './revoked-devices'
 import { connectMessaging } from './xmtp'
 
 // The hidden group of the account's own devices, against a stand-in for the messaging library: where notes go,
@@ -36,6 +37,8 @@ interface FakeGroup {
 }
 
 const mockNet = {
+  /** Accepted one-to-one chats by id, each with the ids of its duplicates. */
+  dms: {} as Record<string, string[]>,
   groups: [] as FakeGroup[],
   installations: [mockMine, OTHER],
   identities: [mockPhoneAddress, mockRecoveryAddress, '0x' + '33'.repeat(20)],
@@ -44,6 +47,12 @@ const mockNet = {
   clock: 1n,
   /** The network is out of reach: every sync fails. */
   offline: false,
+  /** How many times the list of chats fails to open. */
+  listFails: 0,
+  /** Chats the person no longer accepts. */
+  denied: [] as string[],
+  /** A silent message waits for this. */
+  receiptWaits: null as Promise<void> | null,
 }
 
 function mockMessage(conversationId: string, sender: string, value: string): FakeMessage {
@@ -84,8 +93,12 @@ function mockGroupApi(group: FakeGroup) {
       mockNet.calls.push(`send ${group.id}`)
       return 'sent'
     },
-    state: async () => ({ appData: group.appData, common: { consentState: 'allowed' }, name: '' }),
-    sync: async () => {
+    state: async () => ({
+      appData: group.appData,
+      common: { consentState: mockNet.denied.includes(group.id) ? 'denied' : 'allowed' },
+      name: '',
+    }),
+    sync: async (): Promise<void> => {
       if (mockNet.offline) throw new Error('offline')
     },
   }
@@ -97,6 +110,13 @@ jest.mock('@xmtp/react-native-sdk', () => ({
   Client: {
     create: async () => ({
       conversations: {
+        createDm: async () => ({
+          id: 'dm-1',
+          sendText: async (text: string) => {
+            mockNet.calls.push(`text ${text}`)
+            return 'sent'
+          },
+        }),
         createGroup: async (members: string[], options: { appData: string }) => {
           const group: FakeGroup = {
             appData: options.appData,
@@ -111,7 +131,27 @@ jest.mock('@xmtp/react-native-sdk', () => ({
         },
         getById: async (id: string) => {
           const group = mockNet.groups.find((item) => item.id === id)
-          return group ? mockGroupApi(group) : { id, peerInboxId: async () => 'inbox-friend' }
+          if (group) return mockGroupApi(group)
+          return {
+            debugInfo: async () => ({
+              localCommitLog: mockNet.calls.includes(`receipt ${id}`) ? 'Some("UpdateGroupMembership")' : '',
+            }),
+            id,
+            peerInboxId: async () => 'inbox-friend',
+            sendReadReceipt: async () => {
+              mockNet.calls.push(`receipt ${id}`)
+              await mockNet.receiptWaits
+            },
+            state: async () => ({ consentState: mockNet.denied.includes(id) ? 'denied' : 'allowed' }),
+            sync: async (): Promise<void> => undefined,
+          }
+        },
+        listDms: async () => {
+          if (mockNet.listFails-- > 0) throw new Error('the database is busy')
+          return Object.entries(mockNet.dms).map(([id, twins]) => ({
+            duplicateDms: async () => twins.map((twin) => ({ id: twin })),
+            id,
+          }))
         },
         listGroups: async () => mockNet.groups.map(mockGroupApi),
         streamAllMessages: () => ({
@@ -162,14 +202,21 @@ jest.mock('expo-secure-store', () => ({
 }))
 jest.mock('expo-file-system', () => ({ Directory: class {}, Paths: { document: {} } }))
 
-async function open(onText: (text: MessagingText) => void = () => undefined, onDeviceNote?: () => void) {
-  return connectMessaging({
+async function open(
+  onText: (text: MessagingText) => void = () => undefined,
+  onDeviceNote?: () => void,
+  memoryOf?: MessagingOptions['memoryOf'],
+) {
+  const session = await connectMessaging({
     getToken: async () => ({ expiresAt: '2030-01-01T00:00:00Z', token: 't' }),
+    ...(memoryOf ? { memoryOf } : {}),
     onDeviceNote,
     onError: () => undefined,
     onText,
     serverUrl: 'https://xmtp.test',
   })
+  mockOpened.push(session)
+  return session
 }
 
 /** What a note signs: its fields in their fixed order. */
@@ -204,7 +251,17 @@ function devicesGroup(members = [mockMe]): FakeGroup {
   return group
 }
 
+// Stops the timers of every session; the stand-in's reader never ends, so nothing waits for it.
+const mockOpened: Awaited<ReturnType<typeof connectMessaging>>[] = []
+afterEach(() => {
+  for (const session of mockOpened.splice(0)) void session.disconnect?.()
+})
+
 beforeEach(() => {
+  mockNet.listFails = 0
+  mockNet.denied = []
+  mockNet.receiptWaits = null
+  mockNet.dms = {}
   mockNet.groups = []
   mockNet.installations = [mockMine, OTHER]
   mockNet.identities = [mockPhoneAddress, mockRecoveryAddress, '0x' + '33'.repeat(20)]
@@ -393,5 +450,137 @@ describe('revoking one device', () => {
       ),
     ).rejects.toThrow('offline')
     expect(mockNet.calls.filter((call) => call.startsWith('remove'))).toEqual([])
+  })
+})
+
+describe('the chats after a revoke', () => {
+  const recovery = { address: mockRecoveryAddress, privateKey: new Uint8Array(32) }
+
+  /** What the phone keeps of the clean-up, with each write in the order of the calls. */
+  function kept(start: RevokedCleanup | null = null) {
+    const state = { list: start }
+    const memoryOf = () => ({
+      devices: { add: () => undefined, read: () => null, remove: () => undefined },
+      held: { drop: () => undefined, list: () => [], put: () => undefined },
+      revoked: {
+        read: () => state.list,
+        write: (next: RevokedCleanup | null) => {
+          state.list = next
+          mockNet.calls.push(next ? `list ${next.chats?.join(' ') ?? 'unread'}` : 'list done')
+        },
+      },
+    })
+    return { memoryOf, state }
+  }
+
+  it('writes down every accepted chat before the device is revoked: a stopped app goes on with them', async () => {
+    mockNet.dms = { 'dm-1': ['dm-1-twin'], 'dm-2': [] }
+    devicesGroup()
+    const { memoryOf, state } = kept()
+    const session = await open(undefined, undefined, memoryOf)
+    await session.revokeDevice?.(recovery, { address: '0x' + '33'.repeat(20), installation: OTHER })
+    const all = 'list dm-1-twin dm-1 dm-2 g-devices'
+    expect(mockNet.calls).toEqual([all, `revoke ${OTHER}`, `remove 0x${'33'.repeat(20)}`, all])
+    expect(state.list?.devices).toEqual([OTHER])
+  })
+
+  it('cleans every chat even when their list could not be read at the revoke', async () => {
+    mockNet.dms = { 'dm-1': [] }
+    const { memoryOf, state } = kept()
+    const session = await open(undefined, undefined, memoryOf)
+    mockNet.listFails = 1
+    await session.revokeDevice?.(recovery, { address: null, installation: OTHER }).catch(() => undefined)
+    void session.disconnect?.()
+    expect(state.list?.chats).toBeNull()
+    // The next start, six seconds later: the pass reads the list itself.
+    state.list = { ...state.list!, at: Date.now() - 6_000 }
+    await open(undefined, undefined, memoryOf)
+    for (let i = 0; i < 20 && state.list; i += 1) await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(mockNet.calls.slice(-3)).toEqual(['list dm-1', 'receipt dm-1', 'list done'])
+  })
+
+  it('goes on at the next start with the chats that are left', async () => {
+    mockNet.installations = [mockMine]
+    const { memoryOf, state } = kept({ at: Date.now() - 60_000, chats: ['dm-2'], devices: [OTHER] })
+    await open(undefined, undefined, memoryOf)
+    for (let i = 0; i < 20 && state.list; i += 1) await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(mockNet.calls).toEqual(['receipt dm-2', 'list done'])
+  })
+
+  /** Lets the pass that is already running go as far as it can. */
+  async function settle(done: () => boolean = () => false) {
+    for (let i = 0; i < 20 && !done(); i += 1) await new Promise((resolve) => setTimeout(resolve, 0))
+  }
+
+  it.each([
+    ['one device', { address: null, installation: OTHER }],
+    ['every other device', null],
+  ])('after a revoke of %s starts by itself, with the app left open', async (_, target) => {
+    mockNet.dms = { 'dm-1': [] }
+    const { memoryOf, state } = kept()
+    const session = await open(undefined, undefined, memoryOf)
+    jest.useFakeTimers()
+    try {
+      await (target ? session.revokeDevice?.(recovery, target) : session.revokeOtherDevices?.(recovery))
+      expect(mockNet.calls.filter((call) => /^(list|revoke)/.test(call))).toEqual([
+        'list dm-1',
+        `revoke ${OTHER}`,
+        'list dm-1',
+      ])
+      expect(mockNet.calls).not.toContain('receipt dm-1')
+      await jest.advanceTimersByTimeAsync(6_000)
+      expect(mockNet.calls.slice(-2)).toEqual(['receipt dm-1', 'list done'])
+      expect(state.list).toBeNull()
+    } finally {
+      jest.useRealTimers()
+    }
+  })
+
+  it('goes on when the app comes back to the front', async () => {
+    mockNet.installations = [mockMine]
+    const { memoryOf, state } = kept()
+    const session = await open(undefined, undefined, memoryOf)
+    session.pause?.()
+    state.list = { at: Date.now() - 60_000, chats: ['dm-2'], devices: [OTHER] }
+    session.resume?.()
+    await settle(() => state.list === null)
+    expect(mockNet.calls).toEqual(['receipt dm-2', 'list done'])
+  })
+
+  it('keeps the devices of a revoke before this one on the list', async () => {
+    mockNet.dms = { 'dm-1': [] }
+    const { memoryOf, state } = kept({ at: Date.now(), chats: ['dm-1'], devices: ['earlier'] })
+    const session = await open(undefined, undefined, memoryOf)
+    await session.revokeDevice?.(recovery, { address: null, installation: OTHER }).catch(() => undefined)
+    expect(state.list?.devices).toEqual(['earlier', OTHER])
+  })
+
+  it('writes to no chat and no group the person no longer accepts, and takes them off the list', async () => {
+    const group = devicesGroup([mockMe, 'inbox-friend'])
+    mockNet.denied = ['dm-2', group.id]
+    mockNet.installations = [mockMine]
+    const { memoryOf, state } = kept({ at: Date.now() - 60_000, chats: ['dm-2', group.id], devices: [OTHER] })
+    await open(undefined, undefined, memoryOf)
+    await settle(() => state.list === null)
+    expect(state.list).toBeNull()
+    expect(mockNet.calls.filter((call) => !call.startsWith('list'))).toEqual([])
+  })
+
+  it('cleans a chat between the person’s own writes there, never amid them', async () => {
+    mockNet.installations = [mockMine]
+    let release!: () => void
+    mockNet.receiptWaits = new Promise((resolve) => {
+      release = resolve
+    })
+    const { memoryOf, state } = kept({ at: Date.now() - 60_000, chats: ['dm-1'], devices: [OTHER] })
+    const session = await open(undefined, undefined, memoryOf)
+    await settle(() => mockNet.calls.includes('receipt dm-1'))
+    const text = session.sendText('inbox-friend', 'hi')
+    await settle()
+    expect(mockNet.calls).toEqual(['receipt dm-1'])
+    release()
+    await text
+    await settle(() => state.list === null)
+    expect(mockNet.calls.slice().sort()).toEqual(['list done', 'receipt dm-1', 'text hi'])
   })
 })

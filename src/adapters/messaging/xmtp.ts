@@ -64,10 +64,12 @@ import {
   chatWriteQueue,
   type ChatWithKeptText,
   heldByDm,
+  heldByGroup,
   keepHeldAgain,
   newDeviceCheck,
   publishKept,
 } from './new-devices'
+import { membershipChanges, type RevokedCleanup, SWEEP_AGAIN_MS, sweepRevoked } from './revoked-devices'
 import {
   adoptRecovery,
   joinAccountInbox,
@@ -445,6 +447,7 @@ export async function connectMessaging(options: MessagingOptions): Promise<Messa
       heldNow.add(id)
       memory?.held.put({ atMs: Date.now(), id, peerInboxId, text })
     },
+    forget: (devices) => memory?.devices.remove(dm.id, devices),
     id: dm.id,
     release: (id) => memory?.held.drop(id),
     remember: (devices) => memory?.devices.add(dm.id, devices),
@@ -544,6 +547,87 @@ export async function connectMessaging(options: MessagingOptions): Promise<Messa
       })
   }
   listen()
+
+  // After a revoke this phone takes the device out of every accepted chat (revoked-devices.ts): the list is written
+  // down before the revoke, so a stopped app goes on with it at its next start.
+  let pendingCleanup: RevokedCleanup | null = null
+  const cleanup = memory?.revoked ?? {
+    read: () => pendingCleanup,
+    write: (next: RevokedCleanup | null) => void (pendingCleanup = next),
+  }
+  async function acceptedChats(): Promise<string[]> {
+    const [dms, groups] = await Promise.all([
+      client.conversations.listDms({ consentStates: ['allowed'], orderBy: 'lastActivity' }),
+      client.conversations.listGroups({ consentStates: ['allowed'], orderBy: 'lastActivity' }),
+    ])
+    // The liveliest chats first: the next message is most likely there, and a hundred chats take most of a minute.
+    // Two chats with one person read as one; a device sits in each of them.
+    const people = await Promise.all(dms.map(async (dm) => [...(await dm.duplicateDms().catch(() => [])), dm]))
+    return [...new Set([...people.flat(), ...groups].map((chat) => chat.id))]
+  }
+  let sweeping = false
+  let sweepTimer: ReturnType<typeof setTimeout> | null = null
+  function cleanUpChats() {
+    if (closed || sweeping || !cleanup.read()) return
+    if (sweepTimer) clearTimeout(sweepTimer)
+    sweepTimer = null
+    sweeping = true
+    void sweepRevoked({
+      chats: acceptedChats,
+      memory: cleanup,
+      present: async () => new Set((await client.inboxState(true)).installations.map((item) => item.id)),
+      async withChat(id, work) {
+        if (closed) throw new Error('the session is closed')
+        const chat = await client.conversations.getById(id)
+        if (!chat) return 'gone'
+        const common = {
+          changes: async () => membershipChanges((await chat.debugInfo()).localCommitLog),
+          silent: () => chat.sendReadReceipt(),
+          sync: () => chat.sync(),
+        }
+        if ('peerInboxId' in chat) {
+          const peer = await chat.peerInboxId()
+          if (!peer || (await chat.state()).consentState !== 'allowed') return 'gone'
+          await writeForPeer(peer, () => work({ ...common, devices: async () => null }))
+          return 'done'
+        }
+        if ((await chat.state()).common.consentState !== 'allowed') return 'gone'
+        await work({ ...common, devices: async () => new Set((await heldByGroup(chat)).ids) })
+        return 'done'
+      },
+    })
+      .catch(() => SWEEP_AGAIN_MS)
+      .then((wait) => {
+        sweeping = false
+        if (wait !== null && !closed) sweepTimer = setTimeout(cleanUpChats, wait)
+      })
+  }
+  cleanUpChats()
+
+  /** Runs `revoke` with the chats to clean up written down before it, and timed from its end. */
+  async function revokeAndCleanUp(revoke: () => Promise<void>): Promise<void> {
+    // A list that cannot be read never stops a revoke: it stays marked unread, and the clean-up reads it.
+    const unread = (error: unknown) => (options.onError(error), null)
+    const [state, chats] = await Promise.all([client.inboxState(true), acceptedChats().catch(unread)])
+    const devices = state.installations.map((item) => item.id).filter((id) => id !== client.installationId)
+    // Devices a revoke before this one took out may still be in some chats: they stay on the list.
+    const earlier = cleanup.read()?.devices ?? []
+    const note = () => {
+      try {
+        cleanup.write({ at: Date.now(), chats, devices: [...new Set([...earlier, ...devices])] })
+      } catch (error) {
+        // A list that cannot be kept never stops a revoke.
+        options.onError(error)
+      }
+    }
+    note()
+    try {
+      await revoke()
+    } finally {
+      note()
+      cleanUpChats()
+    }
+  }
 
   return {
     inboxId,
@@ -846,7 +930,8 @@ export async function connectMessaging(options: MessagingOptions): Promise<Messa
       await adoptRecovery(client, { phone: signer, recovery: await recoverySignerOf(recovery) })
     },
     async revokeOtherDevices(recovery) {
-      await revokeOthers(client, { phone: signer, recovery: await recoverySignerOf(recovery) })
+      const keys = { phone: signer, recovery: await recoverySignerOf(recovery) }
+      await revokeAndCleanUp(() => revokeOthers(client, keys))
     },
     async replaceRecoveryIdentity(from, to) {
       const [oldKey, newKey] = await Promise.all([recoverySignerOf(from), recoverySignerOf(to)])
@@ -874,28 +959,31 @@ export async function connectMessaging(options: MessagingOptions): Promise<Messa
       ])
       if (device.installation === client.installationId) throw new Error('a phone does not revoke itself')
       const { installation, address } = device
-      if (installation !== null && state.installations.some((item) => item.id === installation)) {
-        await client.revokeInstallations(keyOfRecovery, [installation])
-      }
-      // Its identity leaves too, or it could open a new installation with it. A device that never wrote its note
-      // has no known identity: then every identity no note of another open device names leaves, all but this
-      // phone's and the recovery identity. A device still joining at that moment loses its identity with it and
-      // joins again by QR. Only what this phone has synced just now counts: a failed sync stops the step.
-      let leaves = (identifier: string) => identifier === address
-      if (address === null) {
-        const notes = await notesOfGroups(devices, await ownDevicesGroups(devices, true), true)
-        const open = new Set(state.installations.map((item) => item.id).filter((id) => id !== installation))
-        const named = new Set(notes.filter((note) => open.has(note.installation)).map((note) => note.address))
-        leaves = (identifier) => !named.has(identifier)
-      }
-      for (const identity of state.identities) {
-        if (sameIdentity(identity, own) || sameIdentity(identity, target)) continue
-        if (leaves(identity.identifier.toLowerCase())) await client.removeAccount(keyOfRecovery, identity)
-      }
+      await revokeAndCleanUp(async () => {
+        if (installation !== null && state.installations.some((item) => item.id === installation)) {
+          await client.revokeInstallations(keyOfRecovery, [installation])
+        }
+        // Its identity leaves too, or it could open a new installation with it. A device that never wrote its note
+        // has no known identity: then every identity no note of another open device names leaves, all but this
+        // phone's and the recovery identity. A device still joining at that moment loses its identity with it and
+        // joins again by QR. Only what this phone has synced just now counts: a failed sync stops the step.
+        let leaves = (identifier: string) => identifier === address
+        if (address === null) {
+          const notes = await notesOfGroups(devices, await ownDevicesGroups(devices, true), true)
+          const open = new Set(state.installations.map((item) => item.id).filter((id) => id !== installation))
+          const named = new Set(notes.filter((note) => open.has(note.installation)).map((note) => note.address))
+          leaves = (identifier) => !named.has(identifier)
+        }
+        for (const identity of state.identities) {
+          if (sameIdentity(identity, own) || sameIdentity(identity, target)) continue
+          if (leaves(identity.identifier.toLowerCase())) await client.removeAccount(keyOfRecovery, identity)
+        }
+      })
     },
     async erase() {
       closed = true
       if (retry) clearTimeout(retry)
+      if (sweepTimer) clearTimeout(sweepTimer)
       await quietly(async () => {
         await stream?.end()
         await receiving
@@ -939,10 +1027,13 @@ export async function connectMessaging(options: MessagingOptions): Promise<Messa
       void stopping.then(() => {
         if (mine === turn) listen()
       })
+      // The timers of the phone stand still in the background: what is left of a clean-up goes on now.
+      cleanUpChats()
     },
     async disconnect() {
       closed = true
       if (retry) clearTimeout(retry)
+      if (sweepTimer) clearTimeout(sweepTimer)
       try {
         await stream?.end()
         await receiving

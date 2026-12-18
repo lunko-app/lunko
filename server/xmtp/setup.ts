@@ -100,6 +100,10 @@ writeLocal('backend.toml', [
   `kid = "${kid}"`,
   'alg = "EdDSA"',
   `public_key = """\n${publicKeyPem.trim()}\n"""`,
+  '',
+  '# The end-to-end tests open dozens of inboxes a minute from one address. Local stack only.',
+  '[rate_limits]',
+  'enabled = false',
 ])
 
 console.log(`Wrote ${localDir}`)

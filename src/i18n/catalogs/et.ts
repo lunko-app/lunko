@@ -630,7 +630,8 @@ export const et: Catalog = {
       'Tuttavad ilmuvad esmalt jaotises „Päringud“. Nõustu ja vestlus jätkub sealt, kus see pooleli jäi.',
     restoredTitle: 'Sinu konto on tagasi',
     retry: 'Proovi uuesti',
-    revokeInfo: 'Eemaldatud seade lakkab mõne sekundiga uusi sõnumeid saamast. Mis sellel juba on, jääb sinna.',
+    revokeInfo:
+      'Eemaldatud seade lakkab uusi sõnumeid saamast mõne sekundiga, hiljemalt 10 minutiga. Mis sellel juba on, jääb sinna.',
     revokeOthers: (count) => `Eemalda teised seadmed (${count})`,
     revoking: 'Eemaldan…',
     saveUnderFingerprint: 'Hoia sõrmejälje taga',
@@ -661,7 +662,7 @@ export const et: Catalog = {
     enterCodeLead: 'Selle seadme eemaldamiseks sisesta oma taastevõti.',
     failed: 'Seadet ei eemaldatud. Proovi uuesti.',
     fingerprintPrompt: 'Kinnita, et see oled sina',
-    info: 'Sinu konto on nendes seadmetes avatud. Seadet saab eemaldada ainult sinu taastevõti. Esimestel sekunditel pärast seda võib eemaldatud seade veel uusi sõnumeid saada; mis sellel juba on, jääb sinna.',
+    info: 'Sinu konto on nendes seadmetes avatud. Seadet saab eemaldada ainult sinu taastevõti. Pärast seda lakkab see uusi sõnumeid saamast mõne sekundiga, hiljemalt 10 minutiga; mis sellel juba on, jääb sinna.',
     infoTitle: 'Seadmed',
     later: 'LUNKO on praegu hõivatud. Proovi minuti pärast uuesti.',
     loadFailed: 'Loendit ei õnnestunud laadida. Proovi uuesti.',
@@ -672,7 +673,7 @@ export const et: Catalog = {
     offline: 'Ühendus puudub. Kontrolli internetti ja proovi uuesti.',
     retry: 'Proovi uuesti',
     revoke: 'Eemalda',
-    revokeLead: 'See lakkab mõne sekundiga uusi sõnumeid saamast.',
+    revokeLead: 'See lakkab uusi sõnumeid saamast mõne sekundiga, hiljemalt 10 minutiga.',
     revokedHere:
       'See seade eemaldati sinu taastevõtmega. Uued sõnumid siia enam ei jõua; mis siin juba on, jääb alles.',
     revoking: 'Eemaldan…',

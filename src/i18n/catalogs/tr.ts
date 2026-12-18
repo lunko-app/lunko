@@ -621,7 +621,8 @@ export const tr: Catalog = {
     restoredRequests: 'Tanıdıklarınız önce İstekler’de görünür. Kabul edin, sohbet kaldığı yerden sürer.',
     restoredTitle: 'Hesabınız geri geldi',
     retry: 'Tekrar dene',
-    revokeInfo: 'Kaldırılan bir cihaz birkaç saniye içinde yeni mesaj almayı bırakır. Üzerinde olanlar orada kalır.',
+    revokeInfo:
+      'Kaldırılan bir cihaz birkaç saniye içinde, en geç 10 dakikada yeni mesaj almayı bırakır. Üzerinde olanlar orada kalır.',
     revokeOthers: (count) => `Diğer cihazları kaldır (${count})`,
     revoking: 'Kaldırılıyor…',
     saveUnderFingerprint: 'Parmak iziyle sakla',
@@ -652,7 +653,7 @@ export const tr: Catalog = {
     enterCodeLead: 'Bu cihazı kaldırmak için kurtarma anahtarınızı girin.',
     failed: 'Cihaz kaldırılmadı. Tekrar deneyin.',
     fingerprintPrompt: 'Siz olduğunuzu onaylayın',
-    info: 'Hesabınız bu cihazlarda açık. Bir cihazı yalnızca kurtarma anahtarınız kaldırabilir. Bundan sonraki ilk birkaç saniye, kaldırılan cihaz yine de yeni mesaj alabilir; üzerinde olanlar orada kalır.',
+    info: 'Hesabınız bu cihazlarda açık. Bir cihazı yalnızca kurtarma anahtarınız kaldırabilir. Bundan sonra birkaç saniye içinde, en geç 10 dakikada yeni mesaj almayı bırakır; üzerinde olanlar orada kalır.',
     infoTitle: 'Cihazlar',
     later: 'LUNKO şu anda meşgul. Bir dakika sonra tekrar deneyin.',
     loadFailed: 'Liste yüklenmedi. Tekrar deneyin.',
@@ -663,7 +664,7 @@ export const tr: Catalog = {
     offline: 'Bağlantı yok. İnterneti kontrol edip tekrar deneyin.',
     retry: 'Tekrar dene',
     revoke: 'Kaldır',
-    revokeLead: 'Birkaç saniye içinde yeni mesaj almayı bırakır.',
+    revokeLead: 'Birkaç saniye içinde, en geç 10 dakikada yeni mesaj almayı bırakır.',
     revokedHere:
       'Bu cihaz kurtarma anahtarınızla kaldırıldı. Yeni mesajlar artık buraya gelmiyor; burada olanlar kalır.',
     revoking: 'Kaldırılıyor…',

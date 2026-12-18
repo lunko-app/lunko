@@ -7,6 +7,7 @@ import {
   devicesNotHeld,
   type ChatDevicesMemory,
   type ChatOfHeldText,
+  GONE_SURE_MS,
   heldByDm,
   heldByGroup,
   type HeldText,
@@ -89,6 +90,7 @@ function memoryOf(start: Record<string, string[]> = {}): ChatDevicesMemory & { a
     },
     added,
     read: (chatId) => known.get(chatId) ?? null,
+    remove: (chatId, devices) => devices.forEach((device) => known.get(chatId)?.delete(device)),
   }
 }
 
@@ -227,6 +229,63 @@ describe('looking for the devices before a kept text goes', () => {
     // A device the network shows later is missing whatever its time says: the memory does not hold it.
     devices = [inbox('me', ['this-phone']), inbox('marta', ['old'], ['older still', last - 96n * HOUR_NS])]
     expect(await check.find(chat)).toEqual(['older still'])
+  })
+})
+
+describe('a revoked device the chat still holds', () => {
+  const START = 1_000_000
+
+  it('takes a plain message before each kept text until the window has passed, then is forgotten', async () => {
+    let time = START
+    const check = newDeviceCheck(network, 'this-phone', 3_000, () => time)
+    const memory = memoryOf({ 'chat-1': ['m1', 'm2', 'revoked'] })
+    const { calls, chat } = fakeChat({ held: [] })
+    const dm: ChatWithKeptText = {
+      ...chat,
+      forget: (ids) => memory.remove('chat-1', ids),
+      heldDevices: async () => ({ ids: memory.read('chat-1') ?? new Set() }),
+      remember: (ids) => memory.add('chat-1', ids),
+    }
+    const plain = () => calls.filter((call) => call === 'introduce').length
+
+    await publishKept(dm, check, 'kept', 'one')
+    expect(calls.indexOf('introduce')).toBeLessThan(calls.indexOf('publish again-1'))
+    expect(plain()).toBe(1)
+    // The library may have checked the chat just before the revoke: one plain message proves nothing yet.
+    time = START + 5_000
+    await publishKept(dm, check, 'kept', 'two')
+    expect(plain()).toBe(2)
+    time = START + GONE_SURE_MS
+    await publishKept(dm, check, 'kept', 'three')
+    expect(plain()).toBe(3)
+    expect(memory.read('chat-1')).toEqual(new Set(['m1', 'm2']))
+    await publishKept(dm, check, 'kept', 'four')
+    expect(plain()).toBe(3)
+  })
+
+  it('is never remembered as a device of the chat', async () => {
+    const check = newDeviceCheck(network, 'this-phone')
+    const { chat, remembered } = fakeChat({ held: ['this-phone', 'm1', 'revoked'] })
+    await publishKept(chat, check, 'kept', 'hi')
+    expect(remembered.join(' ').split(' ').sort()).toEqual(['m1', 'm2'])
+  })
+
+  it('never counts this phone as gone, and starts the wait again when the clock is set back', async () => {
+    let time = START
+    const check = newDeviceCheck(network, 'this-phone', 3_000, () => time)
+    const forgotten: string[] = []
+    const { chat } = fakeChat({ held: ['this-phone', 'm1', 'm2', 'revoked'] })
+    const dm = { ...chat, forget: (ids: readonly string[]) => void forgotten.push(...ids) }
+
+    expect(await check.find(dm)).toEqual(['revoked'])
+    time = START - 3_600_000
+    expect(await check.find(dm)).toEqual(['revoked'])
+    time += GONE_SURE_MS - 1
+    check.broughtIn(dm, ['revoked'])
+    expect(forgotten).toEqual([])
+    time += 1
+    check.broughtIn(dm, ['revoked'])
+    expect(forgotten).toEqual(['revoked'])
   })
 })
 

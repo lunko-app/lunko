@@ -5,6 +5,7 @@ import { Pressable, StyleSheet, View } from 'react-native'
 import Animated, { FadeInDown, FadeOut, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated'
 
 import type { ChatSummary } from '@/adapters/messaging/xmtp'
+import { AccountUiRevokedHere } from '@/features/account/ui/account-ui-revoked-here'
 import { type ChatsCopy, CHATS_COPY } from '@/features/chats/chats-copy'
 import { openInviteSheet } from '@/features/chats/chats-feature-invite-sheet'
 import { MiaAvatar } from '@/features/chats/chats-feature-mia'
@@ -243,6 +244,7 @@ export function ChatsFeatureList() {
       }
       title={rearrangeMode ? undefined : copy.title}
     >
+      {rearrangeMode ? null : <AccountUiRevokedHere />}
       {visibleTopBlocks.map((blockId, index) => {
         const content = renderTopBlockContent(blockId)
         if (!rearrangeMode) return <View key={blockId}>{content}</View>

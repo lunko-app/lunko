@@ -640,7 +640,7 @@ export const fr: Catalog = {
     restoredTitle: 'Votre compte est de retour',
     retry: 'Réessayer',
     revokeInfo:
-      'Un appareil révoqué cesse de recevoir de nouveaux messages en quelques secondes. Ce qui s’y trouve déjà y reste.',
+      'Un appareil révoqué cesse de recevoir de nouveaux messages en quelques secondes, au plus tard après 10 minutes. Ce qui s’y trouve déjà y reste.',
     revokeOthers: (count) => `Révoquer les autres appareils (${count})`,
     revoking: 'Révocation…',
     saveUnderFingerprint: 'Garder derrière l’empreinte',
@@ -672,7 +672,7 @@ export const fr: Catalog = {
     enterCodeLead: 'Saisissez votre clé de récupération pour révoquer cet appareil.',
     failed: 'L’appareil n’a pas été révoqué. Réessayez.',
     fingerprintPrompt: 'Confirmez que c’est vous',
-    info: 'Votre compte est ouvert sur ces appareils. Seule votre clé de récupération peut en révoquer un. Pendant les premières secondes qui suivent, un appareil révoqué peut encore recevoir de nouveaux messages ; ce qui s’y trouve déjà y reste.',
+    info: 'Votre compte est ouvert sur ces appareils. Seule votre clé de récupération peut en révoquer un. Ensuite, les nouveaux messages cessent d’y arriver en quelques secondes, au plus tard après 10 minutes ; ce qui s’y trouve déjà y reste.',
     infoTitle: 'Appareils',
     later: 'LUNKO est occupé pour le moment. Réessayez dans une minute.',
     loadFailed: 'La liste ne s’est pas chargée. Réessayez.',
@@ -683,7 +683,7 @@ export const fr: Catalog = {
     offline: 'Pas de connexion. Vérifiez Internet et réessayez.',
     retry: 'Réessayer',
     revoke: 'Révoquer',
-    revokeLead: 'Il cesse de recevoir de nouveaux messages en quelques secondes.',
+    revokeLead: 'Il cesse de recevoir de nouveaux messages en quelques secondes, au plus tard après 10 minutes.',
     revokedHere:
       'Cet appareil a été révoqué avec votre clé de récupération. Les nouveaux messages n’arrivent plus ici ; ce qui s’y trouve déjà y reste.',
     revoking: 'Révocation…',

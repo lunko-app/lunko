@@ -9,6 +9,12 @@ import { $account, loadAccount } from '@/features/account/data-access/account-st
 import { deviceKeyFromSeed, peekDeviceKey } from '@/features/account/data-access/device-key'
 import { EdgeError, refused } from '@/features/account/data-access/edge-account'
 import { signedCall } from '@/features/account/data-access/edge-devices'
+import {
+  isRevokedHere,
+  isRevokedKey,
+  noteRevokedHere,
+  onRevokedHere,
+} from '@/features/account/data-access/revoked-here'
 import { isWiping, readWipeMark } from '@/features/account/data-access/wipe-guard'
 import { deviceSubject } from '@/features/account/util/device-subject'
 import { fromHex, toHex } from '@/features/account/util/ed25519'
@@ -226,6 +232,13 @@ export function suspendNotifications() {
     .catch(() => undefined)
 }
 
+/** This phone was revoked: no alerts from now on. The messaging session takes its own registration back. */
+function dropForRevoked() {
+  suspendNotifications()
+  store().remove(SLOT)
+}
+onRevokedHere(dropForRevoked)
+
 export async function syncNotifications(job?: { epoch: string; refresh: boolean }) {
   await loadAccount()
   await serial(async () => {
@@ -237,6 +250,10 @@ export async function syncNotifications(job?: { epoch: string; refresh: boolean 
       write({ ...entry, active: false })
       const removed = await remove(entry).catch(() => false)
       $notifications.set({ on: false, busy: false, problem: removed ? null : 'removing' })
+      return
+    }
+    if (await isRevokedHere()) {
+      dropForRevoked()
       return
     }
     const identity = await currentDevice()
@@ -269,6 +286,7 @@ export async function syncNotifications(job?: { epoch: string; refresh: boolean 
       }
       write({ ...current, seen: next.seen })
     } catch (error) {
+      if (isRevokedKey(error)) await noteRevokedHere()
       if (error instanceof EdgeError && (error.status === 401 || error.status === 403)) {
         suspendNotifications()
         store().remove(SLOT)

@@ -641,7 +641,7 @@ export const lt: Catalog = {
     restoredTitle: 'Tavo paskyra grąžinta',
     retry: 'Bandyti dar kartą',
     revokeInfo:
-      'Pašalintas įrenginys per kelias sekundes nustoja gauti naujas žinutes. Kas jame jau yra, ten ir lieka.',
+      'Pašalintas įrenginys nustoja gauti naujas žinutes per kelias sekundes, vėliausiai per 10 minučių. Kas jame jau yra, ten ir lieka.',
     revokeOthers: (count) => `Pašalinti kitus įrenginius (${count})`,
     revoking: 'Šalinama…',
     saveUnderFingerprint: 'Laikyti po pirštų atspaudu',
@@ -672,7 +672,7 @@ export const lt: Catalog = {
     enterCodeLead: 'Įvesk atkūrimo raktą, kad pašalintum šį įrenginį.',
     failed: 'Įrenginys nepašalintas. Pabandyk dar kartą.',
     fingerprintPrompt: 'Patvirtink, kad tai tu',
-    info: 'Tavo paskyra atidaryta šiuose įrenginiuose. Įrenginį pašalinti gali tik tavo atkūrimo raktas. Pirmas kelias sekundes po to pašalintas įrenginys dar gali gauti naujų žinučių; kas jame jau yra, ten ir lieka.',
+    info: 'Tavo paskyra atidaryta šiuose įrenginiuose. Įrenginį pašalinti gali tik tavo atkūrimo raktas. Po to naujos žinutės nustoja jį pasiekti per kelias sekundes, vėliausiai per 10 minučių; kas jame jau yra, ten ir lieka.',
     infoTitle: 'Įrenginiai',
     later: 'LUNKO dabar užimtas. Pabandyk po minutės.',
     loadFailed: 'Sąrašas neįkeltas. Pabandyk dar kartą.',
@@ -683,7 +683,7 @@ export const lt: Catalog = {
     offline: 'Nėra ryšio. Patikrink internetą ir pabandyk dar kartą.',
     retry: 'Bandyti dar kartą',
     revoke: 'Pašalinti',
-    revokeLead: 'Per kelias sekundes jis nustos gauti naujas žinutes.',
+    revokeLead: 'Jis nustos gauti naujas žinutes per kelias sekundes, vėliausiai per 10 minučių.',
     revokedHere: 'Šis įrenginys pašalintas tavo atkūrimo raktu. Naujos žinutės čia nebeateina; kas čia jau yra, lieka.',
     revoking: 'Šalinama…',
     states: {

@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { AppState } from 'react-native'
 
+import { checkStillOurs } from '@/features/account/data-access/revoked-here'
 import { applyNewText, noteName, refreshChats } from '@/features/chats/data-access/chat-directory'
 import { deliveredFromOutbox, onSentFromOutbox } from '@/features/chats/data-access/outbox'
 import { forgetDraftOfDelivered, recoverUnsentTexts } from '@/features/chats/data-access/unsent-texts'
@@ -17,7 +18,8 @@ const REOPEN_MS = 5_000
  * row of its chat, a new chat or a request reads the chats again, and so does coming back to the app, when
  * texts that came while it was in the background are on the server only. In the background the live reader
  * stops. Texts of mine the phone kept but the server does not have go out again after a start, in every
- * chat, and a copy the server has takes mine out of the outbox also while its chat is closed. Draws nothing.
+ * chat, and a copy the server has takes mine out of the outbox also while its chat is closed. A phone
+ * revoked with the recovery key hears it here and stops (revoked-here.ts). Draws nothing.
  */
 export function ChatsListener() {
   useEffect(() => {
@@ -26,7 +28,9 @@ export function ChatsListener() {
       if (timer) clearTimeout(timer)
       timer = setTimeout(() => void refreshChats(), ms)
     }
+    const stillOurs = () => void checkStillOurs().catch(() => undefined)
     void refreshChats()
+    stillOurs()
     void recoverUnsentTexts().catch((error: unknown) => console.warn('[chats] unsent texts not read:', String(error)))
     // A receipt's transfer draft stays until the server has the receipt.
     const stopDrafts = onSentFromOutbox(forgetDraftOfDelivered)
@@ -50,6 +54,7 @@ export function ChatsListener() {
       if (state === 'active') {
         setMessagingInFront(true)
         later(0)
+        stillOurs()
       }
     })
     return () => {

@@ -5,7 +5,8 @@ checks a DM both ways. `mia.ts` is Mia, the demo bot: a conversation with her is
 
 `npm run e2e` runs the phone's recovery key steps (`src/adapters/messaging/recovery-inbox.ts`, the same file the
 app runs) against this stack: after «Replace the key» a phone keeps its installation and links a new device, on a
-new account and on a phone that came back by the key. It needs the stack and Lunko Edge for tokens
+new account and on a phone that came back by the key; the new-device check and the clean-up after a revoke
+(`new-devices.ts`, `revoked-devices.ts` beside it): a revoked device reads nothing new. It needs the stack and Lunko Edge for tokens
 (`EDGE_URL`, default `http://127.0.0.1:8787`), so it stays out of `npm test`.
 
 ## Mia's money (`money.ts`, `refund.ts`)

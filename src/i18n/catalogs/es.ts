@@ -633,7 +633,8 @@ export const es: Catalog = {
     restoredRequests: 'Las personas que conoces aparecen primero en Solicitudes. Acepta y el chat sigue donde estaba.',
     restoredTitle: 'Tu cuenta ha vuelto',
     retry: 'Reintentar',
-    revokeInfo: 'Un dispositivo revocado deja de recibir mensajes nuevos en segundos. Lo que ya tiene se queda ahí.',
+    revokeInfo:
+      'Un dispositivo revocado deja de recibir mensajes nuevos en segundos, como máximo en 10 minutos. Lo que ya tiene se queda ahí.',
     revokeOthers: (count) => `Revocar otros dispositivos (${count})`,
     revoking: 'Revocando…',
     saveUnderFingerprint: 'Guardar bajo la huella',
@@ -664,7 +665,7 @@ export const es: Catalog = {
     enterCodeLead: 'Escribe tu clave de recuperación para revocar este dispositivo.',
     failed: 'No se revocó el dispositivo. Vuelve a intentarlo.',
     fingerprintPrompt: 'Confirma que eres tú',
-    info: 'Tu cuenta está abierta en estos dispositivos. Solo tu clave de recuperación puede revocar uno. Durante los primeros segundos después, un dispositivo revocado aún puede recibir mensajes nuevos; lo que ya tiene se queda ahí.',
+    info: 'Tu cuenta está abierta en estos dispositivos. Solo tu clave de recuperación puede revocar uno. Después, deja de recibir mensajes nuevos en segundos, como máximo en 10 minutos; lo que ya tiene se queda ahí.',
     infoTitle: 'Dispositivos',
     later: 'LUNKO está ocupado ahora. Vuelve a intentarlo en un minuto.',
     loadFailed: 'La lista no se cargó. Vuelve a intentarlo.',
@@ -675,7 +676,7 @@ export const es: Catalog = {
     offline: 'Sin conexión. Revisa internet y vuelve a intentarlo.',
     retry: 'Reintentar',
     revoke: 'Revocar',
-    revokeLead: 'Deja de recibir mensajes nuevos en segundos.',
+    revokeLead: 'Deja de recibir mensajes nuevos en segundos, como máximo en 10 minutos.',
     revokedHere:
       'Este dispositivo se revocó con tu clave de recuperación. Los mensajes nuevos ya no llegan aquí; lo que ya está aquí se queda.',
     revoking: 'Revocando…',

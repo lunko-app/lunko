@@ -10,6 +10,11 @@
 // again and goes after it. That message is the hidden hello with this account's @name (MessagingOptions.
 // newDeviceHello), so a phone that came back and knows nobody learns who writes; a bot, or a phone with no account
 // yet, sends a read receipt. Neither shows anything in a chat.
+// A device that left its member's inbox (revoked) goes the same way: the chat still holds it until a plain send, and a
+// kept text goes out before that change, so the revoked device would read it, however late it is sent. The phone
+// remembers a one-to-one chat's devices; one the network no longer names takes the plain message first too. Within
+// `GONE_SURE_MS` of finding it this repeats for each text: the library may have checked the chat a moment before the
+// revoke, and then it does not look again at once.
 // A failed or incomplete check leaves the text queued for retry. For a direct chat, the first check treats every
 // other installation as new: neither a device clock nor the last activity of the chat proves membership.
 //
@@ -20,6 +25,9 @@
 
 /** Time allowed to verify membership before leaving a text queued. */
 export const NEW_DEVICE_CHECK_MS = 3_000
+
+/** How long after finding a device gone each kept text still takes a plain message first. */
+export const GONE_SURE_MS = 15_000
 
 /** A moment as the library gives it, in nanoseconds. */
 export interface NanoMoment {
@@ -42,6 +50,8 @@ export interface WatchedChat {
   heldDevices(): Promise<HeldDevices>
   /** Keeps devices the chat holds for the next check: a one-to-one chat, where the library names none. */
   remember?(devices: readonly string[]): void
+  /** Forgets devices that left the chat. */
+  forget?(devices: readonly string[]): void
 }
 
 /** The devices the phone knows each one-to-one chat holds; kept with the account's other data on the phone. */
@@ -49,6 +59,7 @@ export interface ChatDevicesMemory {
   /** Null: nothing remembered for the chat yet. */
   read(chatId: string): ReadonlySet<string> | null
   add(chatId: string, devices: readonly string[]): void
+  remove(chatId: string, devices: readonly string[]): void
 }
 
 /** Every device of the chat's members but this phone, once each. */
@@ -64,6 +75,16 @@ export function devicesNotHeld(
   ownDevice: string,
 ): string[] {
   return devicesOfMembers(network, ownDevice).filter((id) => !held.ids.has(id))
+}
+
+/** The devices the chat still holds although their member's inbox no longer does: revoked ones. */
+export function devicesGone(
+  network: readonly (InboxDevices | undefined)[],
+  held: HeldDevices,
+  ownDevice: string,
+): string[] {
+  const present = new Set(devicesOfMembers(network, ownDevice))
+  return [...held.ids].filter((id) => id !== ownDevice && !present.has(id))
 }
 
 /** A group's devices, as the library's group gives them. */
@@ -119,9 +140,12 @@ export async function cancelKept(
 
 /** Looks for the devices a chat may not hold yet, and remembers the ones brought in during this run. */
 export interface NewDeviceCheck {
-  /** The devices to bring in before a kept text goes; none: it goes as it is. Rejects on timeout, missing inbox or network failure. */
+  /**
+   * The devices to bring in or take out before a kept text goes; none: it goes as it is. Rejects on timeout, missing
+   * inbox or network failure.
+   */
   find(chat: WatchedChat): Promise<string[]>
-  /** A plain send went out after these were found: the chat holds them now, and they are not looked for again. */
+  /** A plain send went out after these were found: the chat holds the new ones and not the revoked ones now. */
   broughtIn(chat: WatchedChat, devices: readonly string[]): void
 }
 
@@ -129,8 +153,11 @@ export function newDeviceCheck(
   devicesOf: (inboxIds: readonly string[]) => Promise<readonly (InboxDevices | undefined)[]>,
   ownDevice: string,
   limitMs: number = NEW_DEVICE_CHECK_MS,
+  now: () => number = Date.now,
 ): NewDeviceCheck {
   const brought = new Set<string>()
+  /** When a device of a chat was first found gone. */
+  const goneSince = new Map<string, number>()
   const key = (chat: WatchedChat, device: string) => `${chat.id} ${device}`
   return {
     async find(chat) {
@@ -156,14 +183,24 @@ export function newDeviceCheck(
         const missing = devicesNotHeld(network, held, ownDevice)
         const known = devicesOfMembers(network, ownDevice).filter((device) => !missing.includes(device))
         if (known.length) chat.remember?.(known)
-        return missing.filter((device) => !brought.has(key(chat, device)))
+        const gone = devicesGone(network, held, ownDevice)
+        for (const device of gone) {
+          const since = goneSince.get(key(chat, device))
+          // A clock set back since then proves nothing: the wait starts again.
+          if (since === undefined || since > now()) goneSince.set(key(chat, device), now())
+        }
+        return [...missing.filter((device) => !brought.has(key(chat, device))), ...gone]
       } finally {
         clearTimeout(timer)
       }
     },
     broughtIn(chat, devices) {
-      for (const device of devices) brought.add(key(chat, device))
-      chat.remember?.(devices)
+      const added = devices.filter((device) => !goneSince.has(key(chat, device)))
+      for (const device of added) brought.add(key(chat, device))
+      if (added.length) chat.remember?.(added)
+      const left = devices.filter((device) => now() - (goneSince.get(key(chat, device)) ?? now()) >= GONE_SURE_MS)
+      for (const device of left) goneSince.delete(key(chat, device))
+      if (left.length) chat.forget?.(left)
     },
   }
 }
@@ -184,8 +221,8 @@ export interface ChatWithKeptText extends WatchedChat {
 }
 
 /**
- * Hands a kept text to the server, after the devices the chat may not hold yet (see the top of this file). Resolves
- * with the id the text went out under. A text kept again gets a new id: `keptAgain` hears it at once, even when the
+ * Hands a kept text to the server, after the devices the chat may not hold yet or should hold no more (see the top of
+ * this file). Resolves with the id the text went out under. A text kept again gets a new id: `keptAgain` hears it at once, even when the
  * plain send fails and the error comes back, so a later try sends the text that is kept now.
  */
 export async function publishKept(

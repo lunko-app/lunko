@@ -629,7 +629,7 @@ export const pl: Catalog = {
     restoredTitle: 'Twoje konto wróciło',
     retry: 'Spróbuj ponownie',
     revokeInfo:
-      'Urządzenie, któremu cofniesz dostęp, w ciągu kilku sekund przestaje dostawać nowe wiadomości. To, co już na nim jest, tam zostaje.',
+      'Urządzenie, któremu cofniesz dostęp, przestaje dostawać nowe wiadomości w ciągu kilku sekund, najpóźniej po 10 minutach. To, co już na nim jest, tam zostaje.',
     revokeOthers: (count) => `Cofnij dostęp innym urządzeniom (${count})`,
     revoking: 'Cofam dostęp…',
     saveUnderFingerprint: 'Trzymaj pod odciskiem palca',
@@ -660,7 +660,7 @@ export const pl: Catalog = {
     enterCodeLead: 'Wpisz klucz odzyskiwania, żeby cofnąć dostęp temu urządzeniu.',
     failed: 'Nie cofnięto dostępu urządzeniu. Spróbuj ponownie.',
     fingerprintPrompt: 'Potwierdź, że to ty',
-    info: 'Twoje konto jest otwarte na tych urządzeniach. Dostęp urządzeniu może cofnąć tylko klucz odzyskiwania. Przez pierwsze sekundy potem urządzenie może jeszcze dostać nowe wiadomości; to, co już na nim jest, tam zostaje.',
+    info: 'Twoje konto jest otwarte na tych urządzeniach. Dostęp urządzeniu może cofnąć tylko klucz odzyskiwania. Potem nowe wiadomości przestają na nie przychodzić w ciągu kilku sekund, najpóźniej po 10 minutach; to, co już na nim jest, tam zostaje.',
     infoTitle: 'Urządzenia',
     later: 'LUNKO jest teraz zajęte. Spróbuj ponownie za minutę.',
     loadFailed: 'Lista się nie wczytała. Spróbuj ponownie.',
@@ -671,7 +671,7 @@ export const pl: Catalog = {
     offline: 'Brak połączenia. Sprawdź internet i spróbuj ponownie.',
     retry: 'Spróbuj ponownie',
     revoke: 'Cofnij dostęp',
-    revokeLead: 'W ciągu kilku sekund przestanie dostawać nowe wiadomości.',
+    revokeLead: 'Przestanie dostawać nowe wiadomości w ciągu kilku sekund, najpóźniej po 10 minutach.',
     revokedHere:
       'Dostęp temu urządzeniu cofnięto kluczem odzyskiwania. Nowe wiadomości już tu nie przychodzą; to, co już tu jest, zostaje.',
     revoking: 'Cofam dostęp…',

@@ -123,7 +123,8 @@ const EN: RecoveryKeyCopy = {
   restoredRequests: 'People you know show up in Requests first. Accept, and the chat carries on where it was.',
   restoredTitle: 'Your account is back',
   retry: 'Try again',
-  revokeInfo: 'A revoked device stops getting new messages within seconds. What’s already on it stays there.',
+  revokeInfo:
+    'A revoked device stops getting new messages within seconds, 10 minutes at the latest. What’s already on it stays there.',
   revokeOthers: (count) => `Revoke other devices (${count})`,
   revoking: 'Revoking…',
   saveUnderFingerprint: 'Keep behind fingerprint',
@@ -185,7 +186,7 @@ const UK: RecoveryKeyCopy = {
   restoredTitle: 'Обліковий запис повернуто',
   retry: 'Спробувати ще раз',
   revokeInfo:
-    'Відкликаний пристрій за кілька секунд перестає отримувати нові повідомлення. Те, що вже на ньому, там і лишається.',
+    'Відкликаний пристрій перестає отримувати нові повідомлення за кілька секунд, щонайпізніше — за 10 хвилин. Те, що вже на ньому, там і лишається.',
   revokeOthers: (count) => `Відкликати інші пристрої (${count})`,
   revoking: 'Відкликаю…',
   saveUnderFingerprint: 'Зберегти під відбитком',

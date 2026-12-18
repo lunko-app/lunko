@@ -6,6 +6,13 @@ type Shared = typeof import('./shared-messaging')
 type Adapter = { connectMessaging: jest.Mock; forgetMessagingOnDevice: jest.Mock }
 
 jest.mock('@/core/config', () => ({ XMTP_URL: 'https://xmtp.test' }))
+let mockRevoked = false
+const mockListeners: (() => void)[] = []
+jest.mock('@/features/account/data-access/revoked-here', () => ({
+  $revokedHere: { get: () => mockRevoked },
+  isRevokedHere: async () => mockRevoked,
+  onRevokedHere: (listener: () => void) => void mockListeners.push(listener),
+}))
 jest.mock('@/features/messaging/data-access/inbox-binding', () => ({ linkInboxToName: async () => undefined }))
 jest.mock('@/features/messaging/data-access/messaging-token', () => ({ fetchMessagingToken: async () => 'token' }))
 jest.mock('@/features/messaging/data-access/new-device-hello', () => ({
@@ -83,5 +90,48 @@ describe('opening the shared messaging session', () => {
     await shared.openSharedMessaging()
     const options = adapter.connectMessaging.mock.calls[0]?.[0] as { memoryOf?: (inboxId: string) => unknown }
     expect(options.memoryOf?.('inbox-me')).toEqual({ devices: 'devices of inbox-me', held: 'held of inbox-me' })
+  })
+})
+
+describe('a phone revoked with the recovery key', () => {
+  const settle = async () => {
+    for (let i = 0; i < 6; i += 1) await Promise.resolve()
+  }
+  function revocable() {
+    const calls: string[] = []
+    mockRevoked = false
+    mockListeners.length = 0
+    const { shared } = sharedWith({
+      disableWake: async () => void calls.push('no alerts'),
+      inboxId: 'inbox-me',
+      pause: () => void calls.push('pause'),
+      resume: () => void calls.push('resume'),
+    })
+    return { calls, shared }
+  }
+
+  it('stops reading for good and takes its alert registration back', async () => {
+    const { calls, shared } = revocable()
+    await shared.openSharedMessaging()
+    await settle()
+    expect(calls).toEqual([])
+    mockRevoked = true
+    for (const listener of mockListeners) listener()
+    await settle()
+    expect(calls).toEqual(['pause', 'no alerts'])
+    // Coming to the front never starts the reader again.
+    shared.setMessagingInFront(true)
+    await settle()
+    expect(calls).toEqual(['pause', 'no alerts'])
+    mockRevoked = false
+  })
+
+  it('stops at the next start too, when the mark is already there', async () => {
+    const { calls, shared } = revocable()
+    mockRevoked = true
+    await shared.openSharedMessaging()
+    await settle()
+    expect(calls).toEqual(['pause', 'no alerts'])
+    mockRevoked = false
   })
 })

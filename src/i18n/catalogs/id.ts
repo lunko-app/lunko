@@ -627,7 +627,7 @@ export const id: Catalog = {
     restoredTitle: 'Akun Anda sudah kembali',
     retry: 'Coba lagi',
     revokeInfo:
-      'Perangkat yang aksesnya dicabut berhenti menerima pesan baru dalam hitungan detik. Yang sudah ada di perangkat tetap di sana.',
+      'Perangkat yang aksesnya dicabut berhenti menerima pesan baru dalam hitungan detik, paling lambat 10 menit. Yang sudah ada di perangkat tetap di sana.',
     revokeOthers: (count) => `Cabut akses perangkat lain (${count})`,
     revoking: 'Mencabut akses…',
     saveUnderFingerprint: 'Simpan di balik sidik jari',
@@ -658,7 +658,7 @@ export const id: Catalog = {
     enterCodeLead: 'Masukkan kunci pemulihan Anda untuk mencabut akses perangkat ini.',
     failed: 'Akses perangkat tidak dicabut. Coba lagi.',
     fingerprintPrompt: 'Konfirmasi bahwa ini Anda',
-    info: 'Akun Anda terbuka di perangkat-perangkat ini. Hanya kunci pemulihan Anda yang bisa mencabut akses salah satunya. Selama beberapa detik pertama setelahnya, perangkat itu masih bisa menerima pesan baru; yang sudah ada di perangkat tetap di sana.',
+    info: 'Akun Anda terbuka di perangkat-perangkat ini. Hanya kunci pemulihan Anda yang bisa mencabut akses salah satunya. Setelah itu, pesan baru berhenti masuk ke perangkat itu dalam hitungan detik, paling lambat 10 menit; yang sudah ada di perangkat tetap di sana.',
     infoTitle: 'Perangkat',
     later: 'LUNKO sedang sibuk. Coba lagi dalam semenit.',
     loadFailed: 'Daftar gagal dimuat. Coba lagi.',
@@ -669,7 +669,7 @@ export const id: Catalog = {
     offline: 'Tidak ada koneksi. Periksa internet, lalu coba lagi.',
     retry: 'Coba lagi',
     revoke: 'Cabut akses',
-    revokeLead: 'Perangkat ini berhenti menerima pesan baru dalam hitungan detik.',
+    revokeLead: 'Perangkat ini berhenti menerima pesan baru dalam hitungan detik, paling lambat 10 menit.',
     revokedHere:
       'Akses perangkat ini dicabut dengan kunci pemulihan Anda. Pesan baru tidak lagi masuk ke sini; yang sudah ada di sini tetap ada.',
     revoking: 'Mencabut akses…',

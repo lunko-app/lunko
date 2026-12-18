@@ -625,7 +625,8 @@ export const vi: Catalog = {
       'Người bạn quen sẽ xuất hiện trước trong mục Yêu cầu. Chấp nhận, và cuộc trò chuyện tiếp tục như cũ.',
     restoredTitle: 'Tài khoản của bạn đã trở lại',
     retry: 'Thử lại',
-    revokeInfo: 'Thiết bị bị thu hồi sẽ ngừng nhận tin nhắn mới trong vài giây. Những gì đã có trên đó vẫn ở lại đó.',
+    revokeInfo:
+      'Thiết bị bị thu hồi sẽ ngừng nhận tin nhắn mới trong vài giây, muộn nhất là 10 phút. Những gì đã có trên đó vẫn ở lại đó.',
     revokeOthers: (count) => `Thu hồi các thiết bị khác (${count})`,
     revoking: 'Đang thu hồi…',
     saveUnderFingerprint: 'Giữ bằng vân tay',
@@ -656,7 +657,7 @@ export const vi: Catalog = {
     enterCodeLead: 'Nhập khóa khôi phục để thu hồi thiết bị này.',
     failed: 'Chưa thu hồi được thiết bị. Hãy thử lại.',
     fingerprintPrompt: 'Xác nhận đó là bạn',
-    info: 'Tài khoản của bạn đang mở trên các thiết bị này. Chỉ khóa khôi phục của bạn mới thu hồi được một thiết bị. Trong vài giây đầu sau đó, thiết bị bị thu hồi vẫn có thể nhận tin nhắn mới; những gì đã có trên đó vẫn ở lại đó.',
+    info: 'Tài khoản của bạn đang mở trên các thiết bị này. Chỉ khóa khôi phục của bạn mới thu hồi được một thiết bị. Sau đó, thiết bị ngừng nhận tin nhắn mới trong vài giây, muộn nhất là 10 phút; những gì đã có trên đó vẫn ở lại đó.',
     infoTitle: 'Thiết bị',
     later: 'LUNKO đang bận. Hãy thử lại sau một phút.',
     loadFailed: 'Chưa tải được danh sách. Hãy thử lại.',
@@ -667,7 +668,7 @@ export const vi: Catalog = {
     offline: 'Không có kết nối. Hãy kiểm tra internet, rồi thử lại.',
     retry: 'Thử lại',
     revoke: 'Thu hồi',
-    revokeLead: 'Thiết bị sẽ ngừng nhận tin nhắn mới trong vài giây.',
+    revokeLead: 'Thiết bị sẽ ngừng nhận tin nhắn mới trong vài giây, muộn nhất là 10 phút.',
     revokedHere:
       'Thiết bị này đã bị thu hồi bằng khóa khôi phục của bạn. Tin nhắn mới không còn đến đây nữa; những gì đã có ở đây vẫn còn.',
     revoking: 'Đang thu hồi…',

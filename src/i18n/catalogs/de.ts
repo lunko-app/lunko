@@ -643,7 +643,7 @@ export const de: Catalog = {
     restoredTitle: 'Dein Konto ist zurück',
     retry: 'Erneut versuchen',
     revokeInfo:
-      'Ein Gerät, das du entfernst, bekommt binnen Sekunden keine neuen Nachrichten mehr. Was schon darauf ist, bleibt dort.',
+      'Ein Gerät, das du entfernst, bekommt binnen Sekunden keine neuen Nachrichten mehr, spätestens nach 10 Minuten. Was schon darauf ist, bleibt dort.',
     revokeOthers: (count) => `Andere Geräte entfernen (${count})`,
     revoking: 'Wird entfernt…',
     saveUnderFingerprint: 'Hinter Fingerabdruck aufbewahren',
@@ -674,7 +674,7 @@ export const de: Catalog = {
     enterCodeLead: 'Gib deinen Schlüssel zur Wiederherstellung ein, um dieses Gerät zu entfernen.',
     failed: 'Das Gerät wurde nicht entfernt. Versuch es noch mal.',
     fingerprintPrompt: 'Bestätige, dass du es bist',
-    info: 'Dein Konto ist auf diesen Geräten geöffnet. Nur dein Schlüssel zur Wiederherstellung kann eines entfernen. In den ersten Sekunden danach kann das Gerät noch neue Nachrichten bekommen; was schon darauf ist, bleibt dort.',
+    info: 'Dein Konto ist auf diesen Geräten geöffnet. Nur dein Schlüssel zur Wiederherstellung kann eines entfernen. Danach kommen dort binnen Sekunden keine neuen Nachrichten mehr an, spätestens nach 10 Minuten; was schon darauf ist, bleibt dort.',
     infoTitle: 'Geräte',
     later: 'LUNKO ist gerade beschäftigt. Versuch es in einer Minute noch mal.',
     loadFailed: 'Die Liste wurde nicht geladen. Versuch es noch mal.',
@@ -685,7 +685,7 @@ export const de: Catalog = {
     offline: 'Keine Verbindung. Prüf das Internet und versuch es noch mal.',
     retry: 'Erneut versuchen',
     revoke: 'Entfernen',
-    revokeLead: 'Es bekommt binnen Sekunden keine neuen Nachrichten mehr.',
+    revokeLead: 'Es bekommt binnen Sekunden keine neuen Nachrichten mehr, spätestens nach 10 Minuten.',
     revokedHere:
       'Dieses Gerät wurde mit deinem Schlüssel zur Wiederherstellung entfernt. Neue Nachrichten kommen hier nicht mehr an; was schon hier ist, bleibt.',
     revoking: 'Wird entfernt…',

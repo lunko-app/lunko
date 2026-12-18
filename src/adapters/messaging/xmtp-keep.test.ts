@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, jest } from '@jest/globals'
 
-import type { ChatDevicesMemory, HeldText, HeldTexts } from './new-devices'
+import { type ChatDevicesMemory, GONE_SURE_MS, type HeldText, type HeldTexts } from './new-devices'
+import type { RevokedCleanupMemory } from './revoked-devices'
 import { connectMessaging } from './xmtp'
 
 // The order of calls on the fake chat; the devices the network knows for the chat's inboxes; the phone's messages.
@@ -116,23 +117,25 @@ jest.mock('expo-file-system', () => ({ Directory: class {}, Paths: { document: {
 function phoneMemory(texts: HeldText[] = []) {
   const devices = new Map<string, Set<string>>()
   let list = [...texts]
-  const memory: { devices: ChatDevicesMemory; held: HeldTexts } = {
+  const memory: { devices: ChatDevicesMemory; held: HeldTexts; revoked: RevokedCleanupMemory } = {
     devices: {
       add: (chatId, ids) => void devices.set(chatId, new Set([...(devices.get(chatId) ?? []), ...ids])),
       read: (chatId) => devices.get(chatId) ?? null,
+      remove: (chatId, ids) => ids.forEach((id) => devices.get(chatId)?.delete(id)),
     },
     held: {
       drop: (id) => void (list = list.filter((text) => text.id !== id)),
       list: () => list,
       put: (text) => void (list = [...list, text]),
     },
+    revoked: { read: () => null, write: () => undefined },
   }
   return { devices, held: () => list.map((text) => `${text.id} ${text.text}`), memory }
 }
 
 async function openSession(
   newDeviceHello?: (peer: string) => string | null,
-  memory?: { devices: ChatDevicesMemory; held: HeldTexts },
+  memory?: { devices: ChatDevicesMemory; held: HeldTexts; revoked: RevokedCleanupMemory },
 ) {
   return connectMessaging({
     getToken: async () => ({ expiresAt: '2030-01-01T00:00:00Z', token: 't' }),
@@ -195,6 +198,26 @@ describe('a kept text and a new device in the chat', () => {
     expect(heard).toEqual(['kept-2'])
     expect(sent).toMatchObject({ id: 'kept-2', text: 'hi' })
     expect(sent).not.toHaveProperty('delivery')
+  })
+
+  it('forgets a device that left the inbox, once a plain message surely took it out of the chat', async () => {
+    mockNetwork.createdNs = [OLD]
+    const { devices, memory } = phoneMemory()
+    memory.devices.add('dm-1', ['marta-0', 'revoked'])
+    const start = Date.now()
+    const clock = jest.spyOn(Date, 'now').mockReturnValue(start)
+    const session = await openSession(undefined, memory)
+    const send = async (text: string) =>
+      session.publishText?.('inbox-marta', (await session.prepareText?.('inbox-marta', text)) ?? '')
+    try {
+      await send('one')
+      expect(devices.get('dm-1')).toContain('revoked')
+      clock.mockReturnValue(start + GONE_SURE_MS)
+      await send('two')
+      expect([...(devices.get('dm-1') ?? [])]).toEqual(['marta-0'])
+    } finally {
+      clock.mockRestore()
+    }
   })
 
   it('brings a device in once: the next text goes as it is', async () => {

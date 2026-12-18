@@ -10,6 +10,7 @@ import {
   listDevicesOnEdge,
   revokeDevicesOnEdge,
 } from '@/features/account/data-access/edge-devices'
+import { isRevokedKey, noteRevokedHere } from '@/features/account/data-access/revoked-here'
 import { deviceSubject } from '@/features/account/util/device-subject'
 import { type OwnDevice, ownDeviceList } from '@/features/account/util/own-device-list'
 import { deriveRecoveryKeys } from '@/features/account/util/recovery-keys'
@@ -37,6 +38,7 @@ export async function readOwnDevices(): Promise<OwnDevicesView> {
   try {
     edge = await listDevicesOnEdge(key)
   } catch (error) {
+    if (isRevokedKey(error)) await noteRevokedHere()
     if (!(error instanceof DevicesUnsupportedError)) throw error
     const alone = ownDeviceList({
       edge: [],

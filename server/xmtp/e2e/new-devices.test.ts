@@ -95,6 +95,7 @@ function phoneMemory(peerInboxId: string): { devices: ChatDevicesMemory; held: H
     devices: {
       add: (chatId, ids) => void devices.set(chatId, new Set([...(devices.get(chatId) ?? []), ...ids])),
       read: (chatId) => devices.get(chatId) ?? null,
+      remove: (chatId, ids) => ids.forEach((id) => devices.get(chatId)?.delete(id)),
     },
     held: {
       drop: (id) => void (held = held.filter((text) => text.id !== id)),

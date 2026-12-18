@@ -1,6 +1,7 @@
 import type { MessagingSession, MessagingText, RecoveryIdentity } from '@/adapters/messaging/xmtp'
 import { XMTP_URL } from '@/core/config'
 import { announceThisDevice } from '@/features/account/data-access/device-note'
+import { $revokedHere, isRevokedHere, onRevokedHere } from '@/features/account/data-access/revoked-here'
 import { chatMemoryOf } from '@/features/messaging/data-access/chat-memory'
 import { linkInboxToName } from '@/features/messaging/data-access/inbox-binding'
 import { fetchMessagingToken } from '@/features/messaging/data-access/messaging-token'
@@ -62,6 +63,9 @@ export function openSharedMessaging(): Promise<MessagingSession> {
     }))()
   next.then(
     (session) => {
+      void isRevokedHere()
+        .then((revoked) => (revoked ? stopRevoked(session) : undefined))
+        .catch(() => undefined)
       void linkInboxToName(session)
       // An account with a recovery key: this phone tells its other devices who it is (device-note.ts).
       void announceThisDevice(session)
@@ -78,6 +82,16 @@ export function openSharedMessaging(): Promise<MessagingSession> {
   opening = next
   return next
 }
+
+/**
+ * This phone was revoked: its alert registration leaves the messaging server while the last token still lives (later
+ * the first signal Edge refuses removes it), and the reader stops for good. The chats kept on the phone stay readable.
+ */
+async function stopRevoked(session: MessagingSession): Promise<void> {
+  session.pause?.()
+  await session.disableWake?.().catch(() => undefined)
+}
+onRevokedHere(() => void opening?.then(stopRevoked).catch(() => undefined))
 
 /**
  * Account deletion: erases the messaging data this phone keeps (`MessagingSession.erase`) and
@@ -104,6 +118,7 @@ export async function eraseSharedMessaging(peers: string[] = []): Promise<string
  * and starts again. A session that is not open yet is left alone; it opens with its reader running.
  */
 export function setMessagingInFront(inFront: boolean): void {
+  if (inFront && $revokedHere.get()) return
   void opening?.then((session) => (inFront ? session.resume?.() : session.pause?.())).catch(() => undefined)
 }
 

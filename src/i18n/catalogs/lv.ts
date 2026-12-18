@@ -629,7 +629,8 @@ export const lv: Catalog = {
       'Paziņas vispirms parādīsies sadaļā “Pieprasījumi”. Pieņem, un saruna turpināsies turpat, kur bija.',
     restoredTitle: 'Tavs konts ir atgūts',
     retry: 'Mēģināt vēlreiz',
-    revokeInfo: 'Noņemta ierīce dažu sekunžu laikā pārstāj saņemt jaunas ziņas. Tas, kas tajā jau ir, tur arī paliek.',
+    revokeInfo:
+      'Noņemta ierīce pārstāj saņemt jaunas ziņas dažu sekunžu laikā, vēlākais — 10 minūtēs. Tas, kas tajā jau ir, tur arī paliek.',
     revokeOthers: (count) => `Noņemt citas ierīces (${count})`,
     revoking: 'Noņem…',
     saveUnderFingerprint: 'Glabāt aiz pirkstu nospieduma',
@@ -660,7 +661,7 @@ export const lv: Catalog = {
     enterCodeLead: 'Ievadi atkopšanas atslēgu, lai noņemtu šo ierīci.',
     failed: 'Ierīce netika noņemta. Mēģini vēlreiz.',
     fingerprintPrompt: 'Apstiprini, ka tas esi tu',
-    info: 'Tavs konts ir atvērts šajās ierīcēs. Ierīci var noņemt tikai tava atkopšanas atslēga. Pirmās dažas sekundes pēc tam noņemtā ierīce vēl var saņemt jaunas ziņas; tas, kas tajā jau ir, tur arī paliek.',
+    info: 'Tavs konts ir atvērts šajās ierīcēs. Ierīci var noņemt tikai tava atkopšanas atslēga. Pēc tam jaunas ziņas pārstāj tajā pienākt dažu sekunžu laikā, vēlākais — 10 minūtēs; tas, kas tajā jau ir, tur arī paliek.',
     infoTitle: 'Ierīces',
     later: 'LUNKO pašlaik ir aizņemts. Mēģini vēlreiz pēc minūtes.',
     loadFailed: 'Saraksts netika ielādēts. Mēģini vēlreiz.',
@@ -671,7 +672,7 @@ export const lv: Catalog = {
     offline: 'Nav savienojuma. Pārbaudi internetu un mēģini vēlreiz.',
     retry: 'Mēģināt vēlreiz',
     revoke: 'Noņemt',
-    revokeLead: 'Dažu sekunžu laikā tā pārstās saņemt jaunas ziņas.',
+    revokeLead: 'Tā pārstās saņemt jaunas ziņas dažu sekunžu laikā, vēlākais — 10 minūtēs.',
     revokedHere:
       'Šī ierīce tika noņemta ar tavu atkopšanas atslēgu. Jaunas ziņas šeit vairs nepienāk; tas, kas te jau ir, paliek.',
     revoking: 'Noņem…',
