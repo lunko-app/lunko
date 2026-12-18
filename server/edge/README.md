@@ -10,6 +10,8 @@ This file is the contract. A route is described here before it is built, and the
 
 One line per change, newest first.
 
+- 2026-12-18 · v0.3.19 · `POST /devices/notifications` reads the action from the signed text when the body does not
+  name it: the phones of `1.3.0` sign it but leave the field out.
 - 2026-12-17 · v0.3.18 · Devices and the recovery key behind `DEVICES` (off unless `DEVICES=on`, which needs
   `sql/pending/2026-12-16-devices.sql` applied first): `POST /account/recovery`, `/account/restore` and `/devices/*`;
   every route that takes a device key turns it into its account through `edge.devices`, and a revoked key gets

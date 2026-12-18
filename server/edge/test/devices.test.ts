@@ -1203,6 +1203,39 @@ describe('device registration and signed wake deliveries over HTTP', () => {
       edge.close()
     }
   })
+  it('reads the action from the signed text for 1.3.0 (10), which does not name it', async () => {
+    const edge = await startEdge({ notifications: testRelay() })
+    try {
+      const { device } = await person(edge, 'marta_k')
+      await setRecovery(edge, device, newKeys())
+      const path = '/devices/notifications'
+      const ask = async (action: 'config' | 'enable' | 'disable', payload = '', fields = {}) =>
+        edge.post(path, await signed(edge, device, (n) => SIGNED_MESSAGE.notifications(action, payload, n), fields))
+      const config = await ask('config')
+      assert.equal(config.status, 200)
+      assert.deepEqual(Object.keys(await json(config)), ['client'])
+      const fields = {
+        key: randomBytes(32).toString('hex'),
+        route: randomBytes(32).toString('hex'),
+        token: randomBytes(48).toString('hex'),
+      }
+      const digest = sha256([fields.route, fields.key, fields.token].join('\n'))
+      const wake = async () => (await edge.post(`/notifications/wake/${fields.route}`, {})).status
+      assert.equal(await wake(), 410)
+      assert.equal((await ask('enable', digest, fields)).status, 200)
+      assert.equal(await wake(), 200)
+      // Only the signed action counts: another text, or a text of nobody, changes nothing.
+      const other = await ask('enable', digest, { ...fields, token: fields.token + 'x' })
+      const body = await signed(edge, device, (n) => SIGNED_MESSAGE.notifications('disable', '', n))
+      const forged = await edge.post(path, { ...body, signature: '0'.repeat(128) })
+      assert.deepEqual([other.status, forged.status], [401, 401])
+      assert.equal(await wake(), 200)
+      assert.equal((await ask('disable')).status, 200)
+      assert.equal(await wake(), 410)
+    } finally {
+      edge.close()
+    }
+  })
   it('publishes no route at all until enabled', async () => {
     const edge = await startEdge()
     try {

@@ -33,7 +33,18 @@ export function notificationRoutes(deps: Dependencies): Route[] {
           'publicKey',
           'signature',
         ])
-        const { action, route, key, token } = data
+        const { route, key, token } = data
+        // 1.3.0 (10) signs the action but does not name it in the body. The signature covers the action, so the
+        // text the key signed says which one it is; an unsigned guess ends at the signature check below.
+        const signs = (guess: 'config') => {
+          try {
+            signedKey(data, (n) => SIGNED_MESSAGE.notifications(guess, '', n))
+            return true
+          } catch {
+            return false
+          }
+        }
+        const action = data.action ?? (token !== undefined ? 'enable' : signs('config') ? 'config' : 'disable')
         const invalid = () => new HttpError(400, 'invalid_registration', 'Invalid registration')
         if (action !== 'enable' && action !== 'disable' && action !== 'config') throw invalid()
         let payload = ''

@@ -60,6 +60,8 @@ jest.mock('@/features/account/data-access/edge-devices', () => ({
     if (path !== '/devices/notifications') throw new Error('unexpected endpoint')
     const text = message('nonce')
     const action = ['config', 'enable', 'disable'].find((a) => text.includes('action: ' + a))
+    // The body names the action the phone signed, as Edge reads it.
+    if (fields?.().action !== action) throw new Error('the body does not name the signed action')
     mockCalls.push('edge ' + action)
     if (mockRevoked) return { status: 401, body: {} }
     if (action === 'enable' && (!fields?.().token || text.includes(fields().token!))) throw new Error('bad proof')

@@ -662,7 +662,7 @@ describe('Lunko Edge · /rpc/:cluster when the provider refuses', () => {
       const text = JSON.stringify(report)
       assert.ok(!text.includes(SIG_OLD) && !text.includes('invalid') && !text.includes('https'))
       const open = await (await fetch(`${edge.base}/health`)).json()
-      assert.deepEqual(open, { status: 'ok', version: '0.3.18' }, 'the public answer is unchanged')
+      assert.deepEqual(open, { status: 'ok', version: '0.3.19' }, 'the public answer is unchanged')
     } finally {
       edge.close()
     }

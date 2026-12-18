@@ -799,7 +799,7 @@ describe('Lunko Edge · watcher routes', () => {
       assert.equal(JSON.parse(edge.calls[0]?.body ?? '{}').method, 'getSlot')
       const sent = JSON.parse(edge.telegram()[0]?.body ?? '{}')
       assert.equal(sent.chat_id, '-1001234567890')
-      assert.match(sent.text, /^Lunko Edge 0\.3\.18: сторож перевіряє постачальників\./)
+      assert.match(sent.text, /^Lunko Edge 0\.3\.19: сторож перевіряє постачальників\./)
 
       edge.fails.market = 429
       edge.clock.now += 600_000
@@ -840,7 +840,7 @@ describe('Lunko Edge · watcher routes', () => {
       assert.deepEqual(after.body, { status: 'failing', checkedAt: new Date(START).toISOString() })
       assert.ok(!/swap|dflow/i.test(after.text), 'which provider fails is not public')
 
-      assert.deepEqual((await edge.get('/health')).body, { status: 'ok', version: '0.3.18' })
+      assert.deepEqual((await edge.get('/health')).body, { status: 'ok', version: '0.3.19' })
       const full = await edge.get('/health', REPORT_HEADERS)
       assert.equal(full.body.watcher.marks, 'memory')
       assert.equal(full.body.watcher.status, 'failing')

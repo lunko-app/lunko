@@ -102,7 +102,7 @@ import { telegramReady, telegramRoutes } from './telegram.ts'
 import { inboxIdOf, parseInboxId, signerAddress } from './xmtp-identity.ts'
 import { createTokenIssuer } from './xmtp-tokens.ts'
 
-export const VERSION = '0.3.18'
+export const VERSION = '0.3.19'
 
 /**
  * "Is this inbox @handle's?" per account (a device key with a @name, or a service key), on top of the

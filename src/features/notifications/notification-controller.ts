@@ -77,8 +77,11 @@ async function currentDevice() {
 }
 
 async function clientFor(identity: NonNullable<Awaited<ReturnType<typeof currentDevice>>>) {
-  const result = await signedCall('/devices/notifications', identity.device, (n) =>
-    SIGNED_MESSAGE.notifications('config', '', n),
+  const result = await signedCall(
+    '/devices/notifications',
+    identity.device,
+    (n) => SIGNED_MESSAGE.notifications('config', '', n),
+    () => ({ action: 'config' }),
   )
   if (result.status !== 200) throw refused(result)
   const settings = result.body.client as ClientSettings
@@ -99,11 +102,14 @@ async function remove(entry: Saved) {
   if (native) jobs.push(native.unregister(project, appId, sender, key))
   if (identity?.subject === entry.subject) {
     jobs.push(
-      signedCall('/devices/notifications', identity.device, (n) => SIGNED_MESSAGE.notifications('disable', '', n)).then(
-        (answer) => {
-          if (answer.status !== 200 && answer.status !== 401) throw refused(answer)
-        },
-      ),
+      signedCall(
+        '/devices/notifications',
+        identity.device,
+        (n) => SIGNED_MESSAGE.notifications('disable', '', n),
+        () => ({ action: 'disable' }),
+      ).then((answer) => {
+        if (answer.status !== 200 && answer.status !== 401) throw refused(answer)
+      }),
     )
     jobs.push(openSharedMessaging().then((s) => s.disableWake?.()))
   }
@@ -133,7 +139,7 @@ async function subscribe(
     '/devices/notifications',
     identity.device,
     (n) => SIGNED_MESSAGE.notifications('enable', payload, n),
-    () => fields,
+    () => ({ action: 'enable', ...fields }),
   )
   if (answer.status !== 200 || answer.body.ok !== true) throw refused(answer)
   check()
