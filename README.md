@@ -7,27 +7,27 @@
 <p align="center">
   <strong>Private chat. One-tap stocks.</strong><br />
   <a href="https://github.com/lunko-app/lunko/actions/workflows/ci.yml"><img src="https://github.com/lunko-app/lunko/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
-  <a href="https://github.com/lunko-app/lunko/releases/latest"><img src="https://img.shields.io/badge/Android_APK-v1.1.1_(arm64--v8a)-7C5CFF" alt="Android APK v1.1.1" /></a>
+  <a href="https://github.com/lunko-app/lunko/releases/latest"><img src="https://img.shields.io/badge/Android_APK-v1.2.0_(arm64--v8a)-7C5CFF" alt="Android APK v1.2.0" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-3B82F6" alt="Apache 2.0" /></a>
   <a href="https://lunko.app"><img src="https://img.shields.io/badge/Web-lunko.app-9FE870" alt="lunko.app" /></a>
 </p>
 
 LUNKO is the private messenger with money on Solana. Messages are encrypted on your device using the open MLS standard: our server can't see the text of messages between people. Money is non-custodial: keys stay in your wallet, and we can't move your money. One private app. You decide what it becomes.
 
-LUNKO `1.1.1` is available first on **Solana Seeker** through the Solana dApp Store, and as a signed APK for other Android phones. This repository contains the React Native + Expo mobile app ([src/](src/)), its zero-key proxy and identity server **Lunko Edge** ([server/edge/](server/edge/)), and the self-hosted XMTP 8.0.0 messaging stack with **Mia**, our scripted demo contact ([server/xmtp/](server/xmtp/)).
+LUNKO `1.2.0` is available first on **Solana Seeker** through the Solana dApp Store, and as a signed APK for other Android phones. This repository contains the React Native + Expo mobile app ([src/](src/)), its zero-key proxy and identity server **Lunko Edge** ([server/edge/](server/edge/)), and the self-hosted XMTP 8.0.0 messaging stack with **Mia**, our scripted demo contact ([server/xmtp/](server/xmtp/)).
 
 > **Install on Solana Seeker or Android (`arm64-v8a`):**
-> Download **[`lunko-1.1.1.apk`](https://github.com/lunko-app/lunko/releases/download/v1.1.1/lunko-1.1.1.apk)** from [GitHub Releases](https://github.com/lunko-app/lunko/releases/tag/v1.1.1) · `SHA-256: 7c38bc712c271019c853f823dbc34008fe3011f80f4ed69e1076d1edede744d2` · Signed with LUNKO's publisher key (`DB:B8:03:56…91:80:01:EE`, verified via [`lunko.app/.well-known/assetlinks.json`](https://lunko.app/.well-known/assetlinks.json)).
+> Download **[`lunko-1.2.0.apk`](https://github.com/lunko-app/lunko/releases/download/v1.2.0/lunko-1.2.0.apk)** from [GitHub Releases](https://github.com/lunko-app/lunko/releases/tag/v1.2.0) · `SHA-256: 2ed30df7f45c2bbffc679ec3823b7ee11f69a796cfc7fdbab6dda40750c18eed` · Signed with LUNKO's publisher key (`DB:B8:03:56…91:80:01:EE`, verified via [`lunko.app/.well-known/assetlinks.json`](https://lunko.app/.well-known/assetlinks.json)).
 
-### New in `1.1.1`
+### New in `1.2.0`
 
-- **Recovery key:** back up your account when you sign up or later in **Menu**, and bring your `@name` back after a reinstall or on a new phone with **I already have an account**. The key brings back your `@name`; earlier chats stay only on the old phone.
-- **My LUNKO:** eight themes, a chat wallpaper, text and icons under **Look**; the bar at the **Bottom**, as an **Island**, at the **Top**, at the **Side** or in a **Custom** layout; every feature outside chats, calls and security switched on and off one by one or with four ready modes (**Messenger only**, **Friends & trips**, **Market & analytics**, **Wallet only**); and **Rearrange**, to drag the bar and screen blocks into place, with every change undoable.
-- **Saved:** a chat with yourself for notes, photos and files, pinned at the top of **Chats**: notes with a title, folders, search, export for Obsidian as one `.md` file, and a Living Card kept with a note.
-- **Stocks beside your money, amounts in your own currency:** a tokenized stock you bought shows in **My money** beside `SOL`, `USDC` and `SKR`, with its amount and an estimate in the currency you pick in **Menu** (by default the one of your phone's country); a tap opens its Living Card.
-- **Money commands in chat:** type `buy 0.1 SOL`, `sell …` or `send …` in a chat and a chip above the keyboard opens the pre-filled review card, where you sign in your wallet; the Send button still sends your words as an ordinary encrypted message. Written amounts are read the way your language writes numbers, and an amount that reads two ways is asked for instead of guessed.
-- **Safer links and sign-in:** from outside, the app opens invitations only and everything else lands on the start screen; the wallet sign-in text is checked before you sign.
-- **Half the download:** about 53 MB instead of 111 MB: native libraries are packed compressed, and the store build carries no development client.
+- **Faster:** LUNKO opens sooner, and a chat shows its latest messages right away. Messages go out in the background; one that didn't go out waits with **Try again** or **Delete**, also after the app was closed.
+- **App lock:** your PIN or fingerprint when you open LUNKO, open **Money** and before you pay outside **Money**. Turn it on in **Menu › App lock**. Only this phone knows your PIN: LUNKO can't remind you of it.
+- **Duress PIN:** a separate code wipes LUNKO's data on this phone. Use it if someone forces you to open LUNKO. A wipe doesn't touch your wallet or the money in it. Your recovery key brings your handle back. Earlier messages won't come back.
+- **Findable by handle:** people can find you by handle only if you turn this on. LUNKO has no directory of people: you can only find someone by their exact handle. A first message from someone new lands in **Requests**.
+- **A cleaner swap:** the amount and the network fee up front; the slippage limit and the price impact under **Details**, which opens by itself when the price impact reaches 1% or the slippage limit is above 2%.
+- **Verified receipts:** a receipt for a Verified Request checks the payer, the amount and the payment's reference, and shows when it was confirmed.
+- **My LUNKO:** the tab bar can fold into a handle (**Layout › Bar › Hides**).
 
 ### Key capabilities
 
@@ -35,6 +35,12 @@ LUNKO `1.1.1` is available first on **Solana Seeker** through the Solana dApp St
 - **Private conversations with no language barrier:** End-to-end encrypted 1:1 chats over IETF MLS (`@xmtp/react-native-sdk` 8.0.0), `@name` onboarding with no phone number, no ads, and no data selling, plus per-reader on-device translation across **14 interface languages** (`de`, `en`, `es`, `et`, `fr`, `id`, `lt`, `lv`, `pl`, `pt`, `ru`, `tr`, `uk`, `vi`) after decryption — everyone reads in their own language, and the original is always one tap away.
 - **`Lunko, check …` in chat & Lens:** Type `Lunko, check SKR` or `Lunko, check NVDAx` right inside any chat composer (or share a link from another app, paste a Solana mint, or scan a QR code on the **Lunko** tab's **Lens**) to share a **Living Card** with live CoinGecko & GeckoTerminal metrics, an OHLCV mini-chart, 8 deterministic on-device risk signals (`Risk signals, not a verdict`), recent pool buy/sell pressure from up to 300 trades, top-40 holder breakdown, and a plain two-sentence summary.
 - **Non-custodial Solana money & one-tap tokenized stocks:** Person-to-person `SOL`, `USDC`, and `SKR` transfers with **Verified Requests** and confirmed on-chain **Receipts** (`Lunko charges nothing for person-to-person transfers. The Solana network fee is shown before you sign.`), plus public Solana swaps and data cards for tokenized stocks via DFlow (`Swaps run through DFlow as ordinary public Solana transactions.`).
+- **Recovery key:** back up your account when you sign up or later in **Menu**, and bring your `@name` back after a reinstall or on a new phone with **I already have an account**. The key brings back your `@name`; earlier chats stay only on the old phone.
+- **My LUNKO:** eight themes, a chat wallpaper, text and icons under **Look**; the bar at the **Bottom**, as an **Island**, at the **Top**, at the **Side** or in a **Custom** layout; every feature outside chats, calls and security switched on and off one by one or with four ready modes (**Messenger only**, **Friends & trips**, **Market & analytics**, **Wallet only**); and **Rearrange**, to drag the bar and screen blocks into place, with every change undoable.
+- **Saved:** a chat with yourself for notes, photos and files, pinned at the top of **Chats**: notes with a title, folders, search, export for Obsidian as one `.md` file, and a Living Card kept with a note.
+- **Stocks beside your money, amounts in your own currency:** a tokenized stock you bought shows in **My money** beside `SOL`, `USDC` and `SKR`, with its amount and an estimate in the currency you pick in **Menu** (by default the one of your phone's country); a tap opens its Living Card.
+- **Money commands in chat:** type `buy 0.1 SOL`, `sell …` or `send …` in a chat and a chip above the keyboard opens the pre-filled review card, where you sign in your wallet; the Send button still sends your words as an ordinary encrypted message. Written amounts are read the way your language writes numbers, and an amount that reads two ways is asked for instead of guessed.
+- **Safer links and sign-in:** from outside, the app opens invitations only and everything else lands on the start screen; the wallet sign-in text is checked before you sign.
 - **Native Solana Seeker experience:** Mobile Wallet Adapter + **Seed Vault** biometric signing (with runtime capability detection across MWA 1.0 and 2.0 wallets), mainnet Sign-In With Solana (SIWS) bound to `https://lunko.app`, one-tap `.skr` wallet ownership verification right on the `@handle` sign-in screen, server-verified Seeker Genesis Token badge and primary `.skr` name, and transactions clean for hardware wallets (`TransferChecked`, no lookup tables, no on-chain `Memo`).
 
 <table>
@@ -122,7 +128,7 @@ You need an Android phone with a Solana wallet that speaks Mobile Wallet Adapter
    - Tap **Details** to inspect up to 40 largest holders (with pool, exchange, and regulated-issuer labels), the holder-count history chart (`7d · 30d · max`), and locked liquidity per pool.
    - You can also open the **Lunko** tab (**Lens**) to paste any Solana mint address, scan a token QR code, or share a token link straight from Telegram or X into LUNKO.
 4. **One-tap Swap or Verified Request signed in Seed Vault / MWA:**
-   - Tap **+ Buy** on any Living Card (or open **Money → Swap** / **Stocks**) to review the swap route, minimum received after slippage, one-time token account rent when applicable, and the Solana network fee before signing in your wallet.
+   - Tap **+ Buy** on any Living Card (or open **Money → Swap** / **Stocks**) to review the amount and the Solana network fee up front (and the one-time token account rent when applicable), with the minimum received, the slippage limit, the price impact and the route under **Details**, before signing in your wallet.
    - In Mia's chat, review her **Verified Request** (`Mia's wallet signed this request, and LUNKO checks that the address belongs to Mia`) showing who is asking, the exact token amount, the `≈` fiat estimate in your chosen currency from **Menu**, and the network fee. Tap **Pay** and confirm in **Seed Vault** (double-tap + fingerprint on Seeker) or your MWA wallet. Once confirmed on Solana, an on-chain **Receipt** appears in chat. _(Practice money on devnet has no real value; when real-money demo mode is active on mainnet, Mia asks for `0.1 USDC` and sends it back to your wallet.)_
 5. **Optional Seeker badge & `.skr` name:** Connect your wallet in **Money** via Sign-In With Solana, then tap **Show Seeker badge** — Lunko Edge verifies your Seeker Genesis Token and primary `.skr` domain on Solana mainnet before displaying them on your profile and payment receipts.
 
@@ -280,7 +286,7 @@ Key routes served by Lunko Edge (complete specification in [server/edge/README.m
 | `GET /swap/equities`, `POST /swap/*`                                       | Tokenized stock directory, swap order building, signed transaction forwarding, and fill verification via DFlow (POST bodies keep wallet addresses and signatures out of URL logs).                                  |
 | `POST /rpc/devnet`, `POST /rpc/mainnet`                                    | Allowlisted Solana JSON-RPC proxy hiding upstream API keys and shielding client IP addresses from RPC providers.                                                                                                    |
 | `POST /wallet/challenge`, `POST /wallet/bind`, `POST /wallet/seeker-badge` | Mainnet SIWS verification, wallet binding, and on-chain Seeker Genesis Token + `.skr` verification.                                                                                                                 |
-| `POST /names/*`, `POST /inbox/bind`, `GET /.well-known/jwks.json`          | `@name` registration, cryptographic `@name ↔ XMTP inbox` binding, and EdDSA public keys for XMTP node authentication.                                                                                               |
+| `POST /names/*`, `POST /inbox/bind`, `GET /.well-known/jwks.json`          | `@name` registration, opt-in search by exact `@name`, cryptographic `@name ↔ XMTP inbox` binding, and EdDSA public keys for XMTP node authentication.                                                               |
 
 ### 3. Run the local messaging server & Mia (`server/xmtp/`)
 
@@ -336,7 +342,7 @@ bash modules/practice-vault/test/run-signer-tests.sh         # the ML-DSA-44 sig
 bash modules/private-rings/rust/run-host-tests.sh            # the private rings crate, with its wallet SDK at the pinned commit
 ```
 
-At `1.1.1` the suites hold 1575 app tests, 324 Lunko Edge tests and 138 tests for the messaging server and Mia. The native host tests make 12 checks of the log filter, 14 of the signer core plus 25 NIST key generation and 15 signature verification vectors, and 2 unit tests of the private rings crate.
+At `1.2.0` the suites hold 1991 app tests, 408 Lunko Edge tests and 163 tests for the messaging server and Mia. The native host tests make 12 checks of the log filter, 14 of the signer core plus 25 NIST key generation and 15 signature verification vectors, and 2 unit tests of the private rings crate.
 
 To enable the pre-commit secret-scanning hook locally:
 
