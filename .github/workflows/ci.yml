@@ -34,6 +34,9 @@ jobs:
       - run: npx tsc --noEmit
       - run: npm run lint:check
       - run: npm run format:check
+      # Two suites run the phone's calls against the real Lunko Edge, so its packages come too.
+      - run: npm ci
+        working-directory: server/edge
       - run: npm test -- --ci
 
   server:
